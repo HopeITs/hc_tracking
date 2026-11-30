@@ -13,7 +13,6 @@ use App\Models\Activity;
 use App\Models\Assignment;
 use App\Models\Donor;
 use App\Models\DonorProposal;
-use App\Models\FundingAgreementInstallment;
 use App\Models\Indicator;
 use App\Models\IndicatorProgress;
 use App\Models\LibraryIndicator;
@@ -36,7 +35,6 @@ use App\Models\Sector;
 use App\Models\Strategy;
 use App\Models\Task;
 use App\Models\TaskAssignee;
-use App\Models\TransfersTracking;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Notifications\Alerts\NotificationSettings;
@@ -1439,31 +1437,4 @@ function placementFixture(bool $cityWide = false): array
 
         return compact('program', 'project', 'proposals', 'targets', 'library');
     })();
-}
-
-/**
- * Add a matching installment to each unlinked transfer fixture.
- */
-function scheduleInstallmentsForTransfers(DonorProposal ...$agreements): void
-{
-    foreach ($agreements as $agreement) {
-        $sequence = (int) FundingAgreementInstallment::query()->where('funding_agreement_id', $agreement->id)->max('sequence');
-
-        TransfersTracking::query()
-            ->where('donor_proposal_id', $agreement->id)
-            ->whereNull('installment_id')
-            ->orderBy('id')
-            ->get()
-            ->each(function (TransfersTracking $transfer) use ($agreement, &$sequence): void {
-                $installment = FundingAgreementInstallment::factory()->create([
-                    'funding_agreement_id' => $agreement->id,
-                    'sequence' => ++$sequence,
-                    'amount' => $transfer->payment_amount,
-                    'currency' => $transfer->amount_transfered_currency,
-                    'scheduled_date' => ($transfer->scheduled_date ?? $transfer->transfer_date ?? now())->toDateString(),
-                ]);
-
-                $transfer->forceFill(['installment_id' => $installment->id])->saveQuietly();
-            });
-    }
 }

@@ -8,7 +8,6 @@ use App\Enums\ReviewStage;
 use App\Models\Account;
 use App\Models\DonorProposal;
 use App\Models\DonorReport;
-use App\Models\FundingAgreementInstallment;
 use App\Models\Proposal;
 use App\Models\ProposalReviewer;
 use App\Models\ProposalStatusNote;
@@ -46,35 +45,18 @@ class FinanceSeeder extends Seeder
                 'due_on' => now()->addMonth()->toDateString(),
             ]);
 
-            $transfers = [
-                TransfersTracking::factory()->received($operations)->create([
-                    'donor_proposal_id' => $agreement->id,
-                    'payment_amount' => round((float) $agreement->budget * 0.4, 2),
-                    'amount_received' => round((float) $agreement->budget * 0.4, 2),
-                ]),
-                TransfersTracking::factory()->create([
-                    'donor_proposal_id' => $agreement->id,
-                    'payment_amount' => round((float) $agreement->budget * 0.6, 2),
-                    'amount_received' => round((float) $agreement->budget * 0.6, 2),
-                    'net_amount_received' => round((float) $agreement->budget * 0.6, 2),
-                ]),
-            ];
+            TransfersTracking::factory()->received($operations)->create([
+                'donor_proposal_id' => $agreement->id,
+                'payment_amount' => round((float) $agreement->budget * 0.4, 2),
+                'amount_received' => round((float) $agreement->budget * 0.4, 2),
+            ]);
 
-            // Every transfer pays one installment of the agreement's schedule.
-            foreach ($transfers as $index => $transfer) {
-                // The currency columns take their database default: read them back.
-                $transfer->refresh();
-
-                $installment = FundingAgreementInstallment::query()->create([
-                    'funding_agreement_id' => $agreement->id,
-                    'sequence' => $index + 1,
-                    'amount' => $transfer->payment_amount,
-                    'currency' => $transfer->amount_transfered_currency,
-                    'scheduled_date' => ($transfer->scheduled_date ?? $transfer->transfer_date ?? now())->toDateString(),
-                ]);
-
-                $transfer->forceFill(['installment_id' => $installment->id])->save();
-            }
+            TransfersTracking::factory()->create([
+                'donor_proposal_id' => $agreement->id,
+                'payment_amount' => round((float) $agreement->budget * 0.6, 2),
+                'amount_received' => round((float) $agreement->budget * 0.6, 2),
+                'net_amount_received' => round((float) $agreement->budget * 0.6, 2),
+            ]);
         });
 
         Proposal::query()->each(function (Proposal $proposal): void {

@@ -4,9 +4,7 @@ use App\Enums\ArStatus;
 use App\Enums\Currency;
 use App\Models\DonorProposal;
 use App\Models\DonorReport;
-use App\Models\FundingAgreementInstallment;
 use App\Models\Proposal;
-use App\Models\ProposalLocation;
 use App\Models\TransfersTracking;
 use App\Models\User;
 use App\Support\AgreementHealth;
@@ -37,15 +35,6 @@ function agreementRegister(array $query = []): Testable
  */
 function registerTranche(DonorProposal $agreement, array $attributes): TransfersTracking
 {
-    // Every transfer pays an installment: unless one is given, schedule one for exactly this transfer.
-    $attributes['installment_id'] ??= FundingAgreementInstallment::factory()->create([
-        'funding_agreement_id' => $agreement->id,
-        'sequence' => FundingAgreementInstallment::query()->where('funding_agreement_id', $agreement->id)->max('sequence') + 1,
-        'amount' => $attributes['payment_amount'] ?? '100.00',
-        'currency' => $attributes['amount_transfered_currency'] ?? $agreement->currency,
-        'scheduled_date' => $attributes['scheduled_date'] ?? '2026-06-15',
-    ])->id;
-
     return TransfersTracking::factory()->create([
         'donor_proposal_id' => $agreement->id,
         'amount_transfered_currency' => $agreement->currency,
@@ -460,112 +449,4 @@ test('the register is sized for the columns it actually has, so it does not scro
     agreementRegister()
         ->assertSeeHtml('register-sm')
         ->assertDontSeeHtml('register-2xl');
-});
-
-test('a late installment puts an agreement under needs attention, even before any transfer is recorded', function () {
-    // Late: due 1 May, nothing sent toward it.
-    $late = DonorProposal::factory()->create(['budget' => '100.00', 'currency' => Currency::Usd]);
-    FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $late->id, 'amount' => '100.00', 'currency' => Currency::Usd, 'scheduled_date' => '2026-05-01']);
-
-    // Paid: due 1 May, a sent transfer covers it.
-    $paid = DonorProposal::factory()->create(['budget' => '100.00', 'currency' => Currency::Usd]);
-    $paidInstallment = FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $paid->id, 'amount' => '100.00', 'currency' => Currency::Usd, 'scheduled_date' => '2026-05-01']);
-    registerTranche($paid, ['payment_amount' => '100.00', 'scheduled_date' => '2026-05-01', 'transfer_date' => '2026-05-02', 'installment_id' => $paidInstallment->id]);
-
-    // On track: an installment still to come and no transfer.
-    $ahead = DonorProposal::factory()->create(['budget' => '100.00', 'currency' => Currency::Usd]);
-    FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $ahead->id, 'amount' => '100.00', 'currency' => Currency::Usd, 'scheduled_date' => '2026-09-01']);
-
-    $page = agreementRegister();
-    $rows = $page->instance()->rows->keyBy('id');
-
-    expect(AgreementHealth::of($rows[$late->id]))->toBe('attention')
-        ->and(AgreementHealth::of($rows[$paid->id]))->not->toBe('attention')
-        ->and(AgreementHealth::of($rows[$ahead->id]))->toBe('moving')
-        ->and($rows[$ahead->id]->money_next_due)->toBe('2026-09-01')
-        ->and(agreementRegister()->call('toggleHealth', 'attention')->instance()->rows->pluck('id')->all())->toBe([$late->id])
-        ->and(agreementRegister()->call('toggleHealth', 'moving')->instance()->rows->pluck('id')->sort()->values()->all())->toBe([$paid->id, $ahead->id])
-        ->and(array_sum($page->instance()->healthCounts))->toBe(DonorProposal::count());
-});
-
-test('an unpaid installment shows on the Desk agenda, a paid one does not', function () {
-    $agreement = DonorProposal::factory()->create(['budget' => '200.00', 'currency' => Currency::Usd]);
-    $unpaid = FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $agreement->id, 'sequence' => 1, 'amount' => '100.00', 'currency' => Currency::Usd, 'scheduled_date' => '2026-06-01']);
-    $paid = FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $agreement->id, 'sequence' => 2, 'amount' => '100.00', 'currency' => Currency::Usd, 'scheduled_date' => '2026-06-05']);
-    registerTranche($agreement, ['payment_amount' => '100.00', 'scheduled_date' => '2026-06-05', 'transfer_date' => '2026-06-05', 'installment_id' => $paid->id]);
-
-    $keys = Livewire::actingAs($this->user)->test('desk.panels.overdue', ['size' => 'L'])->instance()->overdueItems->pluck('key');
-
-    expect($keys)->toContain('installment-'.$unpaid->id)
-        ->not->toContain('installment-'.$paid->id);
-});
-
-test('not scheduled is what the installments leave uncovered, whatever transfers exist', function () {
-    // 1,000 budget, 600 in installments, a 900 transfer recorded: 400 is still not scheduled.
-    $partly = DonorProposal::factory()->create(['budget' => '1000.00', 'currency' => Currency::Usd]);
-    $installment = FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $partly->id, 'amount' => '600.00', 'currency' => Currency::Usd, 'scheduled_date' => '2026-09-01']);
-    registerTranche($partly, ['payment_amount' => '900.00', 'scheduled_date' => '2026-09-01', 'installment_id' => $installment->id]);
-
-    // Overscheduled on a separate agreement, with no transfer yet.
-    $full = DonorProposal::factory()->create(['budget' => '500.00', 'currency' => Currency::Usd]);
-    FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $full->id, 'amount' => '650.00', 'currency' => Currency::Usd, 'scheduled_date' => '2026-09-01']);
-
-    $page = agreementRegister();
-    $usd = $page->instance()->totals->firstWhere('currency', 'USD');
-
-    expect($usd['scheduled'])->toBe(1250.0)
-        ->and($usd['unscheduled'])->toBe(400.0)
-        ->and($partly->fresh()->unscheduledInInstallments())->toBe(400.0)
-        ->and($full->fresh()->unscheduledInInstallments())->toBe(0.0);
-
-    $ledger = $page->instance()->ledger->sole();
-    expect($ledger)->toMatchArray(['scheduled' => 1250.0, 'unscheduled' => 400.0, 'overscheduled' => 150.0]);
-
-    $page->call('toggleStage', 'unscheduled');
-    expect($page->instance()->rows->pluck('id')->all())->toBe([$partly->id]);
-});
-
-test('the register and calendar show installments due in the selected year before a transfer is recorded', function () {
-    $agreement = DonorProposal::factory()->create(['budget' => '1000.00', 'currency' => Currency::Usd]);
-    $locations = ProposalLocation::factory()->count(2)->for($agreement->proposal)->create();
-    $installment = FundingAgreementInstallment::factory()->for($agreement, 'agreement')->create([
-        'amount' => '600.00',
-        'currency' => Currency::Usd,
-        'scheduled_date' => '2027-09-01',
-    ]);
-
-    $page = agreementRegister();
-    expect($page->instance()->agreementYearOptions)->toContain(2027);
-
-    $page->set('year', '2027');
-    $row = $page->instance()->rows->sole();
-
-    expect($row->id)->toBe($agreement->id)
-        ->and((float) $row->money_due_in_year)->toBe(600.0)
-        ->and($row->money_next_due)->toBe('2027-09-01');
-
-    $page->set('figures', 'year')
-        ->set('view', 'overview')
-        ->assertSeeHtml('data-installment-payment="installment-'.$installment->id.'"')
-        ->assertSee(route('projects.show', $locations->last()), false);
-
-    expect($page->instance()->calendar['inflow']['USD']['months']['2027-09']['pending'])->toBe(600.0);
-});
-
-test('the calendar forecasts the unpaid balance on the installment date', function () {
-    $agreement = DonorProposal::factory()->create(['budget' => '600.00', 'currency' => Currency::Usd]);
-    $installment = FundingAgreementInstallment::factory()->for($agreement, 'agreement')->create([
-        'amount' => '600.00',
-        'currency' => Currency::Usd,
-        'scheduled_date' => '2026-09-01',
-    ]);
-    registerTranche($agreement, ['payment_amount' => '200.00', 'scheduled_date' => '2026-06-01', 'transfer_date' => '2026-06-01', 'installment_id' => $installment->id]);
-    registerTranche($agreement, ['payment_amount' => '300.00', 'scheduled_date' => '2026-08-01', 'installment_id' => $installment->id]);
-
-    $page = agreementRegister()->set('view', 'overview');
-    $forecast = $page->instance()->calendar['inflow']['USD']['months'];
-
-    expect($forecast['2026-09']['pending'])->toBe(400.0)
-        ->and($forecast)->not->toHaveKey('2026-08')
-        ->and($page->instance()->ledger->sole())->toMatchArray(['upcoming' => 400.0, 'inTransit' => 200.0]);
 });

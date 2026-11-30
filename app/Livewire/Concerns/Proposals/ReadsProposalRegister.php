@@ -181,7 +181,6 @@ trait ReadsProposalRegister
             $relations['donorProposals.transfers'] = fn ($query) => $query
                 ->select(['id', 'donor_proposal_id', 'ar_status', 'payment_amount', 'amount_transfered_currency', 'net_amount_received', 'amount_received_currency', 'scheduled_date', 'transfer_date'])
                 ->when(! $canTransfers, fn ($query) => $query->whereRaw('1 = 0'));
-            $relations['donorProposals.installments'] = fn ($query) => $query->select(['id', 'funding_agreement_id', 'sequence', 'amount', 'currency']);
         }
 
         return $this->filteredQuery()

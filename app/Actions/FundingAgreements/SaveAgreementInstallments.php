@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace App\Actions\FundingAgreements;
 
+use App\Jobs\GenerateExpectedTransfersJob;
 use App\Models\DonorProposal;
 use App\Models\FundingAgreementInstallment;
-use App\Models\TransfersTracking;
 use App\Notifications\ActivityRecorder;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
@@ -19,26 +19,18 @@ use Throwable;
  * Replace an agreement's installment schedule (contracts.md §6, D-31).
  *
  * The schedule is matched to what is stored by `sequence`. A new sequence adds
- * an installment; a sequence that is gone is removed, unless a transfer was
- * already recorded against it. A date outside the proposal term, or a total
- * that differs from the budget, is a warning the form shows, never a refusal
- * (financial manager, 2026-11-30).
+ * an installment and, once the generator runs, one expected transfer. A
+ * sequence that is gone is removed with its generated transfer, unless Finance
+ * already recorded something on it. Existing installments keep their
+ * generated rows untouched, and manual transfers are never looked at.
  */
 final class SaveAgreementInstallments
 {
     /** funding_agreement_installments.amount is DECIMAL(14,2). */
     public const MAX_AMOUNT = 999999999999.99;
 
-    /** Added to a kept row's sequence while the schedule is renumbered, clear of the unique pair. */
-    private const SEQUENCE_PARKING = 30000;
-
     /**
-     * A row carrying the `id` of a stored installment updates that installment
-     * wherever it now sits, so the transfers recorded against it follow it; a
-     * row with a null `id` is new. When no row carries an `id` key at all, the
-     * schedule is matched by `sequence` instead.
-     *
-     * @param  list<array{id?: int|string|null, sequence: int, amount: string, currency: string, scheduled_date: string}>  $installments
+     * @param  list<array{sequence: int, amount: string, currency: string, scheduled_date: string}>  $installments
      *
      * @throws ValidationException
      */
@@ -48,58 +40,29 @@ final class SaveAgreementInstallments
 
         DB::transaction(function () use ($agreement, $installments): void {
             $locked = DonorProposal::query()
+                ->with('proposal:id,planned_date_begin,planned_date_end,actual_date_begin,actual_date_end,extended_date_end')
                 ->lockForUpdate()
                 ->findOrFail($agreement->id);
 
             $rows = $this->validated($locked, $installments);
-            $stored = $locked->installments()->lockForUpdate()->get();
-            $matchesById = collect($installments)->contains(fn (array $row): bool => array_key_exists('id', $row));
-
-            /** @var array<int, FundingAgreementInstallment|null> $claimed */
-            $claimed = [];
-            $keptIds = [];
-
-            foreach ($rows as $sequence => $row) {
-                $match = $matchesById
-                    ? ($row['id'] === null ? null : $stored->firstWhere('id', $row['id']))
-                    : $stored->firstWhere('sequence', $sequence);
-
-                if (($matchesById && $row['id'] !== null && $match === null) || ($match !== null && isset($keptIds[$match->id]))) {
-                    throw ValidationException::withMessages(['installments' => __('funding_agreements.installment_sequence_invalid')]);
-                }
-
-                $claimed[$sequence] = $match;
-
-                if ($match !== null) {
-                    $keptIds[$match->id] = true;
-                }
-            }
-
-            $removed = $stored->reject(fn (FundingAgreementInstallment $installment): bool => isset($keptIds[$installment->id]));
+            $stored = $locked->installments()->with('transfer')->get()->keyBy('sequence');
+            $removed = $stored->diffKeys($rows);
 
             $this->guardRemovals($removed);
 
             foreach ($removed as $installment) {
+                $installment->transfer?->delete();
                 $installment->delete();
             }
 
-            // Park every kept row first, so moving one into a sequence another
-            // still holds never trips the (agreement, sequence) unique pair.
-            foreach (array_filter($claimed) as $installment) {
-                $installment->forceFill(['sequence' => $installment->sequence + self::SEQUENCE_PARKING])->save();
-            }
-
             foreach ($rows as $sequence => $row) {
-                $installment = $claimed[$sequence] ?? new FundingAgreementInstallment(['funding_agreement_id' => $locked->id]);
-                $installment->fill([
-                    'sequence' => $sequence,
-                    'amount' => $row['amount'],
-                    'currency' => $row['currency'],
-                    'scheduled_date' => $row['scheduled_date'],
-                ])->save();
+                $installment = $stored->get($sequence) ?? new FundingAgreementInstallment(['funding_agreement_id' => $locked->id, 'sequence' => $sequence]);
+                $installment->fill($row)->save();
             }
 
             app(ActivityRecorder::class)->record($locked, 'donor_proposal.updated', [], ['field' => 'installments', 'count' => count($rows)], notify: false);
+
+            GenerateExpectedTransfersJob::dispatch($locked->id)->afterCommit();
         });
     }
 
@@ -134,7 +97,7 @@ final class SaveAgreementInstallments
      * Every rule of the schedule, applied before anything is written.
      *
      * @param  list<array<string, mixed>>  $installments
-     * @return array<int, array{id: int|null, amount: string, currency: string, scheduled_date: string}> sequence => columns
+     * @return array<int, array{amount: string, currency: string, scheduled_date: string}> sequence => columns
      *
      * @throws ValidationException
      */
@@ -143,6 +106,11 @@ final class SaveAgreementInstallments
         if ($installments === []) {
             throw ValidationException::withMessages(['installments' => __('funding_agreements.installments_required')]);
         }
+
+        // The term is the proposal's: actual dates once approved, else the planned ones.
+        $proposal = $agreement->proposal;
+        $termStart = $proposal->actual_date_begin ?? $proposal->planned_date_begin;
+        $termEnd = $proposal->effectiveDateEnd() ?? $proposal->planned_date_end;
 
         $errors = [];
         $rows = [];
@@ -166,10 +134,11 @@ final class SaveAgreementInstallments
 
             if ($date === null) {
                 $errors["installments.{$index}.scheduled_date"] = __('funding_agreements.installment_date_invalid');
+            } elseif ($date->lt($termStart) || $date->gt($termEnd)) {
+                $errors["installments.{$index}.scheduled_date"] = __('funding_agreements.installment_outside_term');
             }
 
             $rows[$index + 1] = [
-                'id' => isset($input['id']) && $input['id'] !== '' ? (int) $input['id'] : null,
                 'amount' => is_numeric($amount) ? number_format((float) $amount, 2, '.', '') : '0.00',
                 'currency' => (string) ($input['currency'] ?? ''),
                 'scheduled_date' => $date?->toDateString() ?? '',
@@ -199,7 +168,7 @@ final class SaveAgreementInstallments
     }
 
     /**
-     * An installment that a transfer already pays cannot be removed.
+     * A removed installment whose transfer Finance already filled in stays.
      *
      * @param  Collection<int, FundingAgreementInstallment>  $removed
      *
@@ -207,21 +176,12 @@ final class SaveAgreementInstallments
      */
     private function guardRemovals(Collection $removed): void
     {
-        if ($removed->isEmpty()) {
-            return;
-        }
-
-        $paidInstallments = TransfersTracking::query()
-            ->whereIn('installment_id', $removed->pluck('id'))
-            ->lockForUpdate()
-            ->pluck('installment_id')
-            ->flip();
-        $blocked = $removed->first(fn (FundingAgreementInstallment $installment): bool => $paidInstallments->has($installment->id));
-
-        if ($blocked !== null) {
-            throw ValidationException::withMessages([
-                'installments' => __('funding_agreements.installment_has_transfer_data', ['sequence' => $blocked->sequence]),
-            ]);
+        foreach ($removed as $installment) {
+            if ($installment->transfer?->hasActualData()) {
+                throw ValidationException::withMessages([
+                    'installments' => __('funding_agreements.installment_has_transfer_data', ['sequence' => $installment->sequence]),
+                ]);
+            }
         }
     }
 }

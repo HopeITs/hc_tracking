@@ -312,7 +312,7 @@ return [
         'full' => 'Fully received',
         'partly' => 'Partly received',
         'none' => 'Nothing yet',
-        'overdue' => 'Overdue transfer',
+        'overdue' => 'Overdue tranche',
     ],
     'tranche_state' => [
         'late' => 'Late since :date',
@@ -406,7 +406,7 @@ return [
         ],
         'coming' => [
             'title' => 'My agenda',
-            'description' => 'Every dated thing that involves you — your tasks, report deadlines, transfers — by day, with a 14-day load strip.',
+            'description' => 'Every dated thing that involves you — your tasks, report deadlines, tranches — by day, with a 14-day load strip.',
             'empty' => 'Nothing has a date in the next six weeks.',
             'locked' => 'Your role does not open the calendar.',
         ],

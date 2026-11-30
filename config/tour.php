@@ -70,8 +70,8 @@ return [
             ['id' => 'ledger', 'targets' => ['[data-ledger-row]']],
         ],
         'funding-agreements.show' => [
-            ['id' => 'installments', 'targets' => ['[data-installments]']],
-            ['id' => 'transfers', 'targets' => ['[data-transfers]']],
+            ['id' => 'tranches', 'targets' => ['[data-tranches]']],
+            ['id' => 'trace', 'targets' => ['[data-trace]']],
         ],
         'transfers.index' => [
             ['id' => 'figures', 'targets' => ['[data-ledger-figure]'], 'union' => true],

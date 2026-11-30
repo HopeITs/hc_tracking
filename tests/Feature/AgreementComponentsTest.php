@@ -36,7 +36,6 @@ function componentAgreement(): DonorProposal
         'ar_status' => ArStatus::Pending,
     ]);
     DonorReport::factory()->create(['donor_proposal_id' => $agreement->id, 'due_on' => now()->subDays(2)->toDateString()]);
-    scheduleInstallmentsForTransfers($agreement);
 
     return DonorProposal::query()
         ->select('donor_proposal.*')

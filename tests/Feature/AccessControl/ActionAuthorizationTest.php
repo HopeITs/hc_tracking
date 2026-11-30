@@ -41,6 +41,21 @@ function callerAuthorizedActions(): array
 }
 
 /**
+ * Actions that run as the system, from a queue, with no signed-in user. They
+ * take ids from an already-authorized event or job, re-read every row and
+ * record their activity with the system actor, so they have no Gate to call.
+ * GenerateExpectedTransfersTest proves each one works with nobody signed in.
+ *
+ * @return list<string>
+ */
+function systemActions(): array
+{
+    return [
+        'FundingAgreements/GenerateExpectedTransfers.php', // T09: queued, after FundingAgreementRecorded / SaveAgreementInstallments
+    ];
+}
+
+/**
  * Actions that refuse with a value instead of a 403: they check with
  * Gate::denies() and return false, so the caller can quietly undo a gesture.
  * The test below keeps each one honest: it must still call Gate::denies().
@@ -56,7 +71,7 @@ function softRefusalActions(): array
 
 it('authorizes inside every sensitive action', function (string $directory) {
     $files = File::files(app_path("Actions/{$directory}"));
-    $stubs = [...lifecycleActionStubs(), ...array_keys(callerAuthorizedActions()), ...softRefusalActions()];
+    $stubs = [...lifecycleActionStubs(), ...systemActions(), ...array_keys(callerAuthorizedActions()), ...softRefusalActions()];
 
     expect($files)->not->toBeEmpty();
 
@@ -70,6 +85,12 @@ it('authorizes inside every sensitive action', function (string $directory) {
         expect(File::get($file->getPathname()))->toMatch('/Gate::(forUser\([^)]*\)->)?authorize\(/');
     }
 })->with(['Reports', 'Transfers', 'Donors', 'FundingAgreements', 'Tasks', 'Locations', 'Proposals', 'IndicatorLibrary', 'ReportTemplates', 'DonorReports']);
+
+it('exempts only queued system actions that never read the signed-in user', function (string $action) {
+    $source = File::get(app_path("Actions/{$action}"));
+
+    expect($source)->not->toContain('Auth::')->not->toContain('auth()')->not->toContain('Gate::');
+})->with(systemActions());
 
 it('exempts a caller-authorized action only while every caller authorizes', function () {
     foreach (callerAuthorizedActions() as $action => $callers) {

@@ -7,8 +7,8 @@ namespace App\Livewire\Concerns\FundingAgreements;
 use App\Enums\ArStatus;
 use App\Enums\Currency;
 use App\Models\DonorProposal;
-use App\Models\FundingAgreementInstallment;
 use App\Models\Strategy;
+use App\Models\TransfersTracking;
 use App\Support\AgreementHealth;
 use App\Support\AgreementMoney;
 use App\Support\Like;
@@ -52,7 +52,7 @@ trait ReadsAgreementRegister
      * The three states as a sortable rank, reading the counts registerQuery()
      * selects: 0 wants a person, 1 is running, 2 has not started.
      */
-    private const URGENCY_RANK_SQL = '(case when late_installments_count > 0 or late_transfers_count > 0 or failed_transfers_count > 0 or overdue_reports_count > 0 then 0 when installments_count > 0 or transfers_count > 0 then 1 else 2 end)';
+    private const URGENCY_RANK_SQL = '(case when late_transfers_count > 0 or failed_transfers_count > 0 or overdue_reports_count > 0 then 0 when coalesce(money.m_tranches, 0) > 0 then 1 else 2 end)';
 
     /**
      * Agreements matching every active filter.
@@ -97,21 +97,17 @@ trait ReadsAgreementRegister
         return match ($health) {
             AgreementHealth::ATTENTION => $query->where(fn (Builder $query) => $this->whereNeedsAttention($query)),
             AgreementHealth::MOVING => $query
-                ->where(fn (Builder $query) => $query->has('installments')->orHas('transfers'))
+                ->has('transfers')
                 ->whereNot(fn (Builder $query) => $this->whereNeedsAttention($query)),
-            AgreementHealth::NOT_STARTED => $query
-                ->doesntHave('installments')
-                ->doesntHave('transfers')
-                ->whereNot(fn (Builder $query) => $this->whereNeedsAttention($query)),
+            AgreementHealth::NOT_STARTED => $query->doesntHave('transfers'),
             default => $query,
         };
     }
 
     /**
-     * The one definition of "wants a person today": a late installment (not
-     * fully paid from the day after its date), a transfer past its date and
-     * unsent, a transfer that failed, or an unsubmitted donor report past its
-     * due date. AgreementHealth::needsAttention() reads the same four
+     * The one definition of "wants a person today": a tranche past its date
+     * and unsent, a tranche that failed, or an unsubmitted donor report past
+     * its due date. AgreementHealth::needsAttention() reads the same three
      * facts off the selected counts.
      *
      * @param  Builder<DonorProposal>  $query
@@ -130,8 +126,7 @@ trait ReadsAgreementRegister
                     ->whereDate('scheduled_date', '<', $today))))
             ->orWhereHas('reports', fn (Builder $query) => $query
                 ->whereNull('submitted_on')
-                ->whereDate('due_on', '<', $today))
-            ->orWhereHas('installments', fn (Builder $query) => $query->late());
+                ->whereDate('due_on', '<', $today));
     }
 
     /**
@@ -151,7 +146,8 @@ trait ReadsAgreementRegister
     }
 
     /**
-     * The counts used by the status word alongside overdue_reports_count.
+     * The two counts a row's status word is read from, alongside the
+     * overdue_reports_count every register query already selects.
      *
      * @param  Builder<DonorProposal>  $query
      * @return Builder<DonorProposal>
@@ -161,15 +157,12 @@ trait ReadsAgreementRegister
         $today = CarbonImmutable::today()->toDateString();
 
         return $query->withCount([
-            'installments',
-            'transfers',
             'transfers as late_transfers_count' => fn (Builder $query) => $query
                 ->where('ar_status', ArStatus::Pending)
                 ->whereNull('transfer_date')
                 ->whereDate('scheduled_date', '<', $today),
             'transfers as failed_transfers_count' => fn (Builder $query) => $query
                 ->where('ar_status', ArStatus::Failed),
-            'installments as late_installments_count' => fn (Builder $query) => $query->late(),
         ]);
     }
 
@@ -189,26 +182,19 @@ trait ReadsAgreementRegister
         $sameCurrencyTotal = fn (string $condition): string => 'donor_proposal.budget > (select coalesce(sum(t.payment_amount), 0) from transfers_tracking t where t.donor_proposal_id = donor_proposal.id and t.amount_transfered_currency = donor_proposal.currency'.$condition.')';
 
         return match ($stage) {
-            'overdue' => $query->where(fn (Builder $query) => $query
-                ->whereHas('installments', fn (Builder $query) => $query->late()->whereColumn('currency', 'donor_proposal.currency'))
-                ->orWhereHas('transfers', fn (Builder $query) => $query
-                    ->where('ar_status', ArStatus::Pending)
-                    ->whereNull('installment_id')
-                    ->whereNull('transfer_date')
-                    ->whereDate('scheduled_date', '<', $today))),
-            'upcoming' => $query->where(fn (Builder $query) => $query
-                ->whereHas('installments', fn (Builder $query) => $query->unpaid()->whereColumn('currency', 'donor_proposal.currency')->whereDate('scheduled_date', '>=', $today))
-                ->orWhereHas('transfers', fn (Builder $query) => $query
-                    ->where('ar_status', ArStatus::Pending)
-                    ->whereNull('installment_id')
-                    ->whereNull('transfer_date')
-                    ->where(fn (Builder $query) => $query->whereDate('scheduled_date', '>=', $today)->orWhereNull('scheduled_date')))),
+            'overdue' => $query->whereHas('transfers', fn (Builder $query) => $query
+                ->where('ar_status', ArStatus::Pending)
+                ->whereNull('transfer_date')
+                ->whereDate('scheduled_date', '<', $today)),
+            'upcoming' => $query->whereHas('transfers', fn (Builder $query) => $query
+                ->where('ar_status', ArStatus::Pending)
+                ->whereNull('transfer_date')
+                ->where(fn (Builder $query) => $query->whereDate('scheduled_date', '>=', $today)->orWhereNull('scheduled_date'))),
             'in_transit' => $query->whereHas('transfers', fn (Builder $query) => $query
                 ->where('ar_status', ArStatus::Pending)
                 ->whereNotNull('transfer_date')),
             'failed' => $query->whereHas('transfers', fn (Builder $query) => $query->where('ar_status', ArStatus::Failed)),
-            // Not fully scheduled: the installments do not cover the budget yet.
-            'unscheduled' => $query->whereRaw(AgreementMoney::notFullyScheduledSql()),
+            'unscheduled' => $query->whereRaw($sameCurrencyTotal('')),
             'received' => $query->where('budget', '>', 0)->whereRaw('not '.$sameCurrencyTotal(" and t.ar_status = '".ArStatus::Received->value."'")),
             default => $query,
         };
@@ -234,8 +220,8 @@ trait ReadsAgreementRegister
     }
 
     /**
-     * Keep agreements with installments due or transfers scheduled in the
-     * chosen year. Lifetime figures also include money received that year.
+     * Keep only agreements with money in the chosen year: a tranche due in it
+     * or, while the lifetime figures are shown, one that landed in it.
      *
      * @param  Builder<DonorProposal>  $query
      * @return Builder<DonorProposal>
@@ -245,31 +231,15 @@ trait ReadsAgreementRegister
         $bounds = AgreementMoney::yearBounds($this->selectedYear());
         $yearOnly = $this->yearOnly();
 
-        return $query->where(fn (Builder $query) => $query
-            ->whereHas('installments', fn (Builder $query) => $query->whereBetween('scheduled_date', $bounds))
-            ->orWhereHas('transfers', fn (Builder $query) => $query->where(fn (Builder $query) => $query
-                ->whereBetween('scheduled_date', $bounds)
-                ->when(! $yearOnly, fn (Builder $query) => $query->orWhere(fn (Builder $query) => $query
-                    ->where('ar_status', ArStatus::Received)
-                    ->whereBetween('receive_date', $bounds))))));
-    }
-
-    /** @return list<int> */
-    #[Computed]
-    public function agreementYearOptions(): array
-    {
-        return array_values(FundingAgreementInstallment::query()->toBase()
-            ->selectRaw('distinct year(scheduled_date) as y')
-            ->pluck('y')
-            ->map(fn ($year): int => (int) $year)
-            ->merge($this->yearOptions)
-            ->unique()
-            ->sortDesc()
-            ->all());
+        return $query->whereHas('transfers', fn (Builder $query) => $query->where(fn (Builder $query) => $query
+            ->whereBetween('scheduled_date', $bounds)
+            ->when(! $yearOnly, fn (Builder $query) => $query->orWhere(fn (Builder $query) => $query
+                ->where('ar_status', ArStatus::Received)
+                ->whereBetween('receive_date', $bounds)))));
     }
 
     /**
-     * The visible page, most urgent first: the earliest unpaid installment leads,
+     * The visible page, most urgent first: the earliest unsent tranche leads,
      * so anything overdue sits at the top.
      *
      * @return LengthAwarePaginator<int, DonorProposal>
@@ -280,9 +250,16 @@ trait ReadsAgreementRegister
         $today = CarbonImmutable::today()->toDateString();
 
         $query = $this->filteredQuery()
-            ->select(['donor_proposal.id', 'donor_proposal.donor_id', 'donor_proposal.proposal_id', 'donor_proposal.slug', 'donor_proposal.budget', 'donor_proposal.currency', 'donor_proposal.external_project_number', 'donor_proposal.updated_at'])
-            ->joinMoney($this->selectedYear(), $this->yearOnly())
-            ->selectRaw(AgreementMoney::NEXT_DUE_SQL.' as next_due')
+            ->select(['id', 'donor_id', 'proposal_id', 'budget', 'currency', 'external_project_number', 'updated_at'])
+            ->addSelect(['next_due' => TransfersTracking::query()
+                ->select('scheduled_date')
+                ->whereColumn('transfers_tracking.donor_proposal_id', 'donor_proposal.id')
+                ->where('ar_status', ArStatus::Pending)
+                ->whereNull('transfer_date')
+                ->whereNotNull('scheduled_date')
+                ->orderBy('scheduled_date')
+                ->limit(1),
+            ])
             ->with([
                 'donor:id,name',
                 'proposal:id,name,internal_project_number,status',
@@ -291,12 +268,10 @@ trait ReadsAgreementRegister
                 'proposal.locations.city:id,name_en,name_ar',
                 'proposal.locations.centers',
                 'transfers' => fn ($query) => $query
-                    ->select(['id', 'donor_proposal_id', 'account_id', 'installment_id', 'payment_amount', 'amount_transfered_currency', 'scheduled_date', 'transfer_date', 'fees', 'fees_currency', 'amount_received', 'net_amount_received', 'amount_received_currency', 'receive_date', 'ar_status'])
+                    ->select(['id', 'donor_proposal_id', 'account_id', 'payment_amount', 'amount_transfered_currency', 'scheduled_date', 'transfer_date', 'fees', 'fees_currency', 'amount_received', 'net_amount_received', 'amount_received_currency', 'receive_date', 'ar_status'])
                     ->orderByRaw('scheduled_date is null, scheduled_date')
                     ->orderBy('id'),
                 'transfers.account:id,account_name',
-                'installments:id,funding_agreement_id,sequence,amount,currency,scheduled_date',
-                'installments.transfers:id,installment_id,payment_amount,amount_transfered_currency,ar_status,transfer_date',
             ])
             ->withCount(['reports as overdue_reports_count' => fn (Builder $query) => $query
                 ->whereNull('submitted_on')
@@ -383,8 +358,8 @@ trait ReadsAgreementRegister
             // Not a column heading: the opening order, what needs a person first.
             'urgency' => ['dir' => 'asc', 'order' => [
                 self::URGENCY_RANK_SQL.' {dir}',
-                AgreementMoney::NEXT_DUE_SQL.' is null',
-                AgreementMoney::NEXT_DUE_SQL.' asc',
+                'money.m_next_due is null',
+                'money.m_next_due asc',
                 'donors.name asc',
                 $lastById,
             ]],
@@ -394,17 +369,18 @@ trait ReadsAgreementRegister
             // share, so each sorts by the figure it prints.
             'amount' => $money('donor_proposal.budget'),
             'received_share' => $money($sum('m_received')),
-            'scheduled' => $money(AgreementMoney::SCHEDULED_SQL),
+            'scheduled' => $money($sum('m_scheduled')),
             'received' => $money($sum('m_received')),
             'percent' => ['dir' => 'desc', 'order' => ["(case when donor_proposal.budget > 0 then {$sum('m_received')} / donor_proposal.budget else 0 end) {dir}", $lastById]],
-            'due_in_year' => $money(AgreementMoney::DUE_IN_YEAR_SQL),
+            'due_in_year' => $money($sum('m_due_in_year')),
             'received_in_year' => $money($sum('m_received_in_year')),
             'in_transit' => $money($sum('m_in_transit')),
             'overdue' => $money($sum('m_overdue')),
             'failed' => $money($sum('m_failed')),
             'unscheduled' => $money(AgreementMoney::UNSCHEDULED_SQL),
             'outstanding' => $money(AgreementMoney::OUTSTANDING_SQL),
-            'next_due' => ['dir' => 'asc', 'order' => [AgreementMoney::NEXT_DUE_SQL.' is null', AgreementMoney::NEXT_DUE_SQL.' {dir}', $lastById]],
+            // The earliest unsent tranche leads, so anything overdue sits at the top.
+            'next_due' => ['dir' => 'asc', 'order' => ['money.m_next_due is null', 'money.m_next_due {dir}', $lastById]],
             'tranches' => ['dir' => 'desc', 'order' => ["{$sum('m_tranches')} {dir}", $lastById]],
         ];
     }

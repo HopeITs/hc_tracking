@@ -7,15 +7,14 @@ namespace App\Livewire\Concerns\FundingAgreements;
 use App\Enums\ArStatus;
 use App\Models\DonorProposal;
 use App\Models\DonorReport;
-use App\Models\FundingAgreementInstallment;
 use App\Models\TransfersTracking;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
 
 /**
- * What needs chasing on funding-agreements/show: late installments, failed
- * and stranded transfers, reports coming due, a donor gone quiet, the term running out.
+ * What needs chasing on funding-agreements/show: late, failed and stranded
+ * tranches, reports coming due, a donor gone quiet, the term running out.
  *
  * Used by funding-agreements/show only. The page provides the #[Computed]
  * agreement() and transfers(); money, journeys and term come from
@@ -27,7 +26,6 @@ use Livewire\Attributes\Computed;
  * @property-read list<array{transfer: TransfersTracking, number: int, state: string, foreign: bool, stops: list<array{key: string, label: string, detail: string|null, state: string}>, timing: string|null, timingAlarm: bool, left: float|null}> $journeys  #[Computed] journeys()
  * @property-read array{begin: CarbonImmutable|null, end: CarbonImmutable|null, day: int, days: int, percent: float, phase: string} $term  #[Computed] term()
  * @property-read Collection<int, DonorReport> $reports  #[Computed] reports()
- * @property-read array{scheduled: float, unscheduled: float, overScheduled: float, late: list<FundingAgreementInstallment>, lateLeft: float, next: FundingAgreementInstallment|null, counts: array<string, int>} $schedule  #[Computed] schedule()
  */
 trait ReadsAgreementAttention
 {
@@ -53,24 +51,10 @@ trait ReadsAgreementAttention
         $donor = $this->agreement->donor;
         $items = [];
 
-        // An installment not fully paid by the day after its date is late (financial manager, 2026-11-30).
-        foreach ($this->schedule['late'] as $installment) {
-            $items[] = [
-                'key' => 'installment-late-'.$installment->id,
-                'text' => __('funding_agreements.attention_installment_late', [
-                    'number' => $installment->sequence,
-                    'amount' => number_format($installment->remainingAmount(), 2),
-                    'currency' => $installment->currency->value,
-                    'date' => $installment->scheduled_date->translatedFormat(__('formats.date')),
-                ]),
-                'critical' => true,
-            ];
-        }
-
         foreach ($this->journeys as $journey) {
             $transfer = $journey['transfer'];
 
-            if ($journey['state'] === 'late' && $transfer->installment_id === null) {
+            if ($journey['state'] === 'late') {
                 $items[] = [
                     'key' => 'late-'.$transfer->id,
                     'text' => __('funding_agreements.attention_late', [
@@ -194,18 +178,18 @@ trait ReadsAgreementAttention
             ];
         }
 
-        if ($this->schedule['unscheduled'] > 0.0) {
+        if ($money['unscheduled'] > 0.0) {
             $items[] = [
                 'key' => 'unscheduled',
-                'text' => __('funding_agreements.attention_unscheduled', ['amount' => number_format($this->schedule['unscheduled'], 2), 'currency' => $currency]),
+                'text' => __('funding_agreements.attention_unscheduled', ['amount' => number_format($money['unscheduled'], 2), 'currency' => $currency]),
                 'critical' => false,
             ];
         }
 
-        if ($this->schedule['overScheduled'] > 0.0) {
+        if ($money['overScheduled'] > 0.0) {
             $items[] = [
                 'key' => 'over-scheduled',
-                'text' => __('funding_agreements.attention_over_scheduled', ['amount' => number_format($this->schedule['overScheduled'], 2), 'currency' => $currency]),
+                'text' => __('funding_agreements.attention_over_scheduled', ['amount' => number_format($money['overScheduled'], 2), 'currency' => $currency]),
                 'critical' => false,
             ];
         }

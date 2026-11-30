@@ -1,11 +1,11 @@
-        {{-- What the donor is owed back: every report, by when, and whether it went out. Collapsed by default. --}}
-        <x-ui.panel as="section" :clip="false" aria-labelledby="reports-heading" data-donor-reports data-tour="agreement-donor-reports" x-data="{ open: false }">
-            <div class="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                <button type="button" class="flex min-h-10 min-w-0 items-center gap-2 text-start" x-on:click="open = ! open" x-bind:aria-expanded="open.toString()" aria-controls="donor-reports-body" data-reports-toggle>
-                    <flux:icon.chevron-right variant="micro" class="size-4 shrink-0 transition-transform rtl:-scale-x-100 {{ $mutedText }}" x-bind:class="open && 'rotate-90'" />
-                    <h2 id="reports-heading" class="text-lg font-bold tracking-tight {{ $inkText }}">{{ __('funding_agreements.donor_reports') }}</h2>
-                    <span class="inline-flex min-w-6 items-center justify-center rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-semibold tabular-nums text-secondary-dark dark:bg-surface-2 dark:text-ink">{{ $this->reports->count() }}</span>
-                </button>
+        {{-- What the donor is owed back: every report, by when, and whether it went out. --}}
+        <section class="mt-10 min-w-0 border-t pt-8 {{ $hairline }}" aria-labelledby="reports-heading" data-donor-reports data-tour="agreement-donor-reports">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2">
+                <h2 id="reports-heading" class="text-xl font-bold tracking-tight {{ $inkText }}">
+                    {{ __('funding_agreements.donor_reports') }}
+                    <span class="ms-1 text-base font-semibold tabular-nums {{ $mutedText }}">{{ $this->reports->count() }}</span>
+                </h2>
+                <x-proposals.partner-note :partner="$proposal->mainPartner" for="reports" class="w-full text-sm" />
                 <div class="flex flex-wrap items-center gap-2">
                     @can('reports.aggregate')
                         <x-ui.button size="sm" icon="document-chart-bar" class="min-h-10 touch-manipulation" :href="route('donor-reports.compose', ['proposal' => $agreement->proposal_id])" wire:navigate data-test="compose-donor-report">{{ __('donor_reports.compose_report') }}</x-ui.button>
@@ -16,12 +16,10 @@
                 </div>
             </div>
 
-            <div id="donor-reports-body" x-show="open" x-cloak class="border-t border-panel-border p-2">
-            <x-proposals.partner-note :partner="$proposal->mainPartner" for="reports" class="px-3 pt-2 text-sm" />
             @if ($this->reports->isEmpty())
-                <p class="p-3 text-sm {{ $mutedText }}">{{ __('funding_agreements.no_donor_reports_yet') }}</p>
+                <p class="mt-4 text-sm {{ $mutedText }}">{{ __('funding_agreements.no_donor_reports_yet') }}</p>
             @else
-                <x-funding.register size="sm" :caption="__('funding_agreements.donor_reports')">
+                <x-funding.register class="mt-4" size="sm" :caption="__('funding_agreements.donor_reports')">
                     <x-slot:head>
                         <x-funding.register.th>{{ __('funding_agreements.report_title') }}</x-funding.register.th>
                         <x-funding.register.th>{{ __('common.type') }}</x-funding.register.th>
@@ -104,5 +102,4 @@
                     @endforeach
                 </x-funding.register>
             @endif
-            </div>
-        </x-ui.panel>
+        </section>

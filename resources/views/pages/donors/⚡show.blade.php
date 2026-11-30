@@ -89,7 +89,7 @@ new #[Layout('layouts::desk'), Title('titles.donor')] class extends Component {
             $transfer->account?->account_name,
         ));
 
-        return CsvExport::download('donor-transfers-'.CarbonImmutable::today()->toDateString().'.csv', Tranches::csvHeadings(), $rows);
+        return CsvExport::download('donor-tranches-'.CarbonImmutable::today()->toDateString().'.csv', Tranches::csvHeadings(), $rows);
     }
 
     /**
@@ -432,9 +432,6 @@ new #[Layout('layouts::desk'), Title('titles.donor')] class extends Component {
         :installments="$installments"
         :installments-total="$this->installmentsTotal"
         :installments-differ="$this->installmentsDifferFromBudget"
-        :proposal-info="$showAgreementModal ? $this->agreementProposalInfo : null"
-        :outside-term="$showAgreementModal ? $this->installmentsOutsideTerm : []"
-        :warnings="$showAgreementModal ? $this->installmentWarnings : []"
         :currency-code="$agreementCurrency"
     />
 </section>

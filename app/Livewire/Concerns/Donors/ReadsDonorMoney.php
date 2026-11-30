@@ -68,7 +68,6 @@ trait ReadsDonorMoney
                     ->orderByRaw('coalesce(receive_date, scheduled_date)')
                     ->orderBy('id'),
                 'transfers.account:id,account_name',
-                'installments:id,funding_agreement_id,sequence,amount,currency',
                 // The reports this donor is still owed under each agreement.
                 'reports' => fn ($query) => $query
                     ->select(['id', 'donor_proposal_id', 'title', 'type', 'due_on', 'submitted_on'])
@@ -107,7 +106,8 @@ trait ReadsDonorMoney
      * net recorded counts as nothing landed and is counted in `missingNet`.
      * Money in transit is still due, never overdue. Failed money is its own
      * figure: it was scheduled, so it is not "unscheduled", and it did not
-     * land. Unscheduled is the part of the budget no installment covers yet.
+     * land. Only tranches sent in the agreement's own currency are set against
+     * its budget; unscheduled is the part of the budget no tranche covers yet.
      *
      * @return array{committed: float, received: float, due: float, overdue: float, failed: float, unscheduled: float, missingNet: int}
      */
@@ -141,8 +141,7 @@ trait ReadsDonorMoney
             }
         }
 
-        // Not scheduled is what the installment schedule does not cover yet.
-        $money['unscheduled'] = $agreement->unscheduledInInstallments();
+        $money['unscheduled'] = max(0.0, $committed - $covered);
 
         return $money;
     }

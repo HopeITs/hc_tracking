@@ -1,43 +1,16 @@
 <?php
 
-use App\Enums\ArStatus;
-use App\Enums\Currency;
 use App\Enums\MonthlyReportStatus;
 use App\Enums\TaskStatus;
 use App\Models\Activity;
-use App\Models\DonorProposal;
-use App\Models\FundingAgreementInstallment;
 use App\Models\MonthlyReport;
 use App\Models\Project;
 use App\Models\Task;
-use App\Models\TransfersTracking;
 use Carbon\CarbonImmutable;
 use Livewire\Livewire;
 
 beforeEach(function () {
     $this->travelTo('2026-09-16 09:00:00');
-});
-
-test('the finance agenda shows the outstanding installment once after a partial payment', function () {
-    $finance = userWithRole('Financial', insertHrEmployee());
-    $agreement = DonorProposal::factory()->create(['currency' => Currency::Usd]);
-    $installment = FundingAgreementInstallment::factory()->for($agreement, 'agreement')->create([
-        'amount' => '1000.00', 'currency' => Currency::Usd, 'scheduled_date' => '2026-09-18',
-    ]);
-    $transfer = TransfersTracking::factory()->for($agreement, 'donorProposal')->create([
-        'installment_id' => $installment->id, 'ar_status' => ArStatus::Pending, 'payment_amount' => '250.00',
-        'amount_transfered_currency' => Currency::Usd, 'scheduled_date' => '2026-09-18', 'transfer_date' => '2026-09-15',
-    ]);
-    $unsent = TransfersTracking::factory()->for($agreement, 'donorProposal')->create([
-        'installment_id' => $installment->id, 'ar_status' => ArStatus::Pending, 'payment_amount' => '750.00',
-        'amount_transfered_currency' => Currency::Usd, 'scheduled_date' => '2026-09-18', 'transfer_date' => null,
-    ]);
-
-    $events = Livewire::actingAs($finance)->test('desk.panels.coming', ['size' => 'L'])->instance()->events->keyBy('key');
-
-    expect($events)->toHaveKeys(['installment-'.$installment->id, 'transfer-'.$transfer->id])
-        ->not->toHaveKey('transfer-'.$unsent->id)
-        ->and($events['installment-'.$installment->id]['title'])->toContain('750 USD');
 });
 
 test('my agenda merges my tasks and monthly report deadlines, grouped by when', function () {

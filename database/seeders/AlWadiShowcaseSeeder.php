@@ -440,8 +440,8 @@ class AlWadiShowcaseSeeder extends Seeder
     }
 
     /**
-     * Three installments on each agreement: one paid and received, one paid
-     * and in transit, one still to come with no transfer yet.
+     * Three installments on each agreement and their tranches: one received,
+     * one in transit, one upcoming.
      */
     private function seedFunding(Proposal $proposal): void
     {
@@ -456,11 +456,6 @@ class AlWadiShowcaseSeeder extends Seeder
                     ['funding_agreement_id' => $agreement->id, 'sequence' => $sequence + 1],
                     ['amount' => $amount, 'currency' => $agreement->currency, 'scheduled_date' => $scheduled],
                 );
-
-                // An upcoming installment has no transfer yet: transfers are recorded when money moves.
-                if ($state === 'upcoming') {
-                    continue;
-                }
 
                 $received = $state === 'received' && $accountId !== null;
                 $fees = $received ? round($amount * 0.01, 2) : null;

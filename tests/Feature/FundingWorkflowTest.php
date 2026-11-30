@@ -172,7 +172,6 @@ test('fees, a missing net amount and a failed transfer never turn money back int
     $tranche(['payment_amount' => '400.00', 'receive_date' => CarbonImmutable::today()->subDays(10), 'net_amount_received' => '380.00', 'ar_status' => ArStatus::Received]);
     $tranche(['payment_amount' => '300.00', 'receive_date' => CarbonImmutable::today()->subDays(10), 'net_amount_received' => null, 'ar_status' => ArStatus::Received]);
     $tranche(['payment_amount' => '200.00', 'ar_status' => ArStatus::Failed]);
-    scheduleInstallmentsForTransfers($agreement);
 
     $show = Livewire::actingAs($user)->test('pages::proposals.show', ['proposal' => $agreement->proposal])->instance();
     $index = Livewire::actingAs($user)->test('pages::proposals.index')->instance();
@@ -280,7 +279,6 @@ test('the agreements, donors and proposals tables print the same received, outst
     $tranche(['payment_amount' => '50.00', 'net_amount_received' => '45.00', 'amount_received_currency' => Currency::Eur, 'ar_status' => ArStatus::Received, 'scheduled_date' => '2026-05-15', 'receive_date' => '2026-05-16']);
     $tranche(['payment_amount' => '200.00', 'scheduled_date' => '2026-06-05']);
     $tranche(['payment_amount' => '150.00', 'ar_status' => ArStatus::Failed, 'scheduled_date' => '2026-06-01']);
-    scheduleInstallmentsForTransfers($agreement);
 
     $agreementRow = Livewire::actingAs($user)->test('pages::funding-agreements.index')->instance()->rows->sole();
     $donorRow = Livewire::actingAs($user)->test('pages::donors.index')->instance()->rows->getCollection()->sole();

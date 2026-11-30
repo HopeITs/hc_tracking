@@ -124,7 +124,7 @@ test('the totals strip says when money landed in another currency instead of sho
     $page = accountRegister();
 
     expect($page->instance()->totals->sole()['other_currency'])->toBe(1);
-    $page->assertSee('1 transfer landed in another currency');
+    $page->assertSee('1 tranche landed in another currency');
 });
 
 test('the close dialog names the account it will close', function () {

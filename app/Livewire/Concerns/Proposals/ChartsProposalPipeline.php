@@ -10,7 +10,6 @@ use App\Enums\ProposalStatus;
 use App\Models\DonorProposal;
 use App\Models\Proposal;
 use App\Models\TransfersTracking;
-use App\Support\AgreementMoney;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
@@ -52,11 +51,8 @@ trait ChartsProposalPipeline
 
         $agreements = DonorProposal::query()
             ->whereIn('proposal_id', $ids)
-            ->selectRaw('donor_proposal.currency, sum(budget) as total, count(distinct proposal_id) as proposals')
-            ->when($canTransfers, fn (Builder $query) => $query
-                ->leftJoinSub(AgreementMoney::perAgreementSchedule(), 'schedule', 'schedule.funding_agreement_id', '=', 'donor_proposal.id')
-                ->selectRaw('sum('.AgreementMoney::UNSCHEDULED_SQL.') as unscheduled'))
-            ->groupBy('donor_proposal.currency')
+            ->selectRaw('currency, sum(budget) as total, count(distinct proposal_id) as proposals')
+            ->groupBy('currency')
             ->get()
             ->keyBy(fn (DonorProposal $line): string => $line->currency->value);
         $committed = $agreements->map(fn (DonorProposal $line): float => (float) $line->getAttribute('total'));
@@ -77,6 +73,17 @@ trait ChartsProposalPipeline
             ->get()
             ->keyBy('currency');
 
+        // What the tranches sent in each agreement's own currency already
+        // cover of its budget, whatever became of them: fees, a missing net
+        // amount or a failed transfer never turn money back into unscheduled.
+        $scheduled = ! $canTransfers ? collect() : TransfersTracking::query()
+            ->join('donor_proposal', 'donor_proposal.id', '=', 'transfers_tracking.donor_proposal_id')
+            ->whereIn('donor_proposal.proposal_id', $ids)
+            ->whereColumn('transfers_tracking.amount_transfered_currency', 'donor_proposal.currency')
+            ->selectRaw('donor_proposal.currency as currency, sum(transfers_tracking.payment_amount) as total')
+            ->groupBy('donor_proposal.currency')
+            ->pluck('total', 'currency');
+
         return $committed->keys()
             ->concat($received->keys())
             ->concat($pending->keys())
@@ -84,7 +91,7 @@ trait ChartsProposalPipeline
             ->unique()
             ->sort()
             ->values()
-            ->map(function (string $currency) use ($agreements, $committed, $received, $pending, $canTransfers): array {
+            ->map(function (string $currency) use ($agreements, $committed, $received, $pending, $scheduled): array {
                 $committedTotal = (float) ($committed[$currency] ?? 0);
                 $receivedTotal = (float) ($received[$currency] ?? 0);
                 $pendingTotal = (float) ($pending[$currency]->total ?? 0);
@@ -96,7 +103,7 @@ trait ChartsProposalPipeline
                     'received' => $receivedTotal,
                     'pending' => $pendingTotal,
                     'pendingCount' => (int) ($pending[$currency]->transfers ?? 0),
-                    'unscheduled' => $canTransfers ? (float) ($agreements->get($currency)?->getAttribute('unscheduled') ?? 0) : $committedTotal,
+                    'unscheduled' => max(0, $committedTotal - (float) ($scheduled[$currency] ?? 0)),
                 ];
             });
     }
@@ -301,8 +308,11 @@ trait ChartsProposalPipeline
         return [
             'received' => $receivedHere,
             'pending' => $pendingHere,
-            // Not scheduled is what the installment schedule does not cover yet.
-            'unscheduled' => $agreement->unscheduledInInstallments(),
+            // Every tranche sent in this currency covers part of the budget,
+            // whatever became of it; fees and failures are not "unscheduled".
+            'unscheduled' => max(0, $budget - (float) $agreement->transfers
+                ->filter(fn (TransfersTracking $transfer): bool => $transfer->amount_transfered_currency?->value === $currency)
+                ->sum('payment_amount')),
             'share' => $budget > 0 ? (int) floor($receivedHere / $budget * 100) : 0,
             'otherCurrencies' => $received
                 ->reject(fn (TransfersTracking $transfer): bool => $transfer->amount_received_currency?->value === $currency)

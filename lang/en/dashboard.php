@@ -76,5 +76,4 @@ return [
     'transfer_from' => ':amount :currency from :donor',
     'view_agreements' => 'All agreements',
     'view_proposals' => 'All proposals',
-    'installment_number_due' => 'Installment :number due',
 ];

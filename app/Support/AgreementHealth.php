@@ -10,8 +10,10 @@ use App\Models\DonorProposal;
  * Where an agreement stands as a person reads it: one word per agreement.
  *
  * The three states are disjoint and cover every agreement, so the headline
- * counts always add up to the register's own count. ReadsAgreementRegister
- * applies the same attention and started checks in SQL.
+ * counts always add up to the register's own count. The PHP here and the SQL
+ * in ReadsAgreementRegister::applyHealth() test the same three facts — a late
+ * tranche, a failed tranche, an overdue donor report — so a row's badge and
+ * the filter that selects it can never disagree.
  */
 final class AgreementHealth
 {
@@ -21,7 +23,7 @@ final class AgreementHealth
     /** Money is scheduled and nothing is late: it is running on its own. */
     public const MOVING = 'moving';
 
-    /** Signed, with no installment scheduled or transfer recorded yet. */
+    /** Signed, but no tranche has been scheduled under it yet. */
     public const NOT_STARTED = 'not_started';
 
     /** @var list<string> */
@@ -39,19 +41,16 @@ final class AgreementHealth
             return self::ATTENTION;
         }
 
-        return (int) $agreement->getAttribute('installments_count') > 0 || (int) $agreement->getAttribute('transfers_count') > 0
-            ? self::MOVING
-            : self::NOT_STARTED;
+        return (int) $agreement->getAttribute('money_tranches') > 0 ? self::MOVING : self::NOT_STARTED;
     }
 
     /**
-     * A late installment, a transfer past its date and unsent, a transfer
-     * that failed, or a donor report past its due date and unsubmitted.
+     * A tranche past its date and unsent, a tranche that failed, or a donor
+     * report past its due date and unsubmitted.
      */
     public static function needsAttention(DonorProposal $agreement): bool
     {
-        return (int) $agreement->getAttribute('late_installments_count') > 0
-            || (int) $agreement->getAttribute('late_transfers_count') > 0
+        return (int) $agreement->getAttribute('late_transfers_count') > 0
             || (int) $agreement->getAttribute('failed_transfers_count') > 0
             || (int) $agreement->getAttribute('overdue_reports_count') > 0;
     }

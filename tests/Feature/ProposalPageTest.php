@@ -276,7 +276,7 @@ test('a received tranche with no net amount shows in needs attention only to mon
 
     $financeKeys = collect(proposalPageFor(User::factory()->role('Financial')->create())->instance()->attentionItems)->keyBy('key');
 
-    expect($financeKeys['missing-net']['text'])->toBe('1 received transfer has no net amount recorded')
+    expect($financeKeys['missing-net']['text'])->toBe('1 received tranche has no net amount recorded')
         ->and($financeKeys['missing-net']['cat'])->toBe('money');
 
     $mediaKeys = collect(proposalPageFor(User::factory()->role('Media Team')->create())->instance()->attentionItems)->pluck('key');

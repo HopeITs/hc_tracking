@@ -1,5 +1,5 @@
 {{--
-    The transfer form, rendered by every page that uses App\Livewire\Concerns\ManagesTransferForm.
+    The payment tranche form, rendered by every page that uses App\Livewire\Concerns\ManagesTransferForm.
     Its wire:model bindings resolve against that page's component.
 --}}
 @props([
@@ -7,8 +7,6 @@
     'editing' => false,
     'agreementOptions' => [],
     'accountOptions' => [],
-    'installmentOptions' => [],
-    'agreementChosen' => false,
     'confirmingDelete' => false,
 ])
 
@@ -28,36 +26,13 @@
     :required-note="! $editing"
 >
     @if ($open)
-        <x-ui.form-section :title="__('common.section_details')" :fields="['transferAgreementId', 'transferInstallmentId', 'transferAccountId', 'transferArStatus']">
+        <x-ui.form-section :title="__('common.section_details')" :fields="['transferAgreementId', 'transferAccountId', 'transferArStatus']">
             <div class="grid gap-x-4 gap-y-3 @2xl/modal:grid-cols-2">
                 <x-ui.form-select wire:model.live="transferAgreementId" :label="__('transfers.funding_agreement')" :placeholder="__('transfers.select_an_agreement')" required autofocus class="@2xl/modal:col-span-2">
                     @foreach ($agreementOptions as $agreementOption)
                         <option value="{{ $agreementOption->id }}">{{ $agreementOption->donor->name }} · {{ $agreementOption->proposal->name }} · {{ $agreementOption->proposal->internal_project_number }}@if (filled($agreementOption->external_project_number)) · {{ $agreementOption->external_project_number }}@endif · {{ number_format((float) $agreementOption->budget, 0) }} {{ $agreementOption->currency->value }}</option>
                     @endforeach
                 </x-ui.form-select>
-
-                {{-- Every transfer pays one installment; choosing it fills in the amount, currency and date. --}}
-                @if ($agreementChosen && count($installmentOptions) === 0)
-                    <p class="flex items-start gap-2 rounded-lg border border-status-warn/40 bg-status-warn/10 p-3 text-sm text-secondary-dark dark:text-ink @2xl/modal:col-span-2" role="status" data-no-installments>
-                        <flux:icon.exclamation-triangle variant="micro" class="mt-0.5 size-4 shrink-0 text-status-warn" />
-                        {{ __('transfers.this_agreement_has_no_installments_yet') }}
-                    </p>
-                @else
-                    <x-ui.form-select wire:model.live="transferInstallmentId" :label="__('transfers.installment')" :placeholder="$agreementChosen ? __('transfers.select_an_installment') : __('transfers.choose_the_agreement_first')" :help="__('transfers.installment_fills_the_form')" required :disabled="! $agreementChosen" class="@2xl/modal:col-span-2" data-test="transfer-installment">
-                        @foreach ($installmentOptions as $installmentOption)
-                            @php
-                                $installmentPaid = $installmentOption->paidAmount();
-                                $installmentState = $installmentOption->status();
-                            @endphp
-                            <option value="{{ $installmentOption->id }}">{{ __('transfers.installment_option', [
-                                'number' => $installmentOption->sequence,
-                                'date' => $installmentOption->scheduled_date->translatedFormat(__('formats.date')),
-                                'amount' => number_format((float) $installmentOption->amount, 2),
-                                'currency' => $installmentOption->currency->value,
-                            ]) }} · {{ __('funding_agreements.installment_status_'.$installmentState) }}@if ($installmentPaid > 0 && $installmentState !== 'paid') · {{ __('transfers.installment_paid_so_far', ['amount' => number_format($installmentPaid, 2)]) }}@endif</option>
-                        @endforeach
-                    </x-ui.form-select>
-                @endif
 
                 <x-ui.form-select wire:model="transferAccountId" :label="__('transfers.account')">
                     <option value="">{{ __('transfers.not_yet_assigned') }}</option>

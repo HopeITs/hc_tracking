@@ -5,7 +5,6 @@ use App\Enums\Currency;
 use App\Models\Account;
 use App\Models\Donor;
 use App\Models\DonorProposal;
-use App\Models\FundingAgreementInstallment;
 use App\Models\Proposal;
 use App\Models\TransfersTracking;
 use App\Models\User;
@@ -57,7 +56,6 @@ test('a tranche can be scheduled with no account assigned', function () {
         ->test('pages::transfers.index')
         ->call('openCreateModal')
         ->set('transferAgreementId', (string) $agreement->id)
-        ->set('transferInstallmentId', (string) FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $agreement->id, 'currency' => $agreement->fresh()->currency])->id)
         ->set('transferAccountId', '')
         ->set('paymentAmount', '100000.00')
         ->set('transferredCurrency', Currency::Usd->value)
@@ -80,7 +78,6 @@ test('a pending tranche with no received figures saves those columns as null', f
         ->test('pages::transfers.index')
         ->call('openCreateModal')
         ->set('transferAgreementId', (string) $agreement->id)
-        ->set('transferInstallmentId', (string) FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $agreement->id, 'currency' => $agreement->fresh()->currency])->id)
         ->set('paymentAmount', '100000.00')
         ->set('transferredCurrency', Currency::Usd->value)
         ->set('scheduledDate', '')
@@ -106,7 +103,6 @@ test('the three currency columns are recorded independently', function () {
         ->test('pages::transfers.index')
         ->call('openCreateModal')
         ->set('transferAgreementId', (string) $agreement->id)
-        ->set('transferInstallmentId', (string) FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $agreement->id, 'currency' => $agreement->fresh()->currency])->id)
         ->set('transferAccountId', (string) $account->id)
         ->set('paymentAmount', '100000.00')
         ->set('transferredCurrency', Currency::Usd->value)
@@ -192,7 +188,6 @@ test('choosing an agreement for a new tranche takes its currency', function () {
     Livewire::actingAs($user)->test('pages::transfers.index')
         ->call('openTransferCreate')
         ->set('transferAgreementId', (string) $agreement->id)
-        ->set('transferInstallmentId', (string) FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $agreement->id, 'currency' => $agreement->fresh()->currency])->id)
         ->assertSet('transferredCurrency', 'EUR')
         ->assertSet('feesCurrency', 'EUR')
         ->assertSet('receivedCurrency', 'EUR');
