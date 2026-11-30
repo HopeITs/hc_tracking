@@ -9,6 +9,7 @@ use App\Models\FundingAgreementInstallment;
 use App\Models\Proposal;
 use App\Models\TransfersTracking;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\Event;
@@ -89,12 +90,11 @@ test('an empty schedule is refused', function () {
     }
 });
 
-test('a date outside the agreement term, a wrong currency and a bad amount are refused together', function () {
+test('a wrong currency and a bad amount are refused together', function () {
     $agreement = termAgreement();
     $this->actingAs(userWithRole('Financial'));
 
     $rows = schedule(3);
-    $rows[0]['scheduled_date'] = '2027-03-01';
     $rows[1]['currency'] = 'EUR';
     $rows[2]['amount'] = '0';
 
@@ -102,11 +102,32 @@ test('a date outside the agreement term, a wrong currency and a bad amount are r
         app(SaveAgreementInstallments::class)->handle($agreement, $rows);
         $this->fail('Expected a validation error.');
     } catch (ValidationException $exception) {
-        expect($exception->errors())->toHaveKeys(['installments.0.scheduled_date', 'installments.1.currency', 'installments.2.amount'])
-            ->and($exception->errors()['installments.0.scheduled_date'][0])->toBe(__('funding_agreements.installment_outside_term'));
+        expect($exception->errors())->toHaveKeys(['installments.1.currency', 'installments.2.amount']);
     }
 
     expect(FundingAgreementInstallment::query()->count())->toBe(0);
+});
+
+test('a date outside the proposal term is saved: it is a warning, not a refusal', function () {
+    $agreement = termAgreement();
+    $this->actingAs(userWithRole('Financial'));
+
+    $rows = schedule(2);
+    $rows[0]['scheduled_date'] = '2027-03-01';
+
+    app(SaveAgreementInstallments::class)->handle($agreement, $rows);
+
+    expect($agreement->installments()->where('sequence', 1)->sole()->scheduled_date->toDateString())->toBe('2027-03-01');
+});
+
+test('saving a schedule creates no transfers: transfers are recorded when money moves', function () {
+    $agreement = termAgreement();
+    $this->actingAs(userWithRole('Financial'));
+
+    app(SaveAgreementInstallments::class)->handle($agreement, schedule(3));
+
+    expect($agreement->installments()->count())->toBe(3)
+        ->and(TransfersTracking::query()->count())->toBe(0);
 });
 
 test('the sequence must run 1 to n', function () {
@@ -118,24 +139,25 @@ test('the sequence must run 1 to n', function () {
     expect(fn () => app(SaveAgreementInstallments::class)->handle($agreement, $rows))->toThrow(ValidationException::class);
 });
 
-test('removing an installment deletes its untouched generated transfer', function () {
+test('removing an installment no transfer pays deletes it', function () {
     $agreement = termAgreement();
     $this->actingAs(userWithRole('Financial'));
     app(SaveAgreementInstallments::class)->handle($agreement, schedule(3));
-    expect(TransfersTracking::query()->count())->toBe(3);
 
     app(SaveAgreementInstallments::class)->handle($agreement, schedule(2));
 
-    expect($agreement->installments()->count())->toBe(2)
-        ->and(TransfersTracking::query()->count())->toBe(2);
+    expect($agreement->installments()->count())->toBe(2);
 });
 
-test('removing an installment whose transfer has actual data is refused', function (string $column, mixed $value) {
+test('removing an installment a transfer pays is refused', function () {
     $agreement = termAgreement();
     $this->actingAs(userWithRole('Financial'));
     app(SaveAgreementInstallments::class)->handle($agreement, schedule(3));
 
-    TransfersTracking::query()->where('installment_id', $agreement->installments()->where('sequence', 3)->value('id'))->update([$column => $value]);
+    TransfersTracking::factory()->create([
+        'donor_proposal_id' => $agreement->id,
+        'installment_id' => $agreement->installments()->where('sequence', 3)->value('id'),
+    ]);
 
     try {
         app(SaveAgreementInstallments::class)->handle($agreement, schedule(2));
@@ -144,29 +166,72 @@ test('removing an installment whose transfer has actual data is refused', functi
         expect($exception->errors()['installments'][0])->toBe(__('funding_agreements.installment_has_transfer_data', ['sequence' => 3]));
     }
 
-    expect($agreement->installments()->count())->toBe(3)
-        ->and(TransfersTracking::query()->count())->toBe(3);
-})->with([
-    'transfer date' => ['transfer_date', '2026-06-01'],
-    'arrival date' => ['arrival_date', '2026-06-05'],
-    'receive date' => ['receive_date', '2026-06-09'],
-    'received amount' => ['amount_received', '900.00'],
-]);
+    expect($agreement->installments()->count())->toBe(3);
+});
 
-test('editing an existing installment leaves its generated transfer alone', function () {
+test('removing a middle row keeps every transfer on the installment it pays', function () {
+    $agreement = termAgreement();
+    $this->actingAs(userWithRole('Financial'));
+    app(SaveAgreementInstallments::class)->handle($agreement, schedule(3));
+    $stored = $agreement->installments()->orderBy('sequence')->get();
+
+    $third = TransfersTracking::factory()->create(['donor_proposal_id' => $agreement->id, 'installment_id' => $stored[2]->id]);
+
+    // The second row is deleted in the form; the third moves up to position 2.
+    app(SaveAgreementInstallments::class)->handle($agreement, [
+        ['id' => $stored[0]->id, 'sequence' => 1, 'amount' => '1000.00', 'currency' => 'USD', 'scheduled_date' => '2026-02-15'],
+        ['id' => $stored[2]->id, 'sequence' => 2, 'amount' => '1000.00', 'currency' => 'USD', 'scheduled_date' => '2026-06-15'],
+    ]);
+
+    expect($agreement->installments()->pluck('id')->sort()->values()->all())->toBe([$stored[0]->id, $stored[2]->id])
+        ->and($third->fresh()->installment_id)->toBe($stored[2]->id)
+        ->and($stored[2]->fresh()->sequence)->toBe(2);
+});
+
+test('an id from another agreement is refused', function () {
+    $agreement = termAgreement();
+    $other = termAgreement();
+    $this->actingAs(userWithRole('Financial'));
+    app(SaveAgreementInstallments::class)->handle($other, schedule(1));
+
+    expect(fn () => app(SaveAgreementInstallments::class)->handle($agreement, [
+        ['id' => $other->installments()->value('id'), 'sequence' => 1, 'amount' => '1000.00', 'currency' => 'USD', 'scheduled_date' => '2026-02-15'],
+    ]))->toThrow(ValidationException::class);
+
+    expect($other->installments()->value('amount'))->toBe('1000.00');
+});
+
+test('the same installment cannot occupy two positions in a schedule', function () {
     $agreement = termAgreement();
     $this->actingAs(userWithRole('Financial'));
     app(SaveAgreementInstallments::class)->handle($agreement, schedule(2));
+
+    $storedIds = $agreement->installments()->pluck('id')->all();
+    $rows = schedule(2);
+    $rows[0]['id'] = $storedIds[0];
+    $rows[1]['id'] = (string) $storedIds[0];
+
+    expect(fn () => app(SaveAgreementInstallments::class)->handle($agreement, $rows))->toThrow(ValidationException::class);
+
+    expect($agreement->installments()->pluck('id')->all())->toBe($storedIds)
+        ->and($agreement->installments()->pluck('sequence')->all())->toBe([1, 2]);
+});
+
+test('editing an installment a transfer pays keeps the transfer as it was', function () {
+    $agreement = termAgreement();
+    $this->actingAs(userWithRole('Financial'));
+    app(SaveAgreementInstallments::class)->handle($agreement, schedule(2));
+    $transfer = TransfersTracking::factory()->create(['donor_proposal_id' => $agreement->id, 'installment_id' => $agreement->installments()->where('sequence', 1)->value('id'), 'payment_amount' => '1000.00']);
 
     $rows = schedule(2);
     $rows[0]['amount'] = '1500.00';
     app(SaveAgreementInstallments::class)->handle($agreement, $rows);
 
     expect($agreement->installments()->where('sequence', 1)->value('amount'))->toBe('1500.00')
-        ->and(TransfersTracking::query()->where('installment_id', $agreement->installments()->where('sequence', 1)->value('id'))->value('payment_amount'))->toBe('1000.00');
+        ->and($transfer->fresh()->payment_amount)->toBe('1000.00');
 });
 
-test('the form saves the agreement and its schedule together and generates the transfers', function () {
+test('the form saves the agreement and its schedule together', function () {
     $user = userWithRole('Financial');
     $proposal = Proposal::factory()->running()->create(['planned_date_begin' => '2026-01-01', 'planned_date_end' => '2026-12-31']);
 
@@ -186,7 +251,7 @@ test('the form saves the agreement and its schedule together and generates the t
     $agreement = DonorProposal::query()->sole();
 
     expect($agreement->installments()->count())->toBe(3)
-        ->and($agreement->transfers()->where('source', 'auto')->count())->toBe(3);
+        ->and($agreement->transfers()->count())->toBe(0);
 });
 
 test('a schedule that does not add up warns and saves only after an explicit yes', function () {
@@ -227,23 +292,66 @@ test('changing an amount after confirming asks again', function () {
         ->assertSet('confirmInstallmentSum', false);
 });
 
-test('the form refuses a date outside the term on the offending row', function () {
+test('the form warns about a date outside the term and saves it after an explicit yes', function () {
     $user = userWithRole('Financial');
     $proposal = Proposal::factory()->running()->create(['planned_date_begin' => '2026-01-01', 'planned_date_end' => '2026-12-31']);
 
-    Livewire::actingAs($user)
+    $page = Livewire::actingAs($user)
         ->test('pages::funding-agreements.index')
         ->call('openAgreementCreate')
         ->set('agreementProposalId', (string) $proposal->id)
         ->set('budget', '1000.00')
         ->set('agreementCurrency', 'USD')
         ->call('addInstallment')
-        ->set('installments.0', ['amount' => '1000', 'scheduled_date' => '2030-01-01'])
+        ->set('installments.0.amount', '1000')
+        ->set('installments.0.scheduled_date', '2030-01-01')
+        ->assertSee(__('funding_agreements.outside_proposal_period'))
+        ->assertSee(__('funding_agreements.installment_outside_term_warning', ['number' => 1]))
         ->call('saveAgreement')
-        ->assertHasErrors(['installments.0.scheduled_date'])
-        ->assertSee(__('funding_agreements.installment_outside_term'));
+        ->assertHasErrors(['confirmInstallmentSum']);
 
     expect(DonorProposal::query()->count())->toBe(0);
+
+    $page->set('confirmInstallmentSum', true)->call('saveAgreement')->assertHasNoErrors();
+
+    expect(DonorProposal::query()->sole()->installments()->sole()->scheduled_date->toDateString())->toBe('2030-01-01');
+});
+
+test('choosing a proposal shows its period and budget under Parties', function () {
+    $user = userWithRole('Financial');
+    $proposal = Proposal::factory()->running()->create(['planned_date_begin' => '2026-01-01', 'planned_date_end' => '2026-12-31', 'actual_date_begin' => null, 'actual_date_end' => null, 'extended_date_end' => null]);
+
+    Livewire::actingAs($user)
+        ->test('pages::funding-agreements.index')
+        ->call('openAgreementCreate')
+        ->set('agreementProposalId', (string) $proposal->id)
+        ->assertSeeHtml('data-proposal-info')
+        ->assertSee(CarbonImmutable::parse('2026-01-01')->translatedFormat(__('formats.date')))
+        ->assertSee(CarbonImmutable::parse('2026-12-31')->translatedFormat(__('formats.date')));
+});
+
+test('changing an installment a transfer pays asks for an explicit yes, and it cannot be removed', function () {
+    $agreement = termAgreement();
+    $user = userWithRole('Financial');
+    $this->actingAs($user);
+    app(SaveAgreementInstallments::class)->handle($agreement, schedule(3));
+    TransfersTracking::factory()->create(['donor_proposal_id' => $agreement->id, 'installment_id' => $agreement->installments()->where('sequence', 1)->value('id')]);
+
+    $page = Livewire::actingAs($user)
+        ->test('pages::funding-agreements.index')
+        ->call('openAgreementEdit', $agreement->id)
+        ->call('removeInstallment', 0)
+        ->assertCount('installments', 3)
+        ->set('installments.0.scheduled_date', '2026-03-01')
+        ->assertSee(trans_choice('funding_agreements.installment_paid_changed_warning', 1, ['number' => 1, 'count' => 1]))
+        ->call('saveAgreement')
+        ->assertHasErrors(['confirmInstallmentSum']);
+
+    expect($agreement->installments()->where('sequence', 1)->sole()->scheduled_date->toDateString())->toBe('2026-02-15');
+
+    $page->set('confirmInstallmentSum', true)->call('saveAgreement')->assertHasNoErrors();
+
+    expect($agreement->installments()->where('sequence', 1)->sole()->scheduled_date->toDateString())->toBe('2026-03-01');
 });
 
 test('clearing an existing schedule through the form is refused', function () {
@@ -288,8 +396,8 @@ test('the edit form lists the stored schedule', function () {
         ->test('pages::funding-agreements.index')
         ->call('openAgreementEdit', $agreement->id)
         ->assertSet('installments', [
-            ['amount' => '1000.00', 'scheduled_date' => '2026-02-15'],
-            ['amount' => '1000.00', 'scheduled_date' => '2026-04-15'],
+            ['id' => $agreement->installments()->orderBy('sequence')->pluck('id')[0], 'amount' => '1000.00', 'scheduled_date' => '2026-02-15', 'transfers' => 0, 'was_amount' => '1000.00', 'was_date' => '2026-02-15'],
+            ['id' => $agreement->installments()->orderBy('sequence')->pluck('id')[1], 'amount' => '1000.00', 'scheduled_date' => '2026-04-15', 'transfers' => 0, 'was_amount' => '1000.00', 'was_date' => '2026-04-15'],
         ]);
 });
 

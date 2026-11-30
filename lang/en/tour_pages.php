@@ -75,7 +75,7 @@ return [
         'donors_show' => [
             'intro' => ['title' => 'Donor detail', 'body' => 'One donor with everything connected to them: agreements, money in and reports owed.'],
             'river' => ['title' => 'Money flow', 'body' => 'How this donor’s funding flows into projects.'],
-            'ledger' => ['title' => 'Tranche ledger', 'body' => 'Each payment with its due date and whether it has landed.'],
+            'ledger' => ['title' => 'Transfer ledger', 'body' => 'Each payment with its due date and whether it has landed.'],
             'owed' => ['title' => 'Reports owed', 'body' => 'Donor reports still to be submitted, with their deadlines.'],
         ],
         'funding_agreements_index' => [
@@ -84,9 +84,9 @@ return [
             'ledger' => ['title' => 'An agreement', 'body' => 'Value, what has been received and what reporting is due. Open it for the full schedule.'],
         ],
         'funding_agreements_show' => [
-            'intro' => ['title' => 'Agreement detail', 'body' => 'One agreement: its terms, payment tranches and the transfers received against it.'],
-            'tranches' => ['title' => 'Tranches', 'body' => 'The payment schedule, with each tranche’s state.'],
-            'trace' => ['title' => 'Trace the money', 'body' => 'Follow funds from the agreement to the transfers that arrived.'],
+            'intro' => ['title' => 'Agreement detail', 'body' => 'See the agreement terms, the scheduled installments and the transfers recorded against them.'],
+            'installments' => ['title' => 'Scheduled installments', 'body' => 'See the due date, scheduled amount and amount paid for each installment.'],
+            'transfers' => ['title' => 'Recorded transfers', 'body' => 'See each transfer and the installment it pays.'],
         ],
         'transfers_index' => [
             'intro' => ['title' => 'Transfers', 'body' => 'Money actually received, matched against the agreements it belongs to.'],

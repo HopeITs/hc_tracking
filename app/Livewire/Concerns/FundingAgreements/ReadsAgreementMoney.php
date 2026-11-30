@@ -60,7 +60,7 @@ trait ReadsAgreementMoney
     }
 
     /**
-     * The promise, split so its parts add back up to the budget.
+     * The installment schedule and the amounts recorded against the agreement.
      *
      * Every part is counted in the agreement's own currency. A received
      * tranche splits into what landed and what fees and exchange took on the
@@ -125,16 +125,14 @@ trait ReadsAgreementMoney
             }
         }
 
-        // Failed money is still owed and has its own reading, so it counts as
-        // neither scheduled nor unscheduled.
-        $scheduled = $parts['receivedGross'] + $parts['upcoming'] + $parts['transit'] + $parts['late'];
+        $scheduled = $this->agreement->scheduledInInstallments();
 
         return [
             'budget' => $budget,
             ...$parts,
             'scheduled' => $scheduled,
-            'unscheduled' => max(0.0, $budget - $scheduled - $parts['failed']),
-            'overScheduled' => max(0.0, $scheduled + $parts['failed'] - $budget),
+            'unscheduled' => $this->agreement->unscheduledInInstallments(),
+            'overScheduled' => max(0.0, round($scheduled - $budget, 2)),
             'stillToCome' => max(0.0, $budget - $parts['receivedGross']),
             'percent' => $budget > 0.0 ? (int) floor($parts['landed'] / $budget * 100) : 0,
             'percentLabel' => DonorProposal::percentLabel($parts['landed'], $budget),
@@ -261,11 +259,12 @@ trait ReadsAgreementMoney
     public function arcs(): array
     {
         $money = $this->money;
-        $whole = max($money['budget'], $money['scheduled'] + $money['failed'], 0.01);
         $countable = array_values(array_filter(
             $this->journeys,
             fn (array $journey): bool => ! $journey['foreign'] && (float) $journey['transfer']->payment_amount > 0.0,
         ));
+        $transferTotal = array_sum(array_map(fn (array $journey): float => (float) $journey['transfer']->payment_amount, $countable));
+        $whole = max($money['budget'], $transferTotal, 0.01);
         $gap = count($countable) > 1 || $money['unscheduled'] > 0.0 ? 0.6 : 0.0;
         $cursor = 0.0;
         $arcs = [];

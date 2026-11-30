@@ -6,6 +6,7 @@ use App\Enums\TaskStatus;
 use App\Models\Activity;
 use App\Models\Donor;
 use App\Models\DonorProposal;
+use App\Models\FundingAgreementInstallment;
 use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Task;
@@ -256,6 +257,18 @@ test('the funding position splits committed, received and pending per currency f
 
     TransfersTracking::factory()->create(['donor_proposal_id' => $usd->id, 'ar_status' => 'received', 'payment_amount' => 300, 'amount_transfered_currency' => 'USD', 'net_amount_received' => 300, 'amount_received_currency' => 'USD']);
     TransfersTracking::factory()->create(['donor_proposal_id' => $usd->id, 'ar_status' => 'pending', 'payment_amount' => 200, 'amount_transfered_currency' => 'USD']);
+    scheduleInstallmentsForTransfers($usd);
+    FundingAgreementInstallment::factory()->create([
+        'funding_agreement_id' => $usd->id,
+        'sequence' => 3,
+        'amount' => '150.00',
+        'currency' => 'USD',
+        'scheduled_date' => '2026-12-15',
+    ]);
+    $overScheduled = DonorProposal::factory()->create(['proposal_id' => $shownInEuro->id, 'budget' => 200, 'currency' => 'USD']);
+    FundingAgreementInstallment::factory()->for($overScheduled, 'agreement')->create([
+        'amount' => '300.00', 'currency' => 'USD', 'scheduled_date' => '2026-12-15',
+    ]);
 
     $position = Livewire::actingAs($user)
         ->test('pages::proposals.index')
@@ -265,10 +278,10 @@ test('the funding position splits committed, received and pending per currency f
         ->keyBy('currency');
 
     expect($position->keys()->all())->toBe(['EUR', 'USD'])
-        ->and($position['USD']['committed'])->toBe(1000.0)
+        ->and($position['USD']['committed'])->toBe(1200.0)
         ->and($position['USD']['received'])->toBe(300.0)
         ->and($position['USD']['pending'])->toBe(200.0)
-        ->and($position['USD']['unscheduled'])->toBe(500.0)
+        ->and($position['USD']['unscheduled'])->toBe(350.0)
         ->and($position['EUR']['committed'])->toBe(500.0)
         ->and($position['EUR']['received'])->toBe(0.0);
 });

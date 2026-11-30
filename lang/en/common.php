@@ -34,7 +34,7 @@ return [
     'count_risk' => ':count risk|:count risks',
     'count_selected' => ':count selected',
     'count_target' => ':count target|:count targets',
-    'count_tranche' => ':count tranche|:count tranches',
+    'count_tranche' => ':count transfer|:count transfers',
     'currency' => 'Currency',
     'dashboard' => 'Dashboard',
     'my_reviews' => 'My reviews',

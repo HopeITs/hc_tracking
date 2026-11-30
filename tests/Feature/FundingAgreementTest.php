@@ -7,6 +7,7 @@ use App\Models\Account;
 use App\Models\Donor;
 use App\Models\DonorProposal;
 use App\Models\DonorReport;
+use App\Models\FundingAgreementInstallment;
 use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\TransfersTracking;
@@ -69,6 +70,7 @@ test('the collection ledger splits each currency from committed to net without m
     $tranche(['payment_amount' => '200.00', 'ar_status' => ArStatus::Pending, 'scheduled_date' => now()->subDays(10)]);
     $tranche(['payment_amount' => '100.00', 'ar_status' => ArStatus::Pending, 'scheduled_date' => now()->addDays(10)]);
     $tranche(['payment_amount' => '50.00', 'ar_status' => ArStatus::Pending, 'transfer_date' => now()->subDay(), 'scheduled_date' => now()->subDay()]);
+    scheduleInstallmentsForTransfers($dollars);
 
     $ledger = Livewire::actingAs($user)
         ->test('pages::funding-agreements.index')
@@ -159,7 +161,7 @@ test('the cash-flow calendar pads an empty schedule around today', function () {
     $calendar = Livewire::actingAs($user)
         ->test('pages::funding-agreements.index')
         ->set('view', 'overview')
-        ->assertSeeText('No tranches scheduled')
+        ->assertSeeText('No transfers scheduled')
         ->instance()
         ->calendar;
 
@@ -202,6 +204,7 @@ test('agreements can be narrowed to where their money is stuck, most urgent firs
             'transfer_date' => $sent,
         ]);
     }
+    scheduleInstallmentsForTransfers($late, $onTime, $paid);
 
     $component = Livewire::actingAs($user)
         ->test('pages::funding-agreements.index')
@@ -392,14 +395,15 @@ test('agreement detail lists its tranches and totals received per currency', fun
         ->assertSeeText('Operations USD');
 });
 
-test('agreement detail renders an agreement with no tranches', function () {
+test('agreement detail renders an agreement with no installments and no transfers', function () {
     $user = User::factory()->role('Financial')->create();
     $agreement = DonorProposal::factory()->create();
 
     $this->actingAs($user)
         ->get(route('funding-agreements.show', $agreement))
         ->assertOk()
-        ->assertSeeText('No tranches scheduled');
+        ->assertSeeText(__('funding_agreements.no_installments_scheduled_yet'))
+        ->assertSeeText(__('funding_agreements.no_transfers_yet'));
 });
 
 test('a user without funding agreement permissions cannot record one', function () {
@@ -433,11 +437,11 @@ test('agreement detail counts only received tranches as landed and adds the prom
     $tranche(['payment_amount' => '300.00', 'net_amount_received' => '300.00', 'ar_status' => ArStatus::Pending, 'scheduled_date' => now()->subDays(10)]);
     $tranche(['payment_amount' => '100.00', 'ar_status' => ArStatus::Pending, 'scheduled_date' => now()->addDays(20)]);
     $tranche(['payment_amount' => '50.00', 'amount_transfered_currency' => Currency::Eur, 'ar_status' => ArStatus::Pending, 'scheduled_date' => now()->addDays(5)]);
+    scheduleInstallmentsForTransfers($agreement);
 
     $money = Livewire::actingAs($user)
         ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
-        ->assertSeeText('10 days late')
-        ->assertSeeText('1 tranche was sent in another currency and is not counted here.')
+        ->assertSeeText('1 transfer was sent in another currency and is not counted here.')
         ->instance()
         ->money;
 
@@ -453,7 +457,7 @@ test('agreement detail counts only received tranches as landed and adds the prom
     ])->and($money['landed'] + $money['lost'] + $money['unrecorded'] + $money['late'] + $money['upcoming'] + $money['transit'] + $money['failed'] + $money['unscheduled'])->toBe(1000.0);
 });
 
-test('agreement detail links the donor, proposal, the donor\'s other agreements and funded projects', function () {
+test('agreement detail links its donor and proposal, and no longer lists connected records', function () {
     $user = User::factory()->role('Financial')->create();
     $donor = Donor::factory()->create(['name' => 'ECHO']);
     $proposal = Proposal::factory()->create(['name' => 'Relief Response']);
@@ -472,24 +476,23 @@ test('agreement detail links the donor, proposal, the donor\'s other agreements 
         ->assertOk()
         ->assertSee(route('donors.show', $donor), false)
         ->assertSee(route('proposals.show', $proposal), false)
-        ->assertSee(route('funding-agreements.show', $sibling), false)
-        ->assertSee(route('projects.show', $row), false)
-        ->assertSeeText('Winter Appeal')
-        // The place is named by its proposal and where it is (Y-16).
-        ->assertSeeText($row->fresh()->load(['city', 'program', 'centers', 'proposal'])->headline());
+        ->assertDontSee(route('funding-agreements.show', $sibling), false)
+        ->assertDontSee(route('projects.show', $row), false);
 });
 
 test('a tranche saved from the agreement page is filed against that agreement even when the payload names another', function () {
     $user = User::factory()->role('Financial')->create();
     $agreement = DonorProposal::factory()->create(['currency' => Currency::Eur]);
     $other = DonorProposal::factory()->create();
+    $installment = FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $agreement->id, 'currency' => Currency::Eur]);
 
     Livewire::actingAs($user)
         ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
-        ->call('openTransferCreate', $agreement->id)
+        ->call('openTransferCreate', $agreement->id, $installment->id)
         ->assertSet('transferAgreementId', (string) $agreement->id)
         ->assertSet('transferredCurrency', 'EUR')
         ->set('transferAgreementId', (string) $other->id)
+        ->set('transferInstallmentId', (string) $installment->id)
         ->set('paymentAmount', '250')
         ->set('scheduledDate', now()->addMonth()->toDateString())
         ->call('saveTransfer')
@@ -551,6 +554,7 @@ test('failed transfers are their own stage, apart from upcoming and in transit',
             'transfer_date' => $sentOn,
         ]);
     }
+    scheduleInstallmentsForTransfers($failing);
 
     $component = Livewire::actingAs($user)->test('pages::funding-agreements.index')->set('view', 'overview');
 
@@ -623,10 +627,11 @@ test('a received tranche with no net recorded counts as nothing landed on both p
 test('a tranche cannot be marked received without the net amount and the date it landed', function () {
     $user = User::factory()->role('Financial')->create();
     $agreement = DonorProposal::factory()->create();
+    $installment = FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $agreement->id, 'currency' => $agreement->fresh()->currency]);
 
     Livewire::actingAs($user)
         ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
-        ->call('openTransferCreate', $agreement->id)
+        ->call('openTransferCreate', $agreement->id, $installment->id)
         ->set('paymentAmount', '250')
         ->set('transferArStatus', ArStatus::Received->value)
         ->call('saveTransfer')
@@ -660,8 +665,7 @@ test('a sliver of money landed reads as under one percent, not zero', function (
 
     Livewire::actingAs($user)
         ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
-        ->set('view', 'overview')
-        ->assertSeeHtml('data-test="dial-percent">&lt;1<');
+        ->assertSeeHtml('&lt;1%');
 });
 
 test('reports owed to the donor can be added, submitted and deleted on the agreement', function () {
@@ -818,8 +822,7 @@ test('agreement detail shows when the donor was last contacted and flags a donor
     ]);
 
     $recentPage = Livewire::actingAs($user)
-        ->test('pages::funding-agreements.show', ['donorProposal' => $recent])
-        ->assertSeeText('Last contacted');
+        ->test('pages::funding-agreements.show', ['donorProposal' => $recent]);
 
     expect(array_column($recentPage->instance()->attention, 'key'))->not->toContain('contact');
 
@@ -846,9 +849,8 @@ test('agreement detail shows the gross amount received beside what landed', func
 
     Livewire::actingAs($user)
         ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
-        ->set('view', 'overview')
-        ->assertSeeText('gross 990.00')
-        ->assertSeeText('985.00 USD landed');
+        ->assertSeeText('990.00')
+        ->assertSeeText('985.00');
 });
 
 test('the agreement picker names each proposal with its internal number', function () {

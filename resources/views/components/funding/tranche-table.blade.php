@@ -8,7 +8,11 @@
      * to several agreements: the proposal on a donor page, the donor on a
      * proposal page.
      */
-    $partyLabel = $party === 'donor' ? __('funding_agreements.donor') : __('common.proposal');
+    $partyLabel = match ($party) {
+        'donor' => __('funding_agreements.donor'),
+        'installment' => __('transfers.installment'),
+        default => __('common.proposal'),
+    };
 @endphp
 
 <x-funding.register :size="$size" :caption="$caption" {{ $attributes }}>
@@ -21,7 +25,19 @@
 
     @foreach ($transfers as $transfer)
         <x-funding.tranche-row :transfer="$transfer">
-            @if ($party !== null)
+            @if ($party === 'installment')
+                {{-- One agreement's page: the lead column names the installment each transfer pays. --}}
+                <x-slot:lead>
+                    <td data-label="{{ $partyLabel }}" data-installment-of="{{ $transfer->installment_id }}">
+                        @if ($transfer->installment !== null)
+                            <span class="font-semibold tabular-nums">#{{ $transfer->installment->sequence }}</span>
+                            <span class="sub">{{ $transfer->installment->scheduled_date->translatedFormat(__('formats.date')) }}</span>
+                        @else
+                            <span class="text-xs font-semibold text-status-critical">{{ __('transfers.no_installment') }}</span>
+                        @endif
+                    </td>
+                </x-slot:lead>
+            @elseif ($party !== null)
                 @php
                     $rowAgreement = $transfer->donorProposal;
                     $rowParty = $party === 'donor' ? $rowAgreement->donor : $rowAgreement->proposal;

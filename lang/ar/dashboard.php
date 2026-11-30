@@ -76,4 +76,5 @@ return [
     'transfer_from' => ':amount :currency من :donor',
     'view_agreements' => 'كل الاتفاقيات',
     'view_proposals' => 'كل المقترحات',
+    'installment_number_due' => 'الدفعة :number مستحقة',
 ];

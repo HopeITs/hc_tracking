@@ -51,7 +51,7 @@ test('the Al-Wadi showcase fills every section of the project and its proposal, 
         'framework' => 8,
         'targets' => 9,
         'reports' => 18,
-        'tranches' => 3,
+        'tranches' => 2, // the third installment is still to come and has no transfer yet
         'tasks' => 9,
         'risks' => 3,
         'monthly reports' => 6,

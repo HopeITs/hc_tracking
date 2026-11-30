@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\DonorProposal;
+use App\Models\FundingAgreementInstallment;
 use App\Models\TransfersTracking;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
@@ -14,13 +15,70 @@ use InvalidArgumentException;
  * The one definition of an agreement's money, in SQL, so a figure reads the
  * same in a row, a sort, a total and an export.
  *
- * Only tranches sent in the agreement's own currency are set against its
- * budget; a tranche in another currency is counted apart, never converted.
+ * Only transfers sent in the agreement's own currency are set against its
+ * budget; a transfer in another currency is counted apart, never converted.
+ *
+ * "Scheduled" is the installment schedule Finance set, never the transfers
+ * recorded (financial manager, 2026-11-30). perAgreementSchedule() sums each
+ * agreement's installments; DonorProposal::joinMoney() joins it as
+ * `schedule` beside `money`, so every page agrees with the agreement page.
  */
 final class AgreementMoney
 {
-    /** The part of the budget no tranche covers yet. Reads the joined alias `money`. */
-    public const UNSCHEDULED_SQL = '(case when donor_proposal.budget > coalesce(money.m_scheduled, 0) then donor_proposal.budget - coalesce(money.m_scheduled, 0) else 0 end)';
+    /** What the installments cover. Reads the joined alias `schedule`. */
+    public const SCHEDULED_SQL = 'coalesce(schedule.s_scheduled, 0)';
+
+    /** The part of the budget no installment covers yet. Reads the joined alias `schedule`. */
+    public const UNSCHEDULED_SQL = '(case when donor_proposal.budget > coalesce(schedule.s_scheduled, 0) then donor_proposal.budget - coalesce(schedule.s_scheduled, 0) else 0 end)';
+
+    /** Installment amounts above the agreement budget. */
+    public const OVERSCHEDULED_SQL = '(case when coalesce(schedule.s_scheduled, 0) > donor_proposal.budget then coalesce(schedule.s_scheduled, 0) - donor_proposal.budget else 0 end)';
+
+    /** Installments scheduled in the selected year. */
+    public const DUE_IN_YEAR_SQL = 'coalesce(schedule.s_due_in_year, 0)';
+
+    /** First unpaid installment, with the transfer date as a fallback for legacy records. */
+    public const NEXT_DUE_SQL = 'coalesce(schedule.s_next_due, money.m_next_due)';
+
+    /**
+     * One row per agreement: its installments in its own currency. In
+     * year-only mode only the installments dated in that year.
+     */
+    public static function perAgreementSchedule(?int $year = null, bool $yearOnly = false): Builder
+    {
+        $bounds = self::yearBounds($year);
+        $limitToYear = $yearOnly && $bounds !== null;
+        $nextDue = FundingAgreementInstallment::query()
+            ->join('donor_proposal as agreement', 'agreement.id', '=', 'funding_agreement_installments.funding_agreement_id')
+            ->whereColumn('funding_agreement_installments.currency', 'agreement.currency')
+            ->unpaid()
+            ->when($limitToYear, fn ($query) => $query->whereBetween('scheduled_date', $bounds))
+            ->groupBy('funding_agreement_id')
+            ->selectRaw('funding_agreement_id, min(scheduled_date) as s_next_due');
+
+        return DB::table('funding_agreement_installments as i')
+            ->join('donor_proposal as agreement', 'agreement.id', '=', 'i.funding_agreement_id')
+            ->leftJoinSub($nextDue, 'unpaid_installments', 'unpaid_installments.funding_agreement_id', '=', 'i.funding_agreement_id')
+            ->whereColumn('i.currency', 'agreement.currency')
+            ->when($limitToYear, fn (Builder $query) => $query->whereBetween('i.scheduled_date', $bounds))
+            ->groupBy('i.funding_agreement_id')
+            ->selectRaw('i.funding_agreement_id, sum(i.amount) as s_scheduled, max(unpaid_installments.s_next_due) as s_next_due')
+            ->when(
+                $bounds !== null,
+                fn (Builder $query) => $query->selectRaw('sum(case when i.scheduled_date between ? and ? then i.amount else 0 end) as s_due_in_year', $bounds),
+                fn (Builder $query) => $query->selectRaw('0 as s_due_in_year'),
+            );
+    }
+
+    /**
+     * Not fully scheduled, for a WHERE with no `schedule` join: the
+     * installments cover less than the budget.
+     */
+    public static function notFullyScheduledSql(): string
+    {
+        return 'donor_proposal.budget > (select coalesce(sum(i.amount), 0) from funding_agreement_installments i'
+            .' where i.funding_agreement_id = donor_proposal.id and i.currency = donor_proposal.currency)';
+    }
 
     /** The part of the budget not yet received, counted in payment amounts so fees are not owed again. */
     public const OUTSTANDING_SQL = '(case when donor_proposal.budget > coalesce(money.m_received_gross, 0) then donor_proposal.budget - coalesce(money.m_received_gross, 0) else 0 end)';
@@ -58,7 +116,6 @@ final class AgreementMoney
             ->selectRaw(implode(', ', [
                 "{$t}.donor_proposal_id as donor_proposal_id",
                 'count(*) as m_tranches',
-                $sum($own).' as m_scheduled',
                 $sum($landed, "{$t}.net_amount_received").' as m_received',
                 $sum("{$own} and ".$state('received')).' as m_received_gross',
                 $sum("{$own} and ".$state('transit')).' as m_in_transit',
@@ -76,17 +133,19 @@ final class AgreementMoney
     }
 
     /**
-     * The money columns withMoney() adds to an agreement, zero when it has no tranche.
+     * The money columns withMoney() adds to an agreement, zero when it has no transfer.
      */
     public static function agreementColumns(): string
     {
-        $zeroed = ['tranches', 'scheduled', 'received', 'in_transit', 'overdue', 'overdue_count', 'upcoming', 'failed', 'net_missing', 'other_currency', 'due_in_year', 'received_in_year'];
+        $zeroed = ['tranches', 'received', 'in_transit', 'overdue', 'overdue_count', 'upcoming', 'failed', 'net_missing', 'other_currency', 'received_in_year'];
 
         return implode(', ', [
             ...array_map(fn (string $name): string => "coalesce(money.m_{$name}, 0) as money_{$name}", $zeroed),
-            'money.m_next_due as money_next_due',
+            self::NEXT_DUE_SQL.' as money_next_due',
             'money.m_last_received as money_last_received',
+            self::SCHEDULED_SQL.' as money_scheduled',
             self::UNSCHEDULED_SQL.' as money_unscheduled',
+            self::DUE_IN_YEAR_SQL.' as money_due_in_year',
             self::OUTSTANDING_SQL.' as money_outstanding',
         ]);
     }
@@ -96,14 +155,16 @@ final class AgreementMoney
      */
     public static function totalsSelect(): string
     {
-        $sums = ['tranches', 'scheduled', 'received', 'in_transit', 'overdue', 'failed', 'due_in_year', 'received_in_year'];
+        $sums = ['tranches', 'received', 'in_transit', 'overdue', 'failed', 'received_in_year'];
 
         return implode(', ', [
             'donor_proposal.currency as currency',
             'count(*) as agreements',
             'coalesce(sum(donor_proposal.budget), 0) as budget',
             ...array_map(fn (string $name): string => "coalesce(sum(money.m_{$name}), 0) as {$name}", $sums),
+            'coalesce(sum('.self::SCHEDULED_SQL.'), 0) as scheduled',
             'coalesce(sum('.self::UNSCHEDULED_SQL.'), 0) as unscheduled',
+            'coalesce(sum('.self::DUE_IN_YEAR_SQL.'), 0) as due_in_year',
             'coalesce(sum('.self::OUTSTANDING_SQL.'), 0) as outstanding',
         ]);
     }

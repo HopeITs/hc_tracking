@@ -33,7 +33,7 @@
                     $figures = [
                         ['stage' => 'in_transit', 'value' => $line['inTransit'], 'tone' => 'text-status-warn', 'dot' => 'bg-status-warn', 'label' => __('funding_agreements.stage_in_transit'), 'note' => trans_choice('funding_agreements.count_tranches', $line['inTransitCount'], ['count' => $line['inTransitCount']])],
                         ['stage' => 'upcoming', 'value' => $line['upcoming'], 'tone' => 'text-status-warn', 'dot' => 'money-pending', 'label' => __('funding_agreements.stage_upcoming'), 'note' => $line['nextUpcoming'] !== null ? __('funding_agreements.next_due_on', ['date' => $line['nextUpcoming']->translatedFormat(__('formats.date_short'))]) : trans_choice('funding_agreements.count_tranches', $line['upcomingCount'], ['count' => $line['upcomingCount']])],
-                        ['stage' => 'overdue', 'value' => $line['overdue'], 'tone' => 'text-status-critical', 'dot' => 'bg-primary dark:bg-status-critical', 'label' => __('funding_agreements.stage_overdue'), 'note' => trans_choice('funding_agreements.count_tranches', $line['overdueCount'], ['count' => $line['overdueCount']])],
+                        ['stage' => 'overdue', 'value' => $line['overdue'], 'tone' => 'text-status-critical', 'dot' => 'bg-primary dark:bg-status-critical', 'label' => __('funding_agreements.stage_overdue'), 'note' => null],
                         ['stage' => 'failed', 'value' => $line['failed'], 'tone' => 'text-status-critical', 'dot' => 'money-failed', 'label' => __('funding_agreements.stage_failed'), 'note' => trans_choice('funding_agreements.count_tranches', $line['failedCount'], ['count' => $line['failedCount']])],
                         ['stage' => 'unscheduled', 'value' => $line['unscheduled'], 'tone' => $inkText, 'dot' => 'ledger-unscheduled', 'label' => __('funding_agreements.not_scheduled_yet'), 'note' => __('funding_agreements.percent_of_committed', ['percent' => $this->percentLabel($line['unscheduled'], $line['committed'])])],
                     ];
@@ -87,7 +87,9 @@
                                             {{ $figure['label'] }}
                                         </span>
                                         <span @class(['mt-1 block text-2xl leading-none font-extrabold tracking-tight tabular-nums', $figure['tone'] => ! $isEmpty, $mutedText.' opacity-60' => $isEmpty])>{{ $amount($figure['value']) }}</span>
-                                        <span class="mt-1 block text-[11px] tabular-nums {{ $mutedText }} group-enabled:group-hover:underline group-aria-pressed:underline">{{ $figure['note'] }}</span>
+                                        @if ($figure['note'] !== null)
+                                            <span class="mt-1 block text-[11px] tabular-nums {{ $mutedText }} group-enabled:group-hover:underline group-aria-pressed:underline">{{ $figure['note'] }}</span>
+                                        @endif
                                     </button>
                                 </li>
                             @endforeach

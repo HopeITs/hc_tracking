@@ -231,7 +231,7 @@ new #[Layout('layouts::desk'), Title('titles.funding_agreements')] class extends
 
     $yearPills = [
         ['default' => true, 'label' => __('finance_tables.all_years'), 'model' => 'year', 'value' => '', 'active' => $chosen['year'] === ''],
-        ...array_map(fn (int $option): array => $setPill('year', (string) $option, (string) $option), $this->yearOptions),
+        ...array_map(fn (int $option): array => $setPill('year', (string) $option, (string) $option), $this->agreementYearOptions),
     ];
     $figurePills = [
         ['default' => true, 'label' => __('finance_tables.figures_lifetime'), 'model' => 'figures', 'value' => 'lifetime', 'active' => $chosen['figures'] === 'lifetime'],
@@ -359,6 +359,9 @@ new #[Layout('layouts::desk'), Title('titles.funding_agreements')] class extends
         :installments="$installments"
         :installments-total="$this->installmentsTotal"
         :installments-differ="$this->installmentsDifferFromBudget"
+        :proposal-info="$showAgreementModal ? $this->agreementProposalInfo : null"
+        :outside-term="$showAgreementModal ? $this->installmentsOutsideTerm : []"
+        :warnings="$showAgreementModal ? $this->installmentWarnings : []"
         :currency-code="$agreementCurrency"
         :proposal-options="$showAgreementModal ? $this->proposalOptions : []"
         :locked-proposal-name="$showAgreementModal && $editingAgreementId !== null ? $this->agreementProposalLabel : null"

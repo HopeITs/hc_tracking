@@ -8,6 +8,7 @@ use App\Enums\TaskStatus;
 use App\Models\Account;
 use App\Models\Donor;
 use App\Models\DonorProposal;
+use App\Models\FundingAgreementInstallment;
 use App\Models\Media;
 use App\Models\PlanIndicator;
 use App\Models\Project;
@@ -149,11 +150,13 @@ test('the page cannot open or edit a tranche belonging to another proposal', fun
 
 test('a new tranche opened against an agreement starts in its currency and saves against it', function () {
     $agreement = DonorProposal::factory()->create(['proposal_id' => $this->proposal->id, 'currency' => Currency::Eur]);
+    $installment = FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $agreement->id, 'currency' => Currency::Eur]);
 
     proposalPage()
         ->call('openTransferCreate', $agreement->id)
         ->assertSet('transferAgreementId', (string) $agreement->id)
         ->assertSet('transferredCurrency', 'EUR')
+        ->set('transferInstallmentId', (string) $installment->id)
         ->set('paymentAmount', '250')
         ->set('scheduledDate', '2026-07-01')
         ->call('saveTransfer')
@@ -165,15 +168,16 @@ test('a new tranche opened against an agreement starts in its currency and saves
 test('a tranche cannot be pointed at a closed account, but one already on it may keep it', function () {
     $agreement = usdAgreement($this->proposal);
     $closed = Account::factory()->closed()->create();
+    $installment = FundingAgreementInstallment::factory()->create(['funding_agreement_id' => $agreement->id, 'currency' => Currency::Usd]);
 
     proposalPage()
-        ->call('openTransferCreate', $agreement->id)
+        ->call('openTransferCreate', $agreement->id, $installment->id)
         ->set('paymentAmount', '100')
         ->set('transferAccountId', (string) $closed->id)
         ->call('saveTransfer')
         ->assertHasErrors(['transferAccountId']);
 
-    $existing = TransfersTracking::factory()->create(['donor_proposal_id' => $agreement->id, 'account_id' => $closed->id]);
+    $existing = TransfersTracking::factory()->create(['donor_proposal_id' => $agreement->id, 'account_id' => $closed->id, 'installment_id' => $installment->id]);
 
     proposalPage()
         ->call('openTransferEdit', $existing->id)

@@ -453,6 +453,8 @@ new #[Layout('layouts::desk'), Title('titles.transfers')] class extends Componen
         :editing="$editingTransferId !== null"
         :agreement-options="$showTransferModal ? $this->agreementOptions : []"
         :account-options="$showTransferModal ? $this->accountOptions : []"
+        :installment-options="$showTransferModal ? $this->installmentOptions : []"
+        :agreement-chosen="$transferAgreementId !== ''"
         :confirming-delete="$confirmingTransferDelete"
     />
 </x-desk.register>

@@ -95,6 +95,9 @@
         :installments="$installments"
         :installments-total="$this->installmentsTotal"
         :installments-differ="$this->installmentsDifferFromBudget"
+        :proposal-info="$showAgreementModal ? $this->agreementProposalInfo : null"
+        :outside-term="$showAgreementModal ? $this->installmentsOutsideTerm : []"
+        :warnings="$showAgreementModal ? $this->installmentWarnings : []"
         :currency-code="$agreementCurrency"
         :locked-proposal-name="$this->proposal->name.' · '.$this->proposal->internal_project_number"
     />
@@ -105,6 +108,8 @@
             :editing="$editingTransferId !== null"
             :agreement-options="$showTransferModal ? $this->agreementOptions : []"
             :account-options="$showTransferModal ? $this->accountOptions : []"
+            :installment-options="$showTransferModal ? $this->installmentOptions : []"
+            :agreement-chosen="$transferAgreementId !== ''"
             :confirming-delete="$confirmingTransferDelete"
         />
     @endcanany

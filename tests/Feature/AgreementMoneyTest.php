@@ -26,6 +26,7 @@ function moneyAgreement(array $attributes = []): DonorProposal
     $tranche(['payment_amount' => '100.00', 'scheduled_date' => '2026-06-25']);
     $tranche(['payment_amount' => '50.00', 'scheduled_date' => '2026-06-14', 'transfer_date' => '2026-06-14']);
     $tranche(['payment_amount' => '10.00', 'amount_transfered_currency' => Currency::Eur, 'scheduled_date' => '2025-03-01']);
+    scheduleInstallmentsForTransfers($agreement);
 
     return $agreement;
 }
@@ -48,7 +49,7 @@ test('an agreement carries every money figure from one join', function () {
         ->and((int) $row->money_other_currency)->toBe(1)
         ->and((float) $row->money_unscheduled)->toBe(250.0)
         ->and((float) $row->money_outstanding)->toBe(600.0)
-        ->and($row->money_next_due)->toBe('2025-03-01')
+        ->and($row->money_next_due)->toBe('2026-06-05')
         ->and($row->money_last_received)->toBe('2026-05-20')
         ->and((float) $row->money_due_in_year)->toBe(0.0)
         ->and($row->budget)->toBe('1000.00');
