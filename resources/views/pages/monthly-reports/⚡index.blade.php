@@ -193,6 +193,29 @@ new #[Layout('layouts::desk'), Title('titles.monthly_reports')] class extends Co
         return $this->queueRows->first(fn (array $row): bool => $row['waitingDays'] !== null)['report'] ?? null;
     }
 
+    /**
+     * Templates whose folded validated months were opened. Folded months are
+     * only drawn once opened: drawing every one up front made the page heavy.
+     *
+     * @var list<int>
+     */
+    public array $openedFolds = [];
+
+    public function openFold(int $templateId): void
+    {
+        if (! in_array($templateId, $this->openedFolds, true)) {
+            $this->openedFolds[] = $templateId;
+        }
+    }
+
+    /** Rows of "Needs you" drawn so far; "Show more" adds a page. */
+    public int $needsYouLimit = 10;
+
+    public function showMoreNeedsYou(): void
+    {
+        $this->needsYouLimit += 10;
+    }
+
     /** Rows of the validation queue drawn so far; "Show more" adds a page. */
     public int $queueLimit = 25;
 

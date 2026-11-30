@@ -15,6 +15,7 @@ use App\Models\Strategy;
 use App\Models\User;
 use App\Notifications\NotificationPresenter;
 use App\Notifications\SubjectLinks;
+use Illuminate\Support\Facades\DB;
 
 test('every subject type leads to its page', function (string $type, Closure $record, Closure $expected) {
     $model = Activity::withoutRecording($record);
@@ -99,4 +100,18 @@ test('a list of names renders in the reader language', function () {
 
     expect(app(NotificationPresenter::class)->param($names, 'en'))->toBe('Nour, Rami')
         ->and(app(NotificationPresenter::class)->param($names, 'ar'))->toBe('نور، رامي');
+});
+
+test('preloaded subjects lead to the same pages without a query per row', function () {
+    $reports = Activity::withoutRecording(fn () => Report::factory()->count(3)->create());
+    $donor = Activity::withoutRecording(fn () => Donor::factory()->create());
+    $links = new SubjectLinks;
+
+    $links->preload(['report' => [...$reports->modelKeys(), 999999], 'donor' => [$donor->id]]);
+
+    DB::enableQueryLog();
+    $urls = [...$reports->map(fn (Report $report) => $links->routeFor('report', $report->id))->all(), $links->routeFor('donor', $donor->id), $links->routeFor('report', 999999)];
+
+    expect($urls)->toBe([...$reports->map(fn (Report $report) => route('reports.show', $report))->all(), route('donors.show', $donor), null])
+        ->and(DB::getQueryLog())->toBe([]);
 });

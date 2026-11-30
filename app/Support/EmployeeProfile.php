@@ -259,13 +259,15 @@ final class EmployeeProfile
         $activeEmployees = HrEmployee::query()->toBase()->pluck('is_active', 'id');
 
         $entries = array_fill_keys(array_map(intval(...), $activeEmployees->keys()->all()), false);
+        $warned = [];
 
         foreach ($rows as $row) {
             $employeeId = (int) $row->employee_id;
 
             if (is_array($entries[$employeeId] ?? null)) {
-                // The lookup reloads on every request; warn once per employee per day, not once per request.
-                if (Cache::add('hr-several-active-contracts:'.$employeeId, true, now()->addDay())) {
+                // The lookup reloads on every request; warn once per employee per day, not once per request,
+                // and ask the cache once per employee even when it has three or more active contracts.
+                if (! isset($warned[$employeeId]) && ($warned[$employeeId] = true) && Cache::add('hr-several-active-contracts:'.$employeeId, true, now()->addDay())) {
                     Log::warning('HR employee has several active contracts; using the latest start date.', ['employee_id' => $employeeId]);
                 }
 

@@ -1,4 +1,5 @@
-@props(['node', 'depth' => 0, 'order' => 0, 'editable' => true, 'collapsed' => false, 'recordReadings' => false])
+@props(['node', 'depth' => 0, 'order' => 0, 'editable' => true, 'collapsed' => false, 'recordReadings' => false, 'lazy' => false, 'opened' => []])
+{{-- lazy: a folded node draws its indicator drawer and branch only once opened ($wire.openNode, listed in $opened), so a big framework costs little until explored. --}}
 
 @php
     use App\Enums\RagStatus;
@@ -63,6 +64,9 @@
     };
 @endphp
 
+@php
+    $drawInner = ! ($lazy && $collapsed) || in_array($result->id, $opened, true);
+@endphp
 <div
     {{ $attributes }}
     id="framework-result-{{ $result->id }}"
@@ -161,6 +165,7 @@
                 <button
                     type="button"
                     x-on:click="measuresOpen = ! measuresOpen"
+                    @unless ($drawInner) x-on:click.once="$wire.openNode({{ $result->id }})" @endunless
                     x-bind:aria-expanded="measuresOpen.toString()"
                     aria-controls="framework-measures-{{ $result->id }}"
                     class="inline-flex items-center gap-1.5 rounded-md type-meta font-semibold text-secondary-dark hover:text-primary dark:hover:text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary-medium dark:text-ink"
@@ -250,6 +255,7 @@
         {{-- Indicator drawer: baseline, latest reading and target for every measure on this statement. --}}
         @if ($indicatorCount > 0)
             <div id="framework-measures-{{ $result->id }}" x-show="measuresOpen" x-collapse>
+                @if ($drawInner)
                 <ul class="divide-y divide-secondary-soft border-t border-secondary-soft dark:divide-line dark:border-line">
                     @foreach ($indicatorRows as $row)
                         @php
@@ -437,6 +443,9 @@
                         </a>
                     @endif
                 </div>
+                @else
+                    <p class="border-t border-secondary-soft px-4 py-2 type-meta text-secondary-medium dark:border-line dark:text-ink-muted">{{ __('common.loading') }}</p>
+                @endif
             </div>
         @endif
     </article>
@@ -446,6 +455,7 @@
             <button
                 type="button"
                 x-on:click="branchOpen = ! branchOpen"
+                @unless ($drawInner) x-on:click.once="$wire.openNode({{ $result->id }})" @endunless
                 x-bind:aria-expanded="branchOpen.toString()"
                 aria-controls="framework-branch-{{ $result->id }}"
                 class="mt-2 inline-flex items-center gap-1.5 rounded-md type-meta font-semibold text-secondary-medium hover:text-primary dark:hover:text-brand-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary-medium dark:text-ink-muted"
@@ -455,7 +465,7 @@
             </button>
 
             <ol id="framework-branch-{{ $result->id }}" x-show="branchOpen" x-collapse class="mt-2 space-y-4">
-                @foreach ($children as $child)
+                @foreach ($drawInner ? $children : [] as $child)
                     <li class="relative ps-6" wire:key="framework-child-{{ $child['result']->id }}">
                         <span aria-hidden="true" @class([
                             'absolute start-0 top-0 w-px bg-secondary-soft dark:bg-line-strong',
@@ -464,7 +474,7 @@
                         ])></span>
                         <span aria-hidden="true" class="absolute start-0 top-7 h-px w-6 bg-secondary-soft dark:bg-line-strong"></span>
 
-                        <x-ui.framework-node :node="$child" :depth="$depth + 1" :order="$loop->index" :editable="$editable" :collapsed="$collapsed" :record-readings="$recordReadings" />
+                        <x-ui.framework-node :node="$child" :depth="$depth + 1" :order="$loop->index" :editable="$editable" :collapsed="$collapsed" :record-readings="$recordReadings" :lazy="$lazy" :opened="$opened" />
                     </li>
                 @endforeach
             </ol>

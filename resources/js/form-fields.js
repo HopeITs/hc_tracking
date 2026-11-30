@@ -209,13 +209,15 @@ document.addEventListener('alpine:init', () => {
         },
     }));
 
-    window.Alpine.data('formPicker', ({ value = '', multiple = false, placeholder = '', countTemplate = '', employeesUrl = null, knownLabels = {} } = {}) => ({
+    window.Alpine.data('formPicker', ({ value = '', multiple = false, placeholder = '', countTemplate = '', employeesUrl = null, knownLabels = {}, localOptions = null } = {}) => ({
         value,
         multiple,
         placeholder,
         countTemplate,
         employeesUrl,
         knownLabels,
+        /* A long plain list (x-ui.form-select, over 60 options) arrives as data and is drawn on first open, like the employee list. */
+        localOptions,
         search: '',
 
         normalize(item) {
@@ -235,6 +237,10 @@ document.addEventListener('alpine:init', () => {
         },
 
         labelFor(optionValue) {
+            if (this.localOptions !== null) {
+                return this.localOptions.find((option) => option.value === optionValue)?.label ?? this.knownLabels[optionValue] ?? null;
+            }
+
             if (this.employeesUrl !== null) {
                 const employeeLabel = window.Alpine.store('employeeOptions').labelFor(optionValue) ?? this.knownLabels[optionValue] ?? null;
 
@@ -287,7 +293,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         init() {
-            if (this.employeesUrl !== null) {
+            if (this.employeesUrl !== null || this.localOptions !== null) {
                 this.$watch('search', () => this.paintEmployees());
                 this.$watch('value', () => this.paintEmployees());
             }
@@ -295,7 +301,7 @@ document.addEventListener('alpine:init', () => {
 
         paintEmployees() {
             const list = this.$refs.employeeList;
-            const items = window.Alpine.store('employeeOptions').items;
+            const items = this.localOptions ?? window.Alpine.store('employeeOptions').items;
 
             if (! list || items.length === 0) {
                 return;
@@ -317,6 +323,10 @@ document.addEventListener('alpine:init', () => {
         prepareMenu() {
             if (this.employeesUrl !== null) {
                 window.Alpine.store('employeeOptions').load(this.employeesUrl).then(() => this.paintEmployees());
+            }
+
+            if (this.localOptions !== null) {
+                this.paintEmployees();
             }
 
             this.search = '';

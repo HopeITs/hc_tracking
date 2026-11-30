@@ -39,6 +39,21 @@ new #[Layout('layouts::desk'), Title('titles.results_framework')] class extends 
     public string $program = '';
 
     /**
+     * Statements whose folded drawer or branch was opened: only those draw
+     * their indicators and children (x-ui.framework-node `lazy`).
+     *
+     * @var list<int>
+     */
+    public array $openedNodes = [];
+
+    public function openNode(int $resultId): void
+    {
+        if (! in_array($resultId, $this->openedNodes, true)) {
+            $this->openedNodes[] = $resultId;
+        }
+    }
+
+    /**
      * `?program=<id>&create=1` (the logframe-missing alert, T14) opens the
      * create form for that program's framework, starting at impact. Read once
      * here rather than bound with #[Url], so closing the dialog and refreshing

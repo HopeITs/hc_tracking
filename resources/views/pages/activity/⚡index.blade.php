@@ -306,6 +306,8 @@ new #[Layout('layouts::desk'), Title('titles.activity_log')] class extends Compo
     $presenter = app(ActivityPresenter::class);
     $notificationPresenter = app(NotificationPresenter::class);
     $links = app(SubjectLinks::class);
+    // Every row's record in one query per type, not one per row.
+    $links->preload($this->existing);
 
     $tagClasses = fn (string $tone): string => match ($tone) {
         'funding' => 'border-funding/40 text-funding',

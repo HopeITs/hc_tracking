@@ -135,9 +135,9 @@ new class extends Component {
         }
 
         $responsibles = app(MonthlyReportPreparers::class)->responsiblesByTemplate($templates);
-        $officers = $templates->mapWithKeys(fn ($template): array => [
-            $template->id => MealCoverage::responsibleForPlace($template->place()),
-        ])->all();
+        $officers = MealCoverage::responsibleForPlaces($templates->mapWithKeys(fn ($template): array => [
+            $template->id => $template->place(),
+        ])->all());
         $owners = array_map(fn (array $ids): ?int => $ids[0] ?? null, $responsibles);
         $names = HrEmployee::query()->whereKey(array_values(array_unique(array_filter([...array_values($owners), ...array_values($officers)]))))->get(HrEmployee::NameColumns)
             ->mapWithKeys(fn (HrEmployee $employee): array => [$employee->id => $employee->name]);

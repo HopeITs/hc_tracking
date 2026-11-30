@@ -540,6 +540,23 @@ test('the form select offers a search box only when the list is longer than seve
     'eight options' => [8, 1],
 ]);
 
+test('a form select with more than sixty options sends them as data and draws them on first open', function () {
+    View::share('errors', new ViewErrorBag);
+
+    $options = collect(range(1, 61))
+        ->map(fn (int $number): string => '<flux:select.option value="'.$number.'">Option '.$number.'</flux:select.option>')
+        ->implode('');
+
+    $html = Blade::render('<x-ui.form-select wire:model="positionId" label="Position" value="42">'.$options.'</x-ui.form-select>');
+    $xpath = formXPath($html);
+
+    expect($xpath->query('//*[@data-option-value]')->length)->toBe(0)
+        ->and($xpath->query('//*[@x-ref="employeeList"]')->length)->toBe(1)
+        ->and(trim($xpath->query('//*[@data-trigger-label]')->item(0)->textContent))->toBe('Option 42')
+        ->and($html)->toContain('localOptions')
+        ->and($html)->toContain('Option 61');
+});
+
 test('a locked form select says why it cannot change', function () {
     View::share('errors', new ViewErrorBag);
 

@@ -12,11 +12,21 @@
 
                 <x-ui.panel>
                     <ul class="flex flex-col divide-y divide-secondary-soft dark:divide-line" role="list">
-                        @foreach ($this->needsYou as $item)
+                        @foreach (array_slice($this->needsYou, 0, $needsYouLimit) as $item)
                             @include('pages.monthly-reports._index-month-row', ['row' => $item['row'], 'rowGroup' => $item['group'], 'inThread' => false, 'projectHasIndicators' => true])
                         @endforeach
                     </ul>
                 </x-ui.panel>
+                @php
+                    $needsYouHidden = count($this->needsYou) - $needsYouLimit;
+                @endphp
+                @if ($needsYouHidden > 0)
+                    <div>
+                        <button type="button" class="dk-btn dk-ghost dk-sm" wire:click="showMoreNeedsYou" data-needs-you-more>
+                            {{ __('monthly_reports.show_more', ['count' => min($needsYouHidden, 10)]) }}
+                        </button>
+                    </div>
+                @endif
             </section>
         @endif
 
@@ -61,16 +71,24 @@
                 @endif
 
                 @if ($group['folded'] !== [])
-                    <details class="group" data-validated-fold="{{ $groupKey }}">
+                    @php
+                        $foldOpened = in_array($groupKey, $this->openedFolds, true);
+                    @endphp
+                    {{-- Its months are drawn only once opened (openFold), so a long history costs nothing until asked for. --}}
+                    <details class="group" data-validated-fold="{{ $groupKey }}" @if ($foldOpened) open @else x-on:toggle.once="$el.open && $wire.openFold({{ $groupKey }})" @endif>
                         <summary class="inline-flex cursor-pointer list-none items-center gap-1.5 text-sm font-semibold text-secondary-medium hover:text-secondary-dark dark:text-ink-muted dark:hover:text-ink">
                             <flux:icon.chevron-right variant="micro" class="size-4 transition-transform group-open:rotate-90 rtl:-scale-x-100" aria-hidden="true" />
                             {{ trans_choice('monthly_reports.validated_months', count($group['folded']), ['count' => count($group['folded'])]) }}
                         </summary>
-                        <ol class="relative mt-1 flex flex-col before:absolute before:inset-y-3 before:start-[5px] before:w-px before:bg-secondary-soft dark:before:bg-line" role="list">
-                            @foreach ($group['folded'] as $row)
-                                @include('pages.monthly-reports._index-month-row', ['row' => $row, 'rowGroup' => $group, 'inThread' => true, 'projectHasIndicators' => $group['hasIndicators']])
-                            @endforeach
-                        </ol>
+                        @if ($foldOpened)
+                            <ol class="relative mt-1 flex flex-col before:absolute before:inset-y-3 before:start-[5px] before:w-px before:bg-secondary-soft dark:before:bg-line" role="list">
+                                @foreach ($group['folded'] as $row)
+                                    @include('pages.monthly-reports._index-month-row', ['row' => $row, 'rowGroup' => $group, 'inThread' => true, 'projectHasIndicators' => $group['hasIndicators']])
+                                @endforeach
+                            </ol>
+                        @else
+                            <p class="mt-1 ps-6 type-meta text-secondary-medium dark:text-ink-muted" wire:loading.delay>{{ __('common.loading') }}</p>
+                        @endif
                     </details>
                 @endif
 
