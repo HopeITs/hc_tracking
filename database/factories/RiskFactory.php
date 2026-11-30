@@ -2,8 +2,8 @@
 
 namespace Database\Factories;
 
+use App\Models\Activity;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Risk;
@@ -19,15 +19,35 @@ class RiskFactory extends Factory
      *
      * `happened` is left to the column default so a new risk starts unrealised.
      *
+     * A risk sits on a location row (Y-18): a complete row of its own proposal,
+     * unless the caller puts it on a legacy project or a program, which carry
+     * no row. The risk's proposal is the row's, filled in `configure()`. The
+     * row is built without recording, so the only activity is the risk's own.
+     *
      * @return array<string, mixed>
      */
     public function definition(): array
     {
         return [
             'name' => fake()->randomElement(['Access restrictions', 'Currency devaluation', 'Supplier delay', 'Staff turnover']),
-            'project_id' => Project::factory(),
+            'proposal_location_id' => fn (array $attributes): ?int => ($attributes['project_id'] ?? null) === null && ($attributes['program_id'] ?? null) === null && ($attributes['proposal_id'] ?? null) === null
+                ? Activity::withoutRecording(fn (): int => ProposalLocation::factory()->complete()->create()->id)
+                : null,
             'impact' => fake()->sentence(),
         ];
+    }
+
+    /**
+     * A risk on a row carries the row's proposal (D-93), read once the row
+     * is resolved rather than from a sibling closure (`.ai/rules/factories.md`).
+     */
+    public function configure(): static
+    {
+        return $this->afterMaking(function (Risk $risk): void {
+            if ($risk->proposal_location_id !== null && $risk->proposal_id === null) {
+                $risk->proposal_id = ProposalLocation::query()->whereKey($risk->proposal_location_id)->value('proposal_id');
+            }
+        });
     }
 
     /**

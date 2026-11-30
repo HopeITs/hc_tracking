@@ -106,7 +106,8 @@ it('rolls both steps back on backfilled data and maps every report to its projec
     $templateA = ReportTemplate::factory()->create(['project_id' => $projectA->id]);
     MonthlyReport::factory()->for($projectA)->create(['period' => '2026-09-01']);
     MonthlyReport::factory()->for($projectA)->create(['period' => '2026-10-01']);
-    $reportB = MonthlyReport::factory()->create(['period' => '2026-10-01']);
+    // The backfill maps project reports, so these fixtures name a project.
+    $reportB = MonthlyReport::factory()->create(['project_id' => Project::factory(), 'period' => '2026-10-01']);
     $projectIds = [$projectA->id, $reportB->project_id];
     $slugs = DB::table('monthly_reports')->orderBy('id')->pluck('slug', 'id')->all();
     [$add, $require] = monthlyReportTemplateMigrations();
@@ -160,8 +161,8 @@ it('stops step one before any change when the project has :dataset', function (i
 })->with(['no template' => 0, 'two templates' => 2]);
 
 it('prints the counts on a dry run and writes nothing', function (): void {
-    $draft = MonthlyReport::factory()->create(['period' => '2026-10-01']);
-    $submitted = MonthlyReport::factory()->submitted()->create(['period' => '2026-10-01']);
+    $draft = MonthlyReport::factory()->create(['project_id' => Project::factory(), 'period' => '2026-10-01']);
+    $submitted = MonthlyReport::factory()->submitted()->create(['project_id' => Project::factory(), 'period' => '2026-10-01']);
     $projectIds = [$draft->project_id, $submitted->project_id];
 
     try {
@@ -183,7 +184,7 @@ it('prints the counts on a dry run and writes nothing', function (): void {
 });
 
 it('writes the template with the command once the column exists', function (): void {
-    $report = MonthlyReport::factory()->create(['period' => '2026-10-01']);
+    $report = MonthlyReport::factory()->create(['project_id' => Project::factory(), 'period' => '2026-10-01']);
     $projectIds = [$report->project_id];
     [$add] = monthlyReportTemplateMigrations();
 

@@ -96,18 +96,18 @@ test('a new monthly report defaults to draft at the database', function () {
     expect(DB::table('monthly_reports')->find($id)->status)->toBe('draft');
 });
 
-test('a project has one monthly report per month', function () {
+test('a template has one monthly report per month', function () {
     $report = Activity::withoutRecording(fn () => MonthlyReport::factory()->create(['period' => '2026-10-01']));
 
     expect(fn () => Activity::withoutRecording(fn () => MonthlyReport::factory()->create([
-        'project_id' => $report->project_id, 'period' => '2026-10-01',
+        'report_template_id' => $report->report_template_id, 'period' => '2026-10-01',
     ])))->toThrow(UniqueConstraintViolationException::class);
 });
 
-test('a project with monthly reports cannot be deleted', function () {
+test('a template with monthly reports cannot be deleted', function () {
     $report = Activity::withoutRecording(fn () => MonthlyReport::factory()->create());
 
-    expect(fn () => DB::table('projects')->where('id', $report->project_id)->delete())->toThrow(QueryException::class);
+    expect(fn () => DB::table('report_templates')->where('id', $report->report_template_id)->delete())->toThrow(QueryException::class);
 });
 
 test('a user named on a monthly report cannot be deleted', function () {

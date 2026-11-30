@@ -92,6 +92,18 @@ test('the register names the place a risk belongs to, on its own card', function
     expect($card)->toContain('Aleppo · Wells');
 });
 
+test('the place on a risk card opens the row page, also for a row with no project', function () {
+    $user = User::factory()->role('General Manager')->create();
+    $row = placeRow();
+    $risk = Risk::factory()->onRow($row)->create(['name' => 'Road closure']);
+
+    $html = Livewire::actingAs($user)->test('pages::risks.index')->html();
+    $link = str($html)->before('data-test="risk-place-'.$risk->id.'"')->afterLast('<a ')->toString();
+
+    expect($row->project_id)->toBeNull()
+        ->and($link)->toContain('href="'.route('projects.show', $row).'"');
+});
+
 test('a risk the backfill could not map still shows, named by its project', function () {
     $user = User::factory()->role('General Manager')->create();
     $project = Project::factory()->create(['name' => 'Unmapped Project']);

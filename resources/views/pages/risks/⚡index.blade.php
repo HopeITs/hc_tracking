@@ -29,7 +29,7 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
      * What a place's name needs (`ProposalLocation::placeLabels()`), so a page
      * of cards costs one HR query and none per row.
      */
-    private const PlaceRelations = ['location:id,proposal_id,project_id,program_id,city_id', 'location.program:id'];
+    private const PlaceRelations = ['location:id,slug,proposal_id,project_id,program_id,city_id', 'location.program:id'];
 
     #[Url(except: '')]
     public string $search = '';
@@ -695,10 +695,9 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
                         <div class="min-w-0">
                             <p class="type-heading truncate text-secondary-dark dark:text-ink">{{ $risk->name }}</p>
                             {{-- Y-13 (D-93): the risk belongs to a place — one row of a
-                                 proposal. The link still opens the project page, which lists
-                                 the place today and becomes the row's own page in Y-16. --}}
+                                 proposal — and the link opens that row's own page (Y-16). --}}
                             @if (isset($places[$risk->proposal_location_id]))
-                                <a href="{{ route('projects.show', $risk->project_id) }}" wire:navigate class="text-xs text-secondary-medium hover:underline dark:text-ink-muted" dir="auto" data-test="risk-place-{{ $risk->id }}">
+                                <a href="{{ route('projects.show', $risk->location) }}" wire:navigate class="text-xs text-secondary-medium hover:underline dark:text-ink-muted" dir="auto" data-test="risk-place-{{ $risk->id }}">
                                     {{ $places[$risk->proposal_location_id] }}
                                 </a>
                             @else
