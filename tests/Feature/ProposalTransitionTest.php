@@ -30,7 +30,6 @@ function transitionableProposal(ProposalStatus $status): Proposal
         'requested_budget' => '120000.00',
         'requested_currency' => Currency::Usd,
     ]);
-    $proposal->projects()->attach(Project::factory()->create()->id, ['target_beneficiaries' => 400]);
     // Y-17: the `target_beneficiaries` requirement reads the proposal's own
     // rows, not the project_proposal pivot.
     ProposalLocation::factory()->for($proposal)->complete()->create(['target_beneficiaries' => 400]);

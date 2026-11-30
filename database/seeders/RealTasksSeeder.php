@@ -4,9 +4,9 @@ namespace Database\Seeders;
 
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
-use App\Models\Project;
 use App\Models\Task;
 use App\Models\User;
+use Database\Seeders\Concerns\ResolvesRealPlaces;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 
@@ -31,20 +31,21 @@ use RuntimeException;
  */
 class RealTasksSeeder extends Seeder
 {
+    use ResolvesRealPlaces;
+
     public function run(): void
     {
-        $projectIds = Project::query()->pluck('id', 'name');
         $creatorId = User::query()->inRandomOrder()->value('id');
 
         foreach ($this->tasks() as $task) {
-            $projectId = $projectIds->get($task['project']);
+            $rowId = $this->realRowId($task['project']);
 
-            if ($projectId === null) {
-                throw new RuntimeException("Unknown project \"{$task['project']}\" — run RealProjectsSeeder first.");
+            if ($rowId === null) {
+                throw new RuntimeException("Unknown place \"{$task['project']}\" — run RealProposalsSeeder first.");
             }
 
             Task::query()->firstOrCreate(
-                ['title' => $task['title'], 'source_type' => 'project', 'source_id' => $projectId],
+                ['title' => $task['title'], 'source_type' => 'proposal_location', 'source_id' => $rowId],
                 [
                     'description' => $task['description'],
                     'status' => $task['status'],

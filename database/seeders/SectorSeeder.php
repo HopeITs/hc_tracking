@@ -29,13 +29,13 @@ class SectorSeeder extends Seeder
 
         $now = now();
 
-        $rows = DB::table('projects')
-            ->whereNotExists(fn ($query) => $query->select(DB::raw(1))->from('project_sector')->whereColumn('project_sector.project_id', 'projects.id'))
+        $rows = DB::table('proposal_locations')
+            ->whereNotExists(fn ($query) => $query->select(DB::raw(1))->from('proposal_location_sector')->whereColumn('proposal_location_sector.proposal_location_id', 'proposal_locations.id'))
             ->orderBy('id')
             ->pluck('id')
             ->values()
-            ->map(fn (mixed $projectId, int $index): array => [
-                'project_id' => (int) $projectId,
+            ->map(fn (mixed $rowId, int $index): array => [
+                'proposal_location_id' => (int) $rowId,
                 'sector_id' => $sectorIds[$index % count($sectorIds)],
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -43,7 +43,7 @@ class SectorSeeder extends Seeder
             ->all();
 
         if ($rows !== []) {
-            DB::table('project_sector')->insertOrIgnore($rows);
+            DB::table('proposal_location_sector')->insertOrIgnore($rows);
         }
     }
 }

@@ -41,20 +41,6 @@ test('a target stores the short morph key rather than the class name', function 
     expect(PlanIndicator::factory()->forProposal()->create()->source_type)->toBe('proposal');
 });
 
-test('a target belongs to an indicator and optionally a project', function () {
-    $indicator = Indicator::factory()->create();
-    $project = Project::factory()->create();
-
-    $target = PlanIndicator::factory()->create([
-        'indicator_id' => $indicator->id,
-        'project_id' => $project->id,
-    ]);
-
-    expect($target->indicator->id)->toBe($indicator->id)
-        ->and($target->project->id)->toBe($project->id)
-        ->and(PlanIndicator::factory()->create()->project)->toBeNull();
-});
-
 test('a target has the actuals reported against it', function () {
     $target = PlanIndicator::factory()->create();
 
@@ -167,29 +153,6 @@ test('the achievement sql agrees with the model for both measures', function () 
     expect($numeric->achievementStatus())->toBe('achieved');
 });
 
-test('a target that fits its chain reports no issues', function () {
-    $program = Program::factory()->create();
-    $plan = AnnualPlan::factory()->for($program)->create();
-    $project = Project::factory()->for($program)->create();
-    $indicator = Indicator::factory()->for(Result::factory()->for($program))->create(['project_id' => $project->id]);
-
-    expect(PlanIndicator::chainIssuesFor($plan, $indicator->load('result'), $project))->toBe([]);
-});
-
-test('a target that does not fit its chain names every broken rule', function () {
-    $plan = AnnualPlan::factory()->create();
-    $otherProject = Project::factory()->create();
-    $indicator = Indicator::factory()
-        ->for(Result::factory()->for(Program::factory()))
-        ->create(['project_id' => Project::factory()->create()->id]);
-
-    expect(PlanIndicator::chainIssuesFor($plan, $indicator->load('result'), $otherProject))->toBe([
-        'targets.issue_project_differs_from_indicator',
-        'targets.issue_plan_program_differs_from_result',
-        'targets.issue_project_outside_plan_program',
-    ]);
-});
-
 test('an annual plan cannot target an indicator of a proposal framework', function () {
     $program = Program::factory()->create();
     $plan = AnnualPlan::factory()->for($program)->create();
@@ -198,17 +161,6 @@ test('an annual plan cannot target an indicator of a proposal framework', functi
 
     expect(PlanIndicator::chainIssuesFor($plan, $indicator->load('result'), null))
         ->toBe(['targets.issue_plan_target_on_proposal_framework']);
-});
-
-test('a proposal target may only be delivered by a project the proposal funds', function () {
-    $proposal = Proposal::factory()->create();
-    $funded = Project::factory()->create();
-    $proposal->projects()->attach($funded);
-    $indicator = Indicator::factory()->create();
-
-    expect(PlanIndicator::chainIssuesFor($proposal, $indicator, $funded))->toBe([])
-        ->and(PlanIndicator::chainIssuesFor($proposal, $indicator, Project::factory()->create()))
-        ->toBe(['targets.issue_project_not_on_proposal']);
 });
 
 test('an approved NULL value (Not measured) adds nothing and never becomes the latest level', function (IndicatorMeasure $measure, float $expected) {

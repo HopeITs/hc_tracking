@@ -4,7 +4,6 @@ use App\Enums\Currency;
 use App\Models\Donor;
 use App\Models\DonorProposal;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Task;
 use App\Models\User;
@@ -54,7 +53,7 @@ test('"money" answers per currency only for people who see funding agreements an
 });
 
 test('names find projects and donors the viewer may open, and never the others', function () {
-    rowFor(Project::factory()->create(['name' => 'Aleppo Wells']), Proposal::factory()->running()->create(['name' => 'Aleppo Wells']));
+    placeRowFrom(['name' => 'Aleppo Wells'], null, Proposal::factory()->running()->create(['name' => 'Aleppo Wells']));
     Donor::factory()->create(['name' => 'Aleppo Foundation']);
 
     $labels = fn (User $user): array => collect(askAs($user, 'aleppo')['groups'])->flatMap(fn (array $group) => askNames($group['items']))->all();
@@ -104,7 +103,7 @@ test('"my tasks this week" lists only my open tasks due within seven days', func
 });
 
 test('"how many projects" counts only what the viewer may see', function () {
-    Project::factory()->count(3)->create()->each(fn (Project $project) => rowFor($project));
+    collect(range(1, 3))->each(fn () => placeRow());
 
     expect(askAs(User::factory()->role('Super Admin')->create(), 'how many projects')['answers'][0]['title'])->toBe('3 projects')
         ->and(askAs(User::factory()->create(), 'how many projects')['answers'][0]['title'])->toBe('0 projects');
@@ -133,7 +132,7 @@ test('English typed on the Arabic keyboard layout finds what it meant, and says 
 });
 
 test('Arabic typed on the English keyboard layout finds what it meant', function () {
-    rowFor(Project::factory()->create(['name' => 'حلب']), Proposal::factory()->running()->create(['name' => 'حلب']));
+    placeRowFrom(['name' => 'حلب'], null, Proposal::factory()->running()->create(['name' => 'حلب']));
 
     $results = askAs(User::factory()->role('Super Admin')->create(), 'pgf');
 
@@ -142,13 +141,13 @@ test('Arabic typed on the English keyboard layout finds what it meant', function
 });
 
 test('a query that already finds something is never swapped to the other layout', function () {
-    rowFor(Project::factory()->create(['name' => 'Aleppo Wells']), Proposal::factory()->running()->create(['name' => 'Aleppo Wells']));
+    placeRowFrom(['name' => 'Aleppo Wells'], null, Proposal::factory()->running()->create(['name' => 'Aleppo Wells']));
 
     expect(askAs(User::factory()->role('Super Admin')->create(), 'aleppo')['corrected'])->toBeNull();
 });
 
 test('mixed text typed partly on the wrong layout is read word by word', function () {
-    rowFor(Project::factory()->create(['name' => 'Aleppo Wells']), Proposal::factory()->running()->create(['name' => 'Aleppo Wells']));
+    placeRowFrom(['name' => 'Aleppo Wells'], null, Proposal::factory()->running()->create(['name' => 'Aleppo Wells']));
 
     $results = askAs(User::factory()->role('Super Admin')->create(), 'شمثححخ wells');
 
@@ -163,7 +162,7 @@ test('the other layout wins when the typed text only finds weaker matches', func
 });
 
 test('Arabic names are found whatever form of alef, taa marbuta or yaa is typed', function (string $typed) {
-    rowFor(Project::factory()->create(['name' => 'مدرسة الإغاثة في مستشفى']), Proposal::factory()->running()->create(['name' => 'مدرسة الإغاثة في مستشفى']));
+    placeRowFrom(['name' => 'مدرسة الإغاثة في مستشفى'], null, Proposal::factory()->running()->create(['name' => 'مدرسة الإغاثة في مستشفى']));
 
     $labels = askNames(collect(askAs(User::factory()->role('Super Admin')->create(), $typed)['groups'])->firstWhere('name', __('common.projects'))['items'] ?? []);
 
@@ -171,7 +170,7 @@ test('Arabic names are found whatever form of alef, taa marbuta or yaa is typed'
 })->with(['مدرسة', 'مدرسه', 'اغاثه', 'إغاثة', 'مستشفي']);
 
 test('a word one typo from a module name is also searched as a name', function () {
-    rowFor(Project::factory()->create(['name' => 'آبار حلب']), Proposal::factory()->running()->create(['name' => 'آبار حلب']));
+    placeRowFrom(['name' => 'آبار حلب'], null, Proposal::factory()->running()->create(['name' => 'آبار حلب']));
 
     $results = askAs(User::factory()->role('Super Admin')->create(), 'ابار');
 
@@ -179,7 +178,7 @@ test('a word one typo from a module name is also searched as a name', function (
 });
 
 test('names stored with tashkeel are found without it', function () {
-    rowFor(Project::factory()->create(['name' => 'مَدْرَسَة الأمل']), Proposal::factory()->running()->create(['name' => 'مَدْرَسَة الأمل']));
+    placeRowFrom(['name' => 'مَدْرَسَة الأمل'], null, Proposal::factory()->running()->create(['name' => 'مَدْرَسَة الأمل']));
 
     $results = askAs(User::factory()->role('Super Admin')->create(), 'مدرسة');
 
@@ -187,7 +186,7 @@ test('names stored with tashkeel are found without it', function () {
 });
 
 test('a correct Arabic search that finds a record is never swapped for a page match', function () {
-    rowFor(Project::factory()->create(['name' => 'حلب']), Proposal::factory()->running()->create(['name' => 'حلب']));
+    placeRowFrom(['name' => 'حلب'], null, Proposal::factory()->running()->create(['name' => 'حلب']));
 
     expect(askAs(User::factory()->role('Super Admin')->create(), 'حلب')['corrected'])->toBeNull();
 });

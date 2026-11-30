@@ -33,11 +33,11 @@ beforeEach(function () {
  */
 function projectOwnedBy(int $employeeId, ProjectStatus $status = ProjectStatus::Active): ProposalLocation
 {
-    return Activity::withoutRecording(fn (): ProposalLocation => rowFor(Project::factory()->create([
+    return Activity::withoutRecording(fn (): ProposalLocation => placeRowFrom([
         'name' => 'Winter Shelter Aleppo',
         'status' => $status,
         'user_id' => $employeeId,
-    ])));
+    ]));
 }
 
 function scanResponsible(): int

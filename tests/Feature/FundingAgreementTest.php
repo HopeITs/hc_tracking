@@ -7,7 +7,6 @@ use App\Models\Account;
 use App\Models\Donor;
 use App\Models\DonorProposal;
 use App\Models\DonorReport;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\TransfersTracking;
 use App\Models\User;
@@ -462,10 +461,8 @@ test('agreement detail links the donor, proposal, the donor\'s other agreements 
     $sibling = DonorProposal::factory()->create([
         'proposal_id' => Proposal::factory()->create(['name' => 'Winter Appeal', 'donor_id' => $donor->id])->id,
     ]);
-    $project = Project::factory()->create(['name' => 'Mobile Clinic Expansion']);
-    $proposal->projects()->attach($project);
     // Y-16 (D-93): the agreement links the places the proposal pays for.
-    $row = proposalRowForProject($proposal, $project);
+    $row = placeRowFrom([], proposal: $proposal);
 
     $this->actingAs($user)
         ->get(route('funding-agreements.show', $agreement))

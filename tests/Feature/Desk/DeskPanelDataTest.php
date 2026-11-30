@@ -33,11 +33,11 @@ beforeEach(function () {
 });
 
 test('a project with a late monthly report is off track, one with a report waiting for MEAL needs a look', function () {
-    $late = rowFor(Project::factory()->create(['name' => 'Late Wells']));
+    $late = placeRowFrom(['name' => 'Late Wells']);
     reportAtRow($late, ['period' => '2026-07-01']);
-    $soon = rowFor(Project::factory()->create(['name' => 'Soon Clinic']));
+    $soon = placeRowFrom(['name' => 'Soon Clinic']);
     reportAtRow($soon, ['period' => '2026-08-01', 'status' => MonthlyReportStatus::Submitted]);
-    $calm = rowFor(Project::factory()->create(['name' => 'Calm School']));
+    $calm = placeRowFrom(['name' => 'Calm School']);
 
     $panel = Livewire::actingAs(User::factory()->role('General Manager')->create())->test('desk.panels.projects', ['size' => 'XL'])->call('setScope', 'all');
     $lines = $panel->instance()->lines;
@@ -56,12 +56,9 @@ test('a project with a late monthly report is off track, one with a report waiti
 */
 
 test('an active project past its end date is off track on the panel and late in the flow', function () {
-    $ended = rowFor(
-        Project::factory()->status(ProjectStatus::Active)->create(['name' => 'Ended Clinic', 'start_date' => '2025-01-01', 'end_date' => '2026-06-30']),
-        Proposal::factory()->create(['status' => ProposalStatus::Approved]),
-    );
-    $running = rowFor(Project::factory()->status(ProjectStatus::Active)->create(['name' => 'Running Clinic', 'start_date' => '2025-01-01', 'end_date' => '2027-06-30']));
-    $closed = rowFor(Project::factory()->status(ProjectStatus::Closed)->create(['start_date' => '2025-01-01', 'end_date' => '2026-06-30']));
+    $ended = placeRowFrom(['name' => 'Ended Clinic', 'start_date' => '2025-01-01', 'end_date' => '2026-06-30'], 'active', Proposal::factory()->create(['status' => ProposalStatus::Approved]));
+    $running = placeRowFrom(['name' => 'Running Clinic', 'start_date' => '2025-01-01', 'end_date' => '2027-06-30'], 'active');
+    $closed = placeRowFrom(['start_date' => '2025-01-01', 'end_date' => '2026-06-30'], 'closed');
     $viewer = User::factory()->role('General Manager')->create();
 
     $lines = Livewire::actingAs($viewer)->test('desk.panels.projects', ['size' => 'XL'])->call('setScope', 'all')->instance()->lines;
@@ -76,7 +73,7 @@ test('an active project past its end date is off track on the panel and late in 
 });
 
 test('the flow headline counts projects that need a look instead of calling them on track', function () {
-    $soon = rowFor(Project::factory()->status(ProjectStatus::Active)->create(['start_date' => '2025-01-01', 'end_date' => '2027-06-30']));
+    $soon = placeRowFrom(['start_date' => '2025-01-01', 'end_date' => '2027-06-30'], 'active');
     reportAtRow($soon, ['period' => '2026-08-01', 'status' => MonthlyReportStatus::Submitted]);
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())->test('desk.panels.flow', ['size' => 'XL'])
@@ -86,11 +83,9 @@ test('the flow headline counts projects that need a look instead of calling them
 
 test('an approved proposal is staged by how far its project got: acknowledgement, template, running, closing', function () {
     $stageOf = function (ProjectStatus $status, ?string $endDate = null): ProposalLocation {
-        $project = Project::factory()->status($status)->create(['start_date' => '2025-01-01', 'end_date' => $endDate]);
         $proposal = Proposal::factory()->create(['status' => ProposalStatus::Approved]);
-        $project->proposals()->attach($proposal);
 
-        return rowFor($project, $proposal);
+        return placeRowFrom(['start_date' => '2025-01-01', 'end_date' => $endDate], $status->value, $proposal);
     };
     $draft = $stageOf(ProjectStatus::Draft);
     $approved = $stageOf(ProjectStatus::Approved, '2027-06-30');
@@ -106,14 +101,8 @@ test('an approved proposal is staged by how far its project got: acknowledgement
 });
 
 test('a project the donor approved but with no dates says the dates are missing, not that it waits for a donor', function () {
-    rowFor(
-        Project::factory()->status(ProjectStatus::Active)->create(['name' => 'Undated Clinic']),
-        Proposal::factory()->create(['status' => ProposalStatus::Approved]),
-    );
-    rowFor(
-        Project::factory()->create(['name' => 'Early Clinic']),
-        Proposal::factory()->create(['status' => ProposalStatus::ProposalDraft]),
-    );
+    placeRowFrom(['name' => 'Undated Clinic', 'start_date' => null, 'end_date' => null], 'active', Proposal::factory()->create(['status' => ProposalStatus::Approved]));
+    placeRowFrom(['name' => 'Early Clinic'], null, Proposal::factory()->create(['status' => ProposalStatus::ProposalDraft]));
 
     $html = Livewire::actingAs(User::factory()->role('General Manager')->create())->test('desk.panels.projects', ['size' => 'XL'])->call('setScope', 'all')->html();
 
@@ -122,10 +111,8 @@ test('a project the donor approved but with no dates says the dates are missing,
 });
 
 test('a project takes its stage from its leading proposal', function () {
-    $project = Project::factory()->create();
     $proposal = Proposal::factory()->create(['status' => ProposalStatus::ProposalReview]);
-    $project->proposals()->attach($proposal);
-    $row = rowFor($project, $proposal);
+    $row = placeRowFrom([], null, $proposal);
 
     $lines = Livewire::actingAs(User::factory()->role('General Manager')->create())->test('desk.panels.projects', ['size' => 'XL'])->instance()->lines;
 
@@ -185,6 +172,8 @@ test('a task outside the viewer\'s list cannot be completed from the panel', fun
 test('waiting on others lists my monthly reports at MEAL and my late tasks held by others', function () {
     $me = userWithRole('Managers', insertHrEmployee());
     $colleague = insertHrEmployee(firstNameEn: 'Rana');
+    // The panel still names the report's legacy project (MonthlyReport::project);
+    // slice 2 moves it to the row, and this fixture with it.
     $project = Project::factory()->create(['name' => 'Aleppo Wells', 'user_id' => $me->employee_id]);
     $row = rowFor($project);
     MonthlyReport::factory()->submitted()->create(['project_id' => $project->id, 'period' => '2026-08-01', 'submitted_by' => $me->id]);
@@ -227,8 +216,8 @@ test('department deliverables show the Media Team media work only and hide finan
 });
 
 test('the projects panel opens on the dates lens and keeps start and end under the name in every lens', function () {
-    rowFor(Project::factory()->create(['name' => 'Aleppo Wells', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']));
-    rowFor(Project::factory()->create(['name' => 'Undated Clinic', 'start_date' => null, 'end_date' => null]));
+    placeRowFrom(['name' => 'Aleppo Wells', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
+    placeRowFrom(['name' => 'Undated Clinic', 'start_date' => null, 'end_date' => null]);
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())->test('desk.panels.projects', ['size' => 'XL'])
         ->assertSet('lens', 'dates')
@@ -243,8 +232,8 @@ test('the projects panel opens on the dates lens and keeps start and end under t
 
 test('a target behind links to its indicator and to its place', function () {
     // Y-16 (D-93): an instance scoped to a place names and links that place.
-    $row = rowFor(Project::factory()->create(['name' => 'Aleppo Wells']));
-    $indicator = Indicator::factory()->forProject($row->project_id)->create([
+    $row = placeRowFrom(['name' => 'Aleppo Wells']);
+    $indicator = Indicator::factory()->create([
         'proposal_location_id' => $row->id,
         'name' => 'People reached',
         'baseline' => 0,
@@ -261,7 +250,7 @@ test('a target behind links to its indicator and to its place', function () {
 });
 
 test('someone who owns no place sees every place without picking a scope', function () {
-    rowFor(Project::factory()->create(['name' => 'Aleppo Wells']));
+    placeRowFrom(['name' => 'Aleppo Wells']);
 
     Livewire::actingAs(userWithRole('General Manager', insertHrEmployee()))->test('desk.panels.projects', ['size' => 'XL'])
         ->assertSee('Aleppo Wells')
@@ -270,8 +259,8 @@ test('someone who owns no place sees every place without picking a scope', funct
 
 test('an owner starts on every project and can narrow to their own', function () {
     $owner = userWithRole('Managers', insertHrEmployee());
-    rowFor(Project::factory()->create(['name' => 'My Wells', 'user_id' => $owner->employee_id]));
-    rowFor(Project::factory()->create(['name' => 'Their Clinic']));
+    placeRowFrom(['name' => 'My Wells', 'user_id' => $owner->employee_id]);
+    placeRowFrom(['name' => 'Their Clinic']);
 
     Livewire::actingAs($owner)->test('desk.panels.projects', ['size' => 'XL'])
         ->assertSee('My Wells')
@@ -373,10 +362,8 @@ test('donors show a proposal status strip and filter by where their newest propo
 });
 
 test('each project lens shows its own line: money counts only its currency, results add targets, dates count days left', function () {
-    $project = Project::factory()->create(['name' => 'Aleppo Wells', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
     $proposal = Proposal::factory()->create(['status' => ProposalStatus::Active]);
-    $project->proposals()->attach($proposal);
-    $row = rowFor($project, $proposal);
+    $row = placeRowFrom(['name' => 'Aleppo Wells', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31'], null, $proposal);
     $agreement = DonorProposal::factory()->create(['proposal_id' => $proposal->id, 'budget' => 100000, 'currency' => 'EUR']);
     TransfersTracking::factory()->received()->create(['donor_proposal_id' => $agreement->id, 'payment_amount' => 40000, 'amount_received' => 40000, 'net_amount_received' => 40000, 'amount_transfered_currency' => 'EUR', 'amount_received_currency' => 'EUR', 'scheduled_date' => '2026-03-01']);
     TransfersTracking::factory()->received()->create(['donor_proposal_id' => $agreement->id, 'payment_amount' => 9000, 'amount_received' => 9000, 'net_amount_received' => 9000, 'amount_transfered_currency' => 'EUR', 'amount_received_currency' => 'USD', 'scheduled_date' => '2026-04-01']);
@@ -401,12 +388,12 @@ test('report templates status lists running places missing a template first, the
     $place = function (string $name, ProjectStatus $status): ProposalLocation {
         $city = insertHrCity($name.' City');
 
-        return rowFor(Project::factory()->create([
+        return placeRowFrom([
             'name' => $name,
             'status' => $status,
             'city_id' => $city,
             'center_id' => insertHrCenter($city, $name.' Center'),
-        ]));
+        ]);
     };
 
     $missing = $place('No Template Yet', ProjectStatus::Active);
@@ -452,21 +439,21 @@ test('Create on a project with no template pre-fills it and opens its Report tem
 
 test('Create on a place with nothing to plan makes no template and stays on the desk', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
-    $row = rowFor(Project::factory()->create(['name' => 'No Targets Yet', 'status' => ProjectStatus::Active]));
+    $row = placeRowFrom(['name' => 'No Targets Yet', 'status' => ProjectStatus::Active]);
 
     Livewire::actingAs(User::factory()->role('MEAL')->create())->test('desk.panels.templates', ['size' => 'L'])
         ->call('createTemplate', $row->id)
         ->assertNoRedirect();
 
-    expect(ReportTemplate::query()->where('project_id', $row->project_id)->exists())->toBeFalse();
+    expect(ReportTemplate::query()->where('city_id', $row->city_id)->where('program_id', $row->program_id)->exists())->toBeFalse();
 });
 
 test('someone who does not manage report templates cannot create one from the panel', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
-    $project = Project::factory()->create(['status' => ProjectStatus::Active]);
+    $row = placeRowFrom([], 'active');
 
     Livewire::actingAs(User::factory()->role('Team Member')->create())->test('desk.panels.templates', ['size' => 'L'])
-        ->call('createTemplate', $project->id)
+        ->call('createTemplate', $row->id)
         ->assertForbidden();
 });
 

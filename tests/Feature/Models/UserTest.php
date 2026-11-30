@@ -3,7 +3,6 @@
 use App\Models\AnnualPlan;
 use App\Models\HrEmployee;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Report;
 use App\Models\Task;
 use App\Models\User;
@@ -40,15 +39,6 @@ test('an hr employee has the programs and annual plans they manage', function ()
 
     expect($employee->managedPrograms)->toHaveCount(2)
         ->and($employee->managedAnnualPlans)->toHaveCount(1);
-});
-
-test('an hr employee has the projects they are responsible for', function () {
-    $employee = HrEmployee::find(insertHrEmployee());
-
-    Project::factory(2)->create(['user_id' => $employee->id]);
-    Project::factory()->create();
-
-    expect($employee->projects)->toHaveCount(2);
 });
 
 test('tasks are assigned to hr employees but raised by users', function () {

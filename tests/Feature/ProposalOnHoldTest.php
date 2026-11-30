@@ -34,7 +34,7 @@ function holdableProposal(ProposalStatus $status = ProposalStatus::Submitted): P
         'requested_budget' => '120000.00',
         'requested_currency' => Currency::Usd,
     ]);
-    $proposal->projects()->attach(Project::factory()->create()->id, ['target_beneficiaries' => 400]);
+    placeRowFrom(['target_beneficiaries' => 400], proposal: $proposal);
 
     return $proposal;
 }

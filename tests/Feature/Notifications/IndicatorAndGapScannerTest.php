@@ -1,11 +1,9 @@
 <?php
 
-use App\Enums\ProjectStatus;
 use App\Models\Activity;
 use App\Models\Indicator;
 use App\Models\IndicatorProgress;
 use App\Models\MonthlyReport;
-use App\Models\Project;
 use App\Models\Report;
 use App\Models\UserNotification;
 use App\Notifications\Alerts\DataGapScanner;
@@ -49,7 +47,7 @@ test('indicator and data-gap alerts are never sent on a non-working day', functi
     $meal = userWithRole('MEAL');
     Activity::withoutRecording(function (): void {
         Indicator::factory()->create(['frequency' => 'monthly', 'target' => null, 'created_at' => '2026-01-01']);
-        rowFor(Project::factory()->status(ProjectStatus::Active)->create(['end_date' => '2026-01-31']));
+        placeRowFrom(['end_date' => '2026-01-31'], 'active');
     });
     $sunday = CarbonImmutable::parse('2026-03-01 06:00');
 
@@ -61,7 +59,7 @@ test('indicator and data-gap alerts are never sent on a non-working day', functi
 test('data gaps fire at most once a week', function () {
     $ownerEmployee = insertHrEmployee();
     $owner = userWithRole('Managers', $ownerEmployee);
-    Activity::withoutRecording(fn () => rowFor(Project::factory()->status(ProjectStatus::Active)->create(['user_id' => $ownerEmployee, 'end_date' => '2026-01-31'])));
+    Activity::withoutRecording(fn () => placeRowFrom(['user_id' => $ownerEmployee, 'end_date' => '2026-01-31'], 'active'));
     $scanner = app(DataGapScanner::class);
 
     $first = $scanner->scan(CarbonImmutable::parse('2026-09-21 06:00'));

@@ -128,18 +128,11 @@ test('every ignored event is still recorded somewhere', function () {
 test('a grouped monthly report activation sends exactly one notification', function () {
     $ownerId = insertHrEmployee();
     $owner = userWithRole('Managers', $ownerId);
-    $project = Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
-        'user_id' => $ownerId,
-        'start_date' => '2026-11-01',
-        'end_date' => '2027-10-31',
-    ]));
+    $template = Activity::withoutRecording(function () use ($ownerId): ReportTemplate {
+        $proposal = Proposal::factory()->running()->create(['actual_date_begin' => '2026-11-01', 'actual_date_end' => '2027-10-31']);
+        $row = placeRowFrom(['user_id' => $ownerId, 'start_date' => '2026-11-01', 'end_date' => '2027-10-31'], 'active', $proposal);
 
-    $template = Activity::withoutRecording(function () use ($project): ReportTemplate {
-        $template = ReportTemplate::factory()->confirmed()->create(['project_id' => $project->id]);
-        $proposal = Proposal::factory()->create(['actual_date_begin' => '2026-11-01', 'actual_date_end' => '2027-10-31']);
-        $template->proposals()->attach($proposal->id, ['joined_at' => now()]);
-
-        return $template;
+        return ReportTemplate::factory()->forPlace($row->place(), $proposal)->confirmed()->create();
     });
 
     ReportTemplateConfirmed::dispatch($template->id);

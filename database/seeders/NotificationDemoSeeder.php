@@ -6,8 +6,8 @@ use App\Enums\ArStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
-use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\Risk;
 use App\Models\Task;
 use App\Models\TransfersTracking;
@@ -105,8 +105,8 @@ class NotificationDemoSeeder extends Seeder
         $tranche = TransfersTracking::query()->where('ar_status', ArStatus::Pending->value)->inRandomOrder()->first();
         $this->at($now->subDay(), fn () => $tranche?->update(['ar_status' => ArStatus::Failed]));
 
-        $project = Project::query()->where('user_id', '!=', $employeeId)->inRandomOrder()->first();
-        $this->at($now->subMinutes(40), fn () => $project?->update(['user_id' => $employeeId]));
+        $place = ProposalLocation::query()->where('responsible_employee_id', '!=', $employeeId)->inRandomOrder()->first();
+        $this->at($now->subMinutes(40), fn () => $place?->update(['responsible_employee_id' => $employeeId]));
 
         UserNotification::query()
             ->forUser($recipient)

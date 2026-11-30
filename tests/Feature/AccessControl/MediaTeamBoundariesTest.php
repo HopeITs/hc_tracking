@@ -7,8 +7,8 @@ use App\Models\DonorProposal;
 use App\Models\DonorReport;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\Result;
 use App\Models\Task;
@@ -68,25 +68,24 @@ test('Media Team holds no AI drafting permission (MD-03)', function () {
 /**
  * One project funded by one proposal, with figures no other fixture on these pages can produce.
  *
- * @return array{project: Project, transfer: TransfersTracking, report: DonorReport}
+ * @return array{row: ProposalLocation, transfer: TransfersTracking, report: DonorReport}
  */
 function seedMediaMoneyFixture(): array
 {
-    $project = Project::factory()->create(['start_date' => '2026-06-01', 'end_date' => '2027-06-30']);
     $donor = Donor::factory()->create(['name' => 'Mediaview Foundation', 'next_step_due_on' => '2026-06-15']);
     $proposal = Proposal::factory()->create(['name' => 'Media Money Proposal', 'donor_id' => $donor->id, 'planned_date_end' => '2026-06-15']);
-    $project->proposals()->attach($proposal);
+    $row = placeRowFrom(['start_date' => '2026-06-01', 'end_date' => '2027-06-30'], proposal: $proposal);
     $agreement = DonorProposal::factory()->create(['donor_id' => $donor->id, 'proposal_id' => $proposal->id, 'budget' => '864209.00']);
     $transfer = TransfersTracking::factory()->create(['donor_proposal_id' => $agreement->id, 'payment_amount' => '135791.00', 'scheduled_date' => '2026-06-15']);
     $report = DonorReport::factory()->create(['donor_proposal_id' => $agreement->id, 'title' => 'Mediaview interim report', 'due_on' => '2026-06-15']);
 
-    return compact('project', 'transfer', 'report');
+    return compact('row', 'transfer', 'report');
 }
 
 test('Media Team sees no funding figures on the project page or its proposals tab (MD-02)', function () {
-    ['project' => $project] = seedMediaMoneyFixture();
+    ['row' => $row] = seedMediaMoneyFixture();
 
-    Livewire::actingAs(userWithRole('Media Team'))->test('pages::projects.show', ['project' => rowFor($project)->slug])
+    Livewire::actingAs(userWithRole('Media Team'))->test('pages::projects.show', ['project' => $row->slug])
         ->assertOk()
         ->assertDontSee('864,209')
         ->assertDontSee('135,791')
@@ -130,13 +129,13 @@ test('Media Team cannot edit or delete framework records (MD-03)', function (Clo
 ]);
 
 test('Media Team cannot edit, archive or delete projects (MD-03)', function () {
-    $project = Project::factory()->create();
+    $row = placeRow();
     $projects = fn () => Livewire::actingAs(userWithRole('Media Team'))->test('pages::projects.index');
 
-    $projects()->call('openEditModal', rowFor($project)->id)->assertForbidden();
-    $projects()->call('confirmArchive', rowFor($project)->id)->assertForbidden();
+    $projects()->call('openEditModal', $row->id)->assertForbidden();
+    $projects()->call('confirmArchive', $row->id)->assertForbidden();
 
-    expect(Project::query()->find($project->id))->not->toBeNull();
+    expect(ProposalLocation::query()->find($row->id))->not->toBeNull();
 });
 
 test('Media Team cannot acknowledge a report for MEAL or hold the reopen and aggregate rights (MD-03)', function () {

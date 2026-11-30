@@ -18,7 +18,7 @@ use App\Models\MonthlyReport;
 use App\Models\MonthlyReportAnswer;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
+use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\ReportFile;
 use App\Models\Result;
@@ -69,14 +69,14 @@ class MealSeeder extends Seeder
                 ]));
 
             $annualPlan = $program->annualPlans()->first();
-            $project = $program->projects()->with('proposals')->first();
+            $place = ProposalLocation::query()->with(['proposal', 'centers'])->where('program_id', $program->id)->orderBy('id')->first();
 
             if ($annualPlan === null) {
                 return;
             }
 
             foreach ($indicators as $indicator) {
-                $this->seedTargets($annualPlan, $indicator, $project, $users);
+                $this->seedTargets($annualPlan, $indicator, $place, $users);
                 $this->seedProgress($indicator, $users);
             }
         });
@@ -104,7 +104,7 @@ class MealSeeder extends Seeder
             return;
         }
 
-        $projects = Project::query()
+        $projects = ProposalLocation::query()
             ->orderByRaw('status = ? desc', [ProjectStatus::Active->value])
             ->orderBy('id')
             ->limit(2)
@@ -173,7 +173,7 @@ class MealSeeder extends Seeder
     protected function seedMealCoverage(): void
     {
         $employeeIds = $this->hrEmployeeIds()->values();
-        $cityIds = Project::query()->whereNotNull('city_id')->distinct()->orderBy('city_id')->pluck('city_id');
+        $cityIds = ProposalLocation::query()->whereNotNull('city_id')->distinct()->orderBy('city_id')->pluck('city_id');
 
         foreach ($cityIds as $index => $cityId) {
             MealCoverageAssignment::factory()->forCity((int) $cityId)->create([
@@ -181,10 +181,10 @@ class MealSeeder extends Seeder
             ]);
         }
 
-        $project = Project::query()->orderBy('id')->first(['id']);
+        $place = ProposalLocation::query()->with('centers')->orderBy('id')->first();
 
-        if ($project !== null) {
-            MealCoverageAssignment::factory()->forProject($project->id)->create([
+        if ($place !== null) {
+            MealCoverageAssignment::factory()->forPlace($place->place())->create([
                 'employee_id' => $employeeIds->last(),
             ]);
         }
@@ -220,19 +220,26 @@ class MealSeeder extends Seeder
      *
      * @param  Collection<int, User>  $users
      */
-    protected function seedTargets(AnnualPlan $annualPlan, Indicator $indicator, ?Project $project, Collection $users): void
+    protected function seedTargets(AnnualPlan $annualPlan, Indicator $indicator, ?ProposalLocation $place, Collection $users): void
     {
-        $planIndicator = PlanIndicator::factory()->forAnnualPlan($annualPlan)->create([
+        // Y-18: an annual-plan target is per place (D-44), a proposal target
+        // belongs to the row.
+        $planIndicator = PlanIndicator::factory()->forAnnualPlan($annualPlan)->create(array_filter([
             'indicator_id' => $indicator->id,
-            'project_id' => $project?->id,
-        ]);
+            'city_id' => $place?->city_id,
+            'program_id' => $place?->program_id,
+        ]));
 
-        $proposal = $project?->proposals->first();
+        if ($place?->proposal !== null) {
+            $spot = $place->place();
 
-        if ($proposal !== null) {
-            PlanIndicator::factory()->forProposal($proposal)->create([
+            PlanIndicator::factory()->forProposal($place->proposal)->create([
                 'indicator_id' => $indicator->id,
-                'project_id' => $project->id,
+                'proposal_location_id' => $place->id,
+                'city_id' => $spot->cityId,
+                'program_id' => $spot->programId,
+                'center_id' => $spot->centerId,
+                'city_wide' => $spot->cityWide,
                 'target' => $planIndicator->target,
             ]);
         }

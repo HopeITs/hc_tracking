@@ -5,9 +5,10 @@ namespace Database\Seeders;
 use App\Enums\ProposalStatus;
 use App\Models\Donor;
 use App\Models\DonorProposal;
-use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\ProposalStatusNote;
+use Database\Seeders\Concerns\PicksHrRecords;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 
@@ -45,6 +46,8 @@ use RuntimeException;
  */
 class RealProposalsSeeder extends Seeder
 {
+    use PicksHrRecords;
+
     public function run(): void
     {
         $donorIds = Donor::query()->pluck('id', 'name');
@@ -75,8 +78,6 @@ class RealProposalsSeeder extends Seeder
             return [$proposal['name'] => $created->id];
         });
 
-        $projectIds = Project::query()->pluck('id', 'name');
-
         foreach ($this->donorProposals() as $row) {
             $donorId = $donorIds->get($row['donor']);
             $proposalId = $proposalIds->get($row['proposal']);
@@ -95,16 +96,37 @@ class RealProposalsSeeder extends Seeder
             );
         }
 
+        $places = collect((new RealProjectsSeeder)->projects())->keyBy('name');
+        $ownerId = $this->hrEmployeeIds()->first();
+
         foreach ($this->projectProposals() as $row) {
-            $projectId = $projectIds->get($row['project']);
+            $place = $places->get($row['project']);
             $proposalId = $proposalIds->get($row['proposal']);
 
-            if ($projectId === null || $proposalId === null) {
-                throw new RuntimeException("Unknown project \"{$row['project']}\" or proposal \"{$row['proposal']}\" — run RealProjectsSeeder first.");
+            if ($place === null || $proposalId === null) {
+                throw new RuntimeException("Unknown place \"{$row['project']}\" or proposal \"{$row['proposal']}\" — check the lists.");
             }
 
-            $proposal = Proposal::query()->find($proposalId);
-            $proposal?->projects()->syncWithoutDetaching([$projectId]);
+            // Y-18 (D-93): a place is a row of exactly one proposal, so a
+            // place several proposals fund becomes one row each, carrying the
+            // same data. Idempotent on (proposal, city, program).
+            ProposalLocation::query()->firstOrCreate(
+                ['proposal_id' => $proposalId, 'city_id' => $place['city_id'], 'program_id' => $place['program_id']],
+                [
+                    'responsible_employee_id' => $ownerId,
+                    'is_new' => false,
+                    'sort' => (int) ProposalLocation::query()->where('proposal_id', $proposalId)->max('sort') + 1,
+                    'status' => $place['status']->value,
+                    'start_date' => $place['start_date'],
+                    'end_date' => $place['end_date'],
+                    'description' => $place['description'],
+                    'target_beneficiaries' => $place['target_beneficiaries'],
+                    'target_men' => $place['target_men'],
+                    'target_women' => $place['target_women'],
+                    'target_boys' => $place['target_boys'],
+                    'target_girls' => $place['target_girls'],
+                ],
+            );
         }
 
         foreach ($this->statusNotes() as $note) {
@@ -210,7 +232,7 @@ class RealProposalsSeeder extends Seeder
     /**
      * @return array<int, array<string, string>>
      */
-    protected function projectProposals(): array
+    public function projectProposals(): array
     {
         return [
             ['project' => 'Family to Family Aleppo', 'proposal' => 'Family to Family - CP'],

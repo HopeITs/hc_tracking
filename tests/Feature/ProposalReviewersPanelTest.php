@@ -28,7 +28,7 @@ use Livewire\Livewire;
 function panelProposal(ProposalStatus $status = ProposalStatus::ConceptNoteReview): Proposal
 {
     $proposal = Proposal::factory()->create(['status' => $status, 'requested_budget' => '120000.00', 'requested_currency' => Currency::Usd]);
-    $proposal->projects()->attach(Project::factory()->create()->id, ['target_beneficiaries' => 400]);
+    placeRowFrom(['target_beneficiaries' => 400], proposal: $proposal);
 
     return $proposal;
 }

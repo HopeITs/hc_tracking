@@ -39,7 +39,7 @@ beforeEach(function () {
     $this->owner = userWithRole('Managers', $this->ownerEmployee);
     // Y-16 (D-93): the alerts read **places**, so each fixture is a location
     // row; a paused row is one whose centre HR has deactivated (D-66).
-    $this->makeProject = fn (?int $centerId, array $attributes = []): ProposalLocation => Activity::withoutRecording(fn (): ProposalLocation => rowFor(Project::factory()->active()->create([
+    $this->makeProject = fn (?int $centerId, array $attributes = []): ProposalLocation => Activity::withoutRecording(fn (): ProposalLocation => placeRowFrom([
         'program_id' => $this->program->id,
         'center_id' => $centerId,
         'user_id' => $this->ownerEmployee,
@@ -47,20 +47,20 @@ beforeEach(function () {
         'start_date' => '2026-10-01',
         'end_date' => '2026-11-20',
         ...$attributes,
-    ])));
+    ], 'active'));
     $this->paused = ($this->makeProject)($this->closedCenter, ['name' => 'Paused Wells']);
     $this->live = ($this->makeProject)($this->liveCenter, ['name' => 'Live Wells']);
     // A row with no centre of its own is field work across the city (D-88),
     // which no centre can pause.
     $this->hosted = Activity::withoutRecording(function () use ($cityId): ProposalLocation {
-        $row = rowFor(Project::factory()->active()->create([
+        $row = placeRowFrom([
             'program_id' => $this->program->id,
             'user_id' => $this->ownerEmployee,
             'city_id' => $cityId,
             'start_date' => '2026-10-01',
             'end_date' => '2026-11-20',
             'name' => 'Hosted Wells',
-        ]));
+        ], 'active');
         $row->update(['city_wide' => true]);
 
         return $row;
@@ -167,17 +167,20 @@ test('the data gap scanner skips a paused place', function () {
 
 test('the off-track scanner skips the indicators of a paused place', function () {
     $recorder = userWithRole('MEAL');
-    $make = fn (ProposalLocation $project): Indicator => Activity::withoutRecording(function () use ($project, $recorder): Indicator {
-        $indicator = Indicator::factory()->create(['project_id' => $project->project_id, 'proposal_location_id' => $project->id, 'baseline' => '0', 'target' => '100', 'name' => 'People reached']);
+    // Indicator::notPaused() still reads the legacy project's centre, so this
+    // case keeps a project behind each place until slice 2 moves the scope.
+    $make = fn (ProposalLocation $project, int $centerId): Indicator => Activity::withoutRecording(function () use ($project, $centerId, $recorder): Indicator {
+        $legacy = Project::factory()->active()->create(['center_id' => $centerId, 'city_id' => $project->city_id]);
+        $indicator = Indicator::factory()->create(['project_id' => $legacy->id, 'proposal_location_id' => $project->id, 'baseline' => '0', 'target' => '100', 'name' => 'People reached']);
         IndicatorProgress::factory()->create(['indicator_id' => $indicator->id, 'value' => '10', 'date' => '2026-06-30', 'recorded_by' => $recorder->id]);
 
         return $indicator;
     });
-    $make($this->paused);
+    $make($this->paused, $this->closedCenter);
 
     expect(app(OffTrackIndicatorScanner::class)->scan(CarbonImmutable::parse('2026-07-01 06:00')))->toBe(0);
 
-    $make($this->live);
+    $make($this->live, $this->liveCenter);
 
     expect(app(OffTrackIndicatorScanner::class)->scan(CarbonImmutable::parse('2026-07-01 06:00')))->toBeGreaterThan(0);
 });

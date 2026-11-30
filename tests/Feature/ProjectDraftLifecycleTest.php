@@ -5,7 +5,6 @@ use App\Enums\AssignmentStatus;
 use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\User;
@@ -154,8 +153,7 @@ test('a draft place with dates is only allowed behind a donor-approved proposal'
 test('a draft place page shows the no-active-proposal badge', function () {
     // Y-16, D-93: the badge reads the ONE proposal behind the row, so the row
     // is built on a terminal proposal to have none in play, then on a live one.
-    $draft = Project::factory()->create();
-    $row = rowFor($draft, Proposal::factory()->create(['status' => ProposalStatus::Rejected]));
+    $row = placeRowFrom([], proposal: Proposal::factory()->create(['status' => ProposalStatus::Rejected]));
 
     Livewire::actingAs($this->user)->test('pages::projects.show', ['project' => $row->slug])
         ->assertSeeHtml('data-test="no-active-proposal"');
@@ -175,8 +173,7 @@ test('the draft messages read in Arabic', function () {
         ->call('openEditModal', $row->id)
         ->assertSee('تُحدَّد تواريخ المشروع عند اعتماد المقترح');
 
-    $draft = Project::factory()->create();
-    $terminal = rowFor($draft, Proposal::factory()->create(['status' => ProposalStatus::Rejected]));
+    $terminal = placeRowFrom([], proposal: Proposal::factory()->create(['status' => ProposalStatus::Rejected]));
 
     Livewire::actingAs($this->user)->test('pages::projects.show', ['project' => $terminal->slug])
         ->assertSee('لا يوجد مقترح فعّال');

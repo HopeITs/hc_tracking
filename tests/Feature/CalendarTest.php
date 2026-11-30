@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\ProjectStatus;
 use App\Enums\ReportStatus;
 use App\Enums\TaskStatus;
 use App\Models\Donor;
@@ -272,7 +271,7 @@ test('turning off a type filter hides that type\'s chips without affecting the o
     $employeeId = insertHrEmployee();
     $user = linkUserToEmployee(User::factory()->role('General Manager')->create(), $employeeId);
 
-    $project = rowFor(Project::factory()->create(['user_id' => $employeeId, 'start_date' => Carbon::create(2026, 6, 15), 'end_date' => Carbon::create(2026, 12, 31)]));
+    $project = placeRowFrom(['user_id' => $employeeId, 'start_date' => Carbon::create(2026, 6, 15), 'end_date' => Carbon::create(2026, 12, 31)]);
     $task = calendarTask($employeeId, Carbon::create(2026, 6, 15));
 
     Livewire::actingAs($user)
@@ -345,16 +344,16 @@ test('a linked user sees start/end dates for their own projects, and not another
     $otherEmployeeId = insertHrEmployee(firstNameEn: 'Rana', lastNameEn: 'Nassar');
     $user = linkUserToEmployee(User::factory()->role('General Manager')->create(), $employeeId);
 
-    $mine = rowFor(Project::factory()->create([
+    $mine = placeRowFrom([
         'user_id' => $employeeId,
         'start_date' => Carbon::create(2026, 6, 15),
         'end_date' => Carbon::create(2026, 6, 20),
-    ]));
-    $notMine = rowFor(Project::factory()->create([
+    ]);
+    $notMine = placeRowFrom([
         'user_id' => $otherEmployeeId,
         'start_date' => Carbon::create(2026, 6, 15),
         'end_date' => Carbon::create(2026, 6, 20),
-    ]));
+    ]);
 
     Livewire::actingAs($user)
         ->test('pages::calendar.index')
@@ -370,15 +369,12 @@ test('a linked user sees deadlines for proposals funding their own projects, and
     $otherEmployeeId = insertHrEmployee(firstNameEn: 'Rana', lastNameEn: 'Nassar');
     $user = linkUserToEmployee(User::factory()->role('General Manager')->create(), $employeeId);
 
-    $myProject = Project::factory()->create(['user_id' => $employeeId]);
-    $theirProject = Project::factory()->create(['user_id' => $otherEmployeeId]);
-
     // Y-16 (D-93): the proposal reaches the employee through its place.
     $mine = Proposal::factory()->create(['planned_date_end' => Carbon::create(2026, 6, 15)]);
-    rowFor($myProject, $mine);
+    placeRowFrom(['user_id' => $employeeId], proposal: $mine);
 
     $notMine = Proposal::factory()->create(['planned_date_end' => Carbon::create(2026, 6, 15)]);
-    rowFor($theirProject, $notMine);
+    placeRowFrom(['user_id' => $otherEmployeeId], proposal: $notMine);
 
     Livewire::actingAs($user)
         ->test('pages::calendar.index')
@@ -392,11 +388,8 @@ test('a linked user sees transfer dates for funding agreements under their own p
     $otherEmployeeId = insertHrEmployee(firstNameEn: 'Rana', lastNameEn: 'Nassar');
     $user = linkUserToEmployee(User::factory()->role('General Manager')->create(), $employeeId);
 
-    $myProject = Project::factory()->create(['user_id' => $employeeId]);
-    $theirProject = Project::factory()->create(['user_id' => $otherEmployeeId]);
-
     $myProposal = Proposal::factory()->create();
-    rowFor($myProject, $myProposal);
+    placeRowFrom(['user_id' => $employeeId], proposal: $myProposal);
     $myAgreement = DonorProposal::factory()->create(['proposal_id' => $myProposal->id]);
     $mine = TransfersTracking::factory()->create([
         'donor_proposal_id' => $myAgreement->id,
@@ -404,7 +397,7 @@ test('a linked user sees transfer dates for funding agreements under their own p
     ]);
 
     $theirProposal = Proposal::factory()->create();
-    rowFor($theirProject, $theirProposal);
+    placeRowFrom(['user_id' => $otherEmployeeId], proposal: $theirProposal);
     $theirAgreement = DonorProposal::factory()->create(['proposal_id' => $theirProposal->id]);
     $notMine = TransfersTracking::factory()->create([
         'donor_proposal_id' => $theirAgreement->id,
@@ -423,18 +416,15 @@ test('a linked user sees donor follow-ups and donor report deadlines tied to the
     $otherEmployeeId = insertHrEmployee(firstNameEn: 'Rana', lastNameEn: 'Nassar');
     $user = linkUserToEmployee(User::factory()->role('General Manager')->create(), $employeeId);
 
-    $myProject = Project::factory()->create(['user_id' => $employeeId]);
-    $theirProject = Project::factory()->create(['user_id' => $otherEmployeeId]);
-
     $myProposal = Proposal::factory()->create();
-    rowFor($myProject, $myProposal);
+    placeRowFrom(['user_id' => $employeeId], proposal: $myProposal);
     $myDonor = Donor::factory()->create(['next_step_due_on' => Carbon::create(2026, 6, 15)]);
     Proposal::query()->whereKey($myProposal->id)->update(['donor_id' => $myDonor->id]);
     $myAgreement = DonorProposal::factory()->create(['proposal_id' => $myProposal->id, 'donor_id' => $myDonor->id]);
     $myReport = DonorReport::factory()->create(['donor_proposal_id' => $myAgreement->id, 'due_on' => Carbon::create(2026, 6, 15)]);
 
     $theirProposal = Proposal::factory()->create();
-    rowFor($theirProject, $theirProposal);
+    placeRowFrom(['user_id' => $otherEmployeeId], proposal: $theirProposal);
     $theirDonor = Donor::factory()->create(['next_step_due_on' => Carbon::create(2026, 6, 15)]);
     Proposal::query()->whereKey($theirProposal->id)->update(['donor_id' => $theirDonor->id]);
     $theirAgreement = DonorProposal::factory()->create(['proposal_id' => $theirProposal->id, 'donor_id' => $theirDonor->id]);
@@ -454,11 +444,11 @@ test('toggling off the new type filters hides their chips without affecting the 
     $user = linkUserToEmployee(User::factory()->role('General Manager')->create(), $employeeId);
 
     $proposal = Proposal::factory()->create(['planned_date_end' => Carbon::create(2026, 6, 15)]);
-    $project = rowFor(Project::factory()->create([
+    $project = placeRowFrom([
         'user_id' => $employeeId,
         'start_date' => Carbon::create(2026, 6, 15),
         'end_date' => Carbon::create(2026, 6, 20),
-    ]), $proposal);
+    ], proposal: $proposal);
 
     Livewire::actingAs($user)
         ->test('pages::calendar.index')
@@ -601,11 +591,11 @@ test('an impossible anchor date in the URL falls back to today', function (strin
 test('the related-dates panel lists both occurrences of a composite type with click-through', function () {
     $employeeId = insertHrEmployee();
     $user = linkUserToEmployee(User::factory()->role('General Manager')->create(), $employeeId);
-    $project = rowFor(Project::factory()->create([
+    $project = placeRowFrom([
         'user_id' => $employeeId,
         'start_date' => Carbon::today()->addDays(5),
         'end_date' => Carbon::today()->addDays(35),
-    ]));
+    ]);
 
     Livewire::actingAs($user)
         ->test('pages::calendar.index')
@@ -627,11 +617,11 @@ test('the related-dates panel lists upcoming project ends instead of past projec
     $this->travelTo(Carbon::create(2026, 11, 6, 9));
     $employeeId = insertHrEmployee();
     $user = linkUserToEmployee(User::factory()->role('General Manager')->create(), $employeeId);
-    $projects = Project::factory()->count(3)->sequence(
+    $projects = collect([
         ['name' => 'Closing Soon A', 'start_date' => Carbon::create(2024, 3, 1), 'end_date' => Carbon::create(2026, 12, 31)],
         ['name' => 'Closing Soon B', 'start_date' => Carbon::create(2024, 7, 1), 'end_date' => Carbon::create(2026, 12, 31)],
         ['name' => 'Closing Later', 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2027, 3, 31)],
-    )->create(['user_id' => $employeeId])->map(fn (Project $project): ProposalLocation => rowFor($project));
+    ])->map(fn (array $attributes): ProposalLocation => placeRowFrom(['user_id' => $employeeId, ...$attributes]));
 
     $component = Livewire::actingAs($user)
         ->test('pages::calendar.index')
@@ -651,11 +641,11 @@ test('the related-dates panel falls back to the most recent past dates across bo
     $this->travelTo(Carbon::create(2026, 11, 6, 9));
     $employeeId = insertHrEmployee();
     $user = linkUserToEmployee(User::factory()->role('General Manager')->create(), $employeeId);
-    $project = rowFor(Project::factory()->create([
+    $project = placeRowFrom([
         'user_id' => $employeeId,
         'start_date' => Carbon::create(2024, 3, 1),
         'end_date' => Carbon::create(2026, 9, 30),
-    ]));
+    ]);
 
     $items = Livewire::actingAs($user)
         ->test('pages::calendar.index')
@@ -737,8 +727,8 @@ test('an active proposal with an extended end shows on the extended day, marked 
     ]);
     $plain = Proposal::factory()->create(['status' => 'active', 'planned_date_end' => Carbon::create(2026, 6, 16)]);
     // Y-16 (D-93): a row is of one proposal, so two proposals mean two places.
-    rowFor(Project::factory()->create(['user_id' => $employeeId]), $extended);
-    rowFor(Project::factory()->create(['user_id' => $employeeId]), $plain);
+    placeRowFrom(['user_id' => $employeeId], proposal: $extended);
+    placeRowFrom(['user_id' => $employeeId], proposal: $plain);
 
     Livewire::actingAs($user)->test('pages::calendar.index')->set('month', '2026-06')
         ->assertDontSee('data-test="calendar-proposal-'.$extended->id.'"', false)
@@ -782,8 +772,8 @@ test('a task, report and project whose date passed with the work unfinished are 
     $lateReport = Report::factory()->create(['user_id' => $user->id, 'planned_date' => Carbon::create(2026, 6, 10), 'status' => ReportStatus::Draft]);
     $approvedReport = Report::factory()->create(['user_id' => $user->id, 'planned_date' => Carbon::create(2026, 6, 10), 'status' => ReportStatus::Approved]);
 
-    $openProject = rowFor(Project::factory()->status(ProjectStatus::Active)->create(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 6, 10)]));
-    $closedProject = rowFor(Project::factory()->status(ProjectStatus::Closed)->create(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 6, 10)]));
+    $openProject = placeRowFrom(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 6, 10)], 'active');
+    $closedProject = placeRowFrom(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 6, 10)], 'closed');
 
     Livewire::actingAs($user)
         ->test('pages::calendar.index')
@@ -852,9 +842,9 @@ test('focusing on monthly reports lists their due dates in the related-dates pan
  * away (Y-16, D-93): these tests are about a place's own start and end chips,
  * so the proposal must add no deadline chip inside the months they read.
  */
-function calendarRow(Project $project): ProposalLocation
+function calendarRow(array $project): ProposalLocation
 {
-    return rowFor($project, Proposal::factory()->running()->create([
+    return placeRowFrom($project, proposal: Proposal::factory()->running()->create([
         'planned_date_begin' => Carbon::create(2030, 1, 1),
         'planned_date_end' => Carbon::create(2030, 12, 31),
     ]));
@@ -863,7 +853,9 @@ function calendarRow(Project $project): ProposalLocation
 test('a busy day shows its item count for phone screens', function () {
     $employeeId = insertHrEmployee();
     $user = linkUserToEmployee(User::factory()->role('General Manager')->create(), $employeeId);
-    Project::factory()->count(3)->create(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 12, 31)])->each(fn (Project $project) => calendarRow($project));
+    foreach (range(1, 3) as $ignored) {
+        calendarRow(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 12, 31)]);
+    }
 
     Livewire::actingAs($user)
         ->test('pages::calendar.index')
@@ -909,8 +901,12 @@ test('"Only" keeps the month on screen when it already has that type', function 
 test('a busy day shows three chips and a "+N more" button to the rest', function () {
     $employeeId = insertHrEmployee();
     $user = linkUserToEmployee(User::factory()->role('General Manager')->create(), $employeeId);
-    Project::factory()->count(5)->create(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 12, 30)])->each(fn (Project $project) => calendarRow($project));
-    Project::factory()->count(2)->create(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 12, 29)])->each(fn (Project $project) => calendarRow($project));
+    foreach (range(1, 5) as $ignored) {
+        calendarRow(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 12, 30)]);
+    }
+    foreach (range(1, 2) as $ignored) {
+        calendarRow(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 12, 29)]);
+    }
 
     Livewire::actingAs($user)
         ->test('pages::calendar.index')
@@ -980,7 +976,7 @@ test('rejected and completed proposals leave the calendar, and an extended propo
 
     // Y-16 (D-93): a row is of one proposal, so each proposal gets its own place.
     foreach ([$rejected, $completed, $extended] as $proposal) {
-        rowFor(Project::factory()->create(['user_id' => $employeeId]), $proposal);
+        placeRowFrom(['user_id' => $employeeId], proposal: $proposal);
     }
 
     $html = Livewire::actingAs($user)->test('pages::calendar.index')->set('month', '2026-08')

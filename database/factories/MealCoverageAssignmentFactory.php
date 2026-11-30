@@ -44,6 +44,9 @@ class MealCoverageAssignmentFactory extends Factory
 
     /**
      * The officer of the given project, overriding its governorate's.
+     *
+     * @deprecated Y-18: the legacy project scope, kept only for the backfill
+     *             tests that read it; a new fixture uses `forPlace()`.
      */
     public function forProject(?int $projectId = null): static
     {
