@@ -6,7 +6,6 @@ use App\Enums\ProjectStatus;
 use App\Models\Activity;
 use App\Models\Assignment;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ProposalLocation;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Validation\ValidationException;
@@ -23,11 +22,10 @@ beforeEach(function () {
     $this->owner = userWithRole('Team Member', $this->ownerEmployee);
     $this->manager = userWithRole('Managers');
     $this->actingAs($this->manager);
-    $project = Project::factory()->active()->create([
+    $this->row = placeRowFrom([
         'user_id' => $this->ownerEmployee,
         'program_id' => Program::factory()->create(['manager_id' => insertHrEmployee()])->id,
-    ]);
-    $this->row = rowFor($project);
+    ], 'active');
     auth()->logout();
 
     $this->close = fn ($user) => Livewire::actingAs($user)->test('pages::projects.show', ['project' => $this->row->slug]);

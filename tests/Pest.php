@@ -190,19 +190,6 @@ function insertCity(?string $name = null): int
 }
 
 /**
- * Insert a project against the given city, program and user, and return its id.
- */
-function insertProject(int $cityId, int $programId, int $userId): int
-{
-    return Project::factory()->create([
-        'name' => 'Water Network Rehabilitation',
-        'city_id' => $cityId,
-        'program_id' => $programId,
-        'user_id' => $userId,
-    ])->id;
-}
-
-/**
  * Insert a donor and return its id.
  */
 function insertDonor(string $name = 'UNICEF'): int
@@ -1283,13 +1270,14 @@ function downloadedCsv(Testable $component): array
 }
 
 /**
- * An overdue task on a fresh project, assigned to one person, written without recording.
+ * An overdue task at a fresh place (Y-18: a location row), assigned to one
+ * person, written without recording.
  */
 function overdueTaskFor(User $assignee, string $due, ?int $programId = null): Task
 {
     return Activity::withoutRecording(function () use ($assignee, $due, $programId): Task {
-        $project = Project::factory()->create(['end_date' => '2027-12-31', ...($programId === null ? [] : ['program_id' => $programId])]);
-        $task = Task::factory()->create(['due_date' => $due, 'title' => 'Plan', 'source_type' => 'project', 'source_id' => $project->id]);
+        $row = placeRowFrom(['start_date' => '2026-01-01', 'end_date' => '2027-12-31', ...($programId === null ? [] : ['program_id' => $programId])], 'active');
+        $task = Task::factory()->create(['due_date' => $due, 'title' => 'Plan', 'source_type' => 'proposal_location', 'source_id' => $row->id]);
         $task->taskAssignees()->delete();
         $task->taskAssignees()->create(['employee_id' => $assignee->employee_id]);
 

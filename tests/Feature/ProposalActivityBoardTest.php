@@ -5,13 +5,11 @@ use App\Enums\ProposalStatus;
 use App\Enums\ResultType;
 use App\Models\Indicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Result;
 use App\Models\Risk;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -20,10 +18,7 @@ beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->program = Program::factory()->create();
     $this->proposal = Proposal::factory()->create(['status' => ProposalStatus::ProposalDraft]);
-    $project = Project::factory()->create(['program_id' => $this->program->id]);
-    DB::table('project_proposal')->insert(['project_id' => $project->id, 'proposal_id' => $this->proposal->id]);
-    // Y-16 (D-93): the proposal's programs are read from its places.
-    proposalRowForProject($this->proposal, $project);
+    placeRowFrom(['program_id' => $this->program->id], proposal: $this->proposal);
     $this->meal = mealManager();
 
     $this->outcome = Result::factory()->type(ResultType::Outcome)->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id]);

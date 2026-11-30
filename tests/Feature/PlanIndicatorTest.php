@@ -3,13 +3,13 @@
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 
-test('a planned target defaults to a quarterly period and no project', function () {
+test('a planned target defaults to a quarterly period and no place', function () {
     $indicatorId = insertIndicator(insertResult());
 
     $plan = DB::table('plan_indicators')->find(insertPlanIndicator($indicatorId, 'annual_plan', 1));
 
     expect($plan->period)->toBe('quarterly')
-        ->and($plan->project_id)->toBeNull()
+        ->and($plan->proposal_location_id)->toBeNull()
         ->and($plan->target)->toBe('12000.00');
 });
 
@@ -30,17 +30,6 @@ test('deleting an indicator deletes the targets planned against it', function ()
     DB::table('indicators')->where('id', $indicatorId)->delete();
 
     $this->assertDatabaseCount('plan_indicators', 0);
-});
-
-test('deleting a project detaches its targets instead of deleting them', function () {
-    $user = User::factory()->create();
-    $projectId = insertProject(insertCity(), insertProgram(insertStrategy(), $user->id), $user->id);
-    $indicatorId = insertIndicator(insertResult());
-    $planId = insertPlanIndicator($indicatorId, 'annual_plan', 1, $projectId);
-
-    DB::table('projects')->where('id', $projectId)->delete();
-
-    $this->assertDatabaseHas('plan_indicators', ['id' => $planId, 'project_id' => null]);
 });
 
 /**

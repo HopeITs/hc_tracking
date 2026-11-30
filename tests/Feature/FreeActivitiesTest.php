@@ -3,7 +3,6 @@
 use App\Enums\ProposalStatus;
 use App\Enums\ResultType;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Result;
 use Livewire\Livewire;
@@ -58,10 +57,7 @@ test('a MEAL officer sees free activities but no button to add one', function ()
 test('a proposal framework lists an activity linked to no output among those still needing one', function () {
     $program = Program::factory()->create();
     $proposal = Proposal::factory()->create(['status' => ProposalStatus::ConceptNote]);
-    $project = Project::factory()->create(['program_id' => $program->id]);
-    $proposal->projects()->attach($project);
-    // Y-16 (D-93): the proposal's programs are read from its places.
-    proposalRowForProject($proposal, $project);
+    placeRowFrom(['program_id' => $program->id], proposal: $proposal);
 
     $tab = Livewire::actingAs(mealManager())->test('proposals.logframe', ['proposalId' => $proposal->id]);
 

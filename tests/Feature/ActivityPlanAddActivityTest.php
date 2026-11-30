@@ -8,12 +8,10 @@ use App\Enums\ResultType;
 use App\Models\ActivityPlan;
 use App\Models\ActivityPlanItem;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Result;
 use App\Support\ActivityPlanScope;
 use Illuminate\Support\Facades\Blade;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ViewErrorBag;
 use Livewire\Features\SupportTesting\Testable;
@@ -24,8 +22,7 @@ beforeEach(function () {
     $this->pm = userWithRole('Managers', $manager);
     $this->program = Program::factory()->create(['manager_id' => $manager]);
     $this->proposal = Proposal::factory()->create(['planned_date_begin' => '2027-01-01', 'planned_date_end' => '2027-12-31']);
-    $project = Project::factory()->create(['program_id' => $this->program->id, 'city_id' => insertHrCity('Aleppo', 'حلب')]);
-    DB::table('project_proposal')->insert(['project_id' => $project->id, 'proposal_id' => $this->proposal->id]);
+    placeRowFrom(['program_id' => $this->program->id, 'city_id' => insertHrCity('Aleppo', 'حلب')], proposal: $this->proposal);
     $this->outcome = Result::factory()->type(ResultType::Outcome)->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id, 'checkout_period' => 'monthly']);
     $this->plan = app(CreateActivityPlan::class)->handle($this->pm, $this->proposal->id, $this->program->id);
 });
@@ -129,8 +126,7 @@ test('opening an activity drops a governorate the plan no longer has, and says s
 });
 
 test('a centre without a known governorate is named with a way to fix it', function () {
-    $broken = Project::factory()->create(['program_id' => $this->program->id, 'city_id' => 999999, 'center_id' => null, 'name' => 'Al-Wadi Training Center']);
-    DB::table('project_proposal')->insert(['project_id' => $broken->id, 'proposal_id' => $this->proposal->id]);
+    $broken = placeRowFrom(['program_id' => $this->program->id, 'city_id' => 999999, 'center_id' => null, 'name' => 'Al-Wadi Training Center'], proposal: $this->proposal);
     [$plan, $item] = planWithOneActivity();
 
     openPlanItem($plan, $item)

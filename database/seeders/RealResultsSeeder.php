@@ -6,13 +6,12 @@ use App\Enums\ReportStatus;
 use App\Models\Indicator;
 use App\Models\IndicatorProgress;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\Result;
 use App\Models\User;
-use App\Support\Reporting\PlaceBridge;
+use Database\Seeders\Concerns\ResolvesRealPlaces;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 
@@ -49,6 +48,8 @@ use RuntimeException;
  */
 class RealResultsSeeder extends Seeder
 {
+    use ResolvesRealPlaces;
+
     /**
      * @var array<string, string>
      */
@@ -91,14 +92,13 @@ class RealResultsSeeder extends Seeder
             $resultIds->put($result['statement'], $created->id);
         }
 
-        $projectIds = Project::query()->pluck('id', 'name');
         $indicatorIds = collect();
 
         foreach ($this->indicators() as $indicator) {
             $resultId = $resultIds->get($indicator['result']);
-            $projectId = $projectIds->get($indicator['project']);
+            $rowId = $this->realRowId($indicator['project']);
 
-            if ($resultId === null || $projectId === null) {
+            if ($resultId === null || $rowId === null) {
                 throw new RuntimeException("Unknown result \"{$indicator['result']}\" or project \"{$indicator['project']}\" for indicator \"{$indicator['name']}\".");
             }
 
@@ -106,7 +106,7 @@ class RealResultsSeeder extends Seeder
                 ['name' => $indicator['name']],
                 [
                     'result_id' => $resultId,
-                    'project_id' => $projectId,
+                    'proposal_location_id' => $rowId,
                     'measure' => $indicator['measure'],
                     'unit' => $indicator['unit'],
                     'baseline' => $indicator['baseline'],
@@ -122,17 +122,20 @@ class RealResultsSeeder extends Seeder
 
         foreach ($this->planIndicators() as $row) {
             $indicatorId = $indicatorIds->get($row['indicator']);
-            $projectId = $projectIds->get($row['project']);
             $proposalName = self::PLAN_INDICATOR_SOURCE_PROPOSALS[$row['source']] ?? null;
             $proposalId = $proposalName === null ? null : $proposalIds->get($proposalName);
 
-            if ($indicatorId === null || $projectId === null || $proposalId === null) {
+            $rowId = $proposalId === null ? null : $this->realRowId($row['project'], $proposalId);
+
+            if ($indicatorId === null || $rowId === null) {
                 throw new RuntimeException("Unknown indicator \"{$row['indicator']}\", project \"{$row['project']}\" or source \"{$row['source']}\" for a plan indicator.");
             }
 
+            $place = ProposalLocation::query()->with('centers')->findOrFail($rowId)->place();
+
             PlanIndicator::query()->firstOrCreate(
-                ['source_type' => 'proposal', 'source_id' => $proposalId, 'indicator_id' => $indicatorId, 'project_id' => $projectId],
-                ['target' => $row['target'], 'period' => $row['period'], 'proposal_location_id' => ProposalLocation::query()->where('proposal_id', $proposalId)->where('project_id', $projectId)->value('id'), ...app(PlaceBridge::class)->placeColumnsForTargets(Proposal::query()->whereKey($proposalId)->firstOrFail(), [$projectId])[$projectId]],
+                ['source_type' => 'proposal', 'source_id' => $proposalId, 'indicator_id' => $indicatorId, 'proposal_location_id' => $rowId],
+                ['target' => $row['target'], 'period' => $row['period'], 'city_id' => $place->cityId, 'program_id' => $place->programId, 'center_id' => $place->centerId, 'city_wide' => $place->cityWide],
             );
         }
 
@@ -156,15 +159,15 @@ class RealResultsSeeder extends Seeder
 
         foreach ($this->reports() as $row) {
             $indicatorId = $indicatorIds->get($row['indicator']);
-            $projectId = $projectIds->get($row['project']);
+            $rowIds = $this->realRowIds($row['project']);
 
-            if ($indicatorId === null || $projectId === null) {
+            if ($indicatorId === null || $rowIds === []) {
                 throw new RuntimeException("Unknown indicator \"{$row['indicator']}\" or project \"{$row['project']}\" for a report.");
             }
 
             $planIndicatorId = PlanIndicator::query()
                 ->where('indicator_id', $indicatorId)
-                ->where('project_id', $projectId)
+                ->whereIn('proposal_location_id', $rowIds)
                 ->orderBy('id')
                 ->value('id');
 

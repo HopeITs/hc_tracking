@@ -3,8 +3,9 @@
 namespace Database\Seeders;
 
 use App\Models\Activity;
-use App\Models\Project;
+use App\Models\ProposalLocation;
 use App\Models\Risk;
+use Database\Seeders\Concerns\ResolvesRealPlaces;
 use Illuminate\Database\Seeder;
 use RuntimeException;
 
@@ -27,21 +28,22 @@ use RuntimeException;
  */
 class RealRisksSeeder extends Seeder
 {
+    use ResolvesRealPlaces;
+
     public function run(): void
     {
         Activity::withoutRecording(function (): void {
-            $projectIds = Project::query()->pluck('id', 'name');
-
             foreach ($this->risks() as $risk) {
-                $projectId = $projectIds->get($risk['project']);
+                $rowId = $this->realRowId($risk['project']);
 
-                if ($projectId === null) {
-                    throw new RuntimeException("Unknown project \"{$risk['project']}\" — run RealProjectsSeeder first.");
+                if ($rowId === null) {
+                    throw new RuntimeException("Unknown place \"{$risk['project']}\" — run RealProposalsSeeder first.");
                 }
 
                 Risk::query()->firstOrCreate(
-                    ['name' => $risk['name'], 'project_id' => $projectId],
+                    ['name' => $risk['name'], 'proposal_location_id' => $rowId],
                     [
+                        'proposal_id' => ProposalLocation::query()->whereKey($rowId)->value('proposal_id'),
                         'impact' => $risk['impact'],
                         'happened' => $risk['happened'],
                         'solution' => $risk['solution'],

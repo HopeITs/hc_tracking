@@ -3,12 +3,10 @@
 use App\Enums\ArStatus;
 use App\Enums\Currency;
 use App\Enums\DonorType;
-use App\Enums\ProjectStatus;
 use App\Models\Donor;
 use App\Models\DonorProposal;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Report;
 use App\Models\TransfersTracking;
@@ -153,9 +151,8 @@ test('donor detail shows total disbursed and reports submitted separately from t
         'ar_status' => ArStatus::Received,
     ]);
 
-    $openProject = Project::factory()->create(['status' => ProjectStatus::Active]);
-    $closedProject = Project::factory()->create(['status' => ProjectStatus::Closed]);
-    $proposal->projects()->attach([$openProject->id, $closedProject->id]);
+    placeRowFrom([], 'active', $proposal);
+    placeRowFrom([], 'closed', $proposal);
 
     $indicator = Indicator::factory()->create();
     $planIndicator = PlanIndicator::factory()->create([

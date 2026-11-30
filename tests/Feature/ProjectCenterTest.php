@@ -33,8 +33,8 @@ beforeEach(function () {
 });
 
 test('managers see the projects that have no center yet', function () {
-    projectWithRow(['name' => 'Unmapped Project', 'center_id' => null]);
-    projectWithRow(['name' => 'Mapped Project', 'center_id' => $this->centerId]);
+    placeRowFrom(['name' => 'Unmapped Project', 'center_id' => null]);
+    placeRowFrom(['name' => 'Mapped Project', 'center_id' => $this->centerId]);
 
     Livewire::actingAs($this->user)
         ->test('pages::projects.index')
@@ -55,14 +55,14 @@ test('managers see the projects that have no center yet', function () {
 
 test('a project whose center HR has deactivated says so on the directory, the project page and the proposal picker', function () {
     $closedId = insertHrCenter($this->cityId, 'Closed Center', 'مركز مغلق', isActive: false);
-    $project = projectWithRow(['name' => 'Closed Center Water', 'center_id' => $closedId, 'city_id' => $this->cityId]);
+    $row = placeRowFrom(['name' => 'Closed Center Water', 'center_id' => $closedId, 'city_id' => $this->cityId]);
 
     Livewire::actingAs($this->user)->test('pages::projects.index')
         ->assertSeeHtml('data-test="center-inactive-badge"')
         ->assertSeeText(__('projects.center_inactive_badge'));
 
     $this->actingAs($this->user)
-        ->get(route('projects.show', rowFor($project)))
+        ->get(route('projects.show', $row))
         ->assertOk()
         ->assertSee('data-test="center-inactive-badge"', false);
 
@@ -83,9 +83,9 @@ test('a project whose center HR has deactivated says so on the directory, the pr
 });
 
 test('an active center, a hosted project and a project with no center carry no badge', function () {
-    Project::factory()->create(['name' => 'Active Water', 'center_id' => $this->centerId, 'city_id' => $this->cityId]);
-    Project::factory()->hostedBy(insertHrCenter(insertHrCity('Aleppo', 'حلب'), 'Head Office Aleppo', 'المكتب الرئيسي حلب', isActive: false))->create(['name' => 'Hosted Water']);
-    Project::factory()->create(['name' => 'Unmapped Water', 'center_id' => null]);
+    placeRowFrom(['name' => 'Active Water', 'center_id' => $this->centerId, 'city_id' => $this->cityId]);
+    placeRowFrom(['name' => 'Hosted Water', 'center_id' => null]);
+    placeRowFrom(['name' => 'Unmapped Water', 'center_id' => null]);
 
     Livewire::actingAs($this->user)->test('pages::projects.index')
         ->assertDontSeeHtml('data-test="center-inactive-badge"');
@@ -93,7 +93,7 @@ test('an active center, a hosted project and a project with no center carry no b
 
 test('the inactive badge adds no query per row', function () {
     $closedId = insertHrCenter($this->cityId, 'Closed Center', 'مركز مغلق', isActive: false);
-    Project::factory()->create(['center_id' => $closedId, 'city_id' => $this->cityId]);
+    placeRowFrom(['center_id' => $closedId, 'city_id' => $this->cityId]);
 
     $countQueries = function (): int {
         $queries = 0;
@@ -106,7 +106,9 @@ test('the inactive badge adds no query per row', function () {
     };
 
     $withOne = $countQueries();
-    Project::factory()->count(4)->create(['center_id' => $closedId, 'city_id' => $this->cityId]);
+    foreach (range(1, 4) as $ignored) {
+        placeRowFrom(['center_id' => $closedId, 'city_id' => $this->cityId]);
+    }
 
     expect($countQueries())->toBeLessThanOrEqual($withOne);
 });

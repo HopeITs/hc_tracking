@@ -16,13 +16,11 @@ use Livewire\Livewire;
  */
 function draftLinkedTo(ProposalStatus $status, bool $ownerAcknowledged = false): ProposalLocation
 {
-    $project = Project::factory()->create();
     $proposal = Proposal::factory()->create(['status' => $status]);
-    $proposal->projects()->attach($project->id, ['target_beneficiaries' => 10]);
     // Y-16 (D-93): the badge reads the place, and a place is of exactly one
     // proposal — the one whose status this fixture is about. Y-17: the
     // appointment is the row's, so it is acknowledged there.
-    $row = rowFor($project, $proposal);
+    $row = placeRowFrom(['target_beneficiaries' => 10], proposal: $proposal);
 
     // rowFor() builds the row without recording, so no appointment is raised
     // by its hooks: the fixture states the answer it wants outright.
@@ -43,8 +41,8 @@ test('fundingState follows the proposal and the owner', function () {
         ->and(draftLinkedTo(ProposalStatus::Submitted)->fundingState())->toBe('awaiting_funding')
         ->and(draftLinkedTo(ProposalStatus::Approved, ownerAcknowledged: true)->fundingState())->toBeNull()
         ->and(draftLinkedTo(ProposalStatus::ProposalDraft)->fundingState())->toBeNull()
-        ->and(rowFor(Project::factory()->approved()->create())->fundingState())->toBe('funded_awaiting_template')
-        ->and(rowFor(Project::factory()->active()->create())->fundingState())->toBeNull();
+        ->and(placeRowFrom([], 'approved')->fundingState())->toBe('funded_awaiting_template')
+        ->and(placeRowFrom([], 'active')->fundingState())->toBeNull();
 });
 
 test('a project that was rejected by its owner is not shown as awaiting them', function () {
@@ -64,8 +62,7 @@ test('the detail page and the directory show the funding badge in English and Ar
         ->assertSee(__('projects.awaiting_owner_acknowledgement'));
 
     $awaitingFunding = draftLinkedTo(ProposalStatus::Submitted);
-    $funded = Project::factory()->approved()->create();
-    rowFor($funded);
+    $funded = placeRowFrom([], 'approved');
 
     Livewire::actingAs($user)->test('pages::projects.index')
         ->assertSee(__('projects.awaiting_owner_acknowledgement'))

@@ -20,8 +20,8 @@ use App\Models\IndicatorProgress;
 use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\ProposalReviewer;
 use App\Models\StrategicPillar;
 use App\Models\Strategy;
@@ -56,7 +56,7 @@ class DeskShowcaseSeeder extends Seeder
             $today = CarbonImmutable::today();
             $admins = User::query()->role(config('access-control.administrator_roles', []))->whereNotNull('employee_id')->get();
             $employees = User::query()->whereNotNull('employee_id')->whereNotIn('id', $admins->pluck('id'))->limit(12)->pluck('employee_id')->map(fn ($id): int => (int) $id)->all();
-            $projects = Project::query()->limit(12)->get();
+            $projects = ProposalLocation::query()->with('centers')->orderBy('id')->limit(12)->get();
             $proposals = Proposal::query()->limit(8)->get();
 
             // Four proposals under review (two at concept note, two at proposal) so reviews have somewhere to wait.
@@ -98,7 +98,7 @@ class DeskShowcaseSeeder extends Seeder
                         'title' => $title,
                         'status' => TaskStatus::Todo,
                         'due_date' => $today->addDays($offset)->toDateString(),
-                        'source_type' => 'project',
+                        'source_type' => 'proposal_location',
                         'source_id' => $projects->random()->id,
                         'created_by' => $admin->id,
                     ]);
@@ -121,16 +121,18 @@ class DeskShowcaseSeeder extends Seeder
 
                 MonthlyReport::query()->firstOrCreate(
                     ['report_template_id' => $template->id, 'period' => $period],
-                    ['project_id' => $project->id, 'status' => MonthlyReportStatus::Submitted, 'prepared_by' => $preparer, 'submitted_by' => $preparer, 'submitted_at' => now()->subDays($i + 1)],
+                    ['status' => MonthlyReportStatus::Submitted, 'prepared_by' => $preparer, 'submitted_by' => $preparer, 'submitted_at' => now()->subDays($i + 1)],
                 );
 
                 // Each administrator is the MEAL officer of some of these projects, so To validate has rows.
                 $officer = $admins->values()->get($i % max(1, $admins->count()));
 
                 if ($officer !== null) {
+                    $place = $project->place();
+
                     MealCoverageAssignment::query()->firstOrCreate(
-                        ['scope_type' => MealCoverageScope::Project, 'project_id' => $project->id],
-                        ['employee_id' => $officer->employee_id],
+                        ['scope_type' => MealCoverageScope::Place, 'scope_key' => 'place:'.$place->key()],
+                        ['employee_id' => $officer->employee_id, 'city_id' => $place->cityId, 'program_id' => $place->programId, 'center_id' => $place->centerId, 'city_wide' => $place->cityWide],
                     );
                 }
             }
@@ -176,7 +178,7 @@ class DeskShowcaseSeeder extends Seeder
      *
      * @param  Collection<int, User>  $admins
      * @param  list<int>  $employees
-     * @param  Collection<int, Project>  $projects
+     * @param  Collection<int, ProposalLocation>  $projects
      * @param  Collection<int, Proposal>  $underReview
      */
     private function seedDecisionsAndWaiting(Collection $admins, array $employees, Collection $projects, Collection $underReview, CarbonImmutable $today): void
@@ -187,7 +189,7 @@ class DeskShowcaseSeeder extends Seeder
 
         foreach ($admins->values() as $n => $admin) {
             $owned = $projects->slice(6 + $n * 2, 2);
-            Project::query()->whereKey($owned->pluck('id')->all())->update(['user_id' => $admin->employee_id]);
+            ProposalLocation::query()->whereKey($owned->pluck('id')->all())->update(['responsible_employee_id' => $admin->employee_id]);
 
             // Their proposal reviews still unread by colleagues.
             foreach ($owned as $i => $project) {
@@ -197,7 +199,12 @@ class DeskShowcaseSeeder extends Seeder
                     continue;
                 }
 
-                $project->proposals()->syncWithoutDetaching([$proposal->id]);
+                // Y-18 (D-93): a place is a row of one proposal, so the
+                // administrator answers for the same place on the proposal under review.
+                ProposalLocation::query()->firstOrCreate(
+                    ['proposal_id' => $proposal->id, 'city_id' => $project->city_id, 'program_id' => $project->program_id],
+                    ['responsible_employee_id' => $admin->employee_id, 'sort' => (int) ProposalLocation::query()->where('proposal_id', $proposal->id)->max('sort') + 1],
+                );
                 ProposalReviewer::query()->firstOrCreate(
                     ['proposal_id' => $proposal->id, 'employee_id' => $employees[($i + 6) % count($employees)], 'stage' => $proposal->status === ReviewStage::ConceptNote->reviewStatus() ? ReviewStage::ConceptNote : ReviewStage::Proposal],
                     ['slot' => ReviewerSlot::Additional],
@@ -231,7 +238,7 @@ class DeskShowcaseSeeder extends Seeder
                     'description' => 'Seeded so Needs you, Waiting on others and Department deliverables have rows.',
                     'status' => $status,
                     'due_date' => $today->addDays($offset)->toDateString(),
-                    'source_type' => 'project',
+                    'source_type' => 'proposal_location',
                     'source_id' => $project->id,
                     'kind' => $kind ?? TaskKind::General,
                     'department_id' => $department,

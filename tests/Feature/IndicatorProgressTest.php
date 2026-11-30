@@ -61,16 +61,3 @@ test('an indicator carries an optional baseline target unit and frequency', func
         ->and($indicator->target)->toBe('9000.00')
         ->and($indicator->frequency)->toBe('quarterly');
 });
-
-test('an indicator scoped to a project loses that scope when the project goes', function () {
-    $user = User::factory()->role('General Manager')->create();
-    $projectId = insertProject(insertCity(), insertProgram(insertStrategy(), $user->id), $user->id);
-    $indicatorId = insertIndicator(insertResult());
-
-    DB::table('indicators')->where('id', $indicatorId)->update(['project_id' => $projectId]);
-    DB::table('projects')->where('id', $projectId)->delete();
-
-    // nullOnDelete, not cascade: an indicator outlives the project it was
-    // scoped to, because it still measures its result.
-    expect(DB::table('indicators')->find($indicatorId)->project_id)->toBeNull();
-});

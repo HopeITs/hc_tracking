@@ -16,7 +16,6 @@ use App\Models\MonthlyReportAnswer;
 use App\Models\NarrativeQuestion;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ProposalReviewer;
@@ -47,7 +46,6 @@ test('the seeders populate every table in the schema', function () {
         Donor::class,
         Program::class,
         AnnualPlan::class,
-        Project::class,
         Proposal::class,
         DonorProposal::class,
         Risk::class,
@@ -80,14 +78,15 @@ test('the seeders populate every table in the schema', function () {
     }
 
     expect(RiskLibrary::query()->count())->toBe(0);
-    expect(DB::table('project_proposal')->count())->toBeGreaterThanOrEqual(Project::query()->count());
-    expect(DB::table('project_sector')->count())->toBeGreaterThanOrEqual(Project::query()->count());
+    // Y-18: a place is a location row, so nothing is seeded into `projects`, and every row has a sector.
+    expect(DB::table('projects')->count())->toBe(0);
+    expect(DB::table('proposal_location_sector')->count())->toBeGreaterThanOrEqual(ProposalLocation::query()->count());
 });
 
 test('seeded projects are placed in existing hr cities and seeding writes no cities', function () {
     $this->seed();
 
-    expect(Project::query()->pluck('city_id')->unique()->diff(range(1, 17)))->toBeEmpty()
+    expect(ProposalLocation::query()->pluck('city_id')->unique()->diff(range(1, 17)))->toBeEmpty()
         ->and(DB::connection('hr')->table('cities')->count())->toBe(17);
 });
 
@@ -99,12 +98,8 @@ test('staff are the hr accounts and assigned programmes have hr employee manager
         ->and(User::query()->with('roles')->get()->map(fn (User $user): array => $user->roles->pluck('name')->all())->unique()->values()->all())
         ->toBe([[config('access-control.default_role')]]);
 
-    foreach (Program::query()->whereNotNull('manager_id')->with('manager', 'projects', 'annualPlans')->get() as $program) {
+    foreach (Program::query()->whereNotNull('manager_id')->with('manager', 'annualPlans')->get() as $program) {
         expect($program->manager)->toBeInstanceOf(HrEmployee::class);
-
-        foreach ($program->projects->filter(fn (Project $project): bool => str_contains($project->name, ' Community Response ')) as $project) {
-            expect($project->name)->toStartWith($program->name.' Community Response ');
-        }
 
         foreach ($program->annualPlans as $plan) {
             expect($plan->manager_id)->toBe($program->manager_id);
@@ -129,14 +124,14 @@ test('demo targets cover annual plans and proposals in the same programme', func
     expect(PlanIndicator::query()->where('source_type', 'annual_plan')->exists())->toBeTrue();
     $targets = PlanIndicator::query()->where('source_type', 'proposal')
         ->whereHasMorph('source', [Proposal::class], fn ($query) => $query->where('name', 'like', '% Emergency Response'))
-        ->with('source.projects', 'project', 'indicator.result')->get();
+        ->with('source', 'indicator.result')->get();
 
     expect($targets)->not->toBeEmpty();
 
     foreach ($targets as $target) {
         expect($target->source)->toBeInstanceOf(Proposal::class)
-            ->and($target->source->projects->contains('id', $target->project_id))->toBeTrue()
-            ->and($target->project->program_id)->toBe($target->indicator->result->program_id);
+            ->and(ProposalLocation::query()->whereKey($target->proposal_location_id)->value('proposal_id'))->toBe($target->source_id)
+            ->and($target->program_id)->toBe($target->indicator->result->program_id);
     }
 });
 
@@ -200,6 +195,6 @@ test('seeding uses active hr employees only', function () {
     expect(User::query()->where('hr_user_id', $goneId)->exists())->toBeFalse()
         ->and(TaskAssignee::query()->where('employee_id', $inactiveId)->exists())->toBeFalse()
         ->and(Program::query()->where('manager_id', $inactiveId)->exists())->toBeFalse()
-        ->and(Project::query()->where('user_id', $inactiveId)->exists())->toBeFalse()
+        ->and(ProposalLocation::query()->where('responsible_employee_id', $inactiveId)->exists())->toBeFalse()
         ->and(MealCoverageAssignment::query()->where('employee_id', $inactiveId)->exists())->toBeFalse();
 });

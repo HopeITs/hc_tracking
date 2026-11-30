@@ -221,7 +221,9 @@ describe('display', function () {
         $seed = function (int $projects): void {
             $sectors = Sector::factory()->count(3)->create();
 
-            Project::factory()->count($projects)->create()->each(fn (Project $project) => $project->sectors()->attach($sectors->pluck('id')->all()));
+            foreach (range(1, $projects) as $ignored) {
+                placeRow()->sectors()->attach($sectors->pluck('id')->all());
+            }
         };
 
         $countQueries = function () use ($user): int {

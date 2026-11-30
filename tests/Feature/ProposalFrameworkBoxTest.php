@@ -10,14 +10,12 @@ use App\Enums\TaskStatus;
 use App\Models\Assumption;
 use App\Models\Indicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Result;
 use App\Models\Risk;
 use App\Models\User;
 use App\Support\FrameworkChecks;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -27,8 +25,7 @@ beforeEach(function () {
     $this->travelTo('2026-11-18');
     $this->program = Program::factory()->create();
     $this->proposal = Proposal::factory()->create(['status' => ProposalStatus::ProposalDraft]);
-    $projectId = Project::factory()->create(['program_id' => $this->program->id])->id;
-    DB::table('project_proposal')->insert(['project_id' => $projectId, 'proposal_id' => $this->proposal->id]);
+    placeRowFrom(['program_id' => $this->program->id], proposal: $this->proposal);
     $this->meal = mealManager();
 });
 

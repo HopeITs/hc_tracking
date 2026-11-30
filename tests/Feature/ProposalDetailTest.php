@@ -233,10 +233,7 @@ test('the work reading counts finished tasks and the plan tab lists the funded p
     $user = User::factory()->role('General Manager')->create();
     $proposal = Proposal::factory()->create();
 
-    $project = Project::factory()->create(['name' => 'Aleppo Water Response']);
-    $proposal->projects()->attach($project);
-    // Y-16 (D-93): the plan tab reads the work of the proposal's places.
-    $row = proposalRowForProject($proposal, $project);
+    $row = placeRowFrom(['name' => 'Aleppo Water Response'], proposal: $proposal);
 
     Task::factory()->completed()->create([
         'source_type' => 'proposal_location',
@@ -271,9 +268,7 @@ test('a task sourced directly from the proposal is listed apart from funded-proj
     $user = User::factory()->role('General Manager')->create();
     $proposal = Proposal::factory()->create();
 
-    $funded = Project::factory()->create(['name' => 'Aleppo Water Response']);
-    $proposal->projects()->attach($funded);
-    $row = proposalRowForProject($proposal, $funded);
+    $row = placeRowFrom(['name' => 'Aleppo Water Response'], proposal: $proposal);
 
     Task::factory()->create([
         'source_type' => 'proposal_location',
@@ -298,12 +293,9 @@ test('the promises reading counts targets carrying a report and flags one commit
     $user = User::factory()->role('Financial')->create();
     $proposal = Proposal::factory()->create();
 
-    $funded = Project::factory()->create();
-    $proposal->projects()->attach($funded);
-    $row = proposalRowForProject($proposal, $funded);
+    $row = placeRowFrom([], proposal: $proposal);
 
     $reported = PlanIndicator::factory()->forProposal($proposal)->create([
-        'project_id' => $funded->id,
         'proposal_location_id' => $row->id,
         'target' => '100.00',
     ]);
@@ -314,10 +306,8 @@ test('the promises reading counts targets carrying a report and flags one commit
 
     // Committed against a project this proposal does not fund: a real state the
     // page must name rather than quietly render as if it were sound.
-    $elsewhere = Project::factory()->create();
     PlanIndicator::factory()->forProposal($proposal)->create([
-        'project_id' => $elsewhere->id,
-        'proposal_location_id' => proposalRowForProject(Proposal::factory()->create(), $elsewhere)->id,
+        'proposal_location_id' => placeRow()->id,
         'target' => '50.00',
     ]);
 
@@ -524,13 +514,10 @@ test('the scrubber payload dates a project that began before the scale with a ne
         'planned_date_end' => '2026-12-31',
     ]);
 
-    $project = Project::factory()->create([
+    placeRowFrom([
         'start_date' => '2025-10-01',
         'end_date' => '2026-06-30',
-    ]);
-    $proposal->projects()->attach($project);
-    // Y-16 (D-93): the scale opens on the place's own term.
-    proposalRowForProject($proposal, $project)->update(['start_date' => '2025-10-01', 'end_date' => '2026-06-30']);
+    ], proposal: $proposal);
 
     $agreement = DonorProposal::factory()->create([
         'proposal_id' => $proposal->id,

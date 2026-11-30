@@ -59,10 +59,7 @@ function proposalInPrograms(Program ...$programs): Proposal
     $proposal = Proposal::factory()->create();
 
     foreach ($programs as $program) {
-        $project = Project::factory()->create(['program_id' => $program->id]);
-        DB::table('project_proposal')->insert(['project_id' => $project->id, 'proposal_id' => $proposal->id]);
-        // Y-16 (D-93): the proposal's programs are read from its places.
-        proposalRowForProject($proposal, $project);
+        placeRowFrom(['program_id' => $program->id], proposal: $proposal);
     }
 
     return $proposal;

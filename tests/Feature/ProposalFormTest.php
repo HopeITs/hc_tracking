@@ -4,7 +4,6 @@ use App\Actions\Donors\ApproveDonor;
 use App\Actions\Proposals\SaveProposal;
 use App\Enums\Currency;
 use App\Enums\DonorApprovalStatus;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalKind;
 use App\Enums\ProposalStatus;
 use App\Models\Activity;
@@ -164,9 +163,8 @@ test('creating a proposal stores its donor, places and first note, and links no 
 });
 
 test('skipping the concept note without a reason is refused and writes nothing', function () {
-    $project = Project::factory()->create();
 
-    $errors = refusedSave(fn () => saveProposal(userWithRole('Financial'), null, proposalFormData([$project->id], ['startingStage' => 'proposal draft', 'skipReason' => 'Too short'])));
+    $errors = refusedSave(fn () => saveProposal(userWithRole('Financial'), null, proposalFormData([1], ['startingStage' => 'proposal draft', 'skipReason' => 'Too short'])));
 
     expect($errors)->toHaveKey('skipReason')
         ->and($errors['skipReason'])->toBe([__('proposals.explain_why_the_concept_note_is_skipped')])
@@ -174,9 +172,8 @@ test('skipping the concept note without a reason is refused and writes nothing',
 });
 
 test('skipping the concept note with a reason records the concept note and then the proposal draft', function () {
-    $project = Project::factory()->create();
 
-    $proposal = saveProposal(userWithRole('Financial'), null, proposalFormData([$project->id], [
+    $proposal = saveProposal(userWithRole('Financial'), null, proposalFormData([1], [
         'startingStage' => 'proposal draft',
         'skipReason' => 'The donor already asked for the full proposal.',
     ]));
@@ -193,14 +190,12 @@ test('a form that still sends projectIds is refused and nothing is created', fun
     // and the three "project cannot take a proposal" cases went with it,
     // along with the two on reopening or refusing a closed project (rule
     // L94 is withdrawn, D-77). They are named in the Y-17 handoff.
-    $project = Project::factory()->create();
 
-    $errors = refusedSave(fn () => saveProposal(userWithRole('Financial'), null, proposalFormData([1], ['projectIds' => [$project->id]])));
+    $errors = refusedSave(fn () => saveProposal(userWithRole('Financial'), null, proposalFormData([1], ['projectIds' => [1]])));
 
     expect($errors['projectIds'])->toBe([__('proposals.locations_required')])
         ->and(DB::table('proposals')->count())->toBe(0)
-        ->and(DB::table('proposal_status_notes')->count())->toBe(0)
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Draft);
+        ->and(DB::table('proposal_status_notes')->count())->toBe(0);
 });
 
 test('creating a proposal without any place is refused', function () {
@@ -288,10 +283,9 @@ test('beneficiaries for a place that is not the proposal own are refused', funct
 });
 
 test('beneficiaries for a project outside the chosen ones are refused on create', function () {
-    $project = Project::factory()->create();
-    $other = Project::factory()->create();
+    $other = 999999;
 
-    $errors = refusedSave(fn () => saveProposal(userWithRole('Financial'), null, proposalFormData([$project->id], ['beneficiaries' => [$other->id => 50]])));
+    $errors = refusedSave(fn () => saveProposal(userWithRole('Financial'), null, proposalFormData([1], ['beneficiaries' => [$other => 50]])));
 
     expect($errors)->toHaveKey('beneficiaries')
         ->and(DB::table('proposals')->count())->toBe(0);
@@ -332,9 +326,8 @@ test('after approval a beneficiary change with a reason still needs a change req
 });
 
 test('a user without proposals.create cannot create a proposal', function () {
-    $project = Project::factory()->create();
 
-    expect(fn () => saveProposal(userWithRole('Media Team'), null, proposalFormData([$project->id])))
+    expect(fn () => saveProposal(userWithRole('Media Team'), null, proposalFormData([1])))
         ->toThrow(AuthorizationException::class);
 
     expect(DB::table('proposals')->count())->toBe(0);
@@ -350,11 +343,10 @@ test('a user without proposals.update cannot edit a proposal', function () {
 });
 
 test('a creator without proposals.update starting at the proposal draft gets nothing half-created', function () {
-    $project = Project::factory()->create();
     $actor = userWithRole('Media Team');
     $actor->givePermissionTo(['proposals.view', 'proposals.create']);
 
-    expect(fn () => saveProposal($actor, null, proposalFormData([$project->id], [
+    expect(fn () => saveProposal($actor, null, proposalFormData([1], [
         'startingStage' => 'proposal draft',
         'skipReason' => 'The donor already asked for the full proposal.',
     ])))->toThrow(AuthorizationException::class);
@@ -406,7 +398,6 @@ test('the register creates a proposal from its location rows at the concept note
 });
 
 test('the form offers no free status, only the concept note or a skip to the proposal draft', function () {
-    $project = Project::factory()->create();
 
     fillProposalBasics(openProposalCreateForm(userWithRole('Financial')))
         ->assertDontSeeHtml('wire:model="proposalStatus"')
@@ -463,7 +454,6 @@ test('a create opened from a field-work place carries its city and program but n
 });
 
 test('a skipped concept note asks for the reason in Arabic and the preset reason saves the proposal draft', function () {
-    $project = Project::factory()->create();
     $actor = userWithRole('Financial');
     $actor->forceFill(['locale' => 'ar'])->save();
     app()->setLocale('ar');
@@ -521,14 +511,11 @@ test('New Concept Note ignores a project that cannot take a proposal', function 
         ->assertSet('showProposalModal', true)
         ->assertSet('locations.0.city_id', '');
 })->with([
-    'archived' => fn (): int => Project::factory()->status(ProjectStatus::Archived)->create()->id,
     'unknown id' => fn (): int => 999999,
 ]);
 
 test('New Concept Note opens nothing for a user who cannot create proposals', function () {
-    $project = Project::factory()->create();
-
-    Livewire::withQueryParams(['for_project' => (string) $project->id])
+    Livewire::withQueryParams(['for_project' => (string) placeRow()->id])
         ->actingAs(userWithRole('Team Member'))
         ->test('pages::proposals.index')
         ->assertSet('showProposalModal', false)
@@ -557,18 +544,16 @@ test('editing from the register asks for a reason, then refuses the direct chang
 });
 
 test('a proposal cannot be created for a donor the General Manager has not approved', function () {
-    $project = Project::factory()->create();
     $requester = userWithRole('Financial');
     $donor = Donor::factory()->pending($requester)->create();
 
-    $errors = refusedSave(fn () => saveProposal($requester, null, proposalFormData([$project->id], ['donorId' => $donor->id])));
+    $errors = refusedSave(fn () => saveProposal($requester, null, proposalFormData([1], ['donorId' => $donor->id])));
 
     expect($errors['donorId'])->toBe([__('proposals.donor_request_pending')])
         ->and(Proposal::query()->count())->toBe(0);
 });
 
 test('the same form saves once the donor is approved', function () {
-    $project = Project::factory()->create();
     $requester = userWithRole('Financial');
     $manager = userWithRole('General Manager');
     $donor = Donor::factory()->pending($requester)->create();
@@ -576,7 +561,7 @@ test('the same form saves once the donor is approved', function () {
     $this->actingAs($manager);
     app(ApproveDonor::class)->handle($donor, $manager);
 
-    $proposal = saveProposal($requester, null, proposalFormData([$project->id], ['donorId' => $donor->id]));
+    $proposal = saveProposal($requester, null, proposalFormData([1], ['donorId' => $donor->id]));
 
     expect($proposal->donor_id)->toBe($donor->id);
 });
@@ -612,7 +597,6 @@ test('the donor picker hides other people\'s pending requests but shows your own
 });
 
 test('choosing a donor that is pending shows the banner and refuses to save', function () {
-    $project = Project::factory()->create();
     $requester = userWithRole('Public Relations Manager');
     $donor = Donor::factory()->pending($requester)->create(['name' => 'Requested Relief']);
 
@@ -721,9 +705,8 @@ test('the validation summary names the sections that hold the problems', functio
 */
 
 test('the concept note text is trimmed on the way in', function () {
-    $project = Project::factory()->create();
 
-    $proposal = saveProposal(userWithRole('Financial'), null, proposalFormData([$project->id], [
+    $proposal = saveProposal(userWithRole('Financial'), null, proposalFormData([1], [
         'conceptNote' => "  Rehabilitate four wells in rural Aleppo.\n\nThe need assessment is attached.  ",
     ]));
 
@@ -732,10 +715,9 @@ test('the concept note text is trimmed on the way in', function () {
 });
 
 test('a blank concept note is stored as null, on create and on edit', function () {
-    $project = Project::factory()->create();
     $actor = userWithRole('Financial');
 
-    $proposal = saveProposal($actor, null, proposalFormData([$project->id], ['conceptNote' => '   ']));
+    $proposal = saveProposal($actor, null, proposalFormData([1], ['conceptNote' => '   ']));
 
     expect(DB::table('proposals')->find($proposal->id)->concept_note)->toBeNull();
 
@@ -749,9 +731,8 @@ test('a blank concept note is stored as null, on create and on edit', function (
 });
 
 test('a concept note over twenty thousand characters is refused and nothing is written', function () {
-    $project = Project::factory()->create();
 
-    $errors = refusedSave(fn () => saveProposal(userWithRole('Financial'), null, proposalFormData([$project->id], [
+    $errors = refusedSave(fn () => saveProposal(userWithRole('Financial'), null, proposalFormData([1], [
         'conceptNote' => str_repeat('a', 20_001),
     ])));
 
@@ -760,9 +741,8 @@ test('a concept note over twenty thousand characters is refused and nothing is w
 });
 
 test('exactly twenty thousand characters is accepted', function () {
-    $project = Project::factory()->create();
 
-    $proposal = saveProposal(userWithRole('Financial'), null, proposalFormData([$project->id], [
+    $proposal = saveProposal(userWithRole('Financial'), null, proposalFormData([1], [
         'conceptNote' => str_repeat('a', 20_000),
     ]));
 
@@ -772,8 +752,6 @@ test('exactly twenty thousand characters is accepted', function () {
 test('the form files the concept note document under its own collection', function () {
     // Livewire uploads fail their file rules while the clock is travelled (.ai/rules/tests.md).
     $this->travelBack();
-
-    $project = Project::factory()->create();
 
     fillProposalBasics(openProposalCreateForm(userWithRole('Financial')))
         ->set('locations.0', proposalPlaceRow())
@@ -795,7 +773,6 @@ test('the form files the concept note document under its own collection', functi
 test('a second concept note document keeps the older one, newest first', function () {
     $this->travelBack();
 
-    $project = Project::factory()->create();
     $actor = userWithRole('Financial');
 
     fillProposalBasics(openProposalCreateForm($actor))
@@ -822,8 +799,6 @@ test('a second concept note document keeps the older one, newest first', functio
 
 test('a concept note document of a disallowed type never reaches the form, and the proposal is saved without a file', function () {
     $this->travelBack();
-
-    $project = Project::factory()->create();
 
     /*
      * Livewire's own temporary-upload rules (config/livewire.php) are the same

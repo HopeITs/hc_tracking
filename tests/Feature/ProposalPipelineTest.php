@@ -6,7 +6,6 @@ use App\Enums\TaskStatus;
 use App\Models\Activity;
 use App\Models\Donor;
 use App\Models\DonorProposal;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Task;
 use App\Models\TransfersTracking;
@@ -301,10 +300,8 @@ test('the funding flow draws one graph per currency and lists unfunded proposals
     $donor = Donor::factory()->create(['name' => 'ECHO']);
     $funded = Proposal::factory()->create(['name' => 'Funded Proposal']);
     $unfunded = Proposal::factory()->create(['name' => 'Unfunded Proposal']);
-    $project = Project::factory()->create(['name' => 'Water Network Expansion']);
-    $funded->projects()->attach($project);
     // Y-16 (D-93): the graph's third column is the places the proposal pays for.
-    $row = proposalRowForProject($funded, $project);
+    $row = placeRowFrom([], proposal: $funded);
     Proposal::query()->whereKey($funded->id)->update(['donor_id' => $donor->id]);
     DonorProposal::factory()->create(['donor_id' => $donor->id, 'proposal_id' => $funded->id, 'budget' => 1250, 'currency' => 'USD']);
 
