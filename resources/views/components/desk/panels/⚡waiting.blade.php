@@ -53,8 +53,10 @@ new class extends Component {
         $reports = DeskWork::waitingReports($user)
             // `report_template_id` is read below, through the template's place.
             ->select(['id', 'slug', 'report_template_id', 'project_id', 'period', 'submitted_at'])
-            ->with('project')
-            ->get()
+            ->with(['project', 'template'])
+            ->get();
+        $reportOfficers = MealCoverage::responsibleForPlaces($reports->filter(fn (MonthlyReport $report): bool => $report->template !== null)->mapWithKeys(fn (MonthlyReport $report): array => [$report->id => $report->template->place()])->all());
+        $reports = $reports
             ->map(fn (MonthlyReport $report): array => [
                 'key' => 'monthly-report-'.$report->id,
                 'text' => __('desk.waiting_report', ['project' => $report->project?->name ?? '—', 'month' => $report->period->translatedFormat('F')]),
@@ -62,7 +64,7 @@ new class extends Component {
                 'href' => route('monthly-reports.show', $report),
                 'date' => $report->submitted_at?->toImmutable(),
                 'subject' => $report,
-                'targets' => $this->others($report->template === null ? [] : [MealCoverage::responsibleForPlace($report->template->place())]),
+                'targets' => $this->others($report->template === null ? [] : [$reportOfficers[$report->id] ?? null]),
             ]);
 
         $reviews = DeskWork::waitingReviews($user)

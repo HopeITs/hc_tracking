@@ -169,3 +169,11 @@ test('the event section adds a flat number of queries however many overrides are
 
     expect($render())->toBe($few);
 });
+
+test('each event picks its oversight roles with plain checkboxes, not a Flux menu per row', function () {
+    $index = eventRow('project.approved');
+
+    eventSettingsPage()
+        ->assertSeeHtml('wire:model="events.'.$index.'.oversight_roles" value="Financial"')
+        ->assertDontSeeHtml('data-flux-menu-checkbox');
+});

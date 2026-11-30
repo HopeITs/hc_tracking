@@ -58,19 +58,19 @@
 
     <div class="flex shrink-0 items-center gap-2">
         {{-- Named with its proposals and place: two templates share every month, and "View September 2026" twice told a screen reader nothing. --}}
-        <x-ui.button tone="ghost" size="sm" icon="eye" class="max-sm:size-11" :href="route('monthly-reports.show', $rowReport)" wire:navigate :aria-label="__('common.view_name', ['name' => $rowName.' · '.$monthLabel])" />
+        {{-- Plain links with sprite icons, not x-ui.button: a long list drew hundreds of Flux buttons and took seconds to render. --}}
+        <a class="dk-iconbtn dk-sm max-sm:size-11" href="{{ route('monthly-reports.show', $rowReport) }}" wire:navigate aria-label="{{ __('common.view_name', ['name' => $rowName.' · '.$monthLabel]) }}" title="{{ __('common.view_name', ['name' => $monthLabel]) }}"><x-desk.icon name="eye" /></a>
         {{-- Back to the monthly matrix for this template's place, with the list's proposal and window (Y-05). --}}
-        <x-ui.button tone="ghost" size="sm" icon="table-cells" class="max-sm:size-11" :href="$this->matrixUrlFor($rowGroup['template'])" wire:navigate :aria-label="__('monthly_reports.open_in_matrix', ['name' => $rowGroup['place']])" data-matrix-link="{{ $rowReport->id }}" />
+        <a class="dk-iconbtn dk-sm max-sm:size-11" href="{{ $this->matrixUrlFor($rowGroup['template']) }}" wire:navigate aria-label="{{ __('monthly_reports.open_in_matrix', ['name' => $rowGroup['place']]) }}" title="{{ __('monthly_reports.open_in_matrix', ['name' => $rowGroup['place']]) }}" data-matrix-link="{{ $rowReport->id }}"><x-desk.icon name="table" /></a>
         @if ($row['can_fill'])
-            <x-ui.button
-                size="sm"
-                tone="primary"
-                icon="pencil-square"
+            <button
+                type="button"
+                class="dk-btn dk-primary dk-sm max-sm:min-h-11 disabled:opacity-50"
                 wire:click="fillMonth({{ $rowReport->id }})"
                 wire:loading.attr="disabled"
                 wire:target="fillMonth({{ $rowReport->id }})"
                 data-fill="{{ $rowReport->id }}"
-            >{{ __('monthly_reports.fill') }}</x-ui.button>
+            ><x-desk.icon name="edit" />{{ __('monthly_reports.fill') }}</button>
         @endif
     </div>
 </li>

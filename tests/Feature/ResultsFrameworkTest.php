@@ -65,6 +65,7 @@ test('results render as a nested logframe grouped by program', function () {
 
     Livewire::actingAs($user)
         ->test('pages::results.index')
+        ->set('openedNodes', Result::query()->pluck('id')->all())
         ->assertSee('Water Security')
         ->assertSee('Reduced waterborne disease.')
         ->assertSee('Improved access to safe water.')
@@ -265,6 +266,7 @@ test('the framework lists every visible statement, nested under its program', fu
 
     Livewire::actingAs($user)
         ->test('pages::results.index')
+        ->set('openedNodes', Result::query()->pluck('id')->all())
         ->assertSee('Matrix impact statement.')
         ->assertSee('Matrix output statement.')
         ->assertSee('data-tree-depth="1"', false);
@@ -314,6 +316,7 @@ test('a statement shows the plan, the proposal and the donor its targets were co
 
     Livewire::actingAs($user)
         ->test('pages::results.index')
+        ->set('openedNodes', Result::query()->pluck('id')->all())
         ->assertSee('Funded output statement.')
         // The plan the target sits in, the proposal, and the donor behind it.
         ->assertSee('Annual plan 2026')
@@ -477,6 +480,7 @@ test('a target reads its achievement from approved reports only, and an unmeasur
 
     Livewire::actingAs($user)
         ->test('pages::results.index')
+        ->set('openedNodes', Result::query()->pluck('id')->all())
         ->assertSee('25% achieved')
         ->assertDontSee('100% achieved')
         ->assertSeeHtml('data-test="add-indicator-for-result-'.$unmeasured->id.'"');
@@ -669,4 +673,18 @@ test('every program logframe and every statement starts folded', function () {
         ->assertDontSeeHtml('data-test="focus-chip-')
         ->assertDontSeeHtml('data-test="more-filters-button"')
         ->assertDontSeeHtml('data-test="results-view-tree"');
+});
+
+test('a folded statement draws its branch only once it is opened', function () {
+    $user = User::factory()->role('General Manager')->create();
+    $program = Program::factory()->create();
+    $impact = Result::factory()->create(['program_id' => $program->id, 'statement' => 'Lazy impact statement.', 'type' => ResultType::Impact]);
+    Result::factory()->create(['program_id' => $program->id, 'parent_id' => $impact->id, 'statement' => 'Lazy output statement.', 'type' => ResultType::Output]);
+
+    Livewire::actingAs($user)
+        ->test('pages::results.index')
+        ->assertSee('Lazy impact statement.')
+        ->assertDontSee('Lazy output statement.')
+        ->call('openNode', $impact->id)
+        ->assertSee('Lazy output statement.');
 });

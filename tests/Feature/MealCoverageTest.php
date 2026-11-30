@@ -235,6 +235,30 @@ test('inactive officers are skipped down to the meal manager slot holder', funct
     expect(MealCoverage::responsibleForPlace($place))->toBe($managerId);
 });
 
+test('the batch lookup answers every place like the single lookup, in a fixed number of queries', function () {
+    $aleppo = insertHrCity('Aleppo');
+    $homs = insertHrCity('Homs', 'حمص');
+    coverCity($aleppo, $aleppoOfficer = insertHrEmployee());
+    $ownPlace = coveragePlace($aleppo);
+    coverPlace($ownPlace, $placeOfficer = insertHrEmployee());
+    $inactivePlace = coveragePlace($homs);
+    coverPlace($inactivePlace, insertHrEmployee(isActive: false));
+    $places = [
+        'own' => $ownPlace,
+        'city' => coveragePlace($aleppo, insertHrCenter($aleppo), false),
+        'unset' => coveragePlace($aleppo, wide: false),
+        'inactive' => $inactivePlace,
+    ];
+
+    DB::enableQueryLog();
+    $batch = MealCoverage::responsibleForPlaces($places);
+    $queries = count(DB::getQueryLog());
+
+    expect($batch)->toBe(['own' => $placeOfficer, 'city' => $aleppoOfficer, 'unset' => $aleppoOfficer, 'inactive' => null])
+        ->and($batch)->toBe(array_map(MealCoverage::responsibleForPlace(...), $places))
+        ->and($queries)->toBeLessThanOrEqual(5);
+});
+
 test('with no officer and a vacant meal manager slot nobody is responsible', function () {
     expect(MealCoverage::responsibleForPlace(coveragePlace(insertHrCity('Aleppo'))))->toBeNull();
 });

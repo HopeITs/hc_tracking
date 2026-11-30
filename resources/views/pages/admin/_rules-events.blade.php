@@ -114,22 +114,22 @@
                                 @endif
 
                                 @if ($row['oversight'])
-                                    <flux:dropdown position="bottom" align="end">
-                                        <button type="button" class="rules-event-roles" aria-label="{{ __('notifications.settings.events.oversight_roles_for', ['event' => $row['title']]) }}">
+                                    {{-- A light Alpine popover, not flux:dropdown: one Flux menu per event (~80 rows × every role) made this page 2.5 MB and slow to draw. --}}
+                                    <x-ui.multi-select-popover :searchable="false" :label="__('notifications.settings.events.oversight_roles')" :trigger-label="__('notifications.settings.events.oversight_roles_for', ['event' => $row['title']])" class="rules-event-roles cursor-pointer">
+                                        <x-slot:trigger>
                                             <flux:icon.user-group variant="micro" class="shrink-0" />
                                             <span class="truncate" x-text="$wire.events[{{ $index }}].oversight_roles.length ? $wire.events[{{ $index }}].oversight_roles.join(', ') : @js(__('notifications.settings.events.no_extra_roles'))">{{ $selectedRoles === [] ? __('notifications.settings.events.no_extra_roles') : implode(', ', $selectedRoles) }}</span>
                                             <flux:icon.chevron-down variant="micro" class="shrink-0" />
-                                        </button>
+                                        </x-slot:trigger>
 
-                                        <flux:menu keep-open class="min-w-56">
-                                            <flux:menu.heading>{{ __('notifications.settings.events.oversight_roles') }}</flux:menu.heading>
-                                            <flux:menu.checkbox.group wire:model="events.{{ $index }}.oversight_roles">
-                                                @foreach ($roleOptions as $role)
-                                                    <flux:menu.checkbox value="{{ $role }}">{{ $role }}</flux:menu.checkbox>
-                                                @endforeach
-                                            </flux:menu.checkbox.group>
-                                        </flux:menu>
-                                    </flux:dropdown>
+                                        <p class="px-2 pt-1.5 pb-1 text-xs font-semibold text-secondary-medium dark:text-ink-muted">{{ __('notifications.settings.events.oversight_roles') }}</p>
+                                        @foreach ($roleOptions as $role)
+                                            <label class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-secondary-soft dark:hover:bg-white/[0.06]" wire:key="event-{{ $index }}-role-{{ $role }}">
+                                                <input type="checkbox" wire:model="events.{{ $index }}.oversight_roles" value="{{ $role }}" class="size-4 shrink-0 accent-primary" />
+                                                <span class="min-w-0 flex-1 truncate font-medium text-secondary-dark dark:text-ink">{{ $role }}</span>
+                                            </label>
+                                        @endforeach
+                                    </x-ui.multi-select-popover>
                                 @else
                                     <p class="rules-event-fixed">{{ __('notifications.settings.events.no_oversight') }}</p>
                                 @endif

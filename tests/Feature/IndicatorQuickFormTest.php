@@ -34,6 +34,7 @@ test('the framework adds and edits indicators in place instead of linking to the
 
     Livewire::actingAs($user)
         ->test('pages::results.index')
+        ->set('openedNodes', Result::query()->pluck('id')->all())
         ->assertSeeHtml('data-test="add-indicator-for-result-'.$unmeasured->id.'"')
         ->assertSeeHtml('data-test="edit-indicator-'.$indicator->id.'"')
         ->assertDontSeeHtml('href="'.route('indicators.index', ['create' => $unmeasured->id]).'"');

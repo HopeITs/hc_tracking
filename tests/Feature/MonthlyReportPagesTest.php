@@ -85,6 +85,7 @@ test('a center manager sees every generated month with its state, and only a sta
 
     $component = Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
         ->assertSet('tab', 'mine')
+        ->call('openFold', $august->report_template_id)
         ->assertSeeHtml('data-month="2026-07" data-month-state="validated"')
         ->assertSeeHtml('data-month="2026-08" data-month-state="reopen_pending"')
         ->assertSeeHtml('data-month="2026-09" data-month-state="submitted"')
@@ -321,9 +322,10 @@ function mrpPreparerMonths(Project $project): array
 }
 
 test('"Needs you" lists the months the preparer can fill, overdue first, above the project threads', function () {
-    mrpPreparerMonths(mrpProject($this->aleppo));
+    $templateId = mrpPreparerMonths(mrpProject($this->aleppo))['november']->report_template_id;
 
     $html = Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
+        ->call('openFold', $templateId)
         ->assertSeeText(__('monthly_reports.needs_you'))
         ->html();
 
@@ -444,6 +446,29 @@ test('a template shows its months as a strip and folds the validated ones away',
         ->assertSeeHtml('data-validated-fold="'.$templateId.'"')
         ->call('showOnly', 'validated')
         ->assertDontSeeHtml('data-validated-fold="'.$templateId.'"')
+        ->assertSeeHtml('data-month="2026-08"');
+});
+
+test('"Needs you" draws a page of months and "Show more" adds the rest', function () {
+    mrpPreparerMonths(mrpProject($this->aleppo));
+
+    Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
+        ->set('needsYouLimit', 1)
+        ->assertSeeHtml('data-needs-you-item="2026-10"')
+        ->assertDontSeeHtml('data-needs-you-item="2026-11"')
+        ->assertSeeHtml('data-needs-you-more')
+        ->call('showMoreNeedsYou')
+        ->assertSeeHtml('data-needs-you-item="2026-11"')
+        ->assertDontSeeHtml('data-needs-you-more');
+});
+
+test('folded validated months are drawn only once their fold is opened', function () {
+    $templateId = mrpPreparerMonths(mrpProject($this->aleppo))['november']->report_template_id;
+
+    Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
+        ->assertSeeHtml('data-validated-fold="'.$templateId.'"')
+        ->assertDontSeeHtml('data-month="2026-08"')
+        ->call('openFold', $templateId)
         ->assertSeeHtml('data-month="2026-08"');
 });
 

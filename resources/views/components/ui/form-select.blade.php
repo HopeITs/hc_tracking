@@ -89,6 +89,8 @@
     };
 
     $id ??= 'field-'.substr(md5($model.'|'.$label), 0, 10);
+    /* A long plain list is sent as data and drawn in the browser on first open (formPicker localOptions): four 180-position pickers were 1 MB of buttons on one page. */
+    $deferOptions = ! $employees && count($options) > 60 && ! collect($options)->contains('disabled', true);
     $searchable ??= $employees || count($options) > 7;
     $searchLabel ??= $label;
     $locked = $disabled && $lockedReason !== null;
@@ -123,7 +125,8 @@
             'placeholder' => (string) $placeholder,
             'countTemplate' => __('common.count_selected', ['count' => '__COUNT__']),
             'employeesUrl' => $employees ? route('employees.picker-options', ['l' => app()->getLocale(), 'v' => \App\Models\HrEmployee::PickerListVersion]) : null,
-            'knownLabels' => $employees ? $employeeLabels->only($currentValues)->all() : [],
+            'knownLabels' => $employees ? $employeeLabels->only($currentValues)->all() : ($deferOptions ? collect($options)->whereIn('value', $currentValues)->pluck('label', 'value')->all() : []),
+            'localOptions' => $deferOptions ? array_map(fn (array $option): array => ['value' => $option['value'], 'label' => $option['label']], $options) : null,
         ]))"
         x-modelable="value"
         {{ $attributes->whereStartsWith('wire:model') }}
@@ -211,7 +214,7 @@
                 {{-- The markup flux:menu.item and flux:icon.check render, written
                      out: a person field lists 270+ employees, and two component
                      renders each cost ~195 ms per form. --}}
-                @foreach ($options as $option)
+                @foreach ($deferOptions ? [] : $options as $option)
                     <button
                         type="button"
                         class="{{ $menuItemClasses }}"
@@ -230,7 +233,7 @@
                         <svg class="{{ $checkClasses }}" @unless (in_array($option['value'], $currentValues, true)) style="display: none" @endunless x-show="isSelected({{ Illuminate\Support\Js::from($option['value']) }})" data-flux-icon xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" aria-hidden="true" data-slot="icon"><path stroke-linecap="round" stroke-linejoin="round" d="m4.5 12.75 6 6 9-13.5" /></svg>
                     </button>
                 @endforeach
-                @if ($employees)
+                @if ($employees || $deferOptions)
                     <div wire:ignore x-ref="employeeList" class="contents" x-on:click="pickEmployee($event)" data-item-class="{{ $menuItemClasses }}" data-check-class="{{ $checkClasses }}"></div>
                 @endif
 

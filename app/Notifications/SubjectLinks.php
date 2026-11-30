@@ -28,6 +28,78 @@ use Illuminate\Database\Eloquent\Relations\Relation;
  */
 final class SubjectLinks
 {
+    /**
+     * Records fetched ahead by preload(), class => id => record, so a list
+     * of links asks once per type instead of once per row.
+     *
+     * @var array<class-string<Model>, array<int, Model>>
+     */
+    private array $preloaded = [];
+
+    /**
+     * Successor rows fetched ahead by preload(), project id => row (null: none).
+     *
+     * @var array<int, ?ProposalLocation>
+     */
+    private array $successors = [];
+
+    /**
+     * Fetch every record routeFor() will look up for these ids, one query
+     * per type, before a list draws its links.
+     *
+     * @param  array<string, list<int>>  $idsByType
+     */
+    public function preload(array $idsByType): void
+    {
+        foreach ($idsByType as $type => $ids) {
+            $ids = array_values(array_unique(array_map(intval(...), $ids)));
+
+            if ($ids === []) {
+                continue;
+            }
+
+            if ($type === 'project') {
+                $rows = app(ProjectSuccessor::class)->rowForMany($ids);
+
+                foreach ($ids as $id) {
+                    $this->successors[$id] = $rows[$id] ?? null;
+                }
+
+                continue;
+            }
+
+            $class = self::ShowRouteModels[$type] ?? null;
+
+            if ($class === null) {
+                continue;
+            }
+
+            $found = $class::query()->whereKey($ids)->get()->keyBy(fn (Model $record): int => (int) $record->getKey())->all();
+
+            foreach ($ids as $id) {
+                $this->preloaded[$class][$id] = $found[$id] ?? null;
+            }
+        }
+    }
+
+    /**
+     * The types whose page is a show route bound to the record itself.
+     *
+     * @var array<string, class-string<Model>>
+     */
+    private const array ShowRouteModels = [
+        'task' => Task::class,
+        'proposal_location' => ProposalLocation::class,
+        'program' => Program::class,
+        'annual_plan' => AnnualPlan::class,
+        'strategy' => Strategy::class,
+        'proposal' => Proposal::class,
+        'report' => Report::class,
+        'monthly_report' => MonthlyReport::class,
+        'donor' => Donor::class,
+        'donor_proposal' => DonorProposal::class,
+    ];
+
     public function urlFor(UserNotification $notification): ?string
     {
         $link = $notification->data['link'] ?? [];
@@ -148,7 +220,7 @@ final class SubjectLinks
      */
     private function showRoute(string $routeName, string $modelClass, int $id): ?string
     {
-        $record = $modelClass::query()->find($id);
+        $record = array_key_exists($id, $this->preloaded[$modelClass] ?? []) ? $this->preloaded[$modelClass][$id] : $modelClass::query()->find($id);
 
         return $record === null ? null : route($routeName, $record);
     }
@@ -159,7 +231,7 @@ final class SubjectLinks
      */
     private function successorRoute(int $projectId): ?string
     {
-        $row = app(ProjectSuccessor::class)->rowFor($projectId);
+        $row = array_key_exists($projectId, $this->successors) ? $this->successors[$projectId] : app(ProjectSuccessor::class)->rowFor($projectId);
 
         return $row === null ? null : route('projects.show', $row);
     }

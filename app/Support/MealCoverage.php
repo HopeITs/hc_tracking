@@ -43,6 +43,71 @@ final class MealCoverage
         return null;
     }
 
+    /**
+     * responsibleForPlace() for many places at once, in a fixed number of
+     * queries (place rows, city rows, the MEAL Manager slot, one HR check),
+     * for lists that would otherwise ask once per row.
+     *
+     * @param  array<array-key, ReportPlace>  $places
+     * @return array<array-key, ?int> the same keys as $places
+     */
+    public static function responsibleForPlaces(array $places): array
+    {
+        if ($places === []) {
+            return [];
+        }
+
+        $placeKeys = [];
+        $cityIds = [];
+
+        foreach ($places as $place) {
+            if (! $place->isUnset()) {
+                $placeKeys['place:'.$place->key()] = true;
+            }
+            $cityIds[$place->cityId] = true;
+        }
+
+        $placeOfficers = $placeKeys === [] ? [] : MealCoverageAssignment::query()
+            ->whereIn('scope_key', array_keys($placeKeys))
+            ->pluck('employee_id', 'scope_key')
+            ->all();
+        $cityOfficers = MealCoverageAssignment::query()
+            ->where('scope_type', MealCoverageScope::City)
+            ->whereIn('city_id', array_keys($cityIds))
+            ->pluck('employee_id', 'city_id')
+            ->all();
+        $manager = self::mealManagerEmployeeId();
+
+        $candidatesByPlace = [];
+
+        foreach ($places as $index => $place) {
+            $placeOfficer = $place->isUnset() ? null : ($placeOfficers['place:'.$place->key()] ?? null);
+            $cityOfficer = $cityOfficers[$place->cityId] ?? null;
+            $candidatesByPlace[$index] = array_values(array_filter([
+                $placeOfficer === null ? null : (int) $placeOfficer,
+                $cityOfficer === null ? null : (int) $cityOfficer,
+                $manager,
+            ], fn (?int $id): bool => $id !== null));
+        }
+
+        $active = array_flip(self::activeEmployeeIds(array_merge(...array_values($candidatesByPlace))));
+        $result = [];
+
+        foreach ($candidatesByPlace as $index => $candidates) {
+            $result[$index] = null;
+
+            foreach ($candidates as $id) {
+                if (isset($active[$id])) {
+                    $result[$index] = $id;
+
+                    break;
+                }
+            }
+        }
+
+        return $result;
+    }
+
     /** @return list<int> */
     public static function responsibleForLocation(ProposalLocation $row): array
     {

@@ -35,10 +35,17 @@ class QuickAccess
      */
     public function for(User $user): array
     {
+        $saved = $this->savedKeys($user);
+
+        // Nothing kept yet: skip building the offered index, which every Desk save would otherwise pay for.
+        if ($saved === []) {
+            return [];
+        }
+
         $offered = $this->offeredTo($user);
         $entries = [];
 
-        foreach ($this->savedKeys($user) as $key) {
+        foreach ($saved as $key) {
             if (isset($offered[$key])) {
                 $entries[] = $offered[$key];
             }
