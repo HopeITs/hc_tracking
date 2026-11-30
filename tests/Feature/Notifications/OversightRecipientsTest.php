@@ -2,7 +2,6 @@
 
 use App\Models\Activity;
 use App\Models\MealCoverageAssignment;
-use App\Models\Project;
 use App\Models\ProposalLocation;
 use App\Notifications\Alerts\NotificationSettings;
 use App\Notifications\Recipients\OversightRecipients;
@@ -29,7 +28,7 @@ function projectWithOfficer(int $employeeId): ProposalLocation
         // A place with no centre is "centre not set" (D-82) and carries no
         // officer of its own, so the row runs from a centre.
         $city = insertHrCity();
-        $row = rowFor(Project::factory()->create(['city_id' => $city, 'center_id' => insertHrCenter($city)]));
+        $row = placeRowFrom(['city_id' => $city, 'center_id' => insertHrCenter($city)]);
         // The officer covers the row's place (D-75), which is how the row
         // reaches its MEAL officer now.
         MealCoverageAssignment::factory()->forPlace($row->place())->create(['employee_id' => $employeeId]);

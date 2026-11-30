@@ -16,13 +16,13 @@ beforeEach(function () {
     $this->travelTo('2026-09-16 09:00:00');
 
     Activity::withoutRecording(function (): void {
-        $late = Project::factory()->create(['name' => 'Late Wells']);
-        MonthlyReport::factory()->create(['project_id' => $late->id, 'period' => '2026-07-01', 'status' => MonthlyReportStatus::Draft]);
-        MonthlyReport::factory()->create(['project_id' => $late->id, 'period' => '2026-08-01', 'status' => MonthlyReportStatus::Draft]);
-        $waiting = Project::factory()->create(['name' => 'Waiting School']);
-        MonthlyReport::factory()->create(['project_id' => $waiting->id, 'period' => '2026-08-01', 'status' => MonthlyReportStatus::Submitted]);
-        $fine = Project::factory()->create(['name' => 'Fine Clinic']);
-        MonthlyReport::factory()->create(['project_id' => $fine->id, 'period' => '2026-08-01', 'status' => MonthlyReportStatus::Validated]);
+        $late = placeRowFrom(['name' => 'Late Wells']);
+        reportAtRow($late, ['period' => '2026-07-01', 'status' => MonthlyReportStatus::Draft]);
+        reportAtRow($late, ['period' => '2026-08-01', 'status' => MonthlyReportStatus::Draft]);
+        $waiting = placeRowFrom(['name' => 'Waiting School']);
+        reportAtRow($waiting, ['period' => '2026-08-01', 'status' => MonthlyReportStatus::Submitted]);
+        $fine = placeRowFrom(['name' => 'Fine Clinic']);
+        reportAtRow($fine, ['period' => '2026-08-01', 'status' => MonthlyReportStatus::Validated]);
     });
 });
 
@@ -55,8 +55,8 @@ test('the grid renders January to December of the year at L as at XL, for CSS to
 
 test('a late report in an old month marks its project row, so a narrow card that hides the month still shows it', function () {
     Activity::withoutRecording(function (): void {
-        $old = Project::factory()->create(['name' => 'Old Late Farm']);
-        MonthlyReport::factory()->create(['project_id' => $old->id, 'period' => '2026-01-01', 'status' => MonthlyReportStatus::Draft]);
+        $old = placeRowFrom(['name' => 'Old Late Farm']);
+        reportAtRow($old, ['period' => '2026-01-01', 'status' => MonthlyReportStatus::Draft]);
     });
 
     Livewire::actingAs(userWithRole('General Manager', insertHrEmployee()))->test('desk.panels.matrix', ['size' => 'L'])
@@ -67,8 +67,8 @@ test('a late report in an old month marks its project row, so a narrow card that
 
 test('a report late before the card\'s year and a report that is not late get no marker', function () {
     Activity::withoutRecording(function (): void {
-        $tooOld = Project::factory()->create(['name' => 'Long Gone Farm']);
-        MonthlyReport::factory()->create(['project_id' => $tooOld->id, 'period' => '2025-12-01', 'status' => MonthlyReportStatus::Draft]);
+        $tooOld = placeRowFrom(['name' => 'Long Gone Farm']);
+        reportAtRow($tooOld, ['period' => '2025-12-01', 'status' => MonthlyReportStatus::Draft]);
     });
 
     $html = Livewire::actingAs(userWithRole('General Manager', insertHrEmployee()))->test('desk.panels.matrix', ['size' => 'L'])->html();

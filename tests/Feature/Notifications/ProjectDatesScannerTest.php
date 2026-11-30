@@ -28,21 +28,19 @@ beforeEach(function () {
  * A place of the shared program, in the given status, with fixed dates: the
  * location row the scanner reads (Y-16, D-93).
  *
- * @param  array<string, mixed>  $attributes  passed to Project::factory()
+ * @param  array<string, mixed>  $attributes  describing the place, as a project once did
  */
 function datedProject(ProjectStatus $status, string $start, string $end, array $attributes = []): ProposalLocation
 {
     return Activity::withoutRecording(function () use ($status, $start, $end, $attributes): ProposalLocation {
-        $project = Project::factory()->status($status)->create([
+        return placeRowFrom([
             'program_id' => test()->program->id,
             'user_id' => test()->ownerEmployee,
             'start_date' => $start,
             'end_date' => $end,
             'name' => 'Water Network',
             ...$attributes,
-        ]);
-
-        return rowFor($project);
+        ], $status->value);
     });
 }
 
@@ -199,16 +197,15 @@ test('a disabled event sends nothing', function () {
 test('two places of one city and program announce their start once per person', function () {
     $first = datedProject(ProjectStatus::Active, '2026-10-14', '2027-06-30');
     $second = Activity::withoutRecording(function () use ($first): ProposalLocation {
-        $project = Project::factory()->status(ProjectStatus::Active)->create([
+        return placeRowFrom([
             'program_id' => test()->program->id,
             'user_id' => test()->ownerEmployee,
             'city_id' => $first->city_id,
+            'center_id' => $first->centers()->value('center_id'),
             'start_date' => '2026-10-14',
             'end_date' => '2027-06-30',
             'name' => 'Water Network Phase Two',
-        ]);
-
-        return rowFor($project);
+        ], 'active');
     });
 
     $sent = scanProjectDates('2026-10-14 06:00');
@@ -221,16 +218,14 @@ test('two places of one city and program announce their start once per person', 
 test('two places in different cities each announce their own start', function () {
     datedProject(ProjectStatus::Active, '2026-10-14', '2027-06-30');
     Activity::withoutRecording(function (): ProposalLocation {
-        $project = Project::factory()->status(ProjectStatus::Active)->create([
+        return placeRowFrom([
             'program_id' => test()->program->id,
             'user_id' => test()->ownerEmployee,
             'city_id' => insertHrCity('Daraa'),
             'start_date' => '2026-10-14',
             'end_date' => '2027-06-30',
             'name' => 'Daraa Water Network',
-        ]);
-
-        return rowFor($project);
+        ], 'active');
     });
 
     scanProjectDates('2026-10-14 06:00');

@@ -968,6 +968,61 @@ function placeRow(array $attributes = []): ProposalLocation
 }
 
 /**
+ * A place for a fixture that used to describe a project (Y-18): the old
+ * project attributes in, one row of its own proposal out, with no project
+ * behind it. `user_id` becomes the responsible employee, `center_id` the
+ * row's one center (`center_id => null` leaves the center not set, D-82;
+ * `city_wide => true` is field work, D-88), `name` the proposal's name; the dates, status, targets
+ * and description are the row's own.
+ *
+ * @param  'draft'|'approved'|'active'|'closed'|'archived'|null  $state  a dated lifecycle state of the row
+ * @param  array<string, mixed>  $project
+ */
+function placeRowFrom(array $project = [], ?string $state = null, ?Proposal $proposal = null): ProposalLocation
+{
+    return Activity::withoutRecording(function () use ($project, $state, $proposal): ProposalLocation {
+        $attributes = [];
+
+        foreach (['program_id', 'city_id', 'status', 'start_date', 'end_date', 'description', 'schedule_weekend', 'working_days',
+            'target_beneficiaries', 'target_men', 'target_women', 'target_boys', 'target_girls'] as $key) {
+            if (array_key_exists($key, $project)) {
+                $attributes[$key] = $project[$key] instanceof BackedEnum ? $project[$key]->value : $project[$key];
+            }
+        }
+
+        if (array_key_exists('user_id', $project)) {
+            $attributes['responsible_employee_id'] = $project['user_id'];
+        }
+
+        $proposalAttributes = array_filter([
+            'name' => $project['name'] ?? null,
+            'planned_date_begin' => isset($project['start_date']) ? (string) $project['start_date'] : null,
+            'planned_date_end' => isset($project['end_date']) ? (string) $project['end_date'] : null,
+        ]);
+        $attributes['proposal_id'] = ($proposal ?? Proposal::factory()->running()->create($proposalAttributes))->id;
+
+        $centerId = $project['center_id'] ?? null;
+        $cityWide = (bool) ($project['city_wide'] ?? false);
+        $centerNotSet = array_key_exists('center_id', $project) && $centerId === null;
+        $factory = ProposalLocation::factory()->complete();
+
+        if ($state !== null && $state !== 'draft') {
+            $factory = $factory->{$state}();
+        }
+
+        $row = $factory->create($attributes + ['city_wide' => $cityWide]);
+
+        if ($centerId !== null) {
+            $row->centers()->create(['center_id' => $centerId]);
+        } elseif (! $cityWide && ! $centerNotSet) {
+            $row->centers()->create(['center_id' => insertHrCenter((int) $row->city_id, 'Center '.Str::random(6))]);
+        }
+
+        return $row->fresh();
+    });
+}
+
+/**
  * A location row of the proposal that carries the project (Y-02): the
  * project's city and program, and one center (a new HR center of the city
  * unless one is given; `null` makes the row city-wide).
