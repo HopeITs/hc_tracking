@@ -14,34 +14,24 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * A frozen copy of a project's schedule, so later slippage can be measured
+ * A frozen copy of a location row's schedule, so later slippage can be measured
  * against what was agreed (MS Project's "Save baseline").
  *
  * @property int $id
- * @property int $project_id
- * @property int|null $proposal_location_id
+ * @property int $proposal_location_id
  * @property string $name
  * @property int|null $created_by
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['project_id', 'proposal_location_id', 'name', 'created_by'])]
+#[Fillable(['proposal_location_id', 'name', 'created_by'])]
 class ScheduleBaseline extends Model
 {
     /** @use HasFactory<ScheduleBaselineFactory> */
     use HasFactory, RecordsParentActivity;
 
     /**
-     * @return BelongsTo<Project, $this>
-     */
-    public function project(): BelongsTo
-    {
-        return $this->belongsTo(Project::class);
-    }
-
-    /**
-     * The location row this belongs to (Y-12, D-93). Null until the backfill
-     * maps it; `project_id` is kept and still written until Y-18.
+     * The location row this belongs to (Y-12, D-93).
      *
      * @return BelongsTo<ProposalLocation, $this>
      */
@@ -66,9 +56,9 @@ class ScheduleBaseline extends Model
         return $this->hasMany(ScheduleBaselineItem::class);
     }
 
-    public function activityParent(): ?Project
+    public function activityParent(): ?ProposalLocation
     {
-        return $this->project()->first();
+        return $this->location()->first();
     }
 
     protected function parentActivityEvent(string $hook): ?string

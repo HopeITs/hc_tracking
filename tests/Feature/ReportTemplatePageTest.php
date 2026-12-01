@@ -461,9 +461,9 @@ test('the tab finds a template at the place of the project row and names its pro
  *
  * @param  array<string, list<int>|null>  $months  first-of-month date => weeks
  */
-function rtpCalendar(ReportTemplate $template, Proposal $proposal, string $statement, array $months, ?int $projectId = null): Result
+function rtpCalendar(ReportTemplate $template, Proposal $proposal, string $statement, array $months): Result
 {
-    return Activity::withoutRecording(function () use ($template, $proposal, $statement, $months, $projectId): Result {
+    return Activity::withoutRecording(function () use ($template, $proposal, $statement, $months): Result {
         if (! $template->proposals()->whereKey($proposal->id)->exists()) {
             $template->proposals()->attach($proposal->id, ['joined_at' => now()]);
         }
@@ -472,7 +472,7 @@ function rtpCalendar(ReportTemplate $template, Proposal $proposal, string $state
         $activity = Result::factory()->activity($output)->create(['statement' => $statement]);
 
         foreach ($months as $month => $weeks) {
-            ActivitySchedule::query()->create(['result_id' => $activity->id, 'project_id' => $projectId, 'month' => $month, 'weeks' => $weeks]);
+            ActivitySchedule::query()->create(['result_id' => $activity->id, 'month' => $month, 'weeks' => $weeks]);
         }
 
         return $activity;
@@ -523,7 +523,7 @@ test('the activity calendar marks an activity adjusted by a center override and 
     $proposal = rtpProposal($project, withPlace: true);
     $activity = rtpCalendar($template, $proposal, 'Adjusted activity', ['2026-11-01' => null]);
     $row = $proposal->locations()->sole();
-    Activity::withoutRecording(fn () => ActivitySchedule::query()->create(['result_id' => $activity->id, 'proposal_location_id' => $row->id, 'project_id' => $project->id, 'month' => '2027-01-01', 'weeks' => [3]]));
+    Activity::withoutRecording(fn () => ActivitySchedule::query()->create(['result_id' => $activity->id, 'proposal_location_id' => $row->id, 'month' => '2027-01-01', 'weeks' => [3]]));
 
     rtpPage(mealManager(), $project)
         ->assertSee(__('report_templates.calendar.adjusted_center'))

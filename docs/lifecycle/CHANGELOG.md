@@ -85,3 +85,7 @@ Items marked ⚑ are listed in `contracts.md §17` for Dev 1 to confirm at CP1.
 ## 2026-11-25: W-34b slice 2 (D-68) program CRUD; program requests retired
 - Programs are created and renamed in tracking (`SaveProgram`, `programs.create` for General Manager + PR Manager, `program.renamed` event). Deploy needs `permissions:sync`.
 - On the user's ruling (25 Nov, "drop it from the proposal"), W-34a's program requests are removed end to end: form option and names, `program_requests` table (dropped with its activities and notifications), `program_request.*` keys, the `hr_liaison` slot and the admin page. `contracts.md` §3, §7, §9, §12.1 and §15.2 marked accordingly. `ProgramRequestTest` and `Admin/ProgramRequestsPageTest` were deleted with the feature.
+
+## 2026-12-01: Y-18 slice 2 (D-92) the legacy `project_id` columns go
+- `contracts.md §7, §12.1, §12.4`: every "`project_id` is kept and still written until Y-18" sentence is deleted with the column it describes (`indicators`, `activity_schedules`, `plan_indicators`, `risks`, `schedule_*`, `report_templates`, `monthly_reports`, `meal_coverages`, `project_activity_statuses`, the activity-plan tables). `project_activity_statuses` is keyed on `proposal_location_id`. §12.1's targets unique becomes `plan_indicators_source_indicator_place_unique` over a stored `place_key` (D-44). `PlaceBridge::legacyProjectIdFor()` leaves the contract.
+- Unchanged until slice 3: `proposal_locations.project_id`, `projects`, `project_proposal`, `project_sector`, `ProjectSuccessor` (the redirect table is filled from them).

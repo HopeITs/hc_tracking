@@ -55,7 +55,6 @@ final class SavePlanUpdate
             $update = $existing ?? PlanUpdate::query()->create([
                 'activity_plan_id' => $plan->id,
                 'proposal_location_id' => $location->id,
-                'project_id' => $location->project_id,
                 'month' => $month->toDateString(),
             ]);
 

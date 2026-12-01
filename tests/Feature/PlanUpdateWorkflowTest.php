@@ -313,12 +313,11 @@ test('a supporting file of a type that is not allowed says why it was not added'
     expect(PlanUpdate::query()->first()?->files()->count() ?? 0)->toBe(0);
 });
 
-test('an update is stored on its centre\'s location row, with the row\'s project', function () {
+test('an update is stored on its location row', function () {
     $update = app(SavePlanUpdate::class)->handle($this->projectManager, $this->plan, $this->centre, $this->january, januaryDraft());
 
     expect(DB::table('plan_updates')->where('id', $update->id)->first())
-        ->proposal_location_id->toBe($this->centre->id)
-        ->project_id->toBeNull();
+        ->proposal_location_id->toBe($this->centre->id);
 });
 
 test('the update page and its export answer 404 for a row that is not one of the plan\'s centres', function () {

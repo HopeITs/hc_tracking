@@ -648,7 +648,7 @@ function mrsFakeStorage(): void
  */
 function mrsSchedule(Result $activity, string $month, ?array $weeks = null): void
 {
-    ActivitySchedule::query()->create(['result_id' => $activity->id, 'project_id' => null, 'month' => $month, 'weeks' => $weeks]);
+    ActivitySchedule::query()->create(['result_id' => $activity->id, 'month' => $month, 'weeks' => $weeks]);
 }
 
 test('an activity\'s status select offers only the statuses of its kind', function () {
@@ -720,8 +720,8 @@ test('planned weeks and the carry-over badges are shown', function () {
     // Statuses sit on the activity's proposal's row at the template's place (Y-15).
     $row = ProposalLocation::query()->where('proposal_id', $continuing->proposal_id)->where('project_id', $project->id)->first()
         ?? proposalRowForProject(Proposal::query()->findOrFail($continuing->proposal_id), $project, false);
-    ProjectActivityStatus::query()->create(['project_id' => $project->id, 'proposal_location_id' => $row->id, 'result_id' => $continuing->id, 'status' => ActivityStatus::Ongoing, 'monthly_report_id' => $november->id]);
-    ProjectActivityStatus::query()->create(['project_id' => $project->id, 'proposal_location_id' => $row->id, 'result_id' => $late->id, 'status' => ActivityStatus::NotStarted, 'monthly_report_id' => $november->id]);
+    ProjectActivityStatus::query()->create(['proposal_location_id' => $row->id, 'result_id' => $continuing->id, 'status' => ActivityStatus::Ongoing, 'monthly_report_id' => $november->id]);
+    ProjectActivityStatus::query()->create(['proposal_location_id' => $row->id, 'result_id' => $late->id, 'status' => ActivityStatus::NotStarted, 'monthly_report_id' => $november->id]);
 
     mrsPage($report)
         ->assertSeeText(trans_choice('monthly_reports.planned_weeks', 2, ['weeks' => '2'.__('monthly_reports.weeks_and').'3']))

@@ -26,16 +26,16 @@ test('approving a project is key, deleting it is critical', function () {
         ->and(sentencesFor($superAdmin))->toHaveCount(2);
 });
 
-test('a new project owner is told, and the schedule baseline is recorded on the project', function () {
+test('a new place owner is told, and the schedule baseline is recorded on the place', function () {
     $ownerEmployee = insertHrEmployee();
     $owner = userWithRole('Managers', $ownerEmployee);
-    $project = Activity::withoutRecording(fn () => Project::factory()->create(['name' => 'Winter Support']));
+    $row = placeRowFrom(['name' => 'Winter Support']);
 
     $this->actingAs(userWithRole('Managers'));
-    $project->update(['user_id' => $ownerEmployee]);
-    ScheduleBaseline::query()->create(['project_id' => $project->id, 'name' => 'Baseline 1']);
+    $row->update(['responsible_employee_id' => $ownerEmployee]);
+    ScheduleBaseline::query()->create(['proposal_location_id' => $row->id, 'name' => 'Baseline 1']);
 
-    expect(Activity::query()->where('subject_type', 'project')->orderBy('id')->pluck('event')->all())
+    expect(Activity::query()->where('subject_type', 'proposal_location')->orderBy('id')->pluck('event')->all())
         ->toBe(['project.owner_changed', 'project.baseline_saved'])
         ->and(sentencesFor($owner))->toHaveCount(1)
         ->and(sentencesFor($owner)[0])->toEndWith('made you the owner of “Winter Support” and 1 more update');

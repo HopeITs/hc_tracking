@@ -30,14 +30,10 @@ class ActivityScheduleFactory extends Factory
     }
 
     /**
-     * A month of the row's own calendar (an override, Y-15), with the row's
-     * project still written until Y-18.
+     * A month of the row's own calendar (an override, Y-15).
      */
     public function forLocation(ProposalLocation $row): static
     {
-        return $this->state([
-            'proposal_location_id' => $row->id,
-            'project_id' => $row->project_id,
-        ]);
+        return $this->state(['proposal_location_id' => $row->id]);
     }
 }
