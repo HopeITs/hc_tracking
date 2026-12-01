@@ -12,5 +12,5 @@
         @endforeach
     </div>
 
-    <flux:pagination :paginator="$paginator" :scroll-to="$scrollTo" class="min-w-60 flex-1 text-secondary-medium! dark:text-ink-muted!" />
+    <flux:pagination :paginator="$paginator" :scroll-to="$scrollTo" class="min-w-60 flex-1 border-t-0! pt-0! text-secondary-medium! dark:text-ink-muted!" />
 </div>

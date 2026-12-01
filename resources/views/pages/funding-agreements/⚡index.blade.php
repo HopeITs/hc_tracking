@@ -136,14 +136,14 @@ new #[Layout('layouts::desk'), Title('titles.funding_agreements')] class extends
     }
 
     /**
-     * A register of agreements is read a page at a time, not five rows at a
-     * time: most of them are one line of reading each.
+     * The register opens on five agreements, so the first page fits on one
+     * screen; the larger sizes stay for reading further.
      *
      * @return list<string>
      */
     protected function registerPageSizes(): array
     {
-        return ['25', '50', '100'];
+        return ['5', '25', '50', '100'];
     }
 
     /**
@@ -287,6 +287,15 @@ new #[Layout('layouts::desk'), Title('titles.funding_agreements')] class extends
         </x-slot:filters>
     @endif
 
+    {{-- Always passed, so the split layout holds for readers who cannot record an agreement too. --}}
+    <x-slot:primary>
+        @can('funding-agreements.create')
+            <x-ui.button tone="primary" icon="plus" class="page-action page-action-primary" wire:click="openCreateModal" data-test="create-agreement-button" data-quick-create>
+                {{ __('funding_agreements.record_agreement') }}
+            </x-ui.button>
+        @endcan
+    </x-slot:primary>
+
     <x-slot:actions>
             <div class="flex flex-wrap items-center justify-end gap-2">
                 <x-desk.strategy-chip :strategy="$this->strategyFilter" />
@@ -321,11 +330,6 @@ new #[Layout('layouts::desk'), Title('titles.funding_agreements')] class extends
                     </x-ui.button>
                 @endif
 
-                @can('funding-agreements.create')
-                <x-ui.button tone="primary" icon="plus" class="page-action page-action-primary" wire:click="openCreateModal" data-test="create-agreement-button" data-quick-create>
-                    {{ __('funding_agreements.record_agreement') }}
-                </x-ui.button>
-                @endcan
             </div>
         </x-slot:actions>
 
@@ -333,7 +337,6 @@ new #[Layout('layouts::desk'), Title('titles.funding_agreements')] class extends
     @if (! $this->hasAnyAgreement)
         <x-ui.empty-state icon="banknotes" :heading="__('common.no_agreements_yet')" :body="__('funding_agreements.record_the_first_funding_agreement')" />
     @else
-        @include('pages.funding-agreements._index-headline')
 
         @if ($showsOverview)
             @include('pages.funding-agreements._overview')
@@ -356,12 +359,7 @@ new #[Layout('layouts::desk'), Title('titles.funding_agreements')] class extends
         :locked-currency="$showAgreementModal && $this->agreementCurrencyLocked ? $agreementCurrency : null"
         :confirming-delete="$confirmingAgreementDelete"
         :donor-name="$showAgreementModal ? $this->agreementDonorName : null"
-        :installments="$installments"
-        :installments-total="$this->installmentsTotal"
-        :installments-differ="$this->installmentsDifferFromBudget"
         :proposal-info="$showAgreementModal ? $this->agreementProposalInfo : null"
-        :outside-term="$showAgreementModal ? $this->installmentsOutsideTerm : []"
-        :warnings="$showAgreementModal ? $this->installmentWarnings : []"
         :currency-code="$agreementCurrency"
         :proposal-options="$showAgreementModal ? $this->proposalOptions : []"
         :locked-proposal-name="$showAgreementModal && $editingAgreementId !== null ? $this->agreementProposalLabel : null"

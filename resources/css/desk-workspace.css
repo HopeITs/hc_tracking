@@ -541,8 +541,9 @@
     @media (prefers-reduced-motion: no-preference) { .dk-tabframe.dk-on.dk-ready { animation: dk-frame-in .16s ease-out; } }
     @keyframes dk-frame-in { from { opacity: .4; } }
     .dk-tabframe-warm { visibility: hidden !important; pointer-events: none; }
-    /* While the page in front draws for the first time: a quiet outline of a page, never a white flash */
-    .dk-tabframes::before { content: ""; position: absolute; inset: 28px var(--page-gutter) auto; height: 220px; border-radius: 18px; opacity: 0; transition: opacity .2s .12s; background:
+    /* While the page in front draws for the first time: a quiet outline of a page, never a white flash.
+       Its inline edges match the page column, so it is exactly as wide as the navigate bar above it. */
+    .dk-tabframes::before { content: ""; position: absolute; inset: 28px max(var(--page-gutter), calc((100% - var(--page-w)) / 2)) auto; height: 220px; border-radius: 18px; opacity: 0; transition: opacity .2s .12s; background:
         linear-gradient(var(--sunk), var(--sunk)) 0 0 / 38% 26px no-repeat,
         linear-gradient(var(--sunk), var(--sunk)) 0 54px / 22% 14px no-repeat,
         linear-gradient(var(--sunk), var(--sunk)) 0 100px / 100% 110px no-repeat; }

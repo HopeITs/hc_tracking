@@ -92,12 +92,7 @@
         :locked-currency="$showAgreementModal && $this->agreementCurrencyLocked ? $agreementCurrency : null"
         :confirming-delete="$confirmingAgreementDelete"
         :donor-name="$showAgreementModal ? $this->agreementDonorName : null"
-        :installments="$installments"
-        :installments-total="$this->installmentsTotal"
-        :installments-differ="$this->installmentsDifferFromBudget"
         :proposal-info="$showAgreementModal ? $this->agreementProposalInfo : null"
-        :outside-term="$showAgreementModal ? $this->installmentsOutsideTerm : []"
-        :warnings="$showAgreementModal ? $this->installmentWarnings : []"
         :currency-code="$agreementCurrency"
         :locked-proposal-name="$this->proposal->name.' · '.$this->proposal->internal_project_number"
     />
@@ -109,6 +104,7 @@
             :agreement-options="$showTransferModal ? $this->agreementOptions : []"
             :account-options="$showTransferModal ? $this->accountOptions : []"
             :installment-options="$showTransferModal ? $this->installmentOptions : []"
+            :every-installment-paid="$showTransferModal && $this->everyInstallmentPaid"
             :agreement-chosen="$transferAgreementId !== ''"
             :confirming-delete="$confirmingTransferDelete"
         />

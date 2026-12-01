@@ -154,3 +154,30 @@ test('the installments table sorts by date by default, and by amount or date add
     $page->call('sortInstallmentsBy', 'added');
     expect($page->instance()->sortedInstallments->pluck('id')->all())->toBe([$second->id, $first->id]);
 });
+
+test('the installment list leaves out paid installments, except the one an edited transfer pays', function () {
+    [$agreement, $first, $second] = agreementWithTwoInstallments();
+    $paying = TransfersTracking::factory()->create(['donor_proposal_id' => $agreement->id, 'installment_id' => $first->id, 'payment_amount' => '1000.00', 'amount_transfered_currency' => Currency::Usd, 'transfer_date' => '2026-03-16', 'ar_status' => ArStatus::Pending]);
+
+    $page = Livewire::actingAs(userWithRole('Financial'))
+        ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
+        ->call('openTransferCreate', $agreement->id);
+
+    expect($page->instance()->installmentOptions->pluck('id')->all())->toBe([$second->id]);
+
+    $page->call('closeTransferModal')->call('openTransferEdit', $paying->id);
+
+    expect($page->instance()->installmentOptions->pluck('id')->all())->toBe([$first->id, $second->id]);
+});
+
+test('when every installment is paid the form says so', function () {
+    [$agreement, $first, $second] = agreementWithTwoInstallments();
+    foreach ([$first, $second] as $installment) {
+        TransfersTracking::factory()->create(['donor_proposal_id' => $agreement->id, 'installment_id' => $installment->id, 'payment_amount' => '1000.00', 'amount_transfered_currency' => Currency::Usd, 'transfer_date' => '2026-03-16', 'ar_status' => ArStatus::Pending]);
+    }
+
+    Livewire::actingAs(userWithRole('Financial'))
+        ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
+        ->call('openTransferCreate', $agreement->id)
+        ->assertSee(__('transfers.every_installment_of_this_agreement_is_paid'));
+});

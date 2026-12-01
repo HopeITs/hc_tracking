@@ -92,3 +92,12 @@ test('on a touch screen the strategies tabs, buttons and figure links are at lea
         ->toContain('.dk-strategies .dk-btn, .dk-snotset .dk-btn, .dk-slist .dk-slink { min-height: 44px; }')
         ->toContain('.dk-sfigs dd a { display: inline-block; min-width: 44px; min-height: 44px; }');
 });
+
+test('the tab loading outline is bounded by the page column, not the full frame', function () {
+    expect(deskStylesheets())
+        ->toContain('.dk-tabframes::before { content: ""; position: absolute; inset: 28px max(var(--page-gutter), calc((100% - var(--page-w)) / 2)) auto;');
+});
+
+test('the finance registers trim the bottom room so they do not scroll', function () {
+    expect(deskStylesheets())->toContain('.dk-scope main:has(:is(#agreement-directory-heading, #transfer-ladder-heading, #account-directory-heading)) { padding-block-end: 24px; }');
+});

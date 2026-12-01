@@ -17,6 +17,7 @@ use Throwable;
 
 /**
  * Replace an agreement's installment schedule (contracts.md §6, D-31).
+ * An empty schedule removes every installment, unless a transfer pays one.
  *
  * The schedule is matched to what is stored by `sequence`. A new sequence adds
  * an installment; a sequence that is gone is removed, unless a transfer was
@@ -140,10 +141,6 @@ final class SaveAgreementInstallments
      */
     private function validated(DonorProposal $agreement, array $installments): array
     {
-        if ($installments === []) {
-            throw ValidationException::withMessages(['installments' => __('funding_agreements.installments_required')]);
-        }
-
         $errors = [];
         $rows = [];
 

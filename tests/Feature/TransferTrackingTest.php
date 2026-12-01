@@ -563,7 +563,7 @@ test('a small fee is never reported as a zero percent shortfall', function () {
         ->assertSee('<0.1%');
 });
 
-test('landed in full is never claimed while money is still outstanding', function () {
+test('the overview makes no currency-wide landed-in-full claim, only per transfer', function () {
     $user = User::factory()->role('Financial')->create();
 
     $settled = [
@@ -597,12 +597,12 @@ test('landed in full is never claimed while money is still outstanding', functio
         'ar_status' => ArStatus::Pending,
     ]);
 
-    // The row badge may still say "Landed in full" — that tranche did. It is
-    // the currency-wide headline that must no longer make the claim.
+    // The row badge may still say "Landed in full" — that tranche did. The
+    // per-currency ledger that made a currency-wide claim is gone.
     Livewire::actingAs($user)
         ->test('pages::transfers.index')
         ->set('view', 'overview')
-        ->assertSee('Settled money landed in full');
+        ->assertDontSee('Settled money landed in full');
 });
 
 test('the transfers ledger finds a tranche by either project number', function () {

@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Livewire\Concerns;
 
 use App\Actions\FundingAgreements\DeleteFundingAgreement;
-use App\Actions\FundingAgreements\SaveAgreementInstallments;
 use App\Actions\FundingAgreements\SaveFundingAgreement;
 use App\Enums\Currency;
 use App\Enums\ProposalStatus;
@@ -18,7 +17,6 @@ use Flux\Flux;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Enum;
@@ -56,23 +54,6 @@ trait ManagesAgreementForm
     public string $agreementCurrency = 'USD';
 
     public string $externalProjectNumber = '';
-
-    /**
-     * The installment rows being edited; the sequence is the row's position.
-     * A stored row keeps its `id`, so the transfers already recorded against it
-     * stay with it, plus what it was (`was_amount`, `was_date`) and how many
-     * transfers pay it, to warn before a paid installment is changed.
-     *
-     * @var list<array{id: int|null, amount: string, scheduled_date: string, transfers: int, was_amount: string, was_date: string}>
-     */
-    public array $installments = [];
-
-    /**
-     * The user's explicit yes to every warning on the schedule: a total that
-     * differs from the budget, a date outside the proposal term, a paid
-     * installment changed. Warnings, never refusals (financial manager, 2026-11-30).
-     */
-    public bool $confirmInstallmentSum = false;
 
     /**
      * Called after an agreement is recorded or edited.
@@ -192,27 +173,7 @@ trait ManagesAgreementForm
     }
 
     /**
-     * What the rows add up to, for the running total beside the budget.
-     */
-    #[Computed]
-    public function installmentsTotal(): string
-    {
-        return SaveAgreementInstallments::sumOf($this->installments);
-    }
-
-    /**
-     * Whether a schedule is entered that does not add up to the budget.
-     */
-    #[Computed]
-    public function installmentsDifferFromBudget(): bool
-    {
-        return $this->installments !== [] && is_numeric($this->budget)
-            && SaveAgreementInstallments::sumDiffersFromBudget($this->budget, $this->installments);
-    }
-
-    /**
-     * The chosen proposal's main facts, shown under Parties so installments
-     * are planned inside its term. Null until a proposal is chosen.
+     * The chosen proposal's main facts, shown under Parties. Null until a proposal is chosen.
      *
      * @return array{name: string, number: string|null, donor: string|null, begin: CarbonImmutable|null, end: CarbonImmutable|null, extended: bool, budget: string|null, currency: string|null}|null
      */
@@ -248,99 +209,13 @@ trait ManagesAgreementForm
     }
 
     /**
-     * Every row index whose date falls outside the proposal term.
-     *
-     * @return list<int>
-     */
-    #[Computed]
-    public function installmentsOutsideTerm(): array
-    {
-        $info = $this->agreementProposalInfo;
-
-        if ($info === null || $info['begin'] === null || $info['end'] === null) {
-            return [];
-        }
-
-        $outside = [];
-
-        foreach (array_values($this->installments) as $index => $row) {
-            $date = (string) ($row['scheduled_date'] ?? '');
-
-            if ($date !== '' && ($date < $info['begin']->toDateString() || $date > $info['end']->toDateString())) {
-                $outside[] = $index;
-            }
-        }
-
-        return $outside;
-    }
-
-    /**
-     * What the user must say yes to before the schedule is saved.
-     *
-     * @return list<string>
-     */
-    #[Computed]
-    public function installmentWarnings(): array
-    {
-        $warnings = [];
-
-        if ($this->installmentsDifferFromBudget) {
-            $warnings[] = __('funding_agreements.installments_sum_mismatch', ['sum' => number_format((float) $this->installmentsTotal, 2)]);
-        }
-
-        foreach ($this->installmentsOutsideTerm as $index) {
-            $warnings[] = __('funding_agreements.installment_outside_term_warning', ['number' => $index + 1]);
-        }
-
-        foreach (array_values($this->installments) as $index => $row) {
-            $changed = ($row['transfers'] ?? 0) > 0
-                && ((string) ($row['scheduled_date'] ?? '') !== (string) ($row['was_date'] ?? '')
-                    || round((float) ($row['amount'] ?? 0), 2) !== round((float) ($row['was_amount'] ?? 0), 2));
-
-            if ($changed) {
-                $warnings[] = trans_choice('funding_agreements.installment_paid_changed_warning', (int) $row['transfers'], ['number' => $index + 1, 'count' => (int) $row['transfers']]);
-            }
-        }
-
-        return $warnings;
-    }
-
-    public function addInstallment(): void
-    {
-        $this->installments[] = ['id' => null, 'amount' => '', 'scheduled_date' => '', 'transfers' => 0, 'was_amount' => '', 'was_date' => ''];
-        $this->confirmInstallmentSum = false;
-    }
-
-    public function removeInstallment(int $index): void
-    {
-        // An installment a transfer already pays stays; the save would refuse it anyway.
-        if ((int) ($this->installments[$index]['transfers'] ?? 0) > 0) {
-            return;
-        }
-
-        unset($this->installments[$index]);
-        $this->installments = array_values($this->installments);
-        $this->confirmInstallmentSum = false;
-    }
-
-    public function updatedInstallments(): void
-    {
-        $this->confirmInstallmentSum = false;
-    }
-
-    public function updatedBudget(): void
-    {
-        $this->confirmInstallmentSum = false;
-    }
-
-    /**
      * Choosing a proposal for a new agreement starts the form from what the
      * proposal asked for (budget and currency), editable. Only users who may
      * record agreements reach this form, so the figures go to nobody else.
      */
     public function updatedAgreementProposalId(): void
     {
-        unset($this->agreementProposalInfo, $this->installmentsOutsideTerm, $this->installmentWarnings);
+        unset($this->agreementProposalInfo);
 
         if ($this->editingAgreementId === null) {
             $this->prefillFromProposal();
@@ -427,21 +302,6 @@ trait ManagesAgreementForm
         $this->budget = (string) $agreement->budget;
         $this->agreementCurrency = $agreement->currency->value;
         $this->externalProjectNumber = $agreement->external_project_number ?? '';
-        $this->installments = $agreement->installments()
-            ->withCount('transfers')
-            ->orderBy('sequence')
-            ->get(['id', 'funding_agreement_id', 'sequence', 'amount', 'scheduled_date'])
-            ->map(fn ($installment): array => [
-                'id' => $installment->id,
-                'amount' => (string) $installment->amount,
-                'scheduled_date' => $installment->scheduled_date->toDateString(),
-                'transfers' => (int) $installment->transfers_count,
-                'was_amount' => (string) $installment->amount,
-                'was_date' => $installment->scheduled_date->toDateString(),
-            ])
-            ->values()
-            ->all();
-        $this->confirmInstallmentSum = false;
         unset($this->agreementDonorName, $this->agreementStatusWarning, $this->agreementProposalLabel, $this->proposalOptions);
         $this->showAgreementModal = true;
     }
@@ -485,7 +345,6 @@ trait ManagesAgreementForm
                 },
             ],
             'externalProjectNumber' => ['nullable', 'string', 'max:50'],
-            'installments' => ['array'],
         ], [
             'agreementProposalId.required' => __('funding_agreements.select_the_proposal_being_funded'),
             'agreementProposalId.exists' => __('funding_agreements.select_the_proposal_being_funded'),
@@ -495,29 +354,8 @@ trait ManagesAgreementForm
             'agreementCurrency.required' => __('funding_agreements.select_the_currency_this_budget_is_stated_in'),
         ]);
 
-        $rows = $this->installmentPayload($validated['agreementCurrency']);
-
-        // A schedule with warnings is allowed, once the user says so.
-        unset($this->installmentWarnings, $this->installmentsOutsideTerm, $this->installmentsDifferFromBudget, $this->installmentsTotal);
-
-        if ($rows !== [] && ! $this->confirmInstallmentSum && $this->installmentWarnings !== []) {
-            $this->addError('confirmInstallmentSum', __('funding_agreements.confirm_installment_warnings'));
-
-            return;
-        }
-
-        // One transaction: the agreement and its schedule are saved together or not at all.
-        $agreement = DB::transaction(function () use ($existing, $validated, $rows): DonorProposal {
-            $agreement = app(SaveFundingAgreement::class)->handle($existing, $validated);
-
-            // Clearing a schedule that exists is refused by the action; an agreement
-            // that never had one (a legacy agreement with manual tranches) is left alone.
-            if ($rows !== [] || $agreement->installments()->exists()) {
-                app(SaveAgreementInstallments::class)->handle($agreement, $rows);
-            }
-
-            return $agreement;
-        });
+        // Installments are managed one by one on the agreement page, never through this form.
+        $agreement = app(SaveFundingAgreement::class)->handle($existing, $validated);
 
         $isCreate = $agreement->wasRecentlyCreated;
 
@@ -529,29 +367,6 @@ trait ManagesAgreementForm
             variant: 'success',
             text: $isCreate ? __('funding_agreements.funding_agreement_recorded') : __('funding_agreements.funding_agreement_updated'),
         );
-    }
-
-    /**
-     * The rows in the shape SaveAgreementInstallments takes: the sequence is
-     * the position, the currency is the agreement's and never typed per row.
-     *
-     * @return list<array{id: int|null, sequence: int, amount: string, currency: string, scheduled_date: string}>
-     */
-    private function installmentPayload(string $currency): array
-    {
-        $rows = [];
-
-        foreach (array_values($this->installments) as $index => $row) {
-            $rows[] = [
-                'id' => isset($row['id']) && $row['id'] !== '' ? (int) $row['id'] : null,
-                'sequence' => $index + 1,
-                'amount' => trim((string) ($row['amount'] ?? '')),
-                'currency' => $currency,
-                'scheduled_date' => trim((string) ($row['scheduled_date'] ?? '')),
-            ];
-        }
-
-        return $rows;
     }
 
     /**
@@ -629,8 +444,6 @@ trait ManagesAgreementForm
         $this->budget = '';
         $this->agreementCurrency = 'USD';
         $this->externalProjectNumber = '';
-        $this->installments = [];
-        $this->confirmInstallmentSum = false;
-        unset($this->agreementDeleteBlocker, $this->agreementStatusWarning, $this->agreementCurrencyLocked, $this->agreementDonorName, $this->agreementProposalLabel, $this->proposalOptions, $this->installmentsTotal, $this->installmentsDifferFromBudget, $this->agreementProposalInfo, $this->installmentsOutsideTerm, $this->installmentWarnings);
+        unset($this->agreementDeleteBlocker, $this->agreementStatusWarning, $this->agreementCurrencyLocked, $this->agreementDonorName, $this->agreementProposalLabel, $this->proposalOptions, $this->agreementProposalInfo);
     }
 }

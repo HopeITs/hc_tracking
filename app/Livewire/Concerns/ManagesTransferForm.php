@@ -140,8 +140,10 @@ trait ManagesTransferForm
     }
 
     /**
-     * The chosen agreement's installments, in schedule order, each with what
-     * is already paid toward it.
+     * The chosen agreement's installments still open for money, in schedule
+     * order, each with what is already paid toward it. A fully paid one is
+     * left out, except the one an edited transfer already pays, so its
+     * choice never disappears from under it.
      *
      * @return Collection<int, FundingAgreementInstallment>
      */
@@ -152,11 +154,28 @@ trait ManagesTransferForm
             return new Collection;
         }
 
+        $keepId = $this->editingTransferId !== null && $this->transferInstallmentId !== '' ? (int) $this->transferInstallmentId : null;
+
         return FundingAgreementInstallment::query()
             ->whereIn('funding_agreement_id', $this->scopedAgreements()->whereKey((int) $this->transferAgreementId)->select('id'))
             ->with('transfers:id,installment_id,payment_amount,amount_transfered_currency,ar_status,transfer_date')
             ->orderBy('sequence')
-            ->get(['id', 'funding_agreement_id', 'sequence', 'amount', 'currency', 'scheduled_date']);
+            ->get(['id', 'funding_agreement_id', 'sequence', 'amount', 'currency', 'scheduled_date'])
+            ->reject(fn (FundingAgreementInstallment $installment): bool => $installment->id !== $keepId && $installment->status() === 'paid')
+            ->values();
+    }
+
+    /**
+     * Whether the chosen agreement has installments but every one is paid,
+     * so the form can say so instead of "no installments yet".
+     */
+    #[Computed]
+    public function everyInstallmentPaid(): bool
+    {
+        return $this->installmentOptions->isEmpty() && $this->transferAgreementId !== '' && $this->canUseTransferForm()
+            && FundingAgreementInstallment::query()
+                ->whereIn('funding_agreement_id', $this->scopedAgreements()->whereKey((int) $this->transferAgreementId)->select('id'))
+                ->exists();
     }
 
     /**
@@ -236,7 +255,7 @@ trait ManagesTransferForm
     public function updatedTransferAgreementId(): void
     {
         $this->transferInstallmentId = '';
-        unset($this->installmentOptions);
+        unset($this->installmentOptions, $this->everyInstallmentPaid);
 
         if ($this->editingTransferId !== null || $this->transferAgreementId === '') {
             return;
@@ -268,7 +287,7 @@ trait ManagesTransferForm
         $this->transferAgreementId = (string) $transfer->donor_proposal_id;
         $this->transferAccountId = (string) ($transfer->account_id ?? '');
         $this->transferInstallmentId = (string) ($transfer->installment_id ?? '');
-        unset($this->installmentOptions);
+        unset($this->installmentOptions, $this->everyInstallmentPaid);
         $this->paymentAmount = (string) $transfer->payment_amount;
         $this->transferredCurrency = $transfer->amount_transfered_currency->value;
         $this->scheduledDate = $transfer->scheduled_date?->toDateString() ?? '';
@@ -461,7 +480,7 @@ trait ManagesTransferForm
         $this->transferAgreementId = '';
         $this->transferAccountId = '';
         $this->transferInstallmentId = '';
-        unset($this->installmentOptions);
+        unset($this->installmentOptions, $this->everyInstallmentPaid);
         $this->paymentAmount = '';
         $this->transferredCurrency = 'USD';
         $this->scheduledDate = '';

@@ -129,6 +129,8 @@ return [
     'unscheduled' => 'Unscheduled',
     'up_to_size' => 'up to :size',
     'updated_date' => 'Updated :date',
+    'copy_number' => 'Copy number',
+    'copied' => 'Copied',
     'updating' => 'Updating',
     'uploaded_of_total' => ':loaded of :total MB',
     'view_name' => 'View :name',

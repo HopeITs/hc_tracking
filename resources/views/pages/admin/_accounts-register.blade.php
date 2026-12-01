@@ -1,33 +1,14 @@
 {{--
-    The Table view of the accounts page: the totals strip, the register and
-    its pager. Included by ⚡accounts.blade.php; reads $this, $selectedYear,
-    $chosen, $sortKey, $sortDirection, $showsFullNumbers and $mutedText.
+    The Table view of the accounts page: the register and its pager.
+    Included by ⚡accounts.blade.php; reads $this, $selectedYear, $chosen,
+    $sortKey, $sortDirection, $showsFullNumbers and $mutedText.
 --}}
         @php
-            $totals = $this->totals;
             $money = fn (string|float|int|null $value): string => number_format((float) $value, 2);
             $date = fn (?\DateTimeInterface $value): string => $value?->translatedFormat(__('formats.date')) ?? '—';
 
-            $totalLines = $totals->map(fn (array $line): array => [
-                'currency' => $line['currency'],
-                'caption' => __('finance_tables.count_accounts_open', ['count' => $line['accounts'], 'open' => $line['open_accounts']]),
-                'figures' => array_values(array_filter([
-                    ['key' => 'received', 'label' => __('finance_tables.received'), 'value' => $line['received'], 'tone' => 'good'],
-                    $selectedYear !== null && $chosen['figures'] === 'lifetime' ? ['key' => 'received_in_year', 'label' => __('finance_tables.received_in_year', ['year' => $selectedYear]), 'value' => $line['received_in_year'], 'tone' => 'good'] : null,
-                    ['key' => 'in_transit', 'label' => __('finance_tables.in_transit'), 'value' => $line['in_transit'], 'tone' => $line['in_transit'] > 0 ? 'warn' : null],
-                    ['key' => 'upcoming', 'label' => __('finance_tables.upcoming'), 'value' => $line['upcoming']],
-                    ['key' => 'overdue', 'label' => __('finance_tables.overdue'), 'value' => $line['overdue'], 'tone' => $line['overdue'] > 0 ? 'critical' : null],
-                ])),
-                // Money that landed in another currency is counted, never converted, so say so beside the zeros.
-                'notes' => $line['other_currency'] > 0
-                    ? [trans_choice('finance_tables.count_landed_in_another_currency', $line['other_currency'], ['count' => $line['other_currency']])]
-                    : [],
-            ])->all();
-
             $showsYearColumn = $selectedYear !== null && $chosen['figures'] === 'lifetime';
         @endphp
-
-        <x-funding.totals :lines="$totalLines" />
 
         <x-funding.register size="xl" :caption="__('finance_tables.accounts_caption')">
             <x-slot:head>

@@ -8,6 +8,7 @@
     'agreementOptions' => [],
     'accountOptions' => [],
     'installmentOptions' => [],
+    'everyInstallmentPaid' => false,
     'agreementChosen' => false,
     'confirmingDelete' => false,
 ])
@@ -40,7 +41,7 @@
                 @if ($agreementChosen && count($installmentOptions) === 0)
                     <p class="flex items-start gap-2 rounded-lg border border-status-warn/40 bg-status-warn/10 p-3 text-sm text-secondary-dark dark:text-ink @2xl/modal:col-span-2" role="status" data-no-installments>
                         <flux:icon.exclamation-triangle variant="micro" class="mt-0.5 size-4 shrink-0 text-status-warn" />
-                        {{ __('transfers.this_agreement_has_no_installments_yet') }}
+                        {{ $everyInstallmentPaid ? __('transfers.every_installment_of_this_agreement_is_paid') : __('transfers.this_agreement_has_no_installments_yet') }}
                     </p>
                 @else
                     <x-ui.form-select wire:model.live="transferInstallmentId" :label="__('transfers.installment')" :placeholder="$agreementChosen ? __('transfers.select_an_installment') : __('transfers.choose_the_agreement_first')" :help="__('transfers.installment_fills_the_form')" required :disabled="! $agreementChosen" class="@2xl/modal:col-span-2" data-test="transfer-installment">

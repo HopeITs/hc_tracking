@@ -129,6 +129,8 @@ return [
     'unscheduled' => 'غير مجدول',
     'up_to_size' => 'حتى :size',
     'updated_date' => 'آخر تحديث :date',
+    'copy_number' => 'نسخ الرقم',
+    'copied' => 'تم النسخ',
     'updating' => 'جارٍ التحديث',
     'uploaded_of_total' => ':loaded من :total ميغابايت',
     'view_name' => 'عرض :name',

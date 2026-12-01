@@ -145,8 +145,7 @@ test('totals are kept per currency and add up to the rows shown', function () {
         ])
         ->and($totals['EUR']['budget'])->toBe(500.0);
 
-    $page->assertDontSeeHtml('data-register-total=')->assertSeeHtml('data-totals-currency="USD"')
-        ->assertSeeHtml('data-totals-currency="EUR"')
+    $page->assertDontSeeHtml('data-register-total=')->assertDontSeeHtml('data-totals-currency')
         ->assertDontSee('3,500.00');
 
     // A status narrows the rows, and the totals follow the rows.
@@ -192,7 +191,7 @@ test('choosing a year adds that year beside the lifetime figures and hides agree
         ->and((float) $row->money_due_in_year)->toBe(400.0)
         ->and((float) $row->money_received_in_year)->toBe(300.0);
 
-    $page->assertSee('Due in 2026')->assertSee('Received in 2026')->assertSee('Outstanding');
+    $page->assertSee('Due in 2026')->assertSee('Received in 2026');
 
     // 2025: the tranche was due that year but landed in the next.
     $earlier = agreementRegister()->set('year', '2025')->instance()->rows->sole();
@@ -411,44 +410,27 @@ test('the table opens with what needs a person first, then what is running, then
         ->toBe([$failed->id, $moving->id, $idle->id]);
 });
 
-test('a register page holds twenty-five agreements, not five', function () {
+test('a register page opens on five agreements, and a larger size shows more', function () {
     DonorProposal::factory()->count(30)->create(['currency' => Currency::Usd, 'budget' => '10.00']);
 
     $page = agreementRegister();
 
-    expect($page->instance()->rows->perPage())->toBe(25)
-        ->and($page->instance()->rows->count())->toBe(25);
+    expect($page->instance()->rows->perPage())->toBe(5)
+        ->and($page->instance()->rows->count())->toBe(5);
 
     $page->set('perPage', '50');
 
     expect($page->instance()->rows->count())->toBe(30);
 });
 
-test('a currency line prints three figures while nothing is wrong, and its alarms only when there are some', function () {
-    // Healthy: a tranche due ahead, nothing late, nothing failed.
-    $healthy = DonorProposal::factory()->create(['budget' => '1000.00', 'currency' => Currency::Usd]);
-    registerTranche($healthy, ['payment_amount' => '400.00', 'net_amount_received' => '400.00', 'ar_status' => ArStatus::Received, 'scheduled_date' => '2026-05-01', 'transfer_date' => '2026-05-01', 'receive_date' => '2026-05-02']);
-    registerTranche($healthy, ['payment_amount' => '600.00', 'scheduled_date' => '2026-08-01']);
+test('the register prints no per-currency totals line, even when money is late or failed', function () {
+    $agreement = DonorProposal::factory()->create(['budget' => '1000.00', 'currency' => Currency::Usd]);
+    registerTranche($agreement, ['payment_amount' => '50.00', 'scheduled_date' => '2026-05-20']);
+    registerTranche($agreement, ['payment_amount' => '70.00', 'scheduled_date' => '2026-05-25', 'ar_status' => ArStatus::Failed]);
 
     agreementRegister()
-        ->assertSeeHtml('data-total="budget"')
-        ->assertSeeHtml('data-total="received"')
-        ->assertSeeHtml('data-total="outstanding"')
-        // Scheduled, in transit and not scheduled left the line: they are on the agreement page.
-        ->assertDontSeeHtml('data-total="scheduled"')
-        ->assertDontSeeHtml('data-total="in_transit"')
-        ->assertDontSeeHtml('data-total="unscheduled"')
-        // Nothing is late or failed, so neither alarm is printed.
-        ->assertDontSeeHtml('data-total="overdue"')
-        ->assertDontSeeHtml('data-total="failed"');
-
-    // Once money is late and money has failed, both alarms appear.
-    registerTranche($healthy, ['payment_amount' => '50.00', 'scheduled_date' => '2026-05-20']);
-    registerTranche($healthy, ['payment_amount' => '70.00', 'scheduled_date' => '2026-05-25', 'ar_status' => ArStatus::Failed]);
-
-    agreementRegister()
-        ->assertSeeHtml('data-total="overdue"')
-        ->assertSeeHtml('data-total="failed"');
+        ->assertDontSeeHtml('data-register-totals')
+        ->assertDontSeeHtml('data-total=');
 });
 
 test('the register is sized for the columns it actually has, so it does not scroll sideways', function () {
@@ -568,4 +550,18 @@ test('the calendar forecasts the unpaid balance on the installment date', functi
     expect($forecast['2026-09']['pending'])->toBe(400.0)
         ->and($forecast)->not->toHaveKey('2026-08')
         ->and($page->instance()->ledger->sole())->toMatchArray(['upcoming' => 400.0, 'inTransit' => 200.0]);
+});
+
+test('the title row holds only record agreement, while views and tools sit at the end of the search bar', function () {
+    DonorProposal::factory()->create();
+
+    $html = agreementRegister()->html();
+    $titleRow = Str::between($html, 'class="dk-reg-h"', 'data-desk-register-bar');
+    $barEnd = Str::after($html, 'data-desk-register-bar-end');
+
+    expect($titleRow)->toContain('data-test="create-agreement-button"')
+        ->not->toContain('data-desk-register-view=')
+        ->not->toContain('data-test="export-csv"')
+        ->and($barEnd)->toContain('data-desk-register-view="table"')
+        ->toContain('data-test="export-csv"');
 });

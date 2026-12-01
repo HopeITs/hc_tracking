@@ -102,6 +102,7 @@ return [
     'installment_fills_the_form' => 'اختيار الدفعة يملأ المبلغ والعملة والتاريخ. يمكنك تعديل أي منها.',
     'installment_option' => '#:number · :date · :amount :currency',
     'installment_paid_so_far' => 'دُفع :amount حتى الآن',
+    'every_installment_of_this_agreement_is_paid' => 'جميع دفعات هذه الاتفاقية مدفوعة. أضف دفعة على الاتفاقية أولاً، ثم سجّل الحوالة.',
     'this_agreement_has_no_installments_yet' => 'لا توجد دفعات لهذه الاتفاقية بعد. أضفها على الاتفاقية أولاً، ثم سجّل الحوالة.',
     'select_the_installment_this_transfer_pays' => 'اختر الدفعة التي تسددها هذه الحوالة.',
     'no_installment' => 'بلا دفعة',

@@ -1,11 +1,9 @@
 {{--
-    The Overview view of the transfers page: the per-currency shortfall ledger
-    and the ladder of tranches. Included by ⚡index.blade.php, which defines
+    The Overview view of the transfers page: the ladder of tranches. Included by ⚡index.blade.php, which defines
     $mutedText, $inkText, $hairline and $sortOptions this markup reads.
     Figures are formatted by PresentsTransferRegister ($this->amount(),
     exact(), percent(), amountAtLeast(), rate()).
 --}}
-@include('pages.transfers._overview-ledger')
 
         {{-- How the ladder is ranked, and what is currently narrowing it. --}}
         <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-t pt-5 {{ $hairline }}">

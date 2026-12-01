@@ -91,22 +91,13 @@ test('the agreement page is one page: no dial, no overview and no connected reco
         ->assertDontSeeHtml('data-dial')
         ->assertDontSeeHtml('data-connections');
 });
-test('the agreement page lists donor reports as a table with their state and actions', function () {
+test('the agreement page no longer shows a donor reports section', function () {
     $agreement = detailAgreement();
-    $overdue = DonorReport::factory()->create(['donor_proposal_id' => $agreement->id, 'title' => 'Interim financial report', 'type' => DonorReportType::Financial, 'due_on' => '2026-06-10']);
-    $sent = DonorReport::factory()->create(['donor_proposal_id' => $agreement->id, 'title' => 'Inception report', 'due_on' => '2026-03-01', 'submitted_on' => '2026-02-27']);
+    $report = DonorReport::factory()->create(['donor_proposal_id' => $agreement->id, 'title' => 'Interim financial report', 'type' => DonorReportType::Financial, 'due_on' => '2026-06-10']);
 
     Livewire::actingAs($this->user)
         ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
-        ->assertSeeHtml('data-donor-report="'.$overdue->id.'"')
-        ->assertSeeHtml('data-donor-report="'.$sent->id.'"')
-        ->assertSee('Interim financial report')
-        ->assertSee('5 days overdue')
-        ->assertSee('Inception report')
-        ->assertSeeHtml('data-test="submit-report-'.$overdue->id.'"')
-        ->assertDontSeeHtml('data-test="submit-report-'.$sent->id.'"')
-        ->assertSeeHtml('data-test="delete-report-'.$overdue->id.'"')
-        ->assertDontSeeHtml('data-test="delete-report-'.$sent->id.'"');
+        ->assertDontSeeHtml('data-donor-report="'.$report->id.'"');
 });
 
 test('the agreement page exports its tranches', function () {

@@ -80,7 +80,6 @@ test('each record page carries its activity', function (string $route, Closure $
 })->with([
     'report' => ['reports.show', fn () => Report::factory()->create()],
     'program' => ['programs.show', fn () => Program::factory()->create()],
-    'funding agreement' => ['funding-agreements.show', fn () => DonorProposal::factory()->create()],
 ]);
 
 test('the proposal page folds its activity behind a toggle', function () {
@@ -107,14 +106,13 @@ test('the project Story shows its activity timeline in the side column', functio
         ->assertSeeLivewire('activity.timeline');
 });
 
-test('the funding agreement timeline includes its tranches', function () {
+test('the funding agreement page shows no activity timeline', function () {
     $agreement = Activity::withoutRecording(fn () => DonorProposal::factory()->create());
     TransfersTracking::factory()->create(['donor_proposal_id' => $agreement->id]);
-    $label = Activity::query()->sole()->label();
 
     $this->actingAs(userWithRole('Super Admin'))
         ->get(route('funding-agreements.show', $agreement))
-        ->assertSeeText(__('notifications.events.transfer.scheduled', ['actor' => __('notifications.system'), 'subject' => $label]));
+        ->assertDontSeeLivewire('activity.timeline');
 });
 
 test('a program save that links a strategy and manager names the strategy, and clearing the manager reads "removed"', function () {

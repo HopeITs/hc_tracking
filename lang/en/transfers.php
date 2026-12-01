@@ -102,6 +102,7 @@ return [
     'installment_fills_the_form' => 'Choosing an installment fills in the amount, currency and date. You can change any of them.',
     'installment_option' => '#:number · :date · :amount :currency',
     'installment_paid_so_far' => ':amount paid so far',
+    'every_installment_of_this_agreement_is_paid' => 'Every installment of this agreement is paid. Add an installment on the agreement first, then record the transfer.',
     'this_agreement_has_no_installments_yet' => 'This agreement has no installments yet. Add them on the agreement first, then record the transfer.',
     'select_the_installment_this_transfer_pays' => 'Select the installment this transfer pays.',
     'no_installment' => 'No installment',
