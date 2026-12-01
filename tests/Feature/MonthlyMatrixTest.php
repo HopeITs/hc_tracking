@@ -581,10 +581,8 @@ function mmSchedule(Result $activity, string $month, ?array $weeks = null, ?Prop
 {
     return Activity::withoutRecording(fn (): ActivitySchedule => ActivitySchedule::factory()->create([
         'result_id' => $activity->id,
-        // Y-15, Y-16 (D-93): the override belongs to the location row;
-        // `project_id` is still written beside it until Y-18.
+        // Y-15, Y-16 (D-93): the override belongs to the location row.
         'proposal_location_id' => $row?->id,
-        'project_id' => $row?->project_id,
         'month' => $month,
         'weeks' => $weeks,
     ]));

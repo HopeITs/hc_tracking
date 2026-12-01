@@ -8,21 +8,18 @@ use App\Enums\ResultType;
 use App\Enums\TaskStatus;
 use App\Models\ActivitySchedule;
 use App\Models\DonorReport;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Result;
-use App\Models\ScheduleBaseline;
-use App\Models\ScheduleDependency;
 use App\Models\Task;
 use App\Models\TransfersTracking;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 
 /**
- * Builds the flat, ordered row list the x-ui.gantt engine renders for one
- * project: the fundraising phase of every linked proposal, the project's own
- * tasks and subtasks, each linked proposal's plan, and the donor obligations (transfers and
- * reports) that fall due while the project runs.
+ * The row helpers the x-ui.gantt engine's payloads share: a proposal's plan,
+ * a task and its subtasks, and the donor obligations (transfers and reports).
+ * The per-project chart that used them (with its baselines and links) went
+ * with the project (Y-18).
  *
  * Every row is plain data — the engine never queries — and summary rows carry
  * a span rolled up from their children so a parent always covers its work.
@@ -60,102 +57,17 @@ use Illuminate\Support\Collection;
  */
 trait BuildsProjectGantt
 {
-    use SchedulesProjectGantt;
-
-    /**
-     * How many proposal colours the plan series cycles through
-     * (--color-series-1…6 in tokens.css).
-     */
-    private const PlanSeriesCount = 6;
-
-    /**
-     * The linked proposals' plans (T31, D-05) follow the delivery tree, one
-     * group per proposal with its own colour series; pass $planProposalId to
-     * show one proposal's plan only.
-     *
-     * @return array{rows: list<GanttRow>, links: list<array<string, mixed>>, baselines: list<array<string, mixed>>, baselineId: int|null, weekend: string, from: string, to: string, today: string, series: list<array{series: int, id: int, name: string}>}
-     */
-    protected function projectGanttPayload(Project $project, ?int $baselineId = null, ?int $planProposalId = null): array
-    {
-        $rows = $this->newGanttRows();
-
-        $this->pushFundraisingRows($project, $rows);
-        $this->pushDeliveryRows($project, $rows);
-        $series = $this->pushProjectPlanRows($project, $rows, $planProposalId);
-        $this->pushObligationRows($project, $rows);
-
-        $links = $this->decorateSchedule($project, $rows);
-        $baselines = ScheduleBaseline::query()->where('project_id', $project->id)->latest('id')->get(['id', 'name', 'created_at']);
-        $baseline = $baselineId === null ? null : $baselines->firstWhere('id', $baselineId);
-        $this->decorateBaseline($baseline, $rows);
-
-        $dates = [
-            ...$rows->flatMap(fn (array $row): array => [$row['start'], $row['end'], $row['actualStart'], $row['actualEnd']])
-                ->push($project->start_date?->toDateString(), $project->end_date?->toDateString())
-                ->filter()
-                ->all(),
-            CarbonImmutable::today()->toDateString(),
-        ];
-
-        return [
-            'rows' => array_values($rows->all()),
-            'links' => $links,
-            'baselines' => array_values($baselines->map(fn (ScheduleBaseline $saved): array => [
-                'id' => $saved->id,
-                'name' => $saved->name,
-                'savedOn' => $saved->created_at?->toDateString(),
-            ])->all()),
-            'baselineId' => $baseline?->id,
-            'weekend' => $project->schedule_weekend,
-            'from' => min($dates),
-            'to' => max($dates),
-            'today' => CarbonImmutable::today()->toDateString(),
-            'series' => $series,
-        ];
-    }
-
-    /**
-     * One plan group per linked proposal, numbered 1…n in planned-start
-     * order so each proposal keeps its colour whichever one is filtered.
-     *
-     * @param  Collection<int, GanttRow>  $rows
-     * @return list<array{series: int, id: int, name: string}>
-     */
-    private function pushProjectPlanRows(Project $project, Collection $rows, ?int $planProposalId): array
-    {
-        $proposals = $project->proposals()
-            ->select(['proposals.id', 'proposals.name'])
-            ->orderBy('planned_date_begin')
-            ->orderBy('proposals.id')
-            ->get();
-
-        $series = [];
-
-        foreach ($proposals->values() as $index => $proposal) {
-            /** @var Proposal $proposal */
-            $number = $index % self::PlanSeriesCount + 1;
-            $series[] = ['series' => $number, 'id' => $proposal->id, 'name' => $proposal->name];
-
-            if ($planProposalId === null || $planProposalId === $proposal->id) {
-                $this->pushProposalPlanRows($proposal, $rows, $project->id, $number);
-            }
-        }
-
-        return $series;
-    }
-
     /**
      * A proposal's plan as one read-only group: the tasks raised on the
      * proposal itself and its logframe activities across their scheduled
-     * months (planned weeks named beside them). With a $projectId, an
-     * activity follows the center's calendar when it has one.
+     * months (planned weeks named beside them).
      *
      * Rows carry a `plan-` id prefix and are never editable: the plan moves
      * only through the plan window (SaveDepartmentTask).
      *
      * @param  Collection<int, GanttRow>  $rows
      */
-    private function pushProposalPlanRows(Proposal $proposal, Collection $rows, ?int $projectId = null, ?int $series = null): void
+    private function pushProposalPlanRows(Proposal $proposal, Collection $rows, ?int $series = null): void
     {
         $tasks = $proposal->planTasks()
             ->select(['id', 'slug', 'parent_task_id', 'source_type', 'source_id', 'title', 'status', 'start_date', 'due_date', 'completed_date', 'progress_percentage'])
@@ -163,7 +75,7 @@ trait BuildsProjectGantt
             ->orderBy('id')
             ->get();
 
-        $activities = $this->planActivities($proposal, $projectId);
+        $activities = $this->planActivities($proposal);
 
         if ($tasks->isEmpty() && $activities === []) {
             return;
@@ -207,13 +119,11 @@ trait BuildsProjectGantt
 
     /**
      * The proposal's logframe activities that have a calendar, each spanning
-     * its first to its last scheduled month. On a project page the calendar
-     * is that of the proposal's location row carrying the project (Y-15,
-     * D-93), through ActivitySchedule::effectiveOf().
+     * its first to its last scheduled month, on the proposal's own calendar.
      *
      * @return list<array{id: int, name: string, start: CarbonImmutable, end: CarbonImmutable, kind: string|null, weeks: string|null}>
      */
-    private function planActivities(Proposal $proposal, ?int $projectId): array
+    private function planActivities(Proposal $proposal): array
     {
         $activities = Result::query()
             ->select(['id', 'statement', 'activity_kind'])
@@ -226,18 +136,10 @@ trait BuildsProjectGantt
             return [];
         }
 
-        $locationId = $projectId === null ? null : $proposal->locations()
-            ->where('project_id', $projectId)
-            ->orderBy('id')
-            ->value('id');
-        $locationId = $locationId === null ? null : (int) $locationId;
-
         $schedules = ActivitySchedule::query()
             ->select(['id', 'result_id', 'proposal_location_id', 'month', 'weeks'])
             ->whereIn('result_id', $activities->modelKeys())
-            ->where(fn ($query) => $locationId === null
-                ? $query->whereNull('proposal_location_id')
-                : $query->whereNull('proposal_location_id')->orWhere('proposal_location_id', $locationId))
+            ->whereNull('proposal_location_id')
             ->get()
             ->groupBy('result_id');
 
@@ -245,7 +147,7 @@ trait BuildsProjectGantt
 
         foreach ($activities as $activity) {
             /** @var Result $activity */
-            $calendar = ActivitySchedule::effectiveOf($schedules->get($activity->id) ?? collect(), $locationId);
+            $calendar = ActivitySchedule::effectiveOf($schedules->get($activity->id) ?? collect(), null);
 
             if ($calendar === []) {
                 continue;
@@ -265,149 +167,6 @@ trait BuildsProjectGantt
         }
 
         return $planned;
-    }
-
-    /**
-     * Give every schedule row its total float, critical flag and MS-Project
-     * style predecessors text ("1.2FS+3d"), and return the links to draw.
-     *
-     * @param  Collection<int, GanttRow>  $rows
-     * @return list<array{id: int, from: string, to: string, type: string, lag: int, label: string}>
-     */
-    private function decorateSchedule(Project $project, Collection $rows): array
-    {
-        $weekend = $this->weekendDays($project);
-        $links = $this->scheduleLinks($project->id);
-        $wbs = $rows->pluck('wbs', 'id');
-
-        $items = [];
-        foreach ($rows as $row) {
-            if ($row['kind'] === 'task' && $row['start'] !== null && $row['end'] !== null) {
-                $items[$row['id']] = ['start' => $this->dayNumber($row['start']), 'end' => $this->dayNumber($row['end'])];
-            }
-        }
-
-        $links = $links->filter(fn (ScheduleDependency $link): bool => $wbs->has($link->predecessorRowId()) && $wbs->has($link->successorRowId()));
-        $float = $this->totalFloat($items, $links, $weekend);
-
-        $predecessors = [];
-        foreach ($links as $link) {
-            $lag = $link->lag_days === 0 ? '' : sprintf('%+dd', $link->lag_days);
-            $predecessors[$link->successorRowId()][] = $wbs[$link->predecessorRowId()].$link->type->code().$lag;
-        }
-
-        $rows->transform(function (array $row) use ($float, $predecessors): array {
-            $row['float'] = $float[$row['id']] ?? null;
-            $row['critical'] = isset($float[$row['id']]) && $float[$row['id']] <= 0 && $row['progress'] < 100;
-            $row['predecessors'] = implode(', ', $predecessors[$row['id']] ?? []);
-
-            return $row;
-        });
-
-        return array_values($links->map(fn (ScheduleDependency $link): array => [
-            'id' => $link->id,
-            'from' => $link->predecessorRowId(),
-            'to' => $link->successorRowId(),
-            'type' => $link->type->value,
-            'lag' => $link->lag_days,
-            'label' => $link->type->label(),
-        ])->all());
-    }
-
-    /**
-     * Lay the chosen baseline's dates under each row, when one is shown.
-     *
-     * @param  Collection<int, GanttRow>  $rows
-     */
-    private function decorateBaseline(?ScheduleBaseline $baseline, Collection $rows): void
-    {
-        $saved = $baseline === null ? collect() : $baseline->items()->get()->keyBy(fn ($item): string => $item->item_type.'-'.$item->item_id);
-
-        $rows->transform(function (array $row) use ($saved): array {
-            $item = $saved->get($row['id']);
-            $row['baselineStart'] = $item?->start_date?->toDateString();
-            $row['baselineEnd'] = $item?->end_date?->toDateString();
-
-            return $row;
-        });
-    }
-
-    /**
-     * One group row for the pre-award phase, with a bar per linked proposal.
-     *
-     * @param  Collection<int, GanttRow>  $rows
-     */
-    private function pushFundraisingRows(Project $project, Collection $rows): void
-    {
-        $proposals = $project->proposals()
-            ->select(['proposals.id', 'proposals.name', 'proposals.status', 'planned_date_begin', 'planned_date_end', 'actual_date_begin', 'actual_date_end', 'extended_date_end'])
-            ->orderBy('planned_date_begin')
-            ->get();
-
-        if ($proposals->isEmpty()) {
-            return;
-        }
-
-        $canOpenProposals = $this->ganttViewerCan('proposals.view');
-        $groupIndex = count($rows->where('depth', 0)) + 1;
-        $groupAt = $rows->count();
-        $rows->push($this->ganttGroupRow('fundraising', (string) $groupIndex, __('gantt.fundraising')));
-
-        foreach ($proposals->values() as $index => $proposal) {
-            /** @var Proposal $proposal */
-            $rows->push($this->ganttRow(
-                id: 'proposal-'.$proposal->id,
-                parent: 'fundraising',
-                depth: 1,
-                kind: 'proposal',
-                wbs: $groupIndex.'.'.($index + 1),
-                name: $proposal->name,
-                start: $proposal->planned_date_begin,
-                end: $proposal->planned_date_end,
-                actualStart: $proposal->actual_date_begin,
-                actualEnd: $proposal->effectiveDateEnd(),
-                progress: $proposal->actual_date_end !== null ? 100 : 0,
-                status: $proposal->status->value,
-                statusLabel: $proposal->status->label(),
-                tone: 'funding',
-                url: $canOpenProposals ? route('proposals.show', $proposal) : null,
-            ));
-        }
-
-        $this->rollUp($rows, $groupAt);
-    }
-
-    /**
-     * The project's own tasks in start order, each followed by its subtasks.
-     *
-     * @param  Collection<int, GanttRow>  $rows
-     */
-    private function pushDeliveryRows(Project $project, Collection $rows): void
-    {
-        $tasks = Task::query()
-            ->select(['id', 'slug', 'parent_task_id', 'source_type', 'source_id', 'title', 'status', 'start_date', 'due_date', 'completed_date', 'progress_percentage'])
-            ->where('source_type', 'project')
-            ->where('source_id', $project->id)
-            ->orderBy('start_date')
-            ->orderBy('id')
-            ->get();
-
-        if ($tasks->isEmpty()) {
-            return;
-        }
-
-        // Plain collections: grouped, these hold collections, not models.
-        $subtasksByParent = $tasks->whereNotNull('parent_task_id')->toBase()->groupBy('parent_task_id');
-
-        $groupIndex = count($rows->where('depth', 0)) + 1;
-        $groupAt = $rows->count();
-        $rows->push($this->ganttGroupRow('delivery', (string) $groupIndex, __('gantt.delivery')));
-
-        foreach ($tasks->whereNull('parent_task_id')->values() as $index => $task) {
-            $this->pushTaskBranch($task, $subtasksByParent, 'delivery', 1, $groupIndex.'.'.($index + 1), $rows);
-        }
-
-        $this->rollUp($rows, $groupAt);
     }
 
     /**
@@ -463,11 +222,11 @@ trait BuildsProjectGantt
      * funding-agreements.view: a viewer holding neither gets no obligations
      * group and no query runs, since both carry amounts and agreement data.
      *
-     * @param  int|list<int>|Project  $source
+     * @param  int|list<int>  $source
      * @param  Collection<int, GanttRow>  $rows
      * @param  Collection<int, array{from: string, to: string, type: string}>|null  $relations
      */
-    private function pushObligationRows(Project|int|array $source, Collection $rows, ?Collection $relations = null): void
+    private function pushObligationRows(int|array $source, Collection $rows, ?Collection $relations = null): void
     {
         $canSeeTransfers = $this->ganttViewerCan('transfers.view');
         $canSeeReports = $this->ganttViewerCan('funding-agreements.view');
@@ -477,7 +236,6 @@ trait BuildsProjectGantt
         }
 
         $scope = match (true) {
-            $source instanceof Project => fn ($query) => $query->whereIn('proposal_id', $source->proposals()->pluck('proposals.id')),
             is_array($source) => fn ($query) => $query->whereIn('proposal_id', $source),
             default => fn ($query) => $query->whereKey($source),
         };

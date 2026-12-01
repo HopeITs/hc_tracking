@@ -25,9 +25,7 @@ use Illuminate\Validation\ValidationException;
  *   approval, MEAL alone after it). After approval the change is logged on
  *   the activity as `result.updated` (field `schedule`).
  * - Scope: the activity is loaded through the proposal's framework and the
- *   location row through the proposal's rows (BOLA). Each row written also
- *   carries the row's `project_id`, still read by modules not yet moved
- *   (until Y-18).
+ *   location row through the proposal's rows (BOLA).
  * - Shape: a continuous activity runs every month from its first to its last;
  *   an event keeps the months given. Months lie inside
  *   ProposalFramework::scheduleWindow(); weeks are 1–5 and only on scheduled
@@ -70,9 +68,9 @@ final class SaveActivitySchedule
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            $projectId = $locationId === null
-                ? null
-                : $locked->locations()->whereKey($locationId)->firstOrFail(['id', 'project_id'])->project_id;
+            if ($locationId !== null) {
+                $locked->locations()->whereKey($locationId)->firstOrFail(['id']);
+            }
 
             $current = ActivitySchedule::calendarOf(
                 ActivitySchedule::query()->where('result_id', $activity->id)->where('proposal_location_id', $locationId)->get(['id', 'month', 'weeks'])
@@ -94,7 +92,6 @@ final class SaveActivitySchedule
                 ActivitySchedule::query()->create([
                     'result_id' => $activity->id,
                     'proposal_location_id' => $locationId,
-                    'project_id' => $projectId,
                     'month' => $month.'-01',
                     'weeks' => $weeks,
                 ]);
@@ -104,7 +101,7 @@ final class SaveActivitySchedule
                 $activity->recordActivity(
                     'result.updated',
                     ['schedule' => [ActivitySchedule::summaryOf($current), ActivitySchedule::summaryOf($calendar)]],
-                    ['field' => 'schedule', 'proposal_location_id' => $locationId, 'project_id' => $projectId],
+                    ['field' => 'schedule', 'proposal_location_id' => $locationId],
                 );
             }
 

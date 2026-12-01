@@ -201,7 +201,7 @@ test('the chain reads a flat number of queries for 3 or 30 nodes', function (str
                 $activity = chainNode($proposal, ResultType::Activity, chainNode($proposal, ResultType::Output, $outcome));
                 $target = chainTarget(chainIndicator($outcome), $source, $this->centerA, 10);
                 Report::factory()->approved()->create(['plan_indicator_id' => $target->id, 'value' => 4]);
-                ProjectActivityStatus::factory()->create(['project_id' => $this->centerA->id, 'result_id' => $activity->id, 'monthly_report_id' => $report->id]);
+                ProjectActivityStatus::factory()->create(['proposal_location_id' => rowFor($this->centerA)->id, 'result_id' => $activity->id, 'monthly_report_id' => $report->id]);
                 ActivitySchedule::factory()->create(['result_id' => $activity->id, 'month' => '2026-03-01']);
             }
         }
@@ -280,7 +280,7 @@ test('an activity shows its planned months and the center calendar under a cente
     $chain = chainProposalFramework($this->proposal, $this->centerA, $this->centerB);
     ActivitySchedule::factory()->create(['result_id' => $chain['activity']->id, 'month' => '2026-03-01']);
     ActivitySchedule::factory()->create(['result_id' => $chain['activity']->id, 'month' => '2026-04-01', 'weeks' => [1, 2]]);
-    ActivitySchedule::factory()->create(['result_id' => $chain['activity']->id, 'project_id' => $this->centerB->id, 'month' => '2026-06-01']);
+    ActivitySchedule::factory()->create(['result_id' => $chain['activity']->id, 'proposal_location_id' => rowFor($this->centerB)->id, 'month' => '2026-06-01']);
     $activityIndicator = chainIndicator($chain['activity']);
     chainTarget($activityIndicator, $this->proposal, $this->centerA, 10);
     chainTarget($activityIndicator, $this->proposal, $this->centerB, 10);
@@ -301,8 +301,8 @@ test('an activity shows its planned months and the center calendar under a cente
 
 test('an activity shows each center\'s confirmed status as a text badge, only the selected center under a filter', function () {
     $chain = chainProposalFramework($this->proposal, $this->centerA, $this->centerB);
-    ProjectActivityStatus::factory()->create(['project_id' => $this->centerA->id, 'result_id' => $chain['activity']->id, 'status' => ActivityStatus::Started]);
-    ProjectActivityStatus::factory()->create(['project_id' => $this->centerB->id, 'result_id' => $chain['activity']->id, 'status' => ActivityStatus::Completed]);
+    ProjectActivityStatus::factory()->create(['proposal_location_id' => rowFor($this->centerA)->id, 'result_id' => $chain['activity']->id, 'status' => ActivityStatus::Started]);
+    ProjectActivityStatus::factory()->create(['proposal_location_id' => rowFor($this->centerB)->id, 'result_id' => $chain['activity']->id, 'status' => ActivityStatus::Completed]);
     chainTarget(chainIndicator($chain['activity']), $this->proposal, $this->centerA, 10); // the center filter keeps an activity with a target in that center
 
     chainTab($this->viewer, $this->proposal)

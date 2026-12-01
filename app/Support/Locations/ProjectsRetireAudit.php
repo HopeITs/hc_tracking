@@ -6,6 +6,7 @@ namespace App\Support\Locations;
 
 use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Y-18 (D-92): what is still attached to a project, counted. The one gate in
@@ -168,6 +169,12 @@ final class ProjectsRetireAudit
      */
     private function legacy(string $table): Builder
     {
+        // A table whose column slice 2 already dropped has nothing left to
+        // count: the query matches no row instead of failing on the column.
+        if (! Schema::hasColumn($table, 'project_id')) {
+            return DB::table($table)->whereRaw('1 = 0');
+        }
+
         return DB::table($table)->whereNotNull('project_id');
     }
 }

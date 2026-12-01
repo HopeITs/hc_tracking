@@ -36,7 +36,6 @@ function effectiveMonth(Result $activity, ?ProposalLocation $row, string $month,
     ActivitySchedule::factory()->create([
         'result_id' => $activity->id,
         'proposal_location_id' => $row?->id,
-        'project_id' => $row?->project_id,
         'month' => $month.'-01',
         'weeks' => $weeks,
     ]);

@@ -430,7 +430,7 @@ final class ResultsChain
 
         if ($activityIds !== []) {
             $statuses = ProjectActivityStatus::query()
-                ->select(['id', 'project_id', 'proposal_location_id', 'result_id', 'status'])
+                ->select(['id', 'proposal_location_id', 'result_id', 'status'])
                 ->whereIn('result_id', $activityIds)
                 ->with(['location', 'location.city', 'location.program', 'location.centers'])
                 ->orderBy('proposal_location_id')

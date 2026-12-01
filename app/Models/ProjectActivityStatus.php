@@ -17,11 +17,10 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * (contracts §13, D-51; Y-15, D-93): one per (`proposal_location_id`,
  * `result_id`), on the row of the activity's own proposal at the report's
  * place. Written only by ValidateMonthlyReport; restored when a reopen is
- * granted. `project_id` is the row's project, still written until Y-18. The
- * model and table keep their names until Y-18.
+ * granted. The model and table keep their names (renaming a table that holds
+ * report data is Dev 1's call, Y-18 slice 3).
  *
  * @property int $id
- * @property int|null $project_id
  * @property int $proposal_location_id
  * @property int $result_id
  * @property ActivityStatus $status
@@ -32,7 +31,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $updated_at
  */
 #[Fillable([
-    'project_id',
     'proposal_location_id',
     'result_id',
     'status',
@@ -44,14 +42,6 @@ class ProjectActivityStatus extends Model
 {
     /** @use HasFactory<ProjectActivityStatusFactory> */
     use HasFactory;
-
-    /**
-     * @return BelongsTo<Project, $this>
-     */
-    public function project(): BelongsTo
-    {
-        return $this->belongsTo(Project::class);
-    }
 
     /**
      * The location row this status belongs to.
@@ -89,7 +79,6 @@ class ProjectActivityStatus extends Model
     protected function casts(): array
     {
         return [
-            'project_id' => 'integer',
             'proposal_location_id' => 'integer',
             'result_id' => 'integer',
             'status' => ActivityStatus::class,

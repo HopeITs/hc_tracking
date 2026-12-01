@@ -68,7 +68,6 @@ final class FireActivityPlanFollowUps
                 DB::table('activity_plan_follow_up_tasks')->insert([
                     'activity_plan_follow_up_id' => $followUp->id,
                     'proposal_location_id' => $location->id,
-                    'project_id' => $location->project_id,
                     'task_id' => $task->id,
                     'created_at' => now(),
                     'updated_at' => now(),

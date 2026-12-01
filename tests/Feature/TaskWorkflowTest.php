@@ -5,7 +5,6 @@ use App\Actions\Tasks\CompleteTask;
 use App\Enums\DependencyType;
 use App\Enums\TaskStatus;
 use App\Models\Activity;
-use App\Models\Project;
 use App\Models\ScheduleDependency;
 use App\Models\Task;
 use App\Models\TaskAttachment;
@@ -110,7 +109,7 @@ test('done waits for open subtasks, open predecessors and required evidence', fu
     $subtask->forceFill(['status' => TaskStatus::Done])->save();
     $before = workflowTask($me, [$me->employee_id], ['title' => 'Buy pipes']);
     ScheduleDependency::query()->create([
-        'project_id' => Project::factory()->create()->id,
+        'proposal_location_id' => placeRow()->id,
         'predecessor_type' => 'task', 'predecessor_id' => $before->id,
         'successor_type' => 'task', 'successor_id' => $task->id,
         'type' => DependencyType::FinishToStart, 'lag_days' => 0,
