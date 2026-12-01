@@ -265,7 +265,10 @@ test('the funding position splits committed, received and pending per currency f
         'currency' => 'USD',
         'scheduled_date' => '2026-12-15',
     ]);
-    $overScheduled = DonorProposal::factory()->create(['proposal_id' => $shownInEuro->id, 'budget' => 200, 'currency' => 'USD']);
+    // A second USD agreement scheduled past its budget: its surplus never cancels the first one's gap.
+    $shownOverScheduled = Proposal::factory()->create(['name' => 'Shown Proposal Three']);
+    Proposal::query()->whereKey($shownOverScheduled->id)->update(['donor_id' => $donor->id]);
+    $overScheduled = DonorProposal::factory()->create(['donor_id' => $donor->id, 'proposal_id' => $shownOverScheduled->id, 'budget' => 200, 'currency' => 'USD']);
     FundingAgreementInstallment::factory()->for($overScheduled, 'agreement')->create([
         'amount' => '300.00', 'currency' => 'USD', 'scheduled_date' => '2026-12-15',
     ]);
