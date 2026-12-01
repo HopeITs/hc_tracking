@@ -6,7 +6,6 @@ use App\Enums\DeliverableKind;
 use App\Enums\DeliveryState;
 use App\Enums\ProposalStatus;
 use App\Enums\TaskKind;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalReviewer;
 use App\Models\Task;
@@ -451,10 +450,8 @@ test('another proposal\'s task cannot be opened through this page', function () 
 test('the proposal plan lists funded project department tasks without offering proposal-level changes', function () {
     $manager = userWithRole('Public Relations Manager');
     $proposal = proposalPlanProposal();
-    $project = Project::factory()->create();
-    $proposal->projects()->attach($project);
     // Y-16 (D-93): the plan reads the work of the proposal's places.
-    $row = proposalRowForProject($proposal, $project);
+    $row = placeRowFrom([], proposal: $proposal);
     $department = proposalPlanDepartment();
     $task = Task::factory()->create([
         'source_type' => 'proposal_location',

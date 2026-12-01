@@ -466,10 +466,8 @@ test('agreement detail links its donor and proposal, and no longer lists connect
     $sibling = DonorProposal::factory()->create([
         'proposal_id' => Proposal::factory()->create(['name' => 'Winter Appeal', 'donor_id' => $donor->id])->id,
     ]);
-    $project = Project::factory()->create(['name' => 'Mobile Clinic Expansion']);
-    $proposal->projects()->attach($project);
     // Y-16 (D-93): the agreement links the places the proposal pays for.
-    $row = proposalRowForProject($proposal, $project);
+    $row = placeRowFrom([], proposal: $proposal);
 
     $this->actingAs($user)
         ->get(route('funding-agreements.show', $agreement))

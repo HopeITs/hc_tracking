@@ -8,7 +8,6 @@ use App\Models\Activity;
 use App\Models\Assignment;
 use App\Models\HrContract;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\User;
@@ -35,15 +34,11 @@ function projectAssignedToANewOwner(): array
     $owner = userWithRole('Managers', $ownerEmployee);
     $assigner = userWithRole('General Manager', insertHrEmployee(firstNameEn: 'Gina', lastNameEn: 'General'));
 
-    $row = Activity::withoutRecording(function () use ($managerEmployee): ProposalLocation {
-        $project = Project::factory()->create([
-            'name' => 'Winter Support',
-            'program_id' => Program::factory()->create(['manager_id' => $managerEmployee])->id,
-            'user_id' => insertHrEmployee(),
-        ]);
-
-        return rowFor($project);
-    });
+    $row = placeRowFrom([
+        'name' => 'Winter Support',
+        'program_id' => Activity::withoutRecording(fn () => Program::factory()->create(['manager_id' => $managerEmployee])->id),
+        'user_id' => insertHrEmployee(),
+    ], 'draft');
 
     test()->actingAs($assigner);
     $row->update(['responsible_employee_id' => $ownerEmployee]);
@@ -89,7 +84,7 @@ test('reassigning keeps every row and only the latest one stands', function () {
 });
 
 test('bulk loads inside withoutRecording ask nobody', function () {
-    $project = Activity::withoutRecording(fn () => Project::factory()->create());
+    placeRow();
 
     expect(Assignment::query()->count())->toBe(0);
 });
@@ -299,7 +294,7 @@ test('the top level is the holder of the configured position title, and hears on
     $programManager = userWithRole('MEAL', $managerEmployee);
     Activity::withoutRecording(fn () => Program::factory()->create(['manager_id' => $managerEmployee]));
     $assigner = userWithRole('General Manager');
-    $second = Activity::withoutRecording(fn () => rowFor(Project::factory()->create(['name' => 'Spring Support'])));
+    $second = Activity::withoutRecording(fn () => placeRowFrom(['name' => 'Spring Support']));
     $this->actingAs($assigner);
     $second->update(['responsible_employee_id' => $managerEmployee]);
     $this->actingAs($programManager);
@@ -308,7 +303,7 @@ test('the top level is the holder of the configured position title, and hears on
     expect(sentencesFor($top))->toBe([]);
 
     // A program manager rejects: now the top level is told.
-    $third = Activity::withoutRecording(fn () => rowFor(Project::factory()->create(['name' => 'Summer Support'])));
+    $third = Activity::withoutRecording(fn () => placeRowFrom(['name' => 'Summer Support']));
     $this->actingAs($assigner);
     $third->update(['responsible_employee_id' => $managerEmployee]);
     $this->actingAs($programManager);

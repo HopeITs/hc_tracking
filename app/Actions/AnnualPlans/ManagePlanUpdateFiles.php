@@ -37,7 +37,7 @@ final class ManagePlanUpdateFiles
 
         Validator::make(['file' => $file], ['file' => ['required', 'file', 'max:'.self::MAX_KILOBYTES, 'mimes:pdf,jpg,jpeg,png,webp,xlsx,xls,csv,docx,doc,zip']])->validate();
 
-        $update ??= PlanUpdate::query()->create(['activity_plan_id' => $plan->id, 'proposal_location_id' => $location->id, 'project_id' => $location->project_id, 'month' => $month->toDateString()]);
+        $update ??= PlanUpdate::query()->create(['activity_plan_id' => $plan->id, 'proposal_location_id' => $location->id, 'month' => $month->toDateString()]);
         $path = $file->store('plan-updates/'.$update->id, 'local');
 
         return $update->files()->create([

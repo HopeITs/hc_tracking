@@ -3,7 +3,6 @@
 use App\Models\Activity;
 use App\Models\MealCoverageAssignment;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ReportTemplate;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
@@ -63,7 +62,9 @@ test('each city shows how many projects run in it', function () {
     $aleppo = insertHrCity('Aleppo');
     insertHrCity('Homs');
     // Y-16 (D-93): the city directory counts the places that run in a city.
-    Project::factory(2)->create(['city_id' => $aleppo])->each(fn ($project) => rowFor($project));
+    foreach (range(1, 2) as $ignored) {
+        placeRowFrom(['city_id' => $aleppo], 'active');
+    }
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::admin.cities')
@@ -92,8 +93,8 @@ test('the summary strip reports the portfolio footprint independent of the searc
     $aleppo = insertHrCity('Aleppo');
     insertHrCity('Homs');
     insertHrCity('Tartus', 'طرطوس', isActive: false);
-    rowFor(Project::factory()->active()->create(['city_id' => $aleppo, 'target_beneficiaries' => 500]));
-    rowFor(Project::factory()->closed()->create(['city_id' => $aleppo, 'target_beneficiaries' => 300]));
+    placeRowFrom(['city_id' => $aleppo, 'target_beneficiaries' => 500], 'active');
+    placeRowFrom(['city_id' => $aleppo, 'target_beneficiaries' => 300], 'closed');
 
     $component = Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::admin.cities')
@@ -129,8 +130,10 @@ test('the directory filters by active status', function () {
 test('the directory sorts cities by project count', function () {
     $aleppo = insertHrCity('Aleppo');
     $homs = insertHrCity('Homs');
-    Project::factory(3)->create(['city_id' => $aleppo]);
-    Project::factory(1)->create(['city_id' => $homs]);
+    foreach (range(1, 3) as $ignored) {
+        placeRowFrom(['city_id' => $aleppo], 'active');
+    }
+    placeRowFrom(['city_id' => $homs], 'active');
 
     $component = Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::admin.cities')
@@ -315,7 +318,7 @@ test('without the meal manager slot the assign controls are hidden and the actio
     $employeeId = insertHrEmployee();
     holdMealManagerSlot();
     $user = userWithRole('MEAL', $employeeId);
-    Project::factory()->create(['city_id' => $aleppo]);
+    placeRowFrom(['city_id' => $aleppo], 'active');
     $fresh = fn () => Livewire::actingAs($user)->test('pages::admin.cities')->set('view', 'grid');
 
     $fresh()->assertDontSeeHtml('data-test="assign-meal-officer-');
@@ -372,7 +375,7 @@ test('meal coverage adds a flat number of queries however many cities and projec
 
 test('the beneficiary figure is the target, formatted, never "reached"', function () {
     $aleppo = insertHrCity('Aleppo');
-    Project::factory()->active()->create(['city_id' => $aleppo, 'target_beneficiaries' => 65750]);
+    placeRowFrom(['city_id' => $aleppo, 'target_beneficiaries' => 65750], 'active');
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::admin.cities')
@@ -384,8 +387,10 @@ test('the beneficiary figure is the target, formatted, never "reached"', functio
 test('projects whose city HR does not list are counted apart and shown, not lost', function () {
     $aleppo = insertHrCity('Aleppo');
     $missingCityId = $aleppo + 100;
-    Project::factory()->active()->create(['city_id' => $aleppo]);
-    Project::factory()->active()->count(2)->create(['city_id' => $missingCityId]);
+    placeRowFrom(['city_id' => $aleppo], 'active');
+    foreach (range(1, 2) as $ignored) {
+        placeRowFrom(['city_id' => $missingCityId], 'active');
+    }
 
     $component = Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::admin.cities')

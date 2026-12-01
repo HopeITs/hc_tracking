@@ -126,6 +126,8 @@ test('a department removed from HR hands its alerts to the proposal owners', fun
     $ownerEmployee = insertHrEmployee();
     $owner = userWithRole('Managers', $ownerEmployee);
     Activity::withoutRecording(function () use ($ownerEmployee): void {
+        // Still read through project_proposal by Proposal::ownerEmployeeIdsFor():
+        // the reader moves to the rows with slice 2, and this fixture with it.
         $project = Project::factory()->create(['user_id' => $ownerEmployee]);
         $project->proposals()->attach($this->proposal);
     });

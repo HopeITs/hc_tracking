@@ -9,6 +9,7 @@ use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\Result;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -26,12 +27,11 @@ beforeEach(function () {
     $this->program = Program::factory()->create();
     // Y-16, D-93: the tab reads the ONE proposal behind the row, so the
     // framework hangs off that one rather than a pivot-linked extra.
-    $this->project = Project::factory()->create(['program_id' => $this->program->id]);
-    $this->row = rowFor($this->project);
+    $this->row = placeRowFrom(['program_id' => $this->program->id]);
+    $this->project = $this->row;
     $this->proposal = $this->row->proposal;
     DB::table('proposals')->where('id', $this->proposal->id)->update(['name' => 'Winter WASH Response']);
     $this->proposal->refresh();
-    DB::table('project_proposal')->insert(['project_id' => $this->project->id, 'proposal_id' => $this->proposal->id]);
 
     $proposalNode = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $this->proposal->id]);
     $this->proposalIndicator = Indicator::factory()->create(['result_id' => $proposalNode->id, 'name' => 'Latrines rehabilitated']);
@@ -40,15 +40,15 @@ beforeEach(function () {
     $this->programIndicator = Indicator::factory()->create(['result_id' => $this->programNode->id, 'name' => 'Hygiene sessions held']);
 });
 
-function projectTargetsTab(User $user, Project $project): Testable
+function projectTargetsTab(User $user, ProposalLocation $project): Testable
 {
-    return Livewire::actingAs($user)->test('pages::projects.show', ['project' => rowFor($project)->slug])->set('tab', 'targets');
+    return Livewire::actingAs($user)->test('pages::projects.show', ['project' => $project->slug])->set('tab', 'targets');
 }
 
-function scopeIndicator(Project $project, Indicator $indicator): Indicator
+function scopeIndicator(ProposalLocation $project, Indicator $indicator): Indicator
 {
     // Y-16: the page scopes an indicator to the row now.
-    return app(ScopeIndicatorToLocation::class)->handle(rowFor($project), $indicator->id);
+    return app(ScopeIndicatorToLocation::class)->handle($project, $indicator->id);
 }
 
 test('the targets tab lists the indicators of its proposals and of its program framework', function () {
@@ -58,7 +58,7 @@ test('the targets tab lists the indicators of its proposals and of its program f
     ]);
     $elsewhere = Indicator::factory()->create([
         'result_id' => $this->programNode->id,
-        'proposal_location_id' => rowFor(Project::factory()->create(['program_id' => $this->program->id]))->id,
+        'proposal_location_id' => placeRowFrom(['program_id' => $this->program->id])->id,
         'name' => 'Pumps repaired elsewhere',
     ]);
 
@@ -85,7 +85,7 @@ test('MEAL scopes a program-framework indicator to the row and it is logged', fu
 });
 
 test('a project outside the result program is refused', function () {
-    $outsider = projectWithRow(['program_id' => Program::factory()->create()->id]);
+    $outsider = placeRowFrom(['program_id' => Program::factory()->create()->id]);
 
     expect(fn () => scopeIndicator($outsider, $this->programIndicator))->toThrow(ValidationException::class);
     expect(DB::table('indicators')->where('id', $this->programIndicator->id)->value('proposal_location_id'))->toBeNull();
@@ -96,7 +96,7 @@ test('a proposal-framework indicator cannot be scoped from the project page', fu
 });
 
 test('scoping that would strand a target on another project is refused', function () {
-    $sibling = projectWithRow(['program_id' => $this->program->id]);
+    $sibling = Project::factory()->create(['program_id' => $this->program->id]);
     PlanIndicator::factory()->create(['indicator_id' => $this->programIndicator->id, 'project_id' => $sibling->id, 'source_type' => 'annual_plan', 'source_id' => insertAnnualPlanFor($this->program)]);
 
     try {

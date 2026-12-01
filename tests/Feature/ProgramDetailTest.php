@@ -3,15 +3,12 @@
 use App\Enums\DonorAttribution;
 use App\Enums\ProjectStatus;
 use App\Enums\ResultType;
-use App\Models\Activity;
 use App\Models\AnnualPlan;
 use App\Models\DonorProposal;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
-use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\Result;
 use App\Models\Strategy;
@@ -82,8 +79,8 @@ test('program detail lists only its own projects', function () {
     $subject = Program::factory()->create();
     $other = Program::factory()->create();
 
-    rowFor(Project::factory()->create(['name' => 'Aleppo Wells', 'program_id' => $subject->id]));
-    rowFor(Project::factory()->create(['name' => 'Homs Shelter', 'program_id' => $other->id]));
+    placeRowFrom(['name' => 'Aleppo Wells', 'program_id' => $subject->id]);
+    placeRowFrom(['name' => 'Homs Shelter', 'program_id' => $other->id]);
 
     Livewire::actingAs($user)
         ->test('pages::programs.show', ['program' => $subject])
@@ -113,7 +110,7 @@ test('program detail switches to annual plans and results', function () {
 test('program detail tasks tab shows tasks raised on the program and its projects, but not on another program', function () {
     $user = User::factory()->role('General Manager')->create();
     $program = Program::factory()->create();
-    $project = rowFor(Project::factory()->create(['program_id' => $program->id]));
+    $project = placeRowFrom(['program_id' => $program->id]);
     $otherProgram = Program::factory()->create();
 
     Task::factory()->create(['source_type' => 'program', 'source_id' => $program->id, 'title' => 'Approve the annual workplan']);
@@ -338,7 +335,7 @@ test('program results chain lists each contributing proposal under the program r
 test('the program overview ranks the viewer\'s own past-due tasks first and calls the program at risk', function () {
     $employeeId = insertHrEmployee();
     $program = Program::factory()->create();
-    $project = rowFor(Project::factory()->create(['program_id' => $program->id, 'name' => 'Wells Repair']));
+    $project = placeRowFrom(['program_id' => $program->id, 'name' => 'Wells Repair']);
     $mine = Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'due_date' => now()->subDays(3)]);
     $mine->taskAssignees()->delete();
     $mine->taskAssignees()->create(['employee_id' => $employeeId]);
@@ -358,14 +355,14 @@ test('the program overview ranks the viewer\'s own past-due tasks first and call
 
 test('the projects grid lists each project once behind filter chips that count them', function () {
     $program = Program::factory()->create();
-    $late = rowFor(Project::factory()->create([
+    $late = placeRowFrom([
         'program_id' => $program->id, 'name' => 'Late Wells', 'status' => ProjectStatus::Active,
         'start_date' => now()->subYear(), 'end_date' => now()->subMonth(),
-    ]));
-    $fine = rowFor(Project::factory()->create([
+    ]);
+    $fine = placeRowFrom([
         'program_id' => $program->id, 'name' => 'Fresh Start', 'status' => ProjectStatus::Active,
         'start_date' => now()->addMonth(), 'end_date' => now()->addYear(),
-    ]));
+    ]);
 
     $page = Livewire::actingAs(userWithRole('General Manager'))
         ->test('pages::programs.show', ['program' => $program]);
@@ -390,12 +387,14 @@ test('the projects grid lists each project once behind filter chips that count t
 
 test('the attention list shows three items first and loads more three at a time', function () {
     $program = Program::factory()->create();
-    Project::factory()->count(5)->create([
-        'program_id' => $program->id,
-        'status' => ProjectStatus::Active,
-        'start_date' => now()->subYear(),
-        'end_date' => now()->subMonth(),
-    ])->each(fn (Project $project) => rowFor($project));
+    foreach (range(1, 5) as $ignored) {
+        placeRowFrom([
+            'program_id' => $program->id,
+            'status' => ProjectStatus::Active,
+            'start_date' => now()->subYear(),
+            'end_date' => now()->subMonth(),
+        ]);
+    }
 
     $page = Livewire::actingAs(userWithRole('General Manager'))
         ->test('pages::programs.show', ['program' => $program]);
@@ -411,7 +410,7 @@ test('the attention list shows three items first and loads more three at a time'
 
 test('the program overview flags a missing monthly report for its project', function () {
     $program = Program::factory()->create();
-    $project = rowFor(Project::factory()->create(['program_id' => $program->id, 'name' => 'Shelter Fix', 'status' => ProjectStatus::Active]));
+    $project = placeRowFrom(['program_id' => $program->id, 'name' => 'Shelter Fix', 'status' => ProjectStatus::Active]);
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::programs.show', ['program' => $program])
@@ -421,7 +420,7 @@ test('the program overview flags a missing monthly report for its project', func
 
 test('the program overview calls a program with nothing late on track', function () {
     $program = Program::factory()->create();
-    rowFor(Project::factory()->create(['program_id' => $program->id, 'status' => ProjectStatus::Closed]));
+    placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Closed]);
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::programs.show', ['program' => $program])
@@ -432,7 +431,7 @@ test('the program overview calls a program with nothing late on track', function
 test('the program overview shows money only to holders of both money permissions', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $program = Program::factory()->create();
-    rowFor(Project::factory()->create(['program_id' => $program->id]));
+    placeRowFrom(['program_id' => $program->id]);
 
     Livewire::actingAs(User::factory()->create())
         ->test('pages::programs.show', ['program' => $program])
@@ -465,11 +464,8 @@ test('the program overview totals money per project and counts an agreement shar
     $program = Program::factory()->create();
     $proposal = Proposal::factory()->create();
     // Y-16 (D-93): one proposal, two of its places.
-    $first = rowFor(Project::factory()->create(['program_id' => $program->id]), $proposal);
-    $second = Activity::withoutRecording(fn () => ProposalLocation::factory()->forProject(Project::factory()->create(['program_id' => $program->id]))->create([
-        'proposal_id' => $proposal->id,
-        'program_id' => $program->id,
-    ]));
+    $first = placeRowFrom(['program_id' => $program->id], proposal: $proposal);
+    $second = placeRowFrom(['program_id' => $program->id], proposal: $proposal);
     $agreement = DonorProposal::factory()->create(['proposal_id' => $proposal->id, 'budget' => '1000.00', 'currency' => 'USD']);
     TransfersTracking::factory()->create(['donor_proposal_id' => $agreement->id, 'net_amount_received' => '400.00']);
 
@@ -483,7 +479,7 @@ test('the program overview totals money per project and counts an agreement shar
 
 test('a project needs attention only once its past-due tasks reach the threshold', function () {
     $program = Program::factory()->create();
-    $project = rowFor(Project::factory()->create(['program_id' => $program->id, 'status' => ProjectStatus::Closed]));
+    $project = placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Closed]);
     $pastDue = fn () => Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'due_date' => now()->subDays(2)]);
     $needsAttention = fn (): bool => Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::programs.show', ['program' => $program])
@@ -500,8 +496,8 @@ test('a project needs attention only once its past-due tasks reach the threshold
 
 test('the tasks tab lists each project beside the picked project tasks, the late ones first', function () {
     $program = Program::factory()->create();
-    $project = rowFor(Project::factory()->create(['program_id' => $program->id, 'name' => 'Late Project']));
-    $other = rowFor(Project::factory()->create(['program_id' => $program->id, 'name' => 'Calm Project']));
+    $project = placeRowFrom(['program_id' => $program->id, 'name' => 'Late Project']);
+    $other = placeRowFrom(['program_id' => $program->id, 'name' => 'Calm Project']);
     Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'title' => 'Late one', 'due_date' => now()->subDay()]);
     Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'title' => 'Soon one', 'due_date' => now()->addWeek()]);
     Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $other->id, 'title' => 'Calm one', 'due_date' => now()->addWeek()]);
@@ -525,7 +521,7 @@ test('a late transfer is listed for attention but does not flag the project card
     $this->seed(RolesAndPermissionsSeeder::class);
     $program = Program::factory()->create();
     $proposal = Proposal::factory()->create();
-    $project = rowFor(Project::factory()->create(['program_id' => $program->id, 'status' => ProjectStatus::Closed]), $proposal);
+    $project = placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Closed], proposal: $proposal);
     $agreement = DonorProposal::factory()->create(['proposal_id' => $proposal->id, 'currency' => 'USD']);
     TransfersTracking::factory()->create([
         'donor_proposal_id' => $agreement->id,

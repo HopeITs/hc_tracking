@@ -53,11 +53,37 @@ trait HasSlug
      */
     public function getRouteKey(): mixed
     {
-        if (array_key_exists('slug', $this->attributes)) {
-            return $this->attributes['slug'];
-        }
+        $slug = array_key_exists('slug', $this->attributes)
+            ? $this->attributes['slug']
+            : app(RouteSlugs::class)->for($this);
 
-        return app(RouteSlugs::class)->for($this);
+        return filled($slug) || ! $this->exists ? $slug : $this->fillMissingSlug();
+    }
+
+    /**
+     * A saved row that has no slug (written around save(), or before the
+     * slug column was filled) is given one the first time a link to it is
+     * built, instead of failing the page with a missing route parameter.
+     * Only a blank slug is ever written, so a row that already has one keeps
+     * it, and two requests racing for the same row end up with one value.
+     */
+    private function fillMissingSlug(): string
+    {
+        // The source may need columns a narrow select left out, so the slug is
+        // built from the whole row, not from this instance.
+        $slug = static::withoutGlobalScopes()->findOrFail($this->getKey())->generateUniqueSlug();
+
+        static::withoutGlobalScopes()
+            ->whereKey($this->getKey())
+            ->where(fn ($query) => $query->whereNull('slug')->orWhere('slug', ''))
+            ->update(['slug' => $slug]);
+
+        $stored = (string) static::withoutGlobalScopes()->whereKey($this->getKey())->value('slug');
+
+        $this->attributes['slug'] = $stored;
+        $this->original['slug'] = $stored;
+
+        return $stored;
     }
 
     /**

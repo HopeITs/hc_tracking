@@ -7,7 +7,6 @@ use App\Models\AnnualPlan;
 use App\Models\DonorProposal;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Risk;
@@ -164,7 +163,7 @@ test('program strategy and manager names are escaped in the directory', function
         'strategy_id' => $strategy->id,
         'manager_id' => $manager,
     ]);
-    rowFor(Project::factory()->create(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'end_date' => today()->addYear()]));
+    placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'end_date' => today()->addYear()]);
 
     Livewire::actingAs($user)
         ->test('pages::programs.index')
@@ -338,16 +337,16 @@ test('the no plan gap lists the strategy programs without a plan for this year',
 test('the Needs attention filter lists programs with overdue, risky or proposal-less open projects', function (string $gap, string $shown) {
     $this->travelTo('2026-09-15 09:00:00');
     // Y-16 (D-93): a program's gaps are read from its places.
-    $make = fn (string $name, array $project): ProposalLocation => rowFor(Project::factory()->create(['program_id' => Program::factory()->create(['name_en' => $name])->id] + $project));
+    $make = fn (string $name, array $project): ProposalLocation => placeRowFrom(['program_id' => Program::factory()->create(['name_en' => $name])->id] + $project);
 
     // "No proposal" is now a place whose proposal carries no agreement, which
-    // is every place rowFor() builds; the funded one has an agreement.
+    // is every place placeRowFrom() builds; the funded one has an agreement.
     $make('Late Program', ['status' => ProjectStatus::Active, 'end_date' => '2026-08-01']);
     $risky = $make('Risk Program', ['status' => ProjectStatus::Active, 'end_date' => '2027-08-01']);
-    Risk::factory()->happened()->create(['project_id' => $risky->project_id, 'proposal_location_id' => $risky->id]);
+    Risk::factory()->happened()->onRow($risky)->create();
     DonorProposal::factory()->create(['proposal_id' => $risky->proposal_id]);
     $closed = $make('Closed Program', ['status' => ProjectStatus::Closed, 'end_date' => '2025-08-01']);
-    Risk::factory()->happened()->create(['project_id' => $closed->project_id, 'proposal_location_id' => $closed->id]);
+    Risk::factory()->happened()->onRow($closed)->create();
 
     $html = Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::programs.index')
@@ -381,8 +380,8 @@ test('the no proposal choice is funding data and is refused without proposal acc
 test('the program page counts last month monthly reports and how many are validated', function () {
     $this->travelTo('2026-09-15 09:00:00');
     $program = Program::factory()->create();
-    $first = rowFor(Project::factory()->create(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'end_date' => '2027-01-01']));
-    $second = rowFor(Project::factory()->create(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'end_date' => '2027-01-01', 'center_id' => insertHrCenter(insertHrCity('Daraa'))]));
+    $first = placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'end_date' => '2027-01-01']);
+    $second = placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'end_date' => '2027-01-01', 'center_id' => insertHrCenter(insertHrCity('Daraa'))]);
     reportAtRow($first, ['period' => '2026-08-01', 'status' => MonthlyReportStatus::Validated]);
     reportAtRow($second, ['period' => '2026-08-01', 'status' => MonthlyReportStatus::Submitted]);
     reportAtRow($first, ['period' => '2026-07-01', 'status' => MonthlyReportStatus::Validated]);
@@ -395,7 +394,7 @@ test('the program page counts last month monthly reports and how many are valida
 test('the program page says plainly when last month has no reports', function () {
     $this->travelTo('2026-09-15 09:00:00');
     $program = Program::factory()->create();
-    rowFor(Project::factory()->create(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'end_date' => '2027-01-01']));
+    placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'end_date' => '2027-01-01']);
 
     Livewire::actingAs(User::factory()->role('MEAL')->create())
         ->test('pages::programs.show', ['program' => $program])
@@ -500,9 +499,11 @@ test('each card shows only strategy, manager, open projects and closed projects'
     $this->travelTo('2026-09-15 09:00:00');
     $strategy = Strategy::factory()->create(['name' => 'Country Strategy 2026-2030', 'start_year' => 2026, 'end_year' => 2030]);
     $program = Program::factory()->create(['name_en' => 'Split Program', 'strategy_id' => $strategy->id, 'manager_id' => insertHrEmployee(firstNameEn: 'Amal', lastNameEn: 'Manager')]);
-    $late = rowFor(Project::factory()->create(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'end_date' => '2026-08-01']));
-    Risk::factory()->happened()->create(['project_id' => $late->project_id, 'proposal_location_id' => $late->id]);
-    Project::factory()->count(2)->create(['program_id' => $program->id, 'status' => ProjectStatus::Closed, 'end_date' => '2025-01-01'])->each(fn (Project $project) => rowFor($project));
+    $late = placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'end_date' => '2026-08-01']);
+    Risk::factory()->happened()->onRow($late)->create();
+    foreach (range(1, 2) as $ignored) {
+        placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Closed, 'end_date' => '2025-01-01']);
+    }
     reportAtRow($late, ['period' => '2026-08-01', 'status' => MonthlyReportStatus::Validated]);
 
     Livewire::actingAs(User::factory()->role('Super Admin')->create())

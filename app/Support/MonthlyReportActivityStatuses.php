@@ -19,8 +19,7 @@ use Illuminate\Validation\ValidationException;
  *
  * Y-15 (D-93): a status belongs to a location row. Each entry's activity is
  * written on the row of **its own proposal** at the report template's place
- * (ReportTemplate::locationIdsByProposal()), with that row's `project_id`
- * (still written until Y-18).
+ * (ReportTemplate::locationIdsByProposal()).
  */
 final class MonthlyReportActivityStatuses
 {
@@ -65,7 +64,6 @@ final class MonthlyReportActivityStatuses
 
             ($row ?? new ProjectActivityStatus(['proposal_location_id' => $location->id, 'result_id' => $entry->result_id]))
                 ->fill([
-                    'project_id' => $location->project_id,
                     'status' => $entry->status,
                     'started_on' => $entry->started_on ?? $row?->started_on,
                     'completed_on' => $entry->completed_on ?? $entry->executed_on,
@@ -139,7 +137,7 @@ final class MonthlyReportActivityStatuses
         $template = $report->loadMissing('template')->template;
         $proposalIds = array_values(array_unique(array_map(intval(...), array_filter($proposalOf->all()))));
         $locationIds = $template === null ? [] : $template->locationIdsByProposal($proposalIds);
-        $rows = ProposalLocation::query()->whereKey(array_values($locationIds))->get(['id', 'proposal_id', 'project_id'])->keyBy('id');
+        $rows = ProposalLocation::query()->whereKey(array_values($locationIds))->get(['id', 'proposal_id'])->keyBy('id');
 
         $rowOf = [];
 

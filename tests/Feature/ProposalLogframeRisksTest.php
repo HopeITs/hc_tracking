@@ -2,7 +2,6 @@
 
 use App\Enums\ResultType;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Result;
 use App\Models\Risk;
@@ -16,7 +15,7 @@ beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $this->program = Program::factory()->create();
     $this->proposal = Proposal::factory()->create();
-    DB::table('project_proposal')->insert(['project_id' => Project::factory()->create(['program_id' => $this->program->id])->id, 'proposal_id' => $this->proposal->id]);
+    placeRowFrom(['program_id' => $this->program->id], proposal: $this->proposal);
 
     $this->outcome = riskNode($this->proposal, ResultType::Outcome, null, $this->program->id);
     $this->output = riskNode($this->proposal, ResultType::Output, $this->outcome);

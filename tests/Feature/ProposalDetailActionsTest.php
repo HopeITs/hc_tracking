@@ -11,7 +11,6 @@ use App\Models\DonorProposal;
 use App\Models\FundingAgreementInstallment;
 use App\Models\Media;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Report;
 use App\Models\Task;
@@ -209,10 +208,8 @@ test('a file uploads to the proposal and downloads only through its own proposal
 });
 
 test('grant paperwork on funded projects is listed, their photos are not', function () {
-    $project = Project::factory()->create();
-    $this->proposal->projects()->attach($project);
     // Y-16 (D-93): files hang off the place the proposal pays for.
-    $row = proposalRowForProject($this->proposal, $project);
+    $row = placeRow(['proposal_id' => $this->proposal->id]);
     Media::factory()->create(['mediable_type' => 'proposal_location', 'mediable_id' => $row->id, 'collection' => MediaCollection::Mou, 'original_name' => 'mou.pdf']);
     Media::factory()->create(['mediable_type' => 'proposal_location', 'mediable_id' => $row->id, 'collection' => MediaCollection::Photo, 'original_name' => 'site.jpg']);
 
@@ -320,12 +317,11 @@ test('replacing a file stores the new one and removes the old one from disk', fu
 
 test('the preview serves a proposal pdf and a funded project file inline, and nothing else', function () {
     Storage::fake('local');
-    $funded = Project::factory()->create();
-    $this->proposal->projects()->attach($funded);
+    $funded = placeRow(['proposal_id' => $this->proposal->id]);
 
     $own = Media::factory()->create(['mediable_type' => 'proposal', 'mediable_id' => $this->proposal->id, 'type' => 'pdf', 'path' => 'media/own.pdf']);
-    $projectFile = Media::factory()->create(['mediable_type' => 'project', 'mediable_id' => $funded->id, 'collection' => MediaCollection::Agreement, 'type' => 'png', 'path' => 'media/a.png']);
-    $unfunded = Media::factory()->create(['mediable_type' => 'project', 'mediable_id' => Project::factory()->create()->id, 'type' => 'pdf', 'path' => 'media/x.pdf']);
+    $projectFile = Media::factory()->create(['mediable_type' => 'proposal_location', 'mediable_id' => $funded->id, 'collection' => MediaCollection::Agreement, 'type' => 'png', 'path' => 'media/a.png']);
+    $unfunded = Media::factory()->create(['mediable_type' => 'proposal_location', 'mediable_id' => placeRow()->id, 'type' => 'pdf', 'path' => 'media/x.pdf']);
     $word = Media::factory()->create(['mediable_type' => 'proposal', 'mediable_id' => $this->proposal->id, 'type' => 'docx', 'path' => 'media/w.docx']);
     foreach ([$own, $projectFile, $unfunded, $word] as $media) {
         Storage::disk('local')->put($media->path, 'content');
@@ -345,9 +341,7 @@ test('the preview serves a proposal pdf and a funded project file inline, and no
 
 test('the preview steps through every document on the tab and wraps around', function () {
     Storage::fake('local');
-    $funded = Project::factory()->create();
-    $this->proposal->projects()->attach($funded);
-    $fundedRow = proposalRowForProject($this->proposal, $funded);
+    $fundedRow = placeRow(['proposal_id' => $this->proposal->id]);
     $own = Media::factory()->create(['mediable_type' => 'proposal', 'mediable_id' => $this->proposal->id]);
     $projectFile = Media::factory()->create(['mediable_type' => 'proposal_location', 'mediable_id' => $fundedRow->id, 'collection' => MediaCollection::Mou]);
     $unrelated = Media::factory()->create();

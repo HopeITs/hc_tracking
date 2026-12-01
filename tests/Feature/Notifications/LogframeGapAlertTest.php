@@ -2,7 +2,6 @@
 
 use App\Enums\EventImportance;
 use App\Enums\OversightMode;
-use App\Enums\ProjectStatus;
 use App\Enums\ResultType;
 use App\Http\Middleware\SyncProgramsFromHr;
 use App\Models\Activity;
@@ -114,12 +113,12 @@ test('a single alert names the program and opens its pre-filled create form', fu
 
 describe('the daily rule', function () {
     test('flags programs with open projects and no framework, once', function () {
-        Activity::withoutRecording(fn () => rowFor(Project::factory()->status(ProjectStatus::Active)->create(['program_id' => $this->program->id])));
+        Activity::withoutRecording(fn () => placeRowFrom(['program_id' => $this->program->id], 'active'));
         $framed = Activity::withoutRecording(fn (): Program => Program::factory()->create());
         programFrameworkRoot($framed);
-        Activity::withoutRecording(fn () => rowFor(Project::factory()->status(ProjectStatus::Draft)->create(['program_id' => $framed->id])));
+        Activity::withoutRecording(fn () => placeRowFrom(['program_id' => $framed->id]));
         $closed = Activity::withoutRecording(fn (): Program => Program::factory()->create());
-        Activity::withoutRecording(fn () => rowFor(Project::factory()->status(ProjectStatus::Closed)->create(['program_id' => $closed->id])));
+        Activity::withoutRecording(fn () => placeRowFrom(['program_id' => $closed->id], 'closed'));
         $monday = CarbonImmutable::parse('2026-09-21 06:00');
 
         app(DataGapScanner::class)->scan($monday);
@@ -129,7 +128,7 @@ describe('the daily rule', function () {
     });
 
     test('sends nothing on a non-working day', function () {
-        Activity::withoutRecording(fn () => rowFor(Project::factory()->status(ProjectStatus::Active)->create(['program_id' => $this->program->id])));
+        Activity::withoutRecording(fn () => placeRowFrom(['program_id' => $this->program->id], 'active'));
 
         app(DataGapScanner::class)->scan(CarbonImmutable::parse('2026-09-20 06:00')); // Sunday
 

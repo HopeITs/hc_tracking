@@ -1,10 +1,8 @@
 <?php
 
-use App\Enums\ProjectStatus;
 use App\Enums\TaskStatus;
 use App\Models\Activity;
 use App\Models\DonorReport;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Report;
 use App\Models\Task;
@@ -38,7 +36,7 @@ test('the catalog lists open dated items with their direct people and closes the
 
         return [
             'report' => Report::factory()->reviewed()->create(['planned_date' => '2026-09-29'])->id,
-            'project' => Project::factory()->status(ProjectStatus::Closed)->create(['end_date' => '2026-09-28'])->id,
+            'proposal_location' => placeRowFrom(['end_date' => '2026-09-28'], 'closed')->id,
         ];
     });
 

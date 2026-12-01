@@ -18,8 +18,7 @@ use Illuminate\Support\Collection;
  * A row with no `proposal_location_id` belongs to the proposal calendar; a
  * row with one is that location row's override, which replaces the proposal
  * calendar for that row as soon as it holds any month (Y-15, D-93). `weeks`
- * lists Monday-start weeks 1–5; null is the whole month. `project_id` is the
- * row's project, still written until Y-18 for readers not yet moved.
+ * lists Monday-start weeks 1–5; null is the whole month.
  *
  * Written only by SaveActivitySchedule, SyncActivitySchedules and
  * ShiftActivitySchedulesOnApproval. The override rule lives in
@@ -29,14 +28,13 @@ use Illuminate\Support\Collection;
  *
  * @property int $id
  * @property int $result_id
- * @property int|null $project_id
  * @property int|null $proposal_location_id
  * @property CarbonImmutable $month
  * @property list<int>|null $weeks
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['result_id', 'project_id', 'proposal_location_id', 'month', 'weeks'])]
+#[Fillable(['result_id', 'proposal_location_id', 'month', 'weeks'])]
 class ActivitySchedule extends Model
 {
     /** @use HasFactory<ActivityScheduleFactory> */
@@ -50,17 +48,6 @@ class ActivitySchedule extends Model
     public function result(): BelongsTo
     {
         return $this->belongsTo(Result::class);
-    }
-
-    /**
-     * The project of the override's row; null for the proposal calendar.
-     * Kept until Y-18 drops `project_id`.
-     *
-     * @return BelongsTo<Project, $this>
-     */
-    public function project(): BelongsTo
-    {
-        return $this->belongsTo(Project::class);
     }
 
     /**

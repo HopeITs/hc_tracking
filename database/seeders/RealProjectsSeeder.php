@@ -3,13 +3,14 @@
 namespace Database\Seeders;
 
 use App\Enums\ProjectStatus;
-use App\Models\Project;
 use App\Support\ProgramImport;
-use Database\Seeders\Concerns\PicksHrRecords;
 use Illuminate\Database\Seeder;
 
 /**
- * The organisation's real projects.
+ * The organisation's real places (Y-18: it used to write `projects`).
+ *
+ * It now holds the list as data and imports the programs; the location rows
+ * are written by RealProposalsSeeder, one per proposal that funds a place.
  *
  * Deliberately NOT wired into DatabaseSeeder::run() — this is real
  * programme data (actual HR city/program ids), not demo data every fresh
@@ -31,26 +32,19 @@ use Illuminate\Database\Seeder;
  */
 class RealProjectsSeeder extends Seeder
 {
-    use PicksHrRecords;
-
     public function run(): void
     {
         app(ProgramImport::class)->apply();
 
-        $ownerId = $this->hrEmployeeIds()->first();
-
-        foreach ($this->projects() as $project) {
-            Project::query()->firstOrCreate(
-                ['name' => $project['name']],
-                [...$project, 'user_id' => $ownerId],
-            );
-        }
+        // Y-18: nothing else is written here. The list below is the places'
+        // data; RealProposalsSeeder turns each entry into a location row of
+        // every proposal that funds it.
     }
 
     /**
      * @return array<int, array<string, mixed>>
      */
-    protected function projects(): array
+    public function projects(): array
     {
         return [
             [

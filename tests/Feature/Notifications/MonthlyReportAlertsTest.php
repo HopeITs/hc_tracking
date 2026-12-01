@@ -33,18 +33,21 @@ beforeEach(function () {
     $this->travelTo('2026-11-16 09:00:00');
     $this->ownerEmployee = insertHrEmployee(firstNameEn: 'Omar', lastNameEn: 'Owner');
     $this->owner = userWithRole('Public Relations', $this->ownerEmployee);
-    $this->project = Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
-        'program_id' => Program::factory()->create()->id,
-        'user_id' => $this->ownerEmployee,
-        'start_date' => '2026-10-01',
-        'end_date' => '2026-12-31',
-    ]));
+    Activity::withoutRecording(function (): void {
+        $this->project = placeRowFrom([
+            'program_id' => Program::factory()->create()->id,
+            'user_id' => $this->ownerEmployee,
+            'start_date' => '2026-10-01',
+            'end_date' => '2026-12-31',
+        ], 'active');
+        $this->template = ReportTemplate::factory()->forPlace($this->project->place(), $this->project->proposal)->create();
+    });
 });
 
 function mraAlertReport(string $month, bool $withLine = true, MonthlyReportStatus $status = MonthlyReportStatus::Draft): MonthlyReport
 {
     return Activity::withoutRecording(function () use ($month, $withLine, $status): MonthlyReport {
-        $report = MonthlyReport::factory()->create(['project_id' => test()->project->id, 'period' => $month, 'status' => $status]);
+        $report = MonthlyReport::factory()->create(['report_template_id' => test()->template->id, 'period' => $month, 'status' => $status]);
 
         if ($withLine) {
             MonthlyReportLine::factory()->create(['monthly_report_id' => $report->id]);
@@ -66,7 +69,7 @@ test('one item per started, required, unsubmitted month, due five working days a
     $october = mraAlertReport('2026-10-01');
     $november = mraAlertReport('2026-11-01');
     mraAlertReport('2026-12-01');                                              // not started
-    $lineless = Activity::withoutRecording(fn () => MonthlyReport::factory()->create(['project_id' => Project::factory()->active()->create()->id, 'period' => '2026-10-01']));
+    $lineless = Activity::withoutRecording(fn () => MonthlyReport::factory()->create(['report_template_id' => ReportTemplate::factory()->forPlace(($other = placeRowFrom([], 'active'))->place(), $other->proposal)->create()->id, 'period' => '2026-10-01']));
     $submitted = Activity::withoutRecording(fn () => tap(mraAlertReport('2026-09-01'))->forceFill(['status' => MonthlyReportStatus::Submitted])->save());
 
     $items = collect(mraAlertItems())->keyBy('subjectId');
@@ -77,7 +80,7 @@ test('one item per started, required, unsubmitted month, due five working days a
         ->and($items[$october->id]->eventKey)->toBe('monthly_report')
         ->and($items[$october->id]->module)->toBe('monthly-reports')
         ->and($items[$october->id]->directUserIds)->toBe([$this->owner->id])
-        ->and($items[$october->id]->projectId)->toBe($this->project->id)
+        ->and($items[$october->id]->projectId)->toBeNull()
         ->and($items->has($lineless->id))->toBeFalse();
 });
 
@@ -106,7 +109,7 @@ test('the monthly report catalog keys reach MEAL and General Management', functi
 
     foreach (['monthly_reports.generated', 'monthly_report.due', 'monthly_report.overdue', 'monthly_report.submitted', 'monthly_report.validated', 'monthly_report.returned', 'monthly_report.reopen_requested', 'monthly_report.reopen_decided', 'monthly_report.reopen_escalated'] as $key) {
         expect(EventCatalog::has($key))->toBeTrue()
-            ->and(app(OversightRecipients::class)->userIdsFor($key, $this->project->id))->toContain($meal->id, $gm->id);
+            ->and(app(OversightRecipients::class)->userIdsFor($key))->toContain($meal->id, $gm->id);
     }
 });
 
@@ -156,7 +159,7 @@ test('a month\'s alert goes to the row responsible and the preparer, not to the 
 
     expect($item->directUserIds)->toEqualCanonicalizing([$responsible->id, $preparer->id])
         ->and($item->directUserIds)->not->toContain($this->owner->id)
-        ->and($item->projectId)->toBe($this->project->id);
+        ->and($item->projectId)->toBeNull();
 });
 
 test('two templates of one place give two alerts told apart by their proposals', function () {

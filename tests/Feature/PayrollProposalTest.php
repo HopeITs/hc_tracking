@@ -108,11 +108,10 @@ function fileFinalReport(Proposal $proposal, User $uploader): void
 test('a payroll proposal is created in proposal draft with its narrative and no project', function () {
     $actor = userWithRole('Financial');
     $this->actingAs($actor);
-    $project = Project::factory()->create();
 
     $proposal = app(SaveProposal::class)->handle(null, payrollFormData([
-        'projectIds' => [$project->id],
-        'beneficiaries' => [$project->id => 120],
+        'projectIds' => [1],
+        'beneficiaries' => [1 => 120],
         'startingStage' => ProposalStatus::ConceptNote->value,
     ]), $actor);
 
@@ -309,8 +308,7 @@ test('approving a payroll proposal makes it active at once with two notes and tw
         ->and($notes->every(fn (ProposalStatusNote $note): bool => $note->changed_by === $actor->id))->toBeTrue()
         ->and($result->approvedLocationIds)->toBe([])
         ->and($result->waitingLocationIds)->toBe([])
-        ->and($result->skippedLocationIds)->toBe([])
-        ->and(Project::query()->count())->toBe(0);
+        ->and($result->skippedLocationIds)->toBe([]);
     Event::assertDispatchedTimes(ProposalStatusChanged::class, 2);
     Event::assertDispatched(ProposalStatusChanged::class, fn (ProposalStatusChanged $event): bool => $event->from === ProposalStatus::Submitted && $event->to === ProposalStatus::Approved);
     Event::assertDispatched(ProposalStatusChanged::class, fn (ProposalStatusChanged $event): bool => $event->from === ProposalStatus::Approved && $event->to === ProposalStatus::Active);

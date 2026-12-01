@@ -7,7 +7,6 @@ use App\Models\DonorReport;
 use App\Models\Indicator;
 use App\Models\IndicatorProgress;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Result;
 use App\Models\User;
 use App\Notifications\Alerts\MonthlyDigestScanner;
@@ -31,13 +30,12 @@ beforeEach(function () {
         $this->programA = Program::factory()->create(['manager_id' => $this->pmEmployee]);
         $this->programB = Program::factory()->create(['manager_id' => null]);
 
-        $this->started = rowFor(Project::factory()->create(['program_id' => $this->programA->id, 'status' => ProjectStatus::Active, 'start_date' => '2026-10-05', 'end_date' => '2027-06-30']));
-        $this->ended = rowFor(Project::factory()->create(['program_id' => $this->programB->id, 'status' => ProjectStatus::Closed, 'start_date' => '2026-01-01', 'end_date' => '2026-10-20']));
-        rowFor(Project::factory()->create(['program_id' => $this->programA->id, 'status' => ProjectStatus::Draft, 'start_date' => '2026-10-10', 'end_date' => '2027-01-31']));
+        $this->started = placeRowFrom(['program_id' => $this->programA->id, 'status' => ProjectStatus::Active, 'start_date' => '2026-10-05', 'end_date' => '2027-06-30']);
+        $this->ended = placeRowFrom(['program_id' => $this->programB->id, 'status' => ProjectStatus::Closed, 'start_date' => '2026-01-01', 'end_date' => '2026-10-20']);
+        placeRowFrom(['program_id' => $this->programA->id, 'status' => ProjectStatus::Draft, 'start_date' => '2026-10-10', 'end_date' => '2027-01-31']);
 
         $indicator = Indicator::factory()->create([
             'result_id' => Result::factory()->create(['program_id' => $this->programB->id])->id,
-            'project_id' => $this->ended->project_id,
             'proposal_location_id' => $this->ended->id,
             'baseline' => '0',
             'target' => '100',
@@ -251,8 +249,8 @@ test('building the digest takes a flat number of queries however many programs, 
         $employee = insertHrEmployee(firstNameEn: fake()->firstName(), lastNameEn: 'Manager');
         $program = Activity::withoutRecording(function () use ($employee): Program {
             $program = Program::factory()->create(['manager_id' => $employee]);
-            $project = rowFor(Project::factory()->create(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'start_date' => '2026-10-07', 'end_date' => '2027-03-31']));
-            $indicator = Indicator::factory()->create(['result_id' => Result::factory()->create(['program_id' => $program->id])->id, 'project_id' => $project->project_id, 'proposal_location_id' => $project->id, 'baseline' => '0', 'target' => '100']);
+            $project = placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'start_date' => '2026-10-07', 'end_date' => '2027-03-31']);
+            $indicator = Indicator::factory()->create(['result_id' => Result::factory()->create(['program_id' => $program->id])->id, 'proposal_location_id' => $project->id, 'baseline' => '0', 'target' => '100']);
             IndicatorProgress::factory()->create(['indicator_id' => $indicator->id, 'value' => '5', 'date' => '2026-09-30']);
             $agreement = DonorProposal::factory()->create();
             $project->update(['proposal_id' => $agreement->proposal_id]);

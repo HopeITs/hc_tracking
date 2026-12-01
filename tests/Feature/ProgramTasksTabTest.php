@@ -26,7 +26,7 @@ function programTaskSetup(): array
     $employeeId = insertHrEmployee();
     $program = Program::factory()->create();
     // Y-16 (D-93): a task hangs off a place of the program.
-    $project = rowFor(Project::factory()->create(['program_id' => $program->id, 'name' => 'Wells Project']));
+    $project = placeRowFrom(['program_id' => $program->id, 'name' => 'Wells Project']);
 
     return [
         'program' => $program,
@@ -178,7 +178,7 @@ test('a group adds a task assigned to its author and a row adds a subtask', func
 
 test('a task of another program is never touched from this page', function () {
     ['program' => $program, 'manager' => $manager] = programTaskSetup();
-    $elsewhere = projectTask(rowFor(Project::factory()->create()));
+    $elsewhere = projectTask(placeRowFrom());
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -241,7 +241,7 @@ test('the task list shows seven tasks a page', function () {
 
 test('each line of the side list shows one task count, flagged when some are past due', function () {
     ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $calm = rowFor(Project::factory()->create(['program_id' => $program->id]));
+    $calm = placeRowFrom(['program_id' => $program->id]);
     projectTask($project, ['due_date' => now()->subDay()]);
     projectTask($project, ['due_date' => now()->addWeek()]);
     projectTask($calm, ['due_date' => now()->addWeek()]);
@@ -484,7 +484,7 @@ test('the Add task dialog shows where the task goes, starting on the project bei
 
 test('the Add task dialog sends the task to the picked project, and never outside the program', function () {
     ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $foreignProject = rowFor(Project::factory()->create());
+    $foreignProject = placeRowFrom();
 
     $page = Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])

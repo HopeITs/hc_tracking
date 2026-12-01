@@ -108,7 +108,6 @@ function decisionLinkedProposal(int $beneficiaries = 400): Proposal
 {
     return Activity::withoutRecording(function () use ($beneficiaries): Proposal {
         $proposal = Proposal::factory()->create(['requested_budget' => '120000.00', 'requested_currency' => Currency::Usd]);
-        $proposal->projects()->attach(Project::factory()->create(['name' => 'Water Network Rehabilitation'])->id, ['target_beneficiaries' => $beneficiaries]);
         // Y-17: the figure and the place both belong to the row.
         approvablePlace($proposal, ['target_beneficiaries' => $beneficiaries]);
         DB::table('proposals')->where('id', $proposal->id)->update(['status' => ProposalStatus::Approved->value]);

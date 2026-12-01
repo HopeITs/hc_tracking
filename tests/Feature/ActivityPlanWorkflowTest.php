@@ -255,7 +255,7 @@ test('MEAL sends a plan back with a reason, then approves it and its calendar is
 
     expect($approved->status)->toBe(ActivityPlanStatus::Approved)
         ->and($approved->followUps()->count())->toBe(1)
-        ->and(DB::table('activity_schedules')->where('result_id', $this->basic->id)->whereNull('project_id')->count())->toBe(2);
+        ->and(DB::table('activity_schedules')->where('result_id', $this->basic->id)->whereNull('proposal_location_id')->count())->toBe(2);
 });
 
 test('only the MEAL manager reviews', function () {

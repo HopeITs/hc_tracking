@@ -117,12 +117,10 @@ test('a center outside the row city is refused by the save', function () {
 });
 
 test('an approved proposal row takes centers, keeping its city and program', function () {
-    $project = Project::factory()->create(['city_id' => $this->aleppo, 'program_id' => $this->program->id, 'user_id' => $this->employee]);
     $proposal = Proposal::factory()->create(['status' => ProposalStatus::Approved]);
-    $proposal->projects()->attach($project->id, ['target_beneficiaries' => 200]);
     // Y-17: approval approves the proposal's rows, so the row of an approved
     // proposal is approved — which is what locks its place.
-    $row = ProposalLocation::factory()->approved()->forProject($project)->create(['proposal_id' => $proposal->id]);
+    $row = placeRowFrom(['city_id' => $this->aleppo, 'program_id' => $this->program->id, 'user_id' => $this->employee, 'center_id' => null, 'target_beneficiaries' => 200], 'approved', $proposal);
 
     Livewire::actingAs($this->user)->test('pages::proposals.index')
         ->call('openEditModal', $proposal->id)

@@ -191,11 +191,9 @@ test('the page lists the oldest ask first with its wait, and turns red only afte
 test('asked by me lists other people who still owe a review on the viewer\'s projects, never the viewer\'s own row', function () {
     $ownerId = insertHrEmployee(firstNameEn: 'Omar', lastNameEn: 'Owner');
     $owner = userWithRole('Team Member', $ownerId);
-    $project = Project::factory()->create(['user_id' => $ownerId, 'name' => 'Clean Water Homs']);
     $proposal = Proposal::factory()->create(['name' => 'Water Access', 'status' => ProposalStatus::ConceptNoteReview]);
-    $proposal->projects()->attach($project->id);
     // Y-16 (D-93): "asked by me" finds the viewer through the places they run.
-    proposalRowForProject($proposal, $project)->update(['responsible_employee_id' => $ownerId]);
+    placeRowFrom(['user_id' => $ownerId], proposal: $proposal);
     $late = insertHrEmployee(firstNameEn: 'Rana', lastNameEn: 'Late');
     $done = insertHrEmployee(firstNameEn: 'Sami', lastNameEn: 'Done');
     ProposalReviewer::factory()->create(['proposal_id' => $proposal->id, 'stage' => ReviewStage::ConceptNote, 'employee_id' => $late]);
@@ -206,7 +204,6 @@ test('asked by me lists other people who still owe a review on the viewer\'s pro
 
     expect($page->instance()->reviews)->toHaveCount(1);
     $page->assertSee('Water Access')
-        ->assertSee('Clean Water Homs')
         ->assertSee('Rana Late')
         ->assertDontSee('Sami Done')
         ->assertDontSee('Omar Owner')
@@ -286,8 +283,6 @@ test('my reviews card marks a review asked over a week ago and links straight to
 test('a review on a project opens straight on the viewer\'s own review in that project\'s Story, never through a redirect', function () {
     [$employeeId, $user] = reviewerLogin();
     $waiting = myReview($employeeId, 'Water Access', ProposalStatus::ConceptNoteReview);
-    $project = Project::factory()->create();
-    $waiting->proposal->projects()->attach($project->id);
     // The proposal page, not the project Story (user decision 2026-11-19).
     $onReview = route('proposals.show', ['proposal' => $waiting->proposal, 'ptab' => 'status']).'#my-review';
 
@@ -300,8 +295,6 @@ test('any reviewer goes from My reviews to their open review box in one click, a
     $employeeId = insertHrEmployee(firstNameEn: 'Lina', lastNameEn: 'Reviewer');
     $user = userWithRole($role, $employeeId);
     $waiting = myReview($employeeId, 'Water Access', ProposalStatus::ConceptNoteReview);
-    $project = Project::factory()->create();
-    $waiting->proposal->projects()->attach($project->id);
     DonorProposal::factory()->create(['proposal_id' => $waiting->proposal_id, 'budget' => 987654]);
     $story = route('proposals.show', ['proposal' => $waiting->proposal, 'ptab' => 'status']);
 
@@ -325,8 +318,6 @@ test('any reviewer goes from My reviews to their open review box in one click, a
 test('a finished review on All opens the proposal, not the review box', function () {
     [$employeeId, $user] = reviewerLogin();
     $done = myReview($employeeId, 'Already Read', ProposalStatus::ConceptNoteReview, seen: true);
-    $project = Project::factory()->create();
-    $done->proposal->projects()->attach($project->id);
 
     Livewire::actingAs($user)->test('pages::reviews.index')
         ->set('state', 'done')
