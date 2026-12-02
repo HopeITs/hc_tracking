@@ -14,11 +14,11 @@ test('the lifecycle modules carry exactly their contract actions', function (str
 })->with([
     'indicator-library' => ['indicator-library', ['view', 'create', 'update', 'delete']],
     'proposals' => ['proposals', ['view', 'create', 'update', 'delete', 'manage-reviewers', 'correct-status', 'approve', 'manage-partners', 'edit-details']],
-    'reports' => ['reports', ['view', 'create', 'update', 'delete', 'approve', 'mark-seen', 'reopen', 'aggregate']],
+    'reports' => ['reports', ['view', 'create', 'update', 'delete', 'approve', 'mark-seen', 'reopen', 'aggregate', 'combined']],
     'meal-coverage' => ['meal-coverage', ['manage']],
     'supervisions' => ['supervisions', ['manage']],
     'sectors' => ['sectors', ['view', 'manage']],
-    'report-templates' => ['report-templates', ['manage']],
+    'report-templates' => ['report-templates', ['view', 'manage', 'library']],
     'evidence-types' => ['evidence-types', ['manage']],
     'narrative-questions' => ['narrative-questions', ['manage']],
 ]);

@@ -19,19 +19,23 @@ describe('the page', function () {
         $this->get(route('admin.narrative-questions.index'))->assertRedirect(route('login'));
     });
 
-    it('is open to MEAL and the Super Admin only', function (string $role, int $status) {
+    it('is read in the Library by everyone who holds it and edited by the MEAL Manager and the Super Admin only', function (string $role, bool $managesSlot, int $status, bool $canEdit) {
         NarrativeQuestion::factory()->create(['text_ar' => 'ما أبرز الإنجازات؟', 'text_en' => 'Main achievements?']);
+        $user = userWithRole($role, $managesSlot ? holdMealManagerSlot() : null);
 
-        $response = $this->actingAs(userWithRole($role))->get(route('admin.narrative-questions.index'))->assertStatus($status);
+        $response = $this->actingAs($user)->get(route('admin.narrative-questions.index'))->assertRedirect(route('report-templates.library.index', ['tab' => 'bank']));
+        $response = $this->actingAs($user)->get($response->headers->get('Location'))->assertStatus($status);
 
         if ($status === 200) {
-            $response->assertSee('Main achievements?')->assertSee('data-test="create-narrative-question"', false);
+            $response->assertSee('Main achievements?');
+            $canEdit ? $response->assertSee('data-test="create-narrative-question"', false) : $response->assertDontSee('data-test="create-narrative-question"', false);
         }
     })->with([
-        'MEAL' => ['MEAL', 200],
-        'Super Admin' => ['Super Admin', 200],
-        'General Manager' => ['General Manager', 403],
-        'Team Member' => ['Team Member', 403],
+        'MEAL Manager' => ['MEAL', true, 200, true],
+        'MEAL officer' => ['MEAL', false, 200, false],
+        'Super Admin' => ['Super Admin', false, 200, true],
+        'General Manager' => ['General Manager', false, 200, false],
+        'Team Member' => ['Team Member', false, 403, false],
     ]);
 
     it('explains an empty bank and offers to add the first question', function () {
@@ -261,12 +265,12 @@ describe('the page', function () {
 
     it('renders in Arabic', function () {
         NarrativeQuestion::factory()->quarterEnd()->create(['text_ar' => 'شاركوا قصة نجاح', 'text_en' => 'Share a success story']);
-        $user = userWithRole('MEAL');
+        $user = userWithRole('MEAL', holdMealManagerSlot());
         $user->forceFill(['locale' => 'ar'])->save();
 
-        $this->actingAs($user)->get(route('admin.narrative-questions.index'))
+        $this->actingAs($user)->get(route('report-templates.library.index', ['tab' => 'bank']))
             ->assertOk()
-            ->assertSee('بنك الأسئلة السردية')
+            ->assertSee('المكتبة')
             ->assertSee('شاركوا قصة نجاح')
             ->assertSee('نهاية الربع')
             ->assertSee(__('narrative_questions.add_question', locale: 'ar'));
@@ -436,13 +440,13 @@ describe('the frequency enum', function () {
 });
 
 describe('the default questions', function () {
-    it('seeds four monthly and two quarter-end questions once, however often it runs', function () {
-        expect(DefaultNarrativeQuestions::ensure())->toBe(6)
+    it('seeds six monthly and two quarter-end questions once, however often it runs', function () {
+        expect(DefaultNarrativeQuestions::ensure())->toBe(8)
             ->and(DefaultNarrativeQuestions::ensure())->toBe(0);
 
         $byFrequency = NarrativeQuestion::query()->ordered()->get()->groupBy(fn (NarrativeQuestion $question): string => $question->frequency->value);
 
-        expect($byFrequency['monthly']->pluck('sort_order')->all())->toBe([1, 2, 3, 4])
+        expect($byFrequency['monthly']->pluck('sort_order')->all())->toBe([1, 2, 3, 4, 5, 6])
             ->and($byFrequency['quarter_end']->pluck('sort_order')->all())->toBe([1, 2])
             ->and(NarrativeQuestion::query()->ordered()->pluck('text_en')->all())->toBe(array_column(DefaultNarrativeQuestions::all(), 'text_en'))
             ->and(NarrativeQuestion::query()->where('is_active', false)->count())->toBe(0);
@@ -455,6 +459,6 @@ describe('the default questions', function () {
         NarrativeQuestion::query()->where('text_en', $defaults[1]['text_en'])->update(['is_active' => false]);
 
         expect(DefaultNarrativeQuestions::ensure())->toBe(0)
-            ->and(NarrativeQuestion::query()->count())->toBe(6);
+            ->and(NarrativeQuestion::query()->count())->toBe(8);
     });
 });

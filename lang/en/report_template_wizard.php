@@ -1,0 +1,55 @@
+<?php
+
+return [
+    'title' => 'New report template',
+    'saved' => 'Report template saved. Confirm its lines next.',
+    'next' => 'Next',
+    'previous' => 'Back',
+    'cancel' => 'Cancel',
+    'step_of' => 'Step :current of :total',
+    'steps' => [
+        'proposal' => 'Proposal',
+        'place' => 'Place',
+        'way' => 'New or existing',
+        'indicators' => 'Indicators',
+    ],
+    'proposal' => [
+        'heading' => 'Which proposal is it for?',
+        'help' => 'Only proposals the donor approved can report.',
+        'empty' => 'No donor-approved proposal has a place to report at yet.',
+        'invalid' => 'Choose one of the listed proposals.',
+    ],
+    'place' => [
+        'heading' => 'Where does it report?',
+        'help' => 'A report template belongs to one place: a city, a program and a center or field work.',
+        'free' => 'No report template here yet',
+        'occupied' => 'Another proposal already reports here',
+        'done' => 'This proposal already has its report here',
+        'unset' => 'Set the center first',
+        'open' => 'Open the report',
+        'invalid' => 'Choose a place this proposal can report at.',
+    ],
+    'way' => [
+        'heading' => 'New report or an existing one?',
+        'new_title' => 'A new report template',
+        'new_body' => 'Nobody reports at this place yet, so this proposal starts the first report.',
+        'create_title' => 'Create a separate report',
+        'invalid' => 'Choose how this proposal reports.',
+    ],
+    'indicators' => [
+        'heading' => 'Which indicators does it report?',
+        'help' => 'Tick the indicators of this proposal that the report includes. You can change them after.',
+        'help_join' => 'Indicators the report already has are always added, and the proposal’s target counts in full.',
+        'none' => 'This proposal has no indicator at this place.',
+        'start_from' => 'Start from',
+        'start_from_help' => 'A program template sets the questions and who enters each indicator.',
+        'start_from_none' => 'No program template',
+        'start_from_none_body' => 'Every active question of the bank, and every indicator of this proposal ticked.',
+        'program_template_invalid' => 'Choose a program template of this program.',
+    ],
+    'save' => [
+        'new' => 'Create the report template',
+        'join' => 'Add to the report',
+        'create' => 'Create the separate report',
+    ],
+];

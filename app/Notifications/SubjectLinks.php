@@ -15,6 +15,7 @@ use App\Models\Program;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
+use App\Models\ReportTemplate;
 use App\Models\Strategy;
 use App\Models\Task;
 use App\Models\UserNotification;
@@ -98,6 +99,7 @@ final class SubjectLinks
         'monthly_report' => MonthlyReport::class,
         'donor' => Donor::class,
         'donor_proposal' => DonorProposal::class,
+        'report_template' => ReportTemplate::class,
     ];
 
     public function urlFor(UserNotification $notification): ?string
@@ -148,6 +150,7 @@ final class SubjectLinks
             'monthly_report' => $this->showRoute('monthly-reports.show', MonthlyReport::class, $id),
             'donor' => $this->showRoute('donors.show', Donor::class, $id),
             'donor_proposal' => $this->showRoute('funding-agreements.show', DonorProposal::class, $id),
+            'report_template' => $this->showRoute('report-templates.show', ReportTemplate::class, $id),
             'donor_report' => $this->donorReportRoute($id),
             'risk' => route('risks.index'),
             'indicator' => $this->frameworkRoute(Indicator::query()->with('result.proposal')->find($id)),

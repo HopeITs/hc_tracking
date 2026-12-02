@@ -88,7 +88,9 @@
                     <td>
                         <div class="flex items-center justify-end gap-1.5">
                             {{-- The monthly matrix for this template's place, with the list's proposal and window (Y-05). --}}
+                            @can('reports.combined')
                             <x-ui.button tone="ghost" size="sm" icon="table-cells" class="max-sm:size-11" :href="$this->matrixUrlFor($queued->template)" wire:navigate :aria-label="__('monthly_reports.open_in_matrix', ['name' => $rowName])" data-matrix-link="{{ $queued->id }}" />
+                            @endcan
                             <a href="{{ route('monthly-reports.show', $queued) }}" wire:navigate
                                class="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-secondary-soft bg-white px-3.5 text-sm font-semibold text-secondary-dark transition-colors duration-150 group-hover:border-primary group-hover:bg-primary group-hover:text-white focus-visible:border-primary focus-visible:bg-primary focus-visible:text-white max-sm:h-11 max-sm:flex-1 max-sm:justify-center dark:border-line dark:bg-surface-2 dark:text-ink"
                                aria-label="{{ ($isSubmitted ? __('monthly_reports.review') : __('monthly_reports.view')).' · '.$rowName }}" data-review-link="{{ $queued->id }}">

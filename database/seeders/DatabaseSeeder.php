@@ -40,6 +40,7 @@ class DatabaseSeeder extends Seeder
                 RiskLibrarySeeder::class,
                 EvidenceTypeSeeder::class,
                 NarrativeQuestionSeeder::class,
+                ProgramTemplateSeeder::class,
             ]);
         }));
 

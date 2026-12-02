@@ -19,6 +19,7 @@ use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Notifications\Alerts\NotificationSettings;
 use App\Support\MonthlyReportGenerator;
 use App\Support\Reporting\PlaceBridge;
 use App\Support\Reporting\ReportPlace;
@@ -26,6 +27,12 @@ use Carbon\CarbonImmutable;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+
+/*
+| These tests count days on a Monday-to-Friday week with a 5 working day
+| report deadline; the site default is now Sunday to Thursday and 3 days.
+*/
+beforeEach(fn () => app(NotificationSettings::class)->save(['working_days' => [1, 2, 3, 4, 5], 'monthly_report_due_working_days' => 5]));
 
 /*
 | Monthly report generation (contracts §13 "generate", D-04b, D-05, D-29,

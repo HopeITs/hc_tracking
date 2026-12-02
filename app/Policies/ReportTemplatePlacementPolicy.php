@@ -21,6 +21,7 @@ class ReportTemplatePlacementPolicy
 
     public function manage(User $user, ReportTemplatePlacement $placement): bool
     {
-        return ReportTemplatePlacement::query()->manageableBy($user)->whereKey($placement->id)->exists();
+        return ReportTemplatePolicy::buildsTemplates($user)
+            && ReportTemplatePlacement::query()->manageableBy($user)->whereKey($placement->id)->exists();
     }
 }

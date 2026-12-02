@@ -24,6 +24,8 @@ use App\Support\MonthlyReportPreparers;
  *   (MealCoverage::responsibleForPlace() of the report template), the MEAL Manager slot holder, or any
  *   MEAL role holder when no one is responsible (D-12a). Never the preparer or
  *   submitter, never the General Manager.
+ * - Send: only the template's main filler (fillers fill; with no stored
+ *   main filler any preparer sends, so old templates never get stuck).
  * - Reopen decider (D-09a): a reports.reopen holder who holds the MEAL
  *   Manager slot, else, while the slot is vacant, an active Public Relations
  *   Manager. Never the requester or the preparer.
@@ -61,7 +63,7 @@ class MonthlyReportPolicy
     {
         return $user->can('reports.create') && ($responsibles === null
             ? $this->preparers->isPreparer($user, $template)
-            : $this->preparers->isPreparerAmong($user, $responsibles));
+            : $this->preparers->isPreparerAmong($user, $responsibles) || $this->preparers->isFiller($user, $template));
     }
 
     /**
@@ -82,9 +84,14 @@ class MonthlyReportPolicy
         return $monthlyReport->status === MonthlyReportStatus::Submitted && $this->isValidator($user, $monthlyReport);
     }
 
+    /**
+     * Only the template's main filler presses Send; the others fill. A
+     * template with no stored main filler lets any preparer send.
+     */
     public function submit(User $user, MonthlyReport $monthlyReport): bool
     {
-        return $this->update($user, $monthlyReport);
+        return $this->update($user, $monthlyReport)
+            && $this->preparers->mayPressSend($user, $this->templateOf($monthlyReport));
     }
 
     public function validate(User $user, MonthlyReport $monthlyReport): bool
@@ -154,11 +161,14 @@ class MonthlyReportPolicy
      */
     private function isPreparerSide(User $user, MonthlyReport $monthlyReport): bool
     {
-        $template = $monthlyReport->relationLoaded('template')
+        return $this->preparers->isPreparer($user, $this->templateOf($monthlyReport));
+    }
+
+    private function templateOf(MonthlyReport $monthlyReport): ReportTemplate
+    {
+        return $monthlyReport->relationLoaded('template')
             ? $monthlyReport->template
             : ReportTemplate::query()->findOrFail($monthlyReport->report_template_id);
-
-        return $this->preparers->isPreparer($user, $template);
     }
 
     /**

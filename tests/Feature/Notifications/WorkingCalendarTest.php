@@ -12,15 +12,26 @@ function calendarDay(string $date): CarbonImmutable
     return CarbonImmutable::parse($date);
 }
 
-test('monday to friday is the default working week', function () {
+/**
+ * The tests below count on a Monday-to-Friday week; the site default is
+ * Sunday to Thursday.
+ */
+function useMondayToFridayWeek(): void
+{
+    app(NotificationSettings::class)->save(['working_days' => [1, 2, 3, 4, 5]]);
+}
+
+test('sunday to thursday is the default working week', function () {
     $calendar = app(WorkingCalendar::class);
 
-    expect($calendar->isWorkingDay(calendarDay('2026-09-25')))->toBeTrue()
+    expect($calendar->isWorkingDay(calendarDay('2026-09-24')))->toBeTrue()
+        ->and($calendar->isWorkingDay(calendarDay('2026-09-25')))->toBeFalse()
         ->and($calendar->isWorkingDay(calendarDay('2026-09-26')))->toBeFalse()
-        ->and($calendar->isWorkingDay(calendarDay('2026-09-27')))->toBeFalse();
+        ->and($calendar->isWorkingDay(calendarDay('2026-09-27')))->toBeTrue();
 });
 
 test('working days between two dates skip the weekend', function () {
+    useMondayToFridayWeek();
     $calendar = app(WorkingCalendar::class);
 
     expect($calendar->workingDaysBetween(calendarDay('2026-09-25'), calendarDay('2026-09-28')))->toBe(1)
@@ -31,6 +42,7 @@ test('working days between two dates skip the weekend', function () {
 });
 
 test('a date on a weekend moves back to the last working day', function () {
+    useMondayToFridayWeek();
     $calendar = app(WorkingCalendar::class);
 
     expect($calendar->lastWorkingDayOnOrBefore(calendarDay('2026-09-27'))->toDateString())->toBe('2026-09-25')
@@ -65,12 +77,13 @@ function projectWorkingOn(mixed $workingDays): Project
 test('a project without its own working days uses the global calendar', function () {
     $calendar = app(WorkingCalendar::class)->forProject(projectWorkingOn(null));
 
-    expect($calendar->isWorkingDay(calendarDay('2026-09-25')))->toBeTrue()
+    expect($calendar->isWorkingDay(calendarDay('2026-09-25')))->toBeFalse()
         ->and($calendar->isWorkingDay(calendarDay('2026-09-26')))->toBeFalse()
-        ->and($calendar->isWorkingDay(calendarDay('2026-09-27')))->toBeFalse();
+        ->and($calendar->isWorkingDay(calendarDay('2026-09-27')))->toBeTrue();
 });
 
 test('a project working sunday to thursday has its own weekend', function () {
+    useMondayToFridayWeek();
     $global = app(WorkingCalendar::class);
     $calendar = $global->forProject(projectWorkingOn([7, 1, 2, 3, 4]));
 
@@ -86,8 +99,8 @@ test('a project working sunday to thursday has its own weekend', function () {
 test('an empty or invalid project week falls back to the global days', function (mixed $workingDays) {
     $calendar = app(WorkingCalendar::class)->forProject(projectWorkingOn($workingDays));
 
-    expect($calendar->isWorkingDay(calendarDay('2026-09-25')))->toBeTrue()
-        ->and($calendar->isWorkingDay(calendarDay('2026-09-27')))->toBeFalse();
+    expect($calendar->isWorkingDay(calendarDay('2026-09-25')))->toBeFalse()
+        ->and($calendar->isWorkingDay(calendarDay('2026-09-27')))->toBeTrue();
 })->with([
     'empty' => [[]],
     'out of range' => [[0, 8]],

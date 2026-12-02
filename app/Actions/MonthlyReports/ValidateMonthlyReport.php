@@ -21,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Validate a submitted report (contracts §13 Workflow, D-07, D-48a): its
  * figures now count. Refused while a MEAL line is neither filled nor marked
- * Not measured. Mirrors move to `approved` and the activity statuses the
+ * Not measured, or while a MEAL question has no answer (the MEAL section). Mirrors move to `approved` and the activity statuses the
  * report confirms are written (slice 4).
  */
 final class ValidateMonthlyReport
@@ -45,6 +45,10 @@ final class ValidateMonthlyReport
 
             if ($pending) {
                 throw ValidationException::withMessages(['lines' => __('monthly_reports.meal_lines_pending')]);
+            }
+
+            if (SaveMonthlyReportAnswers::unansweredMealSlots($locked)->isNotEmpty()) {
+                throw ValidationException::withMessages(['answers' => __('monthly_reports.meal_section_required')]);
             }
 
             $previous = $this->activityStatuses->confirm($locked);

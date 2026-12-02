@@ -9,7 +9,6 @@ use App\Livewire\Concerns\Projects\ArchivesProjects;
 use App\Livewire\Concerns\Projects\ManagesProjectAssignment;
 use App\Livewire\Concerns\Projects\ManagesProjectFiles;
 use App\Livewire\Concerns\Projects\ManagesProjectForm;
-use App\Livewire\Concerns\Projects\ManagesReportTemplate;
 use App\Livewire\Concerns\Projects\ReadsProjectDelivery;
 use App\Livewire\Concerns\Projects\ReadsProjectFunding;
 use App\Livewire\Concerns\Projects\ReadsProjectStory;
@@ -19,6 +18,7 @@ use App\Models\HrEmployee;
 use App\Models\Program;
 use App\Models\Project;
 use App\Models\ProposalLocation;
+use App\Support\Reporting\PlaceBridge;
 use App\Support\Locations\LocationFromSlug;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
@@ -42,7 +42,6 @@ new #[Layout('layouts::desk'), Title('titles.project')] class extends Component 
         ManagesProjectAssignment::refreshFromInbox insteadof ManagesProjectForm;
     }
     use ManagesProjectFiles;
-    use ManagesReportTemplate;
     use ReadsProjectDelivery;
     use ReadsProjectFunding;
     use ReadsProjectStory;
@@ -87,6 +86,12 @@ new #[Layout('layouts::desk'), Title('titles.project')] class extends Component 
             return $this->redirectRoute('projects.show', [$successor, ...request()->query()], navigate: false);
         }
 
+        // The template tab moved to its own page (Task 1.9): an old link follows
+        // the row's place to it, or falls through to the default tab.
+        if ($this->tab === 'template' && ($templateId = $this->templateIdOfRow($row)) !== null) {
+            return $this->redirectRoute('report-templates.show', ['reportTemplate' => $templateId], navigate: false);
+        }
+
         $this->locationId = $row->id;
 
         $assignment = $row->currentOwnerAssignment();
@@ -104,6 +109,19 @@ new #[Layout('layouts::desk'), Title('titles.project')] class extends Component 
         $this->section = $this->resolveSection($row);
 
         return null;
+    }
+
+    /**
+     * The template an old `?tab=template` link opens: the `?template=` id when
+     * it is one of the row's templates, else the row's first. Found by place
+     * and proposal, never through project_id.
+     */
+    private function templateIdOfRow(ProposalLocation $row): ?int
+    {
+        $ids = app(PlaceBridge::class)->templateIdsOfRow($row);
+        $asked = (int) request()->query('template');
+
+        return in_array($asked, $ids, true) ? $asked : ($ids[0] ?? null);
     }
 
     /**
@@ -298,17 +316,13 @@ new #[Layout('layouts::desk'), Title('titles.project')] class extends Component 
             ['key' => 'targets', 'label' => __('common.targets'), 'count' => $this->location->targets_count],
         ];
 
-        if ($this->canViewReportTemplate) {
-            array_splice($tabs, 5, 0, [['key' => 'template', 'label' => __('report_templates.tab.title'), 'count' => (int) $this->reportTemplate?->getAttribute('pending_lines_count') ?: null]]);
-        }
-
         return $tabs;
     }
 
     #[Computed]
     public function deliveryTab(): string
     {
-        return in_array($this->tab, ['tasks', 'targets', ...($this->canViewReportTemplate ? ['template'] : [])], true) ? $this->tab : 'tasks';
+        return in_array($this->tab, ['tasks', 'targets'], true) ? $this->tab : 'tasks';
     }
 };
 ?>
@@ -359,10 +373,6 @@ new #[Layout('layouts::desk'), Title('titles.project')] class extends Component 
     @include('pages.projects._story-chapters')
 
     @include('pages.projects._show-modals')
-
-    @if ($this->canManageReportTemplate)
-        @include('pages.projects._show-template-modals')
-    @endif
 
     <x-ui.confirm-modal
         icon="lock-closed"

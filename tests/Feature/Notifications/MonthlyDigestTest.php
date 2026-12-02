@@ -10,6 +10,7 @@ use App\Models\Program;
 use App\Models\Result;
 use App\Models\User;
 use App\Notifications\Alerts\MonthlyDigestScanner;
+use App\Notifications\Alerts\NotificationSettings;
 use App\Notifications\AppNotification;
 use App\Notifications\MonthlyDigestMail;
 use App\Notifications\NotificationPresenter;
@@ -18,6 +19,12 @@ use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+
+/*
+| These tests count days on a Monday-to-Friday week with a 5 working day
+| report deadline; the site default is now Sunday to Thursday and 3 days.
+*/
+beforeEach(fn () => app(NotificationSettings::class)->save(['working_days' => [1, 2, 3, 4, 5], 'monthly_report_due_working_days' => 5]));
 
 // 2026-11-01 is a Sunday, so Monday 2026-11-02 is November's first working day (Mon–Fri default).
 beforeEach(function () {

@@ -5,6 +5,19 @@ return [
     'review_meeting_suffix' => ' — اجتماع المراجعة :at',
     'system' => 'النظام',
     'report_template_org_wide_targets' => 'المستهدفات على مستوى المنظمة',
+    'template_changes' => [
+        'line_saved' => 'عُدّل بند',
+        'line_retired' => 'أُوقف بند',
+        'question_saved' => 'أُضيف سؤال أو عُدّل',
+        'question_switched_off' => 'أُوقف سؤال',
+        'question_switched_on' => 'شُغّل سؤال',
+        'question_deleted' => 'حُذف سؤال',
+        'beneficiaries_changed' => 'عُدّل جدول المستفيدين',
+        'field_saved' => 'أُضيف حقل إضافي أو عُدّل',
+        'field_moved' => 'نُقل حقل إضافي',
+        'field_removed' => 'حُذف حقل إضافي',
+        'file_types_saved' => 'عُدّلت الملفات الداعمة',
+    ],
     'none' => 'لا شيء',
     'inbox' => 'الإشعارات',
     'bell_label' => '{0} الإشعارات، لا جديد|{1} الإشعارات، إشعار واحد غير مقروء|{2} الإشعارات، إشعاران غير مقروءين|[3,10] الإشعارات، :count إشعارات غير مقروءة|[11,*] الإشعارات، :count إشعارًا غير مقروء',
@@ -971,6 +984,26 @@ return [
             'lines_added' => [
                 'title' => 'مؤشرات جديدة للتقرير',
                 'body' => 'أضاف :actor مؤشرات المقترح «:proposal» إلى قالب تقرير المشروع «:subject»، من :from_month إلى :to_month',
+            ],
+            'changed' => [
+                'title' => 'تغيّر قالب التقرير',
+                'body' => 'غيّر :actor قالب التقرير «:subject»: :change',
+            ],
+            'program_template_applied' => [
+                'title' => 'تحديث قالب التقرير من المكتبة',
+                'body' => 'طبّق :actor تغييرات قالب البرنامج «:program_template» على قالب التقرير «:subject»',
+            ],
+            'change_requested' => [
+                'title' => 'طلب تغيير في قالب تقرير',
+                'body' => 'طلب :actor تغييرًا في قالب التقرير «:subject»: :note',
+            ],
+            'change_decided' => [
+                'title' => 'تم الرد على طلب التغيير',
+                'body' => 'ردّ :actor على طلب التغيير في قالب التقرير «:subject»: :decision',
+            ],
+            'commented' => [
+                'title' => 'تعليق على قالب تقرير',
+                'body' => 'علّق :actor على قالب التقرير «:subject»: :note',
             ],
             'question_added' => 'أضاف :actor سؤالًا سرديًا إلى قالب تقرير المشروع «:subject»',
             'question_changed' => 'عدّل :actor سؤالًا سرديًا في قالب تقرير المشروع «:subject»',

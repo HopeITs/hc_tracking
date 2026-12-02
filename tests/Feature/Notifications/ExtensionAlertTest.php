@@ -11,10 +11,17 @@ use App\Models\UserNotification;
 use App\Notifications\Alerts\DeadlineCatalog;
 use App\Notifications\Alerts\DeadlineItem;
 use App\Notifications\Alerts\DueSoonScanner;
+use App\Notifications\Alerts\NotificationSettings;
 use App\Notifications\QuickActions;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
+
+/*
+| These tests count days on a Monday-to-Friday week with a 5 working day
+| report deadline; the site default is now Sunday to Thursday and 3 days.
+*/
+beforeEach(fn () => app(NotificationSettings::class)->save(['working_days' => [1, 2, 3, 4, 5], 'monthly_report_due_working_days' => 5]));
 
 /*
 | W-33 (D-60): an active proposal whose agreement still has funds, ending

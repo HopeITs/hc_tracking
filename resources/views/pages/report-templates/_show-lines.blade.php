@@ -1,34 +1,18 @@
-{{-- The "Report template" tab (T33 slice 3): lines grouped by proposal, editable and confirmable by MEAL only; then the narrative questions panel (Y-07). --}}
-@php
-    $templateItems = $this->reportTemplateItems;
-    $canManageTemplate = $this->canManageReportTemplate;
-    $selectedCount = count($selectedTemplateLineIds);
-@endphp
+{{--
+    The "Lines" fold of the template page: the lines grouped by proposal, with
+    edit and retire for the MEAL Manager only, then the read-only activity
+    calendar. Ported from the project tab (no project lookups). Expects
+    $template, $templateItems and $canManageTemplate; the confirm bar follows
+    the fold so it stays in reach while the manager picks lines.
+--}}
+<details id="lines" class="group rounded-panel border border-panel-border bg-white shadow-card dark:bg-surface-1 dark:shadow-raised" open wire:ignore.self data-section="lines" data-report-template>
+    <summary class="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 py-3 focus-visible:outline-2 focus-visible:outline-secondary-medium [&::-webkit-details-marker]:hidden">
+        <flux:icon.chevron-right variant="micro" class="size-4 shrink-0 transition-transform group-open:rotate-90 rtl:-scale-x-100" aria-hidden="true" />
+        <span class="text-base font-bold text-secondary-dark dark:text-ink">{{ __('report_templates.show.lines_title') }}</span>
+        <span class="inline-flex min-w-6 items-center justify-center rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-semibold tabular-nums text-secondary-dark dark:bg-surface-2 dark:text-ink">{{ $templateItems['template']['lineCount'] }}</span>
+    </summary>
 
-<div class="flex flex-col gap-4" data-report-template>
-    @if (auth()->user()->can('report-templates.manage'))
-        <x-ui.button tone="ghost" :href="route('report-templates.index', ['focus' => 'placement'])" wire:navigate>{{ __('report_templates.placement_review') }}</x-ui.button>
-    @endif
-    @if ($this->reportTemplateOptions->count() > 1)
-        <x-ui.form-select wire:model.live="selectedReportTemplate" :label="__('report_templates.placement_template')" :value="(string) $this->reportTemplate?->id" data-test="template-selector">
-            @foreach ($this->reportTemplateOptions as $option)
-                <option value="{{ $option->id }}">{{ __('report_templates.placement_template_label', ['id' => $option->id, 'proposals' => $option->proposals->pluck('name')->implode(' · ')]) }}</option>
-            @endforeach
-        </x-ui.form-select>
-    @endif
-    @if ($templateItems !== null)
-        <x-ui.panel :title="__('report_templates.tab.title')" :subtitle="__('report_templates.tab.subtitle')" :count="$templateItems['template']['lineCount']">
-            <x-slot:toolbar>
-                <div class="flex flex-wrap items-center gap-2">
-                    <span class="type-meta text-secondary-medium dark:text-ink-muted">{{ __('report_templates.tab.template_status') }}</span>
-                    <x-ui.enum-badge :case="$templateItems['template']['status']" data-test="template-status" />
-                    @if ($canManageTemplate && $templateItems['template']['confirmableCount'] > 0)
-                        <x-ui.button tone="ghost" size="sm" icon="check-circle" wire:click="selectAllPendingTemplateLines" wire:target="selectAllPendingTemplateLines" wire:loading.attr="disabled" data-test="template-select-all">{{ __('report_templates.tab.select_all') }}</x-ui.button>
-                        <span class="type-meta tabular-nums text-secondary-medium dark:text-ink-muted" aria-live="polite">{{ trans_choice('report_templates.tab.selected_count', $selectedCount, ['count' => $selectedCount]) }}</span>
-                        <x-ui.button tone="primary" size="sm" icon="check" wire:click="askConfirmReportTemplate" wire:target="askConfirmReportTemplate" wire:loading.attr="disabled" :disabled="$selectedCount === 0" data-test="template-confirm-button">{{ __('report_templates.tab.confirm_selected') }}</x-ui.button>
-                    @endif
-                </div>
-            </x-slot:toolbar>
+    <div class="flex flex-col gap-4 border-t border-panel-border pb-4">
             @if ($templateItems['notReportedTargets'] !== [])
                 <div class="flex flex-col gap-1 p-4 text-sm" data-not-reported-targets>
                     <h3 class="font-semibold">{{ __('report_templates.placement_not_reported') }}</h3>
@@ -37,32 +21,11 @@
                     @endforeach
                 </div>
             @endif
-            @if ($templateItems['template']['proposals'] !== [])
-                <p class="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm text-secondary-medium dark:text-ink-muted" data-test="template-proposals">
-                    <span class="font-semibold">{{ __('report_templates.tab.proposals') }}</span>
-                    @foreach ($templateItems['template']['proposals'] as $proposal)
-                        <span dir="auto">{{ $proposal['name'] }}</span>
-                    @endforeach
-                </p>
-            @endif
-
-            @if ($this->awaitingMonthlyReports)
-                <p role="status" class="px-4 py-2.5 text-sm text-secondary-medium dark:text-ink-muted" data-monthly-reports-preparing>
-                    {{ __('report_templates.tab.preparing_monthly_reports') }}
-                </p>
-            @endif
-
-            @unless ($canManageTemplate)
-                <p class="flex items-start gap-2 border-b border-secondary-soft px-4 py-2.5 text-sm text-secondary-medium dark:border-line dark:text-ink-muted" data-test="template-read-only">
-                    <flux:icon name="lock-closed" variant="micro" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-                    <span>{{ __('report_templates.tab.read_only') }}</span>
-                </p>
-            @endunless
 
             @if ($templateItems['groups'] === [])
                 <x-ui.empty-state icon="clipboard-document-list" :heading="__('report_templates.tab.empty_heading')" :body="__('report_templates.tab.empty_body')" />
             @else
-                <div class="flex flex-col gap-5 p-3.5 @6xl/detail:p-5">
+                <div class="flex flex-col gap-5 p-3.5 lg:p-5">
                     @foreach ($templateItems['groups'] as $group)
                         <section class="flex flex-col gap-2" wire:key="template-group-{{ $group['key'] }}" aria-labelledby="template-group-{{ $group['key'] }}">
                             <h3 id="template-group-{{ $group['key'] }}" class="flex flex-wrap items-baseline gap-2 text-sm font-bold text-secondary-dark dark:text-ink">
@@ -82,7 +45,6 @@
                                         <th class="text-end!">{{ __('report_templates.tab.col_target') }}</th>
                                         <th>{{ __('report_templates.tab.col_schedule') }}</th>
                                         <th>{{ __('report_templates.tab.col_entered_by') }}</th>
-                                        <th>{{ __('report_templates.tab.col_evidence') }}</th>
                                         <th>{{ __('report_templates.tab.col_window') }}</th>
                                         <th>{{ __('report_templates.tab.col_status') }}</th>
                                         @if ($canManageTemplate)
@@ -114,19 +76,19 @@
                                                 @if ($line['unlinked'] || $line['needsMonths'] || $line['missingFixedDenominator'])
                                                     <span class="mt-1 flex flex-wrap gap-1">
                                                         @if ($line['unlinked'])
-                                                            <span class="inline-flex items-center gap-1 rounded-full bg-status-critical-soft px-2 py-0.5 text-[11px] font-bold text-status-critical" data-template-flag="unlinked-{{ $line['id'] }}">
+                                                            <span class="inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-bold text-status-critical dark:bg-surface-2" data-template-flag="unlinked-{{ $line['id'] }}">
                                                                 <flux:icon name="link-slash" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
                                                                 {{ __('report_templates.link_library_first') }}
                                                             </span>
                                                         @endif
                                                         @if ($line['needsMonths'])
-                                                            <span class="inline-flex items-center gap-1 rounded-full bg-status-warn-soft px-2 py-0.5 text-[11px] font-bold text-status-warn" data-template-flag="months-{{ $line['id'] }}">
+                                                            <span class="inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-bold text-status-critical dark:bg-surface-2" data-template-flag="months-{{ $line['id'] }}">
                                                                 <flux:icon name="calendar" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
                                                                 {{ __('report_templates.choose_measurement_months') }}
                                                             </span>
                                                         @endif
                                                         @if ($line['missingFixedDenominator'])
-                                                            <span class="inline-flex items-center gap-1 rounded-full bg-status-warn-soft px-2 py-0.5 text-[11px] font-bold text-status-warn" data-template-flag="denominator-{{ $line['id'] }}">
+                                                            <span class="inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-bold text-status-critical dark:bg-surface-2" data-template-flag="denominator-{{ $line['id'] }}">
                                                                 <flux:icon name="exclamation-circle" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
                                                                 {{ __('report_templates.missing_fixed_denominator') }}
                                                             </span>
@@ -139,18 +101,15 @@
                                             </x-ui.data-table.cell>
                                             <x-ui.data-table.cell :label="__('report_templates.tab.col_schedule')">{{ $line['scheduleLabel'] }}</x-ui.data-table.cell>
                                             <x-ui.data-table.cell :label="__('report_templates.tab.col_entered_by')">{{ $line['enteredBy']->label() }}</x-ui.data-table.cell>
-                                            <x-ui.data-table.cell :label="__('report_templates.tab.col_evidence')">
-                                                @if ($line['evidence'] === [])
-                                                    <span class="text-secondary-medium dark:text-ink-muted">{{ __('report_templates.tab.no_evidence') }}</span>
-                                                @else
-                                                    {{ implode(__('report_templates.tab.list_separator'), $line['evidence']) }}
-                                                @endif
-                                            </x-ui.data-table.cell>
                                             <x-ui.data-table.cell :label="__('report_templates.tab.col_window')">
                                                 <span class="whitespace-nowrap">{{ $line['window'] }}</span>
                                             </x-ui.data-table.cell>
                                             <x-ui.data-table.cell :label="__('report_templates.tab.col_status')">
-                                                <x-ui.enum-badge :case="$line['status']" />
+                                                <span @class([
+                                                    'inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold',
+                                                    'bg-secondary-soft text-status-critical dark:bg-surface-2' => $line['status'] === \App\Enums\ReportTemplateLineStatus::Pending,
+                                                    'bg-secondary-soft text-secondary-dark dark:bg-surface-2 dark:text-ink' => $line['status'] !== \App\Enums\ReportTemplateLineStatus::Pending,
+                                                ]) data-line-status="{{ $line['status']->value }}">{{ $line['status']->label() }}</span>
                                             </x-ui.data-table.cell>
                                             @if ($canManageTemplate)
                                                 <x-ui.data-table.cell>
@@ -198,7 +157,7 @@
                                                 @if ($target['code'] !== null)
                                                     <span class="type-meta text-secondary-medium dark:text-ink-muted" dir="ltr">{{ $target['code'] }}</span>
                                                 @endif
-                                                <span class="inline-flex items-center gap-1 rounded-full bg-status-critical-soft px-2 py-0.5 text-[11px] font-bold text-status-critical">
+                                                <span class="inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-bold text-status-critical dark:bg-surface-2">
                                                     <flux:icon name="link-slash" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
                                                     {{ __('report_templates.link_library_first') }}
                                                 </span>
@@ -211,16 +170,16 @@
                     @endforeach
                 </div>
             @endif
-        </x-ui.panel>
+    </div>
 
-        @php
-            $calendar = $this->templateCalendar;
-            $calendarHasActivities = collect($calendar['groups'])->contains(fn (array $group): bool => $group['rows'] !== []);
-            $calendarEditUrl = collect($calendar['groups'])->pluck('editUrl')->filter()->first();
-            $calendarScope = $this->reportTemplate->city_wide ? 'adjusted_field' : 'adjusted_center';
-        @endphp
+    @php
+        $calendar = $this->templateCalendar;
+        $calendarHasActivities = collect($calendar['groups'])->contains(fn (array $group): bool => $group['rows'] !== []);
+        $calendarEditUrl = collect($calendar['groups'])->pluck('editUrl')->filter()->first();
+        $calendarScope = $template->city_wide ? 'adjusted_field' : 'adjusted_center';
+    @endphp
 
-        <x-ui.panel :title="__('report_templates.calendar.title')" :subtitle="__('report_templates.calendar.subtitle')" data-activity-calendar>
+        <x-ui.panel class="mx-4" :title="__('report_templates.calendar.title')" :subtitle="__('report_templates.calendar.subtitle')" data-activity-calendar>
             @if (! $calendarHasActivities)
                 <p class="px-4 py-3 text-sm text-secondary-medium dark:text-ink-muted" data-calendar-empty>
                     {{ __('report_templates.calendar.empty') }}
@@ -265,7 +224,7 @@
                                             <span dir="auto">{{ $row['statement'] }}</span>
                                             @if ($row['adjusted'])
                                                 <span class="mt-1 flex">
-                                                    <span class="inline-flex items-center gap-1 rounded-full bg-status-warn-soft px-2 py-0.5 text-[11px] font-bold text-status-warn" data-calendar-adjusted="{{ $row['id'] }}">
+                                                    <span class="inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-bold text-secondary-dark dark:bg-surface-2 dark:text-ink" data-calendar-adjusted="{{ $row['id'] }}">
                                                         <flux:icon name="adjustments-horizontal" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
                                                         {{ __('report_templates.calendar.'.$calendarScope) }}
                                                     </span>
@@ -296,7 +255,17 @@
                 </div>
             @endif
         </x-ui.panel>
+</details>
 
-        @include('pages.projects._show-template-questions')
-    @endif
-</div>
+@if ($canManageTemplate && $templateItems['template']['pendingCount'] > 0)
+    <div class="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-panel-border bg-white px-4 py-3 shadow-card dark:bg-surface-1 dark:shadow-raised" data-test="template-confirm-bar">
+        <div class="flex flex-wrap items-center gap-3">
+            <span class="text-sm font-bold text-secondary-dark dark:text-ink">{{ __('report_templates.show.confirm_bar_label') }}</span>
+            @if ($templateItems['template']['confirmableCount'] > 0)
+                <x-ui.button tone="ghost" size="sm" icon="check-circle" wire:click="selectAllPendingTemplateLines" wire:target="selectAllPendingTemplateLines" wire:loading.attr="disabled" data-test="template-select-all">{{ __('report_templates.tab.select_all') }}</x-ui.button>
+            @endif
+            <span class="type-meta tabular-nums text-secondary-medium dark:text-ink-muted" aria-live="polite">{{ trans_choice('report_templates.tab.selected_count', $selectedCount, ['count' => $selectedCount]) }}</span>
+        </div>
+        <x-ui.button tone="primary" size="sm" icon="check" wire:click="askConfirmReportTemplate" wire:target="askConfirmReportTemplate" wire:loading.attr="disabled" :disabled="$selectedCount === 0" data-test="template-confirm-button">{{ __('report_templates.tab.confirm_selected') }}</x-ui.button>
+    </div>
+@endif

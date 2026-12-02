@@ -39,6 +39,7 @@ use App\Support\Desk\Destinations;
 use App\Support\Desk\PageCards;
 use App\Support\Desk\Panels;
 use App\Support\Desk\Shortcuts;
+use App\Support\MonthlyReportPreparers;
 use App\Support\Reporting\ActiveReports;
 use App\Support\RouteSlugs;
 use App\Support\SupervisionMap;
@@ -79,6 +80,7 @@ class AppServiceProvider extends ServiceProvider
         $this->app->scoped(RouteSlugs::class);
         $this->app->scoped(ApprovalFollowUp::class);
         $this->app->scoped(SupervisionMap::class);
+        $this->app->scoped(MonthlyReportPreparers::class);
         // The Desk's catalogues are asked many times per page (sidebar, Ask, cards, tabs, drops): built once per request.
         $this->app->scoped(Destinations::class);
         $this->app->scoped(Panels::class);

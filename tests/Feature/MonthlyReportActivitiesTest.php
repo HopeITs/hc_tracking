@@ -372,6 +372,7 @@ it('blocks submit while a completed activity has no evidence', function () {
     $report = mraReport('2026-12-01');
     mraSave($report, [['result_id' => $activity->id, 'status' => 'completed', 'completed_on' => '2026-12-20']]);
 
+    fillBeneficiaries($report);
     $errors = mraErrors(fn () => app(SubmitMonthlyReport::class)->handle($report->fresh(), MonthlyReportStatus::Draft));
 
     expect($errors['activities'])->toBe([__('monthly_reports.activity_evidence_required')]);

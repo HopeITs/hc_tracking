@@ -2,10 +2,12 @@
 @php
     $submitBlocker = $this->submitBlocker;
     $validateBlocked = $this->pendingMealLines > 0;
-    $saveTargets = 'figures,activityEntries,answers,saveFile,deleteFile';
+    $saveTargets = 'figures,activityEntries,answers,beneficiaries,fieldValues,riskHappened,updatesRisks,saveFile,deleteFile';
+    // A helper who fills but may not press Send is told who does (Task 2.5).
+    $sendNoteName = $abilities['update'] && ! $abilities['submit'] ? app(\App\Support\MonthlyReportPreparers::class)->mainFiller($report->template)?->name : null;
 @endphp
 
-@if ($abilities['submit'] || $abilities['validate'])
+@if ($abilities['submit'] || $abilities['validate'] || $sendNoteName !== null)
     <div class="sticky bottom-0 z-10 flex flex-wrap items-center justify-between gap-3 border-t border-secondary-soft bg-white/95 py-3 backdrop-blur dark:border-line dark:bg-surface-0/95">
         {{-- The save state only means something to someone who can change the page: the preparer, or a validator with MEAL lines to fill. A validator reading a locked report saw "Saved" for work they never did. --}}
         @if ($abilities['submit'] || $isEditable)
@@ -25,6 +27,13 @@
         @endif
 
         <div class="flex flex-wrap items-center justify-end gap-3">
+            @if ($sendNoteName !== null)
+                <p class="flex items-center gap-1.5 text-sm text-secondary-medium dark:text-ink-muted" data-send-note>
+                    <flux:icon.lock-closed variant="micro" class="size-3.5 shrink-0" aria-hidden="true" />
+                    {{ __('monthly_reports.only_main_filler_sends', ['name' => $sendNoteName]) }}
+                </p>
+            @endif
+
             @if ($abilities['submit'])
                 @if ($submitBlocker !== null)
                     <p class="flex items-center gap-1.5 text-sm text-secondary-medium dark:text-ink-muted" data-submit-blocked>

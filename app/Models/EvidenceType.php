@@ -86,14 +86,17 @@ class EvidenceType extends Model
 
     /**
      * Whether anything refers to this type, so it can only be deactivated:
-     * a report template line requiring it, or a monthly report file typed
-     * with it. The restricting foreign keys stay the backstop
+     * a report template line requiring it, a monthly report file typed with
+     * it, or a report template or program template asking for it as a
+     * supporting file. The restricting foreign keys stay the backstop
      * DeleteEvidenceType catches.
      */
     public function isInUse(): bool
     {
         return DB::table('report_template_line_evidence_types')->where('evidence_type_id', $this->getKey())->exists()
-            || DB::table('monthly_report_files')->where('evidence_type_id', $this->getKey())->exists();
+            || DB::table('monthly_report_files')->where('evidence_type_id', $this->getKey())->exists()
+            || DB::table('evidence_type_report_template')->where('evidence_type_id', $this->getKey())->exists()
+            || DB::table('evidence_type_program_template')->where('evidence_type_id', $this->getKey())->exists();
     }
 
     /**

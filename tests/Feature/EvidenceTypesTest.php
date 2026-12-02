@@ -7,6 +7,8 @@ use App\Actions\EvidenceTypes\ReactivateEvidenceType;
 use App\Actions\EvidenceTypes\SaveEvidenceType;
 use App\Models\EvidenceType;
 use App\Models\MonthlyReportFile;
+use App\Models\ProgramTemplate;
+use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Support\DefaultEvidenceTypes;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -287,6 +289,19 @@ describe('a type only an uploaded file uses', function () {
         Livewire::actingAs(userWithRole('MEAL'))->test('pages::admin.evidence-types')
             ->call('confirmDelete', $evidenceType->id)
             ->assertSet('deletingEvidenceTypeInUse', true);
+    });
+});
+
+describe('a type only a template asks for as a supporting file', function () {
+    it('counts as in use for a report template and for a program template', function () {
+        $forReport = EvidenceType::factory()->create();
+        $forProgram = EvidenceType::factory()->create();
+        ReportTemplate::factory()->create()->requiredFileTypes()->attach($forReport->id);
+        ProgramTemplate::factory()->create()->requiredFileTypes()->attach($forProgram->id);
+
+        expect($forReport->isInUse())->toBeTrue()
+            ->and($forProgram->isInUse())->toBeTrue()
+            ->and(EvidenceType::factory()->create()->isInUse())->toBeFalse();
     });
 });
 

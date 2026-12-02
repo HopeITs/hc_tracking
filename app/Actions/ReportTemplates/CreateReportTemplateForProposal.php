@@ -6,12 +6,14 @@ namespace App\Actions\ReportTemplates;
 
 use App\Enums\TemplatePlacementStatus;
 use App\Models\Program;
+use App\Models\ProgramTemplate;
 use App\Models\Proposal;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplatePlacement;
 use App\Support\Reporting\PlaceBridge;
 use App\Support\Reporting\ReportPlace;
 use App\Support\ReportTemplatePrefiller;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
@@ -21,14 +23,21 @@ final class CreateReportTemplateForProposal
 {
     public function __construct(private ReportTemplatePrefiller $prefiller, private PlaceBridge $places) {}
 
-    public function handle(Proposal $proposal, ReportPlace $place, string $expectedStatus = 'pending'): ReportTemplate
+    /**
+     * `$from` seeds the questions and who enters the lines; `$planIndicatorIds`
+     * narrows the lines (all the place's lines when null).
+     *
+     * @param  list<int>|null  $planIndicatorIds
+     */
+    public function handle(Proposal $proposal, ReportPlace $place, string $expectedStatus = 'pending', ?ProgramTemplate $from = null, ?array $planIndicatorIds = null): ReportTemplate
     {
         Gate::authorize('report-templates.manage');
 
-        return DB::transaction(function () use ($proposal, $place, $expectedStatus): ReportTemplate {
+        return DB::transaction(function () use ($proposal, $place, $expectedStatus, $from, $planIndicatorIds): ReportTemplate {
             Program::query()->whereKey($place->programId)->lockForUpdate()->firstOrFail();
             $proposal = Proposal::query()->whereKey($proposal->id)->lockForUpdate()->firstOrFail();
-            $placement = ReportTemplatePlacement::query()->where('proposal_id', $proposal->id)->atPlace($place)->lockForUpdate()->firstOrFail();
+            $placement = $this->prefiller->lockedPlacementForDecision($proposal, $place)
+                ?? throw (new ModelNotFoundException)->setModel(ReportTemplatePlacement::class);
             Gate::authorize('manage', $placement);
 
             if ($placement->status !== TemplatePlacementStatus::Pending || $expectedStatus !== 'pending') {
@@ -39,7 +48,11 @@ final class CreateReportTemplateForProposal
                 throw ValidationException::withMessages(['placement' => __('report_templates.placement_wrong_place')]);
             }
 
-            $template = $this->prefiller->createForPlacement($proposal, $place);
+            if ($from !== null && $from->program_id !== $place->programId) {
+                throw ValidationException::withMessages(['programTemplateId' => __('report_templates.start_wrong_program_template')]);
+            }
+
+            $template = $this->prefiller->createForPlacement($proposal, $place, $from, $planIndicatorIds);
             $placement->forceFill(['status' => TemplatePlacementStatus::Created, 'report_template_id' => $template->id, 'decided_at' => now(), 'decided_by' => Auth::id()])->save();
 
             return $template;

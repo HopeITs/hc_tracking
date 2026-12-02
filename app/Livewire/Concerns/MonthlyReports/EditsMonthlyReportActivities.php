@@ -8,7 +8,6 @@ use App\Actions\MonthlyReports\SaveMonthlyReportActivities;
 use App\Actions\MonthlyReports\SaveMonthlyReportAnswers;
 use App\Enums\MonthlyReportStatus;
 use App\Models\MonthlyReport;
-use App\Models\MonthlyReportAnswer;
 use Flux\Flux;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -95,23 +94,28 @@ trait EditsMonthlyReportActivities
      */
     public function updatedAnswers(mixed $value, ?string $key = null): void
     {
-        $questionIds = $key === null ? array_keys($this->answers) : [explode('.', $key)[0]];
+        $slotKeys = $key === null ? array_keys($this->answers) : [explode('.', $key)[0]];
 
-        foreach ($questionIds as $questionId) {
-            $this->saveAnswer((int) $questionId);
+        foreach ($slotKeys as $slotKey) {
+            $this->saveAnswer((string) $slotKey);
         }
     }
 
-    protected function saveAnswer(int $questionId): void
+    /**
+     * Save one answer by its slot key: the question id, with `-{proposal id}`
+     * for a quarter-end question (SaveMonthlyReportAnswers::slotKey()).
+     */
+    protected function saveAnswer(string $slotKey): void
     {
-        $this->forgetErrorsUnder('answers.'.$questionId);
+        $this->forgetErrorsUnder('answers.'.$slotKey);
+        [$questionId, $proposalId] = SaveMonthlyReportAnswers::parseSlotKey($slotKey);
 
         try {
             app(SaveMonthlyReportAnswers::class)->handle($this->report, $this->renderedStatus(), [
-                ['question_id' => $questionId, 'answer' => self::filledText($this->answers[$questionId] ?? null)],
+                ['question_id' => $questionId, 'proposal_id' => $proposalId, 'answer' => self::filledText($this->answers[$slotKey] ?? null)],
             ]);
         } catch (ValidationException $exception) {
-            $this->showNarrativeErrors($exception->errors(), 'answers.0.answer', 'answers.'.$questionId);
+            $this->showNarrativeErrors($exception->errors(), 'answers.0.answer', 'answers.'.$slotKey);
 
             return;
         } catch (AuthorizationException) {
@@ -119,7 +123,7 @@ trait EditsMonthlyReportActivities
 
             return;
         } catch (ModelNotFoundException) {
-            unset($this->answers[$questionId]);
+            unset($this->answers[$slotKey]);
 
             return;
         }
@@ -145,13 +149,12 @@ trait EditsMonthlyReportActivities
             ];
         }
 
-        $stored = $this->report->answers->keyBy('report_template_question_id');
         $this->answers = [];
 
-        foreach ($this->questions as $question) {
-            /** @var MonthlyReportAnswer|null $answer */
-            $answer = $stored->get($question->id);
-            $this->answers[$question->id] = $answer->answer ?? '';
+        foreach ($this->narrativeBlocks as $block) {
+            if ($block['editable']) {
+                $this->answers[$block['key']] = $block['answer'] ?? '';
+            }
         }
     }
 

@@ -161,6 +161,7 @@ trait BuildsMatrixActivities
             ->whereRaw("({$end}) >= ?", [$from->toDateString()])
             ->when($filter->proposalId !== null, fn ($query) => $query->where('pp.id', $filter->proposalId))
             ->when($filter->donorId !== null, fn ($query) => $query->where('pp.donor_id', $filter->donorId))
+            ->when($filter->programIds !== null, fn ($query) => $query->whereIn('proposal_locations.program_id', $filter->programIds))
             ->when($filter->cityId !== null, fn ($query) => $query->where('proposal_locations.city_id', $filter->cityId))
             ->when($filter->programId !== null, fn ($query) => $query->where('proposal_locations.program_id', $filter->programId))
             ->when($filter->centerId !== null, fn ($query) => $query->whereHas('centers', fn ($centers) => $centers->where('center_id', $filter->centerId)))

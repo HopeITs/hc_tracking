@@ -86,3 +86,9 @@ Done for the W-09 risk library on 4 Nov 2026: `2026_11_04_103125_seed_risk_libra
 
 ## Program risks live in the risks table; risk library starts empty
 Program risk = risks.program_id set, proposal_id null. Proposal logframe risk = proposal_id set, proposal_location_id null; copied ones carry copied_from_id (nullOnDelete). Migration 2026_11_25_164539_empty_risk_library nulls risks.library_risk_id and deletes all risk_library rows; DefaultRiskLibrary::all() is [] so ensure() adds nothing and seeders leave the library empty (it fills from titles MEAL types). Monthly answers: monthly_report_risks (unique report+risk) plus monthly_reports.updates_risks.
+
+## A Default* ensure() reused by an early seed migration must not write later columns
+A `Default*` list runs from an old seed migration on `migrate:fresh`, before later migrations add columns. A column added later (e.g. `narrative_questions.answered_by`) is written by `ensure()` only behind `Schema::hasColumn(...)`; rows that need it are left to a second data migration that runs after the column exists. Tests skip the seed migration (`runningUnitTests()`), so only `APP_ENV=local migrate:fresh` on a throwaway DB catches this.
+
+## Stored generated slot columns with cascading FKs are MariaDB-only
+monthly_report_answers.slot_proposal_id (and any similar `storedAs('COALESCE(fk, 0)')` slot column) is a stored generated column whose base column carries a cascadeOnDelete foreign key. MariaDB accepts this; MySQL 8 rejects it (error 3104). Keep the app on MariaDB, or rework these as a plain column filled by the app before any MySQL move. Also: when a new unique index starts with an FK column, MariaDB drops that FK's own index, so down() must re-add a plain index on the FK column before dropping the unique (error 1553).

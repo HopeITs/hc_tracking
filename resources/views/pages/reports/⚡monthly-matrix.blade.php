@@ -305,6 +305,14 @@ new #[Layout('layouts::desk'), Title('titles.monthly_matrix')] class extends Com
                     <span wire:loading.remove wire:target="exportCsv">{{ __('reports.matrix.export_csv') }}</span>
                     <span wire:loading wire:target="exportCsv">{{ __('reports.matrix.exporting') }}</span>
                 </x-ui.button>
+                <x-ui.button tone="action" icon="table-cells" wire:click="exportExcel" wire:loading.attr="disabled" wire:target="exportExcel" data-test="export-excel">
+                    <span wire:loading.remove wire:target="exportExcel">{{ __('reports.matrix.export_excel') }}</span>
+                    <span wire:loading wire:target="exportExcel">{{ __('reports.matrix.exporting') }}</span>
+                </x-ui.button>
+                <x-ui.button tone="action" icon="document-text" wire:click="exportPdf" wire:loading.attr="disabled" wire:target="exportPdf" data-test="export-pdf">
+                    <span wire:loading.remove wire:target="exportPdf">{{ __('reports.matrix.export_pdf') }}</span>
+                    <span wire:loading wire:target="exportPdf">{{ __('reports.matrix.exporting') }}</span>
+                </x-ui.button>
             </span>
         </x-slot:actions>
 
@@ -328,7 +336,9 @@ new #[Layout('layouts::desk'), Title('titles.monthly_matrix')] class extends Com
         @include('pages.reports._monthly-matrix-empty', ['emptyIcon' => 'table-cells', 'emptyHeading' => __('reports.matrix.no_matching_indicators')])
     @else
         @include('pages.reports._monthly-matrix-summary')
+        @include('pages.reports._monthly-matrix-beneficiaries')
         @include('pages.reports._monthly-matrix-toolbar')
         @include('pages.reports._monthly-matrix-cards')
+        <p class="mm-pooled-note" data-matrix-pooled-note>{{ __('reports.matrix.pooled_note') }}</p>
     @endif
 </x-desk.register>

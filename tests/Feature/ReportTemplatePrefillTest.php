@@ -24,6 +24,7 @@ use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\Result;
 use App\Models\UserNotification;
+use App\Support\MealCoverage;
 use App\Support\Reporting\PlaceBridge;
 use App\Support\ReportTemplatePrefiller;
 use Illuminate\Support\Facades\DB;
@@ -275,7 +276,7 @@ test('the responsible MEAL officer and the MEAL Manager are told once, only when
     $manager = userWithRole('MEAL', $managerId);
     $officerId = insertHrEmployee(firstNameEn: 'Omar');
     $officer = userWithRole('MEAL', $officerId);
-    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forProject($this->centerA->id)->create(['employee_id' => $officerId]));
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity(MealCoverage::cityIdOf($this->centerA))->create(['employee_id' => $officerId]));
     prefillTarget($this->proposal, $this->output, $this->centerA);
 
     approveForPrefill($this->proposal);
@@ -285,7 +286,8 @@ test('the responsible MEAL officer and the MEAL Manager are told once, only when
         ->filter(fn (UserNotification $row): bool => $row->data['key'] === 'notifications.events.report_template.pending');
 
     expect($pendingFor($officer)->sole()->data['count'])->toBe(1)
-        ->and($pendingFor($officer)->sole()->subject_id)->toBe($this->centerA->id)
+        ->and($pendingFor($officer)->sole()->subject_type)->toBe('report_template')
+        ->and($pendingFor($officer)->sole()->subject_id)->toBe(ReportTemplate::query()->sole()->id)
         ->and($pendingFor($manager)->sole()->data['count'])->toBe(1);
 });
 

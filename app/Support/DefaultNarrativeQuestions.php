@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Enums\NarrativeQuestionFrequency;
+use App\Enums\QuestionResponder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * The starting narrative question bank (T33), and the one idempotent rule
@@ -23,7 +25,7 @@ final class DefaultNarrativeQuestions
     /**
      * In page order: the monthly questions, then the quarter-end ones.
      *
-     * @return list<array{text_ar: string, text_en: string, frequency: string}>
+     * @return list<array{text_ar: string, text_en: string, frequency: string, answered_by?: string}>
      */
     public static function all(): array
     {
@@ -35,6 +37,8 @@ final class DefaultNarrativeQuestions
             ['text_ar' => 'ما التحديات التي واجهتموها هذا الشهر، وكيف تعاملتم معها؟', 'text_en' => 'What challenges did you face this month, and how did you handle them?', 'frequency' => $monthly],
             ['text_ar' => 'هل حدثت تغييرات على الخطة أو انحرافات عنها؟ وما أسبابها؟', 'text_en' => 'Were there any changes to the plan or deviations from it? Why?', 'frequency' => $monthly],
             ['text_ar' => 'ما خطة العمل للشهر القادم؟', 'text_en' => 'What is the work plan for next month?', 'frequency' => $monthly],
+            ['text_ar' => 'الأنشطة المنفذة خلال هذا الشهر', 'text_en' => 'Activities implemented this month', 'frequency' => $monthly, 'answered_by' => QuestionResponder::Center->value],
+            ['text_ar' => 'المساءلة والتغذية الراجعة', 'text_en' => 'Accountability and feedback', 'frequency' => $monthly, 'answered_by' => QuestionResponder::Meal->value],
             ['text_ar' => 'ما مدى التقدم نحو نتائج المشروع خلال هذا الربع، وما الدروس المستفادة؟', 'text_en' => 'What progress did the project make towards its results this quarter, and what lessons were learned?', 'frequency' => $quarterEnd],
             ['text_ar' => 'شاركونا قصة نجاح أو دراسة حالة لأحد المستفيدين.', 'text_en' => 'Share a beneficiary success story or case study.', 'frequency' => $quarterEnd],
         ];
@@ -54,8 +58,13 @@ final class DefaultNarrativeQuestions
             $positions = $existing->groupBy('frequency')->map(fn ($questions): int => (int) $questions->max('sort_order'))->all();
             $now = now();
             $inserted = 0;
+            $hasResponder = Schema::hasColumn('narrative_questions', 'answered_by');
 
             foreach (self::all() as $default) {
+                if (! $hasResponder && isset($default['answered_by'])) {
+                    continue;
+                }
+
                 if (in_array($default['text_ar'], $texts, true) || in_array($default['text_en'], $texts, true)) {
                     continue;
                 }
@@ -63,6 +72,7 @@ final class DefaultNarrativeQuestions
                 $positions[$default['frequency']] = ($positions[$default['frequency']] ?? 0) + 1;
 
                 DB::table('narrative_questions')->insert([
+                    ...($hasResponder ? ['answered_by' => QuestionResponder::Center->value] : []),
                     ...$default,
                     'is_active' => true,
                     'sort_order' => $positions[$default['frequency']],
