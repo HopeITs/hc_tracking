@@ -49,6 +49,16 @@ new #[Layout('layouts::desk'), Title('titles.accounts')] class extends Component
      * Everything here arrives from the URL. Normalise on the way in, so a
      * hand-typed value never leaves a filter applied with no control showing it.
      */
+    /**
+     * Opens on five accounts, like the agreements and transfers registers.
+     *
+     * @return list<string>
+     */
+    protected function registerPageSizes(): array
+    {
+        return ['5', '25', '50', '100'];
+    }
+
     public function mount(): void
     {
         $this->normaliseFilters();
@@ -148,12 +158,31 @@ new #[Layout('layouts::desk'), Title('titles.accounts')] class extends Component
     ];
 @endphp
 
-<x-desk.register class="admin-directory @container/directory" heading-id="account-directory-heading" :title="__('common.accounts')" :count="$total">
+<x-desk.register
+    class="admin-directory @container/directory"
+    heading-id="account-directory-heading"
+    :title="__('common.accounts')"
+    :count="$total"
+    :view="$this->view"
+    :views="[
+        'table' => ['icon' => 'table', 'label' => __('desk.register.table')],
+        'overview' => ['icon' => 'chart', 'label' => __('finance_tables.view_overview')],
+    ]"
+>
     @if ($this->hasAnyAccount)
         <x-slot:search>
             <x-desk.register-search :label="__('accounts.search_accounts')" :placeholder="__('accounts.account_name')" wire:model.live.debounce.400ms="search" data-test="account-search" />
         </x-slot:search>
     @endif
+
+    {{-- Always passed, so the split layout holds for readers who cannot open an account too. --}}
+    <x-slot:primary>
+        @can('accounts.create')
+            <x-ui.button tone="primary" icon="plus" class="page-action page-action-primary" wire:click="openCreateModal" data-test="create-account-button" data-quick-create>
+                {{ __('accounts.open_account') }}
+            </x-ui.button>
+        @endcan
+    </x-slot:primary>
 
         <x-slot:actions>
             <div class="flex flex-wrap items-center justify-end gap-2">
@@ -180,27 +209,12 @@ new #[Layout('layouts::desk'), Title('titles.accounts')] class extends Component
                     </x-funding.filters>
                 @endif
 
-                <x-ui.view-toggle
-                    :label="__('finance_tables.view_label')"
-                    wire-model="view"
-                    :active="$this->view"
-                    :options="[
-                        ['key' => 'table', 'label' => __('finance_tables.view_table'), 'icon' => 'table-cells'],
-                        ['key' => 'overview', 'label' => __('finance_tables.view_overview'), 'icon' => 'chart-bar'],
-                    ]"
-                />
-
                 @if ($this->hasAnyAccount)
                     <x-ui.button tone="action" icon="arrow-down-tray" wire:click="exportCsv" wire:loading.attr="disabled" wire:target="exportCsv" data-test="export-csv">
                         {{ __('finance_tables.export_csv') }}
                     </x-ui.button>
                 @endif
 
-                @can('accounts.create')
-                    <x-ui.button tone="primary" icon="plus" class="page-action page-action-primary" wire:click="openCreateModal" data-test="create-account-button" data-quick-create>
-                        {{ __('accounts.open_account') }}
-                    </x-ui.button>
-                @endcan
             </div>
         </x-slot:actions>
     

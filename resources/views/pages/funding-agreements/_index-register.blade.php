@@ -1,6 +1,5 @@
 {{--
-    The Table view of the funding agreements page: the per-currency totals,
-    the sortable register of agreements and its pager. Included by
+    The Table view of the funding agreements page: the sortable register of agreements and its pager. Included by
     ⚡index.blade.php, which supplies $chosen, $selectedYear, $yearOnly,
     $sortKey and $sortDirection.
 --}}
@@ -8,31 +7,8 @@
 @use('App\Support\AgreementHealth')
 @use('App\Support\AgreementMoney')
         @php
-            $totals = $this->totals;
             $columns = AgreementMoney::registerColumns(year: $selectedYear, yearOnly: $yearOnly);
-
-            /*
-             * One quiet line per currency: what was promised, what landed, and
-             * what is still owed. A figure that is only ever an alarm — money
-             * past its date, money that failed — earns its place only when
-             * there is some, so a healthy currency reads as three numbers.
-             */
-            $totalLines = $totals->map(fn (array $line): array => [
-                'currency' => $line['currency'],
-                'caption' => trans_choice('common.count_agreement', $line['agreements'], ['count' => $line['agreements']]),
-                'figures' => array_values(array_filter([
-                    ['key' => 'budget', 'label' => $yearOnly ? __('finance_tables.budget_whole_agreement') : __('finance_tables.budget'), 'value' => $line['budget']],
-                    ['key' => 'received', 'label' => __('finance_tables.received'), 'value' => $line['received'], 'tone' => 'good', 'note' => DonorProposal::percentLabel($line['received'], $yearOnly ? $line['scheduled'] : $line['budget']).'%'],
-                    $selectedYear !== null && ! $yearOnly ? ['key' => 'due_in_year', 'label' => __('finance_tables.due_in_year', ['year' => $selectedYear]), 'value' => $line['due_in_year']] : null,
-                    $selectedYear !== null && ! $yearOnly ? ['key' => 'received_in_year', 'label' => __('finance_tables.received_in_year', ['year' => $selectedYear]), 'value' => $line['received_in_year'], 'tone' => 'good'] : null,
-                    $line['overdue'] > 0 ? ['key' => 'overdue', 'label' => __('finance_tables.overdue'), 'value' => $line['overdue'], 'tone' => 'critical'] : null,
-                    $line['failed'] > 0 ? ['key' => 'failed', 'label' => __('finance_tables.failed'), 'value' => $line['failed'], 'tone' => 'critical'] : null,
-                    $yearOnly ? null : ['key' => 'outstanding', 'label' => __('finance_tables.outstanding'), 'value' => $line['outstanding']],
-                ])),
-            ])->all();
         @endphp
-
-        <x-funding.totals :lines="$totalLines" />
 
         {{-- 2xl (104rem) was the min-width fourteen money columns needed. Six fit in
              sm (56rem), so the table stops forcing a sideways scroll and its heading

@@ -205,13 +205,14 @@ new #[Layout('layouts::desk'), Title('titles.transfers')] class extends Componen
     }
 
     /**
-     * A ledger is read a page at a time, not five rows at a time.
+     * The ledger opens on five transfers, like the agreements register; the
+     * larger sizes stay for reading further.
      *
      * @return list<string>
      */
     protected function registerPageSizes(): array
     {
-        return ['25', '50', '100'];
+        return ['5', '25', '50', '100'];
     }
 
     protected function transferSaved(TransfersTracking $transfer, bool $isCreate): void
@@ -351,6 +352,15 @@ new #[Layout('layouts::desk'), Title('titles.transfers')] class extends Componen
         </x-slot:filters>
     @endif
 
+    {{-- Always passed, so the split layout holds for readers who cannot record a transfer too. --}}
+    <x-slot:primary>
+        @can('transfers.create')
+            <x-ui.button tone="primary" icon="plus" class="page-action page-action-primary" wire:click="openCreateModal" data-test="create-transfer-button" data-quick-create>
+                {{ __('transfers.record_transfer') }}
+            </x-ui.button>
+        @endcan
+    </x-slot:primary>
+
     <x-slot:actions>
             <div class="flex flex-wrap items-center justify-end gap-2">
                 @if ($this->hasAnyTransfer)
@@ -407,11 +417,6 @@ new #[Layout('layouts::desk'), Title('titles.transfers')] class extends Componen
                     </x-ui.button>
                 @endif
 
-                @can('transfers.create')
-                <x-ui.button tone="primary" icon="plus" class="page-action page-action-primary" wire:click="openCreateModal" data-test="create-transfer-button" data-quick-create>
-                    {{ __('transfers.record_transfer') }}
-                </x-ui.button>
-                @endcan
             </div>
         </x-slot:actions>
 
@@ -424,7 +429,6 @@ new #[Layout('layouts::desk'), Title('titles.transfers')] class extends Componen
             :body="__('transfers.record_the_first_tranche_against_a_funding_agreement')"
         />
     @else
-        @include('pages.transfers._index-headline')
 
         @if ($showsOverview)
             @include('pages.transfers._overview')
@@ -453,6 +457,9 @@ new #[Layout('layouts::desk'), Title('titles.transfers')] class extends Componen
         :editing="$editingTransferId !== null"
         :agreement-options="$showTransferModal ? $this->agreementOptions : []"
         :account-options="$showTransferModal ? $this->accountOptions : []"
+        :installment-options="$showTransferModal ? $this->installmentOptions : []"
+        :every-installment-paid="$showTransferModal && $this->everyInstallmentPaid"
+        :agreement-chosen="$transferAgreementId !== ''"
         :confirming-delete="$confirmingTransferDelete"
     />
 </x-desk.register>

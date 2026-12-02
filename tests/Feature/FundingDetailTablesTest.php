@@ -61,63 +61,43 @@ function detailAgreement(): DonorProposal
     return $agreement;
 }
 
-test('the agreement page opens on its totals and a table of every tranche', function () {
+test('the agreement page opens on its summary, its installments and its transfers', function () {
     $agreement = detailAgreement();
 
     Livewire::actingAs($this->user)
         ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
-        ->assertSet('view', 'table')
+        ->assertSeeHtml('data-agreement-summary')
+        ->assertSeeHtml('data-summary-figure="budget"')
+        ->assertSeeHtml('data-installments')
+        ->assertSeeHtml('data-transfers')
         ->assertSeeHtml('data-register')
-        ->assertDontSeeHtml('data-dial')
-        ->assertSeeHtml('data-total="budget"')
         ->assertSee('1,000.00')
-        ->assertSee('700.00')
         ->assertSee('390.00')
-        ->assertSee('395.00')
-        ->assertSee('−10.00')
         ->assertSee('600.00')
         ->assertSee('Operations USD')
         ->assertSeeHtml('data-transfer-state="late"')
         ->assertSeeHtml('data-attention')
-        ->assertSeeHtml('data-connections')
         ->assertSeeHtml('href="'.route('donors.show', $agreement->donor).'"')
         ->assertSeeHtml(e(route('transfers.index', ['agreement' => $agreement->id])));
 });
 
-test('the agreement page overview shows the dial and the journeys instead of the tables', function () {
+test('the agreement page is one page: no dial, no overview and no connected records', function () {
     $agreement = detailAgreement();
 
     Livewire::actingAs($this->user)
+        ->withQueryParams(['view' => 'overview'])
         ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
-        ->set('view', 'overview')
-        ->assertSeeHtml('data-dial')
-        ->assertSeeHtml('data-trace')
-        ->assertSeeHtml('data-attention')
-        ->assertSeeHtml('data-connections')
-        ->assertDontSeeHtml('data-register');
-
-    Livewire::actingAs($this->user)
-        ->withQueryParams(['view' => 'sideways'])
-        ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
-        ->assertSet('view', 'table');
+        ->assertSeeHtml('data-installments')
+        ->assertDontSeeHtml('data-dial')
+        ->assertDontSeeHtml('data-connections');
 });
-
-test('the agreement page lists donor reports as a table with their state and actions', function () {
+test('the agreement page no longer shows a donor reports section', function () {
     $agreement = detailAgreement();
-    $overdue = DonorReport::factory()->create(['donor_proposal_id' => $agreement->id, 'title' => 'Interim financial report', 'type' => DonorReportType::Financial, 'due_on' => '2026-06-10']);
-    $sent = DonorReport::factory()->create(['donor_proposal_id' => $agreement->id, 'title' => 'Inception report', 'due_on' => '2026-03-01', 'submitted_on' => '2026-02-27']);
+    $report = DonorReport::factory()->create(['donor_proposal_id' => $agreement->id, 'title' => 'Interim financial report', 'type' => DonorReportType::Financial, 'due_on' => '2026-06-10']);
 
     Livewire::actingAs($this->user)
         ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
-        ->assertSeeHtml('data-donor-report="'.$overdue->id.'"')
-        ->assertSeeHtml('data-donor-report="'.$sent->id.'"')
-        ->assertSee('Interim financial report')
-        ->assertSee('5 days overdue')
-        ->assertSee('Inception report')
-        ->assertSeeHtml('data-test="submit-report-'.$overdue->id.'"')
-        ->assertDontSeeHtml('data-test="submit-report-'.$sent->id.'"')
-        ->assertSeeHtml('data-test="delete-report-'.$overdue->id.'"')
-        ->assertDontSeeHtml('data-test="delete-report-'.$sent->id.'"');
+        ->assertDontSeeHtml('data-donor-report="'.$report->id.'"');
 });
 
 test('the agreement page exports its tranches', function () {
@@ -126,7 +106,7 @@ test('the agreement page exports its tranches', function () {
     $page = Livewire::actingAs($this->user)
         ->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
         ->call('exportTranchesCsv')
-        ->assertFileDownloaded('agreement-tranches-2026-06-15.csv');
+        ->assertFileDownloaded('agreement-transfers-2026-06-15.csv');
 
     $csv = downloadedCsv($page);
 
@@ -218,7 +198,7 @@ test('the donor page exports every tranche of the donor', function () {
     $page = Livewire::actingAs($this->user)
         ->test('pages::donors.show', ['donor' => $agreement->donor])
         ->call('exportTranchesCsv')
-        ->assertFileDownloaded('donor-tranches-2026-06-15.csv');
+        ->assertFileDownloaded('donor-transfers-2026-06-15.csv');
 
     $csv = downloadedCsv($page);
 

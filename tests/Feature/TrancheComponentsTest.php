@@ -112,7 +112,7 @@ test('a group row carries its label and a subtotal line per currency', function 
     expect($html)->toContain('data-group="7"')
         ->and($html)->toContain('register-group')
         ->and($html)->toContain('Alpha Fund')
-        ->and($html)->toContain('26 tranches')
+        ->and($html)->toContain('26 transfers')
         ->and($html)->toContain('2,600.00');
 });
 

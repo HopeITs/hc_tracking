@@ -9,6 +9,7 @@ use App\Enums\MonthlyReportStatus;
 use App\Enums\ReportStatus;
 use App\Enums\TaskStatus;
 use App\Models\DonorReport;
+use App\Models\FundingAgreementInstallment;
 use App\Models\MonthlyReport;
 use App\Models\Report;
 use App\Models\Task;
@@ -97,11 +98,14 @@ trait ReadsDeskAgenda
                 'href' => route('reports.show', $report),
             ]);
 
+        $canViewInstallments = $this->canViewFundingPosition();
         $transfers = ! $this->canView('transfers') ? new Collection : TransfersTracking::query()
             ->select(['id', 'donor_proposal_id', 'payment_amount', 'amount_transfered_currency', 'scheduled_date'])
             ->with(['donorProposal:id,donor_id', 'donorProposal.donor:id,name'])
             ->where('ar_status', ArStatus::Pending)
             ->whereBetween('scheduled_date', $window)
+            ->when($canViewInstallments, fn (Builder $query) => $query->where(fn (Builder $transfer) => $transfer
+                ->whereNull('installment_id')->orWhereNotNull('transfer_date')))
             ->when($to->lt(CarbonImmutable::today()), fn (Builder $query) => $query->whereNull('transfer_date'))
             ->get()
             ->map(fn (TransfersTracking $transfer): array => [
@@ -116,6 +120,27 @@ trait ReadsDeskAgenda
                 'context' => (string) __('dashboard.scheduled_transfer'),
                 'project' => null,
                 'href' => $this->transferHref($transfer),
+            ]);
+
+        // Installments still owed by the donor: the schedule, as the agreement page shows it.
+        $installments = ! $canViewInstallments ? new Collection : FundingAgreementInstallment::query()
+            ->select(['id', 'funding_agreement_id', 'sequence', 'amount', 'currency', 'scheduled_date'])
+            ->with(['agreement:id,donor_id,proposal_id,slug', 'agreement.donor:id,name', 'transfers:id,installment_id,payment_amount,amount_transfered_currency,ar_status,transfer_date'])
+            ->unpaid()
+            ->whereBetween('scheduled_date', $window)
+            ->get()
+            ->map(fn (FundingAgreementInstallment $installment): array => [
+                'key' => 'installment-'.$installment->id,
+                'kind' => 'transfer',
+                'date' => $installment->scheduled_date,
+                'title' => (string) __('dashboard.transfer_from', [
+                    'amount' => Number::format($installment->remainingAmount(), maxPrecision: 2),
+                    'currency' => $installment->currency->value,
+                    'donor' => $installment->agreement?->donor->name ?? '—',
+                ]),
+                'context' => (string) __('dashboard.installment_number_due', ['number' => $installment->sequence]),
+                'project' => null,
+                'href' => route('funding-agreements.show', $installment->agreement),
             ]);
 
         $donorReports = $user->employee_id === null ? new Collection : DonorReport::query()
@@ -139,6 +164,7 @@ trait ReadsDeskAgenda
             ->concat($monthlyReports)
             ->concat($reports)
             ->concat($transfers)
+            ->concat($installments)
             ->concat($donorReports)
             ->sortBy(fn (array $item): string => $item['date']->toDateString().$item['key'])
             ->values();

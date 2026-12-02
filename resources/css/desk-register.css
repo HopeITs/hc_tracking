@@ -652,3 +652,27 @@
     .dk-tc-cell:nth-last-child(7) { border-end-start-radius: 13px; }
     .dk-tc-cell:last-child { border-end-end-radius: 13px; }
 }
+
+/*
+ * Split register header (x-desk.register's $primary slot): the bar holds
+ * search and filters at the start, the views switch and the page's tools at
+ * the end, every control one 40px height so the row reads as one line.
+ */
+@layer components {
+    .dk-reg-bar-end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-inline-start: auto; }
+    .dk-reg-bar:has(.dk-reg-bar-end) .dk-reg-q { flex: 1 1 320px; max-width: 420px; }
+    .dk-reg-bar-end :is(.dk-reg-views, [data-flux-button], .page-action) { min-height: 40px; }
+    .dk-reg-bar-end .dk-reg-views { display: inline-flex; align-items: center; }
+    @media (max-width: 720px) {
+        .dk-reg-bar-end { margin-inline-start: 0; width: 100%; justify-content: flex-start; }
+    }
+}
+
+/*
+ * The finance registers (agreements, transfers, accounts) fit their
+ * viewport: five rows and the pager need no scroll, so the Desk's 96px
+ * bottom room is trimmed on these pages only.
+ */
+@layer components {
+    .dk-scope main:has(:is(#agreement-directory-heading, #transfer-ladder-heading, #account-directory-heading)) { padding-block-end: 24px; }
+}

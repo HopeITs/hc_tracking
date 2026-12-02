@@ -94,7 +94,8 @@ test('the overview view shows the tiles and the cards instead of the table', fun
 
     accountRegister()
         ->set('view', 'overview')
-        ->assertSee('Funds received')
+        ->assertSee(__('accounts.open_accounts'))
+        ->assertDontSee('Funds received')
         ->assertDontSeeHtml('data-register');
 });
 
@@ -124,7 +125,7 @@ test('the totals strip says when money landed in another currency instead of sho
     $page = accountRegister();
 
     expect($page->instance()->totals->sole()['other_currency'])->toBe(1);
-    $page->assertSee('1 tranche landed in another currency');
+    $page->assertSee('1 transfer landed in another currency');
 });
 
 test('the close dialog names the account it will close', function () {
@@ -183,7 +184,7 @@ test('totals are kept per currency and count open accounts', function () {
         ->and($totals['USD'])->toMatchArray(['accounts' => 2, 'open_accounts' => 1, 'received' => 985.0, 'in_transit' => 50.0, 'upcoming' => 100.0, 'overdue' => 200.0])
         ->and($totals['EUR']['received'])->toBe(0.0);
 
-    $page->assertDontSeeHtml('data-register-total=')->assertSeeHtml('data-totals-currency="USD"')->assertSeeHtml('data-totals-currency="EUR"');
+    $page->assertDontSeeHtml('data-register-total=')->assertDontSeeHtml('data-totals-currency');
 });
 
 test('the table opens by account name and a heading sorts it', function () {

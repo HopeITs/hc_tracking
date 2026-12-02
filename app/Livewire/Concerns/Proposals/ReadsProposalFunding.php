@@ -54,6 +54,7 @@ trait ReadsProposalFunding
                 'donor:id,slug,name',
                 'transfers' => fn ($query) => $query->when(! $canViewTransfers, fn ($query) => $query->whereRaw('1 = 0')),
                 'transfers.account:id,account_name',
+                'installments:id,funding_agreement_id,sequence,amount,currency',
             ])
             ->orderBy('id')
             ->get();
@@ -154,12 +155,8 @@ trait ReadsProposalFunding
                 'budget' => $budget,
                 'received' => $received,
                 'pending' => $pending,
-                // Every tranche sent in this currency covers part of the budget,
-                // whatever became of it: fees or a missing net amount do not make
-                // money "unscheduled", and failed money is counted in failedCount.
-                'unscheduled' => max(0.0, $budget - (float) $agreement->transfers
-                    ->filter(fn (TransfersTracking $transfer): bool => $transfer->amount_transfered_currency?->value === $currency)
-                    ->sum('payment_amount')),
+                // Not scheduled is what the installment schedule does not cover yet.
+                'unscheduled' => $agreement->unscheduledInInstallments(),
                 'overdue' => (float) $overdueTransfers->sum('payment_amount'),
                 'overdueCount' => $overdueTransfers->count(),
                 'failedCount' => $agreement->transfers->where('ar_status', ArStatus::Failed)->count(),

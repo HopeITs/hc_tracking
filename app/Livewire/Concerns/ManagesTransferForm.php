@@ -10,6 +10,7 @@ use App\Enums\ArStatus;
 use App\Enums\Currency;
 use App\Models\Account;
 use App\Models\DonorProposal;
+use App\Models\FundingAgreementInstallment;
 use App\Models\TransfersTracking;
 use Closure;
 use Flux\Flux;
@@ -51,6 +52,9 @@ trait ManagesTransferForm
     public string $transferAgreementId = '';
 
     public string $transferAccountId = '';
+
+    /** The installment this transfer pays; every transfer pays one (financial manager, 2026-11-30). */
+    public string $transferInstallmentId = '';
 
     public string $paymentAmount = '';
 
@@ -135,6 +139,71 @@ trait ManagesTransferForm
             ->get();
     }
 
+    /**
+     * The chosen agreement's installments still open for money, in schedule
+     * order, each with what is already paid toward it. A fully paid one is
+     * left out, except the one an edited transfer already pays, so its
+     * choice never disappears from under it.
+     *
+     * @return Collection<int, FundingAgreementInstallment>
+     */
+    #[Computed]
+    public function installmentOptions(): Collection
+    {
+        if (! $this->canUseTransferForm() || $this->transferAgreementId === '') {
+            return new Collection;
+        }
+
+        $keepId = $this->editingTransferId !== null && $this->transferInstallmentId !== '' ? (int) $this->transferInstallmentId : null;
+
+        return FundingAgreementInstallment::query()
+            ->whereIn('funding_agreement_id', $this->scopedAgreements()->whereKey((int) $this->transferAgreementId)->select('id'))
+            ->with('transfers:id,installment_id,payment_amount,amount_transfered_currency,ar_status,transfer_date')
+            ->orderBy('sequence')
+            ->get(['id', 'funding_agreement_id', 'sequence', 'amount', 'currency', 'scheduled_date'])
+            ->reject(fn (FundingAgreementInstallment $installment): bool => $installment->id !== $keepId && $installment->status() === 'paid')
+            ->values();
+    }
+
+    /**
+     * Whether the chosen agreement has installments but every one is paid,
+     * so the form can say so instead of "no installments yet".
+     */
+    #[Computed]
+    public function everyInstallmentPaid(): bool
+    {
+        return $this->installmentOptions->isEmpty() && $this->transferAgreementId !== '' && $this->canUseTransferForm()
+            && FundingAgreementInstallment::query()
+                ->whereIn('funding_agreement_id', $this->scopedAgreements()->whereKey((int) $this->transferAgreementId)->select('id'))
+                ->exists();
+    }
+
+    /**
+     * Choosing an installment for a new transfer fills in what it still
+     * expects: the amount left to pay (the whole amount when nothing is paid
+     * yet), its currency and its date. Every field stays editable.
+     */
+    public function updatedTransferInstallmentId(): void
+    {
+        if ($this->editingTransferId !== null || $this->transferInstallmentId === '') {
+            return;
+        }
+
+        $installment = $this->installmentOptions->firstWhere('id', (int) $this->transferInstallmentId);
+
+        if ($installment === null) {
+            return;
+        }
+
+        $left = round((float) $installment->amount - $installment->paidAmount(), 2);
+
+        $this->paymentAmount = number_format($left > 0 ? $left : (float) $installment->amount, 2, '.', '');
+        $this->transferredCurrency = $installment->currency->value;
+        $this->feesCurrency = $installment->currency->value;
+        $this->receivedCurrency = $installment->currency->value;
+        $this->scheduledDate = $installment->scheduled_date->toDateString();
+    }
+
     /** @return Builder<DonorProposal> */
     protected function scopedAgreements(): Builder
     {
@@ -143,12 +212,13 @@ trait ManagesTransferForm
     }
 
     /**
-     * Open a new tranche, optionally against one agreement.
+     * Record a new transfer, optionally against one agreement and one of its
+     * installments.
      *
      * Every currency starts at the agreement's own: most tranches are sent,
      * charged and received in the currency the budget was signed in.
      */
-    public function openTransferCreate(?int $agreementId = null): void
+    public function openTransferCreate(?int $agreementId = null, ?int $installmentId = null): void
     {
         Gate::authorize('transfers.create');
 
@@ -166,6 +236,12 @@ trait ManagesTransferForm
 
             $this->transferAgreementId = (string) $agreement->id;
             $this->useAgreementCurrency($agreement);
+
+            // Opened from one installment's row: that installment is already chosen.
+            if ($installmentId !== null && $this->installmentOptions->contains('id', $installmentId)) {
+                $this->transferInstallmentId = (string) $installmentId;
+                $this->updatedTransferInstallmentId();
+            }
         }
 
         $this->showTransferModal = true;
@@ -178,6 +254,9 @@ trait ManagesTransferForm
      */
     public function updatedTransferAgreementId(): void
     {
+        $this->transferInstallmentId = '';
+        unset($this->installmentOptions, $this->everyInstallmentPaid);
+
         if ($this->editingTransferId !== null || $this->transferAgreementId === '') {
             return;
         }
@@ -207,6 +286,8 @@ trait ManagesTransferForm
         $this->editingTransferId = $transfer->id;
         $this->transferAgreementId = (string) $transfer->donor_proposal_id;
         $this->transferAccountId = (string) ($transfer->account_id ?? '');
+        $this->transferInstallmentId = (string) ($transfer->installment_id ?? '');
+        unset($this->installmentOptions, $this->everyInstallmentPaid);
         $this->paymentAmount = (string) $transfer->payment_amount;
         $this->transferredCurrency = $transfer->amount_transfered_currency->value;
         $this->scheduledDate = $transfer->scheduled_date?->toDateString() ?? '';
@@ -254,6 +335,11 @@ trait ManagesTransferForm
                         $fail(__('transfers.that_account_is_closed_choose_an_active_one'));
                     }
                 },
+            ],
+            'transferInstallmentId' => [
+                'required',
+                'integer',
+                Rule::exists(FundingAgreementInstallment::class, 'id')->where('funding_agreement_id', (int) $this->transferAgreementId),
             ],
             'paymentAmount' => ['required', 'numeric', 'min:0', 'max:'.self::MAX_AMOUNT],
             'transferredCurrency' => ['required', new Enum(Currency::class)],
@@ -310,6 +396,8 @@ trait ManagesTransferForm
             'receiveDate.after_or_equal' => __('transfers.money_cannot_land_before_it_was_sent'),
             'receiveDate.prohibited_if' => __('transfers.a_pending_tranche_has_no_landing_date'),
             'transferAgreementId.required' => __('transfers.select_the_funding_agreement_this_tranche_belongs_to'),
+            'transferInstallmentId.required' => __('transfers.select_the_installment_this_transfer_pays'),
+            'transferInstallmentId.exists' => __('transfers.select_the_installment_this_transfer_pays'),
             'paymentAmount.required' => __('transfers.enter_the_payment_amount'),
             'paymentAmount.min' => __('transfers.a_payment_amount_cannot_be_negative'),
             'fees.min' => __('transfers.fees_cannot_be_negative'),
@@ -391,6 +479,8 @@ trait ManagesTransferForm
         $this->confirmingTransferDelete = false;
         $this->transferAgreementId = '';
         $this->transferAccountId = '';
+        $this->transferInstallmentId = '';
+        unset($this->installmentOptions, $this->everyInstallmentPaid);
         $this->paymentAmount = '';
         $this->transferredCurrency = 'USD';
         $this->scheduledDate = '';

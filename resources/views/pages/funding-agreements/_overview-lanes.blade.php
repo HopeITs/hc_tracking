@@ -1,7 +1,7 @@
 {{--
     The lanes of the cash-flow calendar on the funding agreements page: one
     row per agreement on the visible page, with its identity and money pinned
-    at the start and its tranches placed on the month grid. Included by
+    at the start and its payments placed on the month grid. Included by
     _overview-calendar.blade.php inside the calendar's Alpine scope, and reads
     the variables that partial defines ($calendar, $beadClass, $tagClass,
     $trancheStateLabels, $amount, $shortAmount and the colour classes).
@@ -14,10 +14,12 @@
                                     $budget = (float) $agreement->budget;
                                     $agreementName = $agreement->donor->name.' · '.$agreement->proposal->name;
                                     $projects = $agreement->proposal->locations;
-                                    $placed = $agreement->transfers->filter(fn ($transfer) => $transfer->scheduled_date !== null)->values();
-                                    $offsets = $placed->map(fn ($transfer) => $this->monthOffset($calendar['start'], $transfer->scheduled_date));
-                                    $lastReceived = $placed->filter(fn ($transfer) => $transfer->ar_status === \App\Enums\ArStatus::Received)->keys()->last();
-                                    $hasOverdue = $money['overdueSince'] !== null;
+                                    $placed = $this->lanePayments($agreement);
+                                    $offsets = $placed->map(fn ($payment) => $this->monthOffset($calendar['start'], $payment['date']));
+                                    $lastReceived = $placed->where('state', 'received')->keys()->last();
+                                    $late = $placed->where('state', 'late')->where('currency', $agreement->currency->value);
+                                    $overdueSince = $late->min('date');
+                                    $nextDue = $placed->where('state', 'upcoming')->min('date');
                                 @endphp
                                 <li
                                     wire:key="agreement-{{ $agreement->id }}"
@@ -52,15 +54,16 @@
                                                     <span class="ms-1 text-xs font-bold tracking-normal text-funding">{{ __('funding_agreements.percent_received', ['percent' => $money['percentLabel']]) }}</span>
                                                 </p>
 
-                                                @if ($hasOverdue)
+                                                @if ($overdueSince !== null)
                                                     <p class="mt-1.5 flex items-center gap-1.5 text-xs font-bold text-status-critical tabular-nums" data-overdue>
                                                         <span class="size-1.5 rounded-full bg-primary dark:bg-status-critical" aria-hidden="true"></span>
-                                                        {{ __('funding_agreements.amount_overdue_since', ['amount' => $shortAmount($money['overdueAmount']), 'date' => $money['overdueSince']->translatedFormat(__('formats.date_short'))]) }}
-                                                        · {{ trans_choice('funding_agreements.count_days_late', (int) $money['overdueSince']->diffInDays(\Carbon\CarbonImmutable::today()), ['count' => (int) $money['overdueSince']->diffInDays(\Carbon\CarbonImmutable::today())]) }}
+                                                        {{ __('funding_agreements.amount_overdue_since', ['amount' => $shortAmount($late->sum('amount')), 'date' => $overdueSince->translatedFormat(__('formats.date_short'))]) }}
+                                                        · {{ trans_choice('funding_agreements.count_days_late', (int) $overdueSince->diffInDays(\Carbon\CarbonImmutable::today()), ['count' => (int) $overdueSince->diffInDays(\Carbon\CarbonImmutable::today())]) }}
                                                     </p>
-                                                @elseif ($money['nextDue'] !== null)
-                                                    <p class="mt-1.5 text-xs tabular-nums {{ $mutedText }}">{{ __('funding_agreements.next_due_on', ['date' => $money['nextDue']->translatedFormat(__('formats.date'))]) }}</p>
-                                                @elseif ($money['unscheduled'] > 0)
+                                                @elseif ($nextDue !== null)
+                                                    <p class="mt-1.5 text-xs tabular-nums {{ $mutedText }}">{{ __('funding_agreements.next_due_on', ['date' => $nextDue->translatedFormat(__('formats.date'))]) }}</p>
+                                                @endif
+                                                @if ($money['unscheduled'] > 0)
                                                     <p class="mt-1.5 text-xs tabular-nums {{ $mutedText }}">{{ __('funding_agreements.amount_not_scheduled', ['amount' => $shortAmount($money['unscheduled'])]) }}</p>
                                                 @endif
 
@@ -114,20 +117,22 @@
                                                         <span class="cal-thread absolute top-1/2 h-[3px] -translate-y-1/2 rounded-full bg-funding" style="inset-inline-start: calc(var(--month-w) * {{ $offsets->min() }}); width: calc(var(--month-w) * {{ max(0, $offsets[$lastReceived] - $offsets->min()) }})" aria-hidden="true"></span>
                                                     @endif
 
-                                                    @foreach ($placed as $position => $transfer)
+                                                    @foreach ($placed as $position => $payment)
                                                         @php
-                                                            $state = $this->trancheState($transfer);
+                                                            $transfer = $payment['transfer'];
+                                                            $state = $payment['state'];
+                                                            $date = $payment['date'];
                                                             $offset = $offsets[$position];
                                                             $crowded = $position > 0 && ($offset - $offsets[$position - 1]) < 0.85;
                                                             // At quarter zoom a month is under 3rem wide: only label a tranche with two clear months after it.
                                                             $roomy = ! isset($offsets[$position + 1]) || ($offsets[$position + 1] - $offset) >= 2;
-                                                            $size = round(0.625 + 0.625 * sqrt($budget > 0 ? min(1, (float) $transfer->payment_amount / $budget) : 0.2), 3);
-                                                            $monthKey = $transfer->scheduled_date->format('Y-m');
-                                                            $stateLabel = $trancheStateLabels[$state];
+                                                            $size = round(0.625 + 0.625 * sqrt($budget > 0 ? min(1, $payment['amount'] / $budget) : 0.2), 3);
+                                                            $monthKey = $date->format('Y-m');
+                                                            $stateLabel = $transfer !== null ? $trancheStateLabels[$state] : __('funding_agreements.installment_status_'.($state === 'late' ? 'late' : 'waiting'));
                                                             $trancheText = __('funding_agreements.tranche_summary', [
-                                                                'amount' => $amount((float) $transfer->payment_amount),
-                                                                'currency' => $transfer->amount_transfered_currency->value,
-                                                                'date' => $transfer->scheduled_date->translatedFormat(__('formats.date')),
+                                                                'amount' => $amount($payment['amount']),
+                                                                'currency' => $payment['currency'],
+                                                                'date' => $date->translatedFormat(__('formats.date')),
                                                                 'state' => $stateLabel,
                                                             ]);
                                                         @endphp
@@ -137,13 +142,14 @@
                                                         @endif
                                                         <li
                                                             class="cal-pill group/pill absolute top-1/2 z-[2] transition-opacity duration-200 hover:z-30 focus-within:z-30"
-                                                            :class="dims(@js($monthKey), @js($this->quarterKey($transfer->scheduled_date))) && 'opacity-20'"
+                                                            :class="dims(@js($monthKey), @js($this->quarterKey($date))) && 'opacity-20'"
                                                             style="inset-inline-start: calc(var(--month-w) * {{ $offset }}); --pill-order: {{ min((int) floor($offset), 24) }}"
-                                                            wire:key="pill-{{ $transfer->id }}"
+                                                            wire:key="pill-{{ $payment['key'] }}"
+                                                            @if ($transfer === null) data-installment-payment="{{ $payment['key'] }}" @endif
                                                         >
                                                             <button
                                                                 type="button"
-                                                                x-on:click="toggleLane({{ $agreement->id }}, {{ $transfer->id }})"
+                                                                x-on:click="toggleLane({{ $agreement->id }}, @js($transfer?->id))"
                                                                 aria-label="{{ $trancheText }}"
                                                                 aria-controls="agreement-ledger-{{ $agreement->id }}"
                                                                 class="relative flex -translate-x-1/2 -translate-y-1/2 items-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary-medium rtl:translate-x-1/2"
@@ -158,18 +164,20 @@
                                                                     ])
                                                                     x-show="zoom === 'month' || @js($roomy)"
                                                                     aria-hidden="true"
-                                                                >{{ $shortAmount((float) $transfer->payment_amount) }}</span>
+                                                                >{{ $shortAmount($payment['amount']) }}</span>
                                                             </button>
                                                             {{-- Tooltip: the tranche in words. --}}
                                                             <span class="pointer-events-none invisible absolute top-full start-0 z-30 mt-3 w-max max-w-60 -translate-x-1/2 rounded-lg bg-secondary-dark px-2.5 py-2 text-start text-[11px] leading-snug text-white opacity-0 shadow-[0_8px_24px_-8px_rgb(0_0_0/0.4)] transition-opacity duration-150 group-hover/pill:visible group-hover/pill:opacity-100 group-focus-within/pill:visible group-focus-within/pill:opacity-100 rtl:translate-x-1/2 dark:bg-surface-3 dark:shadow-raised dark:text-ink" aria-hidden="true">
-                                                                <span class="block text-xs font-bold tabular-nums">{{ $amount((float) $transfer->payment_amount) }} {{ $transfer->amount_transfered_currency->value }}</span>
-                                                                <span class="block tabular-nums opacity-80">{{ $transfer->scheduled_date->translatedFormat(__('formats.date')) }} · {{ $stateLabel }}</span>
-                                                                @if ($state === 'received' && $transfer->net_amount_received !== null)
+                                                                <span class="block text-xs font-bold tabular-nums">{{ $amount($payment['amount']) }} {{ $payment['currency'] }}</span>
+                                                                <span class="block tabular-nums opacity-80">{{ $date->translatedFormat(__('formats.date')) }} · {{ $stateLabel }}</span>
+                                                                @if ($state === 'received' && $transfer?->net_amount_received !== null)
                                                                     <span class="block tabular-nums opacity-80">{{ __('funding_agreements.net_amount_landed', ['amount' => $amount((float) $transfer->net_amount_received), 'currency' => $transfer->amount_received_currency->value]) }}</span>
-                                                                @elseif ($transfer->isMissingNetAmount())
+                                                                @elseif ($transfer?->isMissingNetAmount())
                                                                     <span class="block opacity-80">{{ __('funding_agreements.net_not_recorded') }}</span>
                                                                 @endif
-                                                                <span class="block opacity-80">{{ $transfer->account?->account_name ?? __('funding_agreements.no_account_assigned') }}</span>
+                                                                @if ($transfer !== null)
+                                                                    <span class="block opacity-80">{{ $transfer->account?->account_name ?? __('funding_agreements.no_account_assigned') }}</span>
+                                                                @endif
                                                             </span>
                                                         </li>
                                                     @endforeach
@@ -181,14 +189,14 @@
                                     {{-- Phones: no shared month grid, so the tranches read as a short list. --}}
                                     @if ($placed->isNotEmpty())
                                         <ol class="-mt-1 flex flex-wrap gap-1.5 pb-4 ps-[3.875rem] @3xl/cal:hidden" aria-label="{{ __('funding_agreements.tranches_of_name', ['name' => $agreementName]) }}">
-                                            @foreach ($placed as $transfer)
+                                            @foreach ($placed as $payment)
                                                 @php
-                                                    $state = $this->trancheState($transfer);
+                                                    $state = $payment['state'];
                                                 @endphp
-                                                <li class="inline-flex items-center gap-1.5 rounded-full py-0.5 ps-1.5 pe-2 text-[11px] font-bold tabular-nums {{ $tagClass[$state] }}" wire:key="chip-{{ $transfer->id }}">
+                                                <li class="inline-flex items-center gap-1.5 rounded-full py-0.5 ps-1.5 pe-2 text-[11px] font-bold tabular-nums {{ $tagClass[$state] }}" wire:key="chip-{{ $payment['key'] }}">
                                                     <span class="size-2 shrink-0 rounded-full {{ $beadClass[$state] }}" aria-hidden="true"></span>
-                                                    {{ $shortAmount((float) $transfer->payment_amount) }}
-                                                    <span class="font-semibold opacity-80">{{ $transfer->scheduled_date->translatedFormat(__('formats.date_short')) }}</span>
+                                                    {{ $shortAmount($payment['amount']) }}
+                                                    <span class="font-semibold opacity-80">{{ $payment['date']->translatedFormat(__('formats.date_short')) }}</span>
                                                     <span class="sr-only">{{ $trancheStateLabels[$state] }}</span>
                                                 </li>
                                             @endforeach
@@ -228,7 +236,7 @@
                                                         <dd class="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                                                             @forelse ($projects as $project)
                                                                 <a href="{{ route('projects.show', $project) }}" wire:navigate class="inline-flex items-center gap-1.5 font-bold underline-offset-4 hover:underline {{ $inkText }}" wire:key="agreement-{{ $agreement->id }}-project-{{ $project->id }}">
-                                                                    <span class="size-1.5 shrink-0 rounded-full border border-secondary-dark dark:border-ink-muted" aria-hidden="true"></span>{{ $project->headline() }}
+                                                                    <span class="size-1.5 shrink-0 rounded-full border border-secondary-dark dark:border-ink-muted" aria-hidden="true"></span>{{ $agreement->proposal->name }}
                                                                 </a>
                                                             @empty
                                                                 <span class="{{ $mutedText }}">{{ __('funding_agreements.no_projects_linked_yet') }}</span>

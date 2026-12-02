@@ -201,6 +201,7 @@ test('donor detail counts only received tranches as money in and flags overdue o
         'scheduled_date' => now()->subDays(10)->toDateString(),
         'ar_status' => ArStatus::Pending,
     ]);
+    scheduleInstallmentsForTransfers($agreement);
 
     $component = Livewire::actingAs($user)->test('pages::donors.show', ['donor' => $donor])->set('view', 'overview');
 
