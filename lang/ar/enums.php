@@ -55,6 +55,23 @@ return [
         'monthly' => 'شهري',
         'quarter_end' => 'نهاية الربع',
     ],
+    'extra_field_type' => [
+        'number' => 'رقم',
+        'short_text' => 'نص قصير',
+        'long_text' => 'نص طويل',
+        'date' => 'تاريخ',
+        'yes_no' => 'نعم / لا',
+        'choice' => 'اختيار',
+    ],
+    'question_responder' => [
+        'center' => 'المركز',
+        'meal' => 'مسؤول MEAL',
+    ],
+    'template_change_request_status' => [
+        'open' => 'مفتوح',
+        'done' => 'تم',
+        'declined' => 'مرفوض',
+    ],
     'report_template_status' => [
         'pending' => 'بانتظار التأكيد',
         'confirmed' => 'مؤكَّد',

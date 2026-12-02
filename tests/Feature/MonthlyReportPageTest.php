@@ -306,6 +306,7 @@ test('a MEAL line is read-only for the manager; the validator fills it while sub
 test('Submit lists the incomplete lines, then locks the report: no inputs and a save shows the locked message', function () {
     $report = mrsReport(mrsProject());
     $line = mrsLine($report, ['name_en' => 'Sessions held']);
+    fillBeneficiaries($report);
 
     $page = mrsPage($report)
         ->call('openSubmitModal')
@@ -762,25 +763,19 @@ test('answers sent as one whole array save the answer', function () {
     expect(MonthlyReportAnswer::query()->sole()->answer)->toBe('Two groups started.');
 });
 
-test('evidence uploads to a line, downloads through its report only, lists missing required types and deletes', function () {
+test('evidence uploads to a line, downloads through its report only and deletes', function () {
     mrsFakeStorage();
     $project = mrsProject();
     $report = mrsReport($project);
     $line = mrsLine($report);
     $type = EvidenceType::factory()->create(['name_en' => 'Attendance sheet']);
-    $template = $report->template;
-    $templateLine = Activity::withoutRecording(fn (): ReportTemplateLine => ReportTemplateLine::factory()->confirmed()->create(['report_template_id' => $template->id, 'plan_indicator_id' => $line->shares->first()->plan_indicator_id]));
-    $templateLine->evidenceTypes()->attach($type->id);
 
     $page = mrsPage($report)
-        ->assertSeeHtml('data-missing-evidence="'.$line->id.'"')
-        ->assertSeeText('Attendance sheet')
         ->call('openFileModal', $line->id, null)
         ->set('newFileTypeId', (string) $type->id)
         ->set('newFile', validUpload('evidence.pdf'))
         ->call('saveFile')
-        ->assertHasNoErrors()
-        ->assertDontSeeHtml('data-missing-evidence="'.$line->id.'"');
+        ->assertHasNoErrors();
 
     $file = MonthlyReportFile::query()->sole();
     expect($file->monthly_report_line_id)->toBe($line->id)
@@ -840,15 +835,21 @@ test('the progress line counts what the preparer filled and lists what is still 
     mrsLine($report, enteredBy: IndicatorCollector::Meal);
     $activity = mrsActivity($project);
     mrsSchedule($activity, '2026-10-01');
+    Activity::withoutRecording(fn () => MonthlyReportFile::factory()->create(['monthly_report_id' => $report->id, 'uploaded_by' => $this->owner->id]));
 
     mrsPage($report)
         ->set('figures.'.$filled->id.'.value', '4')
-        ->assertSeeText(__('monthly_reports.progress_done', ['done' => 1, 'total' => 3]))
+        ->assertSeeText(__('monthly_reports.progress_done', ['done' => 1, 'total' => 5]))
         ->assertSeeHtml('data-still-needed')
         ->assertSeeText(trans_choice('monthly_reports.meal_lines_group', 1, ['count' => 1]))
         ->set('figures.'.$empty->id.'.value', '0')
         ->set('activityEntries.'.$activity->id.'.status', 'ongoing')
-        ->assertSeeText(__('monthly_reports.progress_done', ['done' => 3, 'total' => 3]))
+        ->assertSeeText(__('monthly_reports.progress_done', ['done' => 3, 'total' => 5]))
+        ->set('beneficiaries.completed.0.male', '1')
+        ->set('beneficiaries.completed.0.female', '1')
+        ->set('beneficiaries.reached.0.male', '2')
+        ->set('beneficiaries.reached.0.female', '2')
+        ->assertSeeText(__('monthly_reports.progress_done', ['done' => 5, 'total' => 5]))
         ->assertSeeText(__('monthly_reports.all_done'))
         ->assertDontSeeHtml('data-still-needed');
 });

@@ -10,6 +10,12 @@ use App\Notifications\Alerts\DueSoonScanner;
 use App\Notifications\Alerts\NotificationSettings;
 use Carbon\CarbonImmutable;
 
+/*
+| These tests count days on a Monday-to-Friday week with a 5 working day
+| report deadline; the site default is now Sunday to Thursday and 3 days.
+*/
+beforeEach(fn () => app(NotificationSettings::class)->save(['working_days' => [1, 2, 3, 4, 5], 'monthly_report_due_working_days' => 5]));
+
 // 2026-09-21 is a Monday; working days default Monday–Friday.
 function dueTask(string $due, ?User $assignee = null, TaskStatus $status = TaskStatus::Todo): Task
 {

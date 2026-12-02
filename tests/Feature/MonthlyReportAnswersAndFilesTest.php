@@ -201,7 +201,7 @@ it('keeps the stored answers and question text of a submitted or validated repor
     MonthlyReportAnswer::factory()->create(['monthly_report_id' => $report->id, 'report_template_question_id' => $second->id, 'question_text' => 'السؤال الثاني كما أُجيب', 'answer' => 'Second answer.']);
     MonthlyReportAnswer::factory()->create(['monthly_report_id' => $report->id, 'report_template_question_id' => $first->id, 'question_text' => 'السؤال الأول كما أُجيب', 'answer' => 'First answer.']);
 
-    $this->actingAs($this->officer);
+    $this->actingAs(mealManager());
     app(SaveReportTemplateQuestion::class)->handle($this->template, $first->id, ['text_ar' => 'نص معدَّل بعد الإرسال', 'frequency' => 'monthly']);
     app(SetReportTemplateQuestionActive::class)->handle($this->template, $second->id, false);
     app(SaveReportTemplateQuestion::class)->handle($this->template, null, ['text_ar' => 'سؤال أُضيف بعد الإرسال', 'frequency' => 'monthly']);
@@ -254,18 +254,20 @@ it('lets the manager attach to manager lines only and the validator to meal line
         ->and(mafUpload($report, lineId: $mealLine->id, expected: MonthlyReportStatus::Submitted)->monthly_report_line_id)->toBe($mealLine->id);
 });
 
-it('blocks submit until every required evidence type is attached', function () {
+it('blocks submit until every kind the template requires is attached, not per line', function () {
     $second = EvidenceType::factory()->create();
+    $this->template->requiredFileTypes()->attach([$this->evidenceType->id, $second->id]);
     $report = mafReport();
-    $line = mafLine($report, [$this->evidenceType->id, $second->id]);
+    $line = mafLine($report, [$second->id]);
     mafLine($report, [$second->id], IndicatorCollector::Meal);
     mafUpload($report, lineId: $line->id);
 
     $this->actingAs($this->owner);
+    fillBeneficiaries($report, withFile: false);
     $errors = mafErrors(fn () => app(SubmitMonthlyReport::class)->handle($report->fresh(), MonthlyReportStatus::Draft));
-    expect($errors['lines'])->toBe([__('monthly_reports.evidence_required')]);
+    expect($errors['files'])->toBe([__('monthly_reports.supporting_file_kinds_required', ['types' => $second->localizedName()])]);
 
-    mafUpload($report, lineId: $line->id, typeId: $second->id);
+    mafUpload($report, typeId: $second->id);
     $this->actingAs($this->owner);
     expect(app(SubmitMonthlyReport::class)->handle($report->fresh(), MonthlyReportStatus::Draft)->status)->toBe(MonthlyReportStatus::Submitted);
 });

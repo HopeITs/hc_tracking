@@ -16,12 +16,19 @@ use App\Models\Task;
 use App\Models\User;
 use App\Notifications\Alerts\DataGapScanner;
 use App\Notifications\Alerts\DeadlineCatalog;
+use App\Notifications\Alerts\NotificationSettings;
 use App\Notifications\Alerts\OffTrackIndicatorScanner;
 use App\Notifications\Alerts\ProjectDatesScanner;
 use App\Notifications\Alerts\StalledScanner;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+
+/*
+| These tests count days on a Monday-to-Friday week with a 5 working day
+| report deadline; the site default is now Sunday to Thursday and 3 days.
+*/
+beforeEach(fn () => app(NotificationSettings::class)->save(['working_days' => [1, 2, 3, 4, 5], 'monthly_report_due_working_days' => 5]));
 
 /*
 | D-66, W-02 slice 2: while the HR center of a project is inactive, its

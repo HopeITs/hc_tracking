@@ -23,7 +23,7 @@ function contractEventKeys(): array
         'agreement.recorded', 'transfer.generated', 'transfer.received', 'transfer.late',
         'monthly_reports.generated', 'monthly_report.due', 'monthly_report.overdue', 'monthly_report.submitted', 'monthly_report.validated',
         'monthly_report.returned', 'monthly_report.reopen_requested', 'monthly_report.reopen_decided', 'monthly_report.reopen_escalated',
-        'report_template.placement_pending', 'report_template.pending', 'report_template.confirmed', 'report_template.lines_added',
+        'report_template.placement_pending', 'report_template.pending', 'report_template.confirmed', 'report_template.lines_added', 'report_template.changed', 'report_template.program_template_applied', 'report_template.change_requested', 'report_template.change_decided', 'report_template.commented',
         'donor_report.saved', 'donor_report.submitted', 'donor_report.due', 'donor_report.overdue',
         // W-04 (D-57): a donor requested from the proposal form, and the General Manager's decision.
         'donor.requested', 'donor.approved', 'donor.declined',
@@ -110,7 +110,9 @@ test('importance, oversight and critical follow the contract', function () {
             'project.activated', 'project.approved', 'proposal.approved', 'proposal.change_requested', 'proposal.status_changed',
         ])
         ->and($management)->toBe(['transfer.generated', 'transfer.late', 'transfer.received'])
-        ->and($none)->toBe(['department_task.created', 'department_task.delivered', 'department_task.due', 'department_task.returned', 'donor.approved', 'donor.declined', 'donor.requested', 'nudge.sent', 'proposal.plan_rebased', 'task_review.sent_back', 'task_review.submitted']);
+        ->and($none)->toBe(['department_task.created', 'department_task.delivered', 'department_task.due', 'department_task.returned', 'donor.approved', 'donor.declined', 'donor.requested', 'nudge.sent', 'proposal.plan_rebased',
+            'report_template.change_decided', 'report_template.change_requested', 'report_template.changed', 'report_template.commented', 'report_template.program_template_applied',
+            'task_review.sent_back', 'task_review.submitted']);
 });
 
 test('every key has a title and a body in English and Arabic', function () {

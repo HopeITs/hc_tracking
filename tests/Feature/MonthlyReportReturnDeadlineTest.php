@@ -13,6 +13,7 @@ use App\Models\ReportTemplate;
 use App\Notifications\Alerts\DeadlineCatalog;
 use App\Support\MonthlyReportPeriods;
 use Carbon\CarbonImmutable;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 /*
@@ -22,8 +23,8 @@ use Livewire\Livewire;
 | It is late only once that day has ended. The month's own deadline skips
 | HR holidays too.
 |
-| The October 2026 report of a Monday-to-Friday project is due on Friday
-| 6 November (five working days after 31 October).
+| The October 2026 report of a Monday-to-Friday project is due on Wednesday
+| 4 November (three working days after 31 October).
 */
 
 beforeEach(function () {
@@ -65,7 +66,7 @@ function returnOctoberReport(string $at): MonthlyReport
 }
 
 test('a report returned on or before its own deadline keeps that deadline', function () {
-    expect(returnOctoberReport('2026-11-06 15:00:00')->revised_due_on)->toBeNull();
+    expect(returnOctoberReport('2026-11-04 15:00:00')->revised_due_on)->toBeNull();
 });
 
 test('a report returned after its deadline is due the next working day', function (string $returnedAt, string $dueOn) {
@@ -171,8 +172,8 @@ test('a reopened report is a draft on the desk matrix until its new deadline end
 test('the month\'s own deadline skips HR holidays', function () {
     insertHrHoliday('App\Models\Center', $this->center, '2026-11-03');
 
-    // Five working days after 31 October without Tuesday 3 November: Monday 9 November.
-    expect(MonthlyReportPeriods::for(ReportTemplate::query()->where('project_id', $this->project->id)->orderBy('id')->firstOrFail())->dueDate(CarbonImmutable::parse('2026-10-01'))->toDateString())->toBe('2026-11-09');
+    // Three working days after 31 October without Tuesday 3 November: Mon 2, Wed 4, Thu 5 November.
+    expect(MonthlyReportPeriods::for(ReportTemplate::query()->where('project_id', $this->project->id)->orderBy('id')->firstOrFail())->dueDate(CarbonImmutable::parse('2026-10-01'))->toDateString())->toBe('2026-11-05');
 });
 
 test('a holiday on the month\'s last day moves its last working day, so the report may be submitted the day before', function (bool $holiday) {
@@ -185,3 +186,40 @@ test('a holiday on the month\'s last day moves its last working day, so the repo
     // Friday 27 November; Monday 30 November is the month's last day.
     expect(MonthlyReportPeriods::for(ReportTemplate::query()->where('project_id', $this->project->id)->orderBy('id')->firstOrFail())->canSubmit($november) === __('monthly_reports.submit_too_early'))->toBe(! $holiday);
 })->with(['a working Monday 30th' => false, 'a holiday on Monday 30th' => true]);
+
+/*
+| Site default (Task 2.6): the working week is Sunday to Thursday and a
+| monthly report is due 3 working days after its month ends.
+*/
+test('with the site defaults the December 2026 report is due on Tuesday 5 January 2027', function () {
+    Activity::withoutRecording(fn () => $this->project->forceFill(['working_days' => null])->save());
+    $template = ReportTemplate::query()->where('project_id', $this->project->id)->orderBy('id')->firstOrFail();
+
+    // Fri 1 and Sat 2 January are the weekend; Sun 3, Mon 4, Tue 5 are the three working days.
+    expect(MonthlyReportPeriods::for($template)->dueDate(CarbonImmutable::parse('2026-12-01'))->toDateString())->toBe('2027-01-05');
+});
+
+test('the shipped defaults are a Sunday-to-Thursday week and a 3 working day deadline', function () {
+    expect(config('notifications.defaults.working_days'))->toBe([7, 1, 2, 3, 4])
+        ->and(config('notifications.defaults.monthly_report_due_working_days'))->toBe(3);
+});
+
+test('the migration moves old stored defaults to the new ones and leaves customised values alone', function (array $stored, array $expected) {
+    foreach ($stored as $key => $value) {
+        DB::table('notification_settings')->insert(['key' => $key, 'value' => json_encode($value), 'created_at' => now(), 'updated_at' => now()]);
+    }
+
+    (require base_path('database/migrations/2026_12_02_120000_update_default_working_week_and_report_due_days.php'))->up();
+
+    expect(DB::table('notification_settings')->pluck('value', 'key')->map(fn (string $value): mixed => json_decode($value, true))->all())->toBe($expected);
+})->with([
+    'both still the old defaults' => [
+        ['working_days' => [1, 2, 3, 4, 5], 'monthly_report_due_working_days' => 5],
+        ['working_days' => [7, 1, 2, 3, 4], 'monthly_report_due_working_days' => 3],
+    ],
+    'both customised' => [
+        ['working_days' => [2, 3, 4, 5, 6], 'monthly_report_due_working_days' => 7],
+        ['working_days' => [2, 3, 4, 5, 6], 'monthly_report_due_working_days' => 7],
+    ],
+    'nothing stored' => [[], []],
+]);

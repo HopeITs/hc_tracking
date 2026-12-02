@@ -28,12 +28,12 @@ $groups = [
     'transfers' => ['view', 'create', 'update', 'delete'],
     'strategies' => ['view', 'create', 'update', 'delete'],
     'annual-plans' => ['view', 'create', 'update', 'delete', 'review'],
-    'reports' => ['view', 'create', 'update', 'delete', 'approve', 'mark-seen', 'reopen', 'aggregate'],
+    'reports' => ['view', 'create', 'update', 'delete', 'approve', 'mark-seen', 'reopen', 'aggregate', 'combined'],
     'meal-coverage' => ['manage'],
     'supervisions' => ['manage'],
     'sectors' => ['view', 'manage'],
     'risk-library' => ['manage'],
-    'report-templates' => ['manage'],
+    'report-templates' => ['view', 'manage', 'library'],
     'evidence-types' => ['manage'],
     'narrative-questions' => ['manage'],
     'stage-task-templates' => ['manage'],
@@ -59,7 +59,11 @@ foreach ($groups as $module => $actions) {
 // decision 2026-09-29), which only the finance-facing roles below add back.
 $financeViews = ['transfers.view', 'funding-agreements.view', 'accounts.view'];
 $fundraisingViews = ['donors.view', 'proposals.view'];
-$restrictedViews = ['activity-log.view', ...$financeViews, ...$fundraisingViews];
+// Report templates are read by the roles that fill, review or fund from them
+// (the Report Template Builder, 2026-12-02), so their view is added back per role.
+$templateViews = ['report-templates.view'];
+$templateLibrary = ['report-templates.view', 'report-templates.library'];
+$restrictedViews = ['activity-log.view', ...$financeViews, ...$fundraisingViews, ...$templateViews];
 $viewEverything = array_values(array_filter(
     $allPermissions,
     fn (string $permission): bool => str_ends_with($permission, '.view') && ! in_array($permission, $restrictedViews, true),
@@ -252,18 +256,21 @@ return [
         // General Manager approves it.
         'Public Relations' => [
             ...$viewEverything, ...$fundraisingViews, ...$taskWriter, ...$reportWriter,
+            ...$templateLibrary,
             'proposals.create', 'proposals.update', 'proposals.manage-partners',
+            'reports.combined',
             ...$aiDrafter,
         ],
         'Public Relations Manager' => [
             ...$viewEverything, ...$fundraisingViews, ...$taskWriter, ...$reportWriter,
+            ...$templateLibrary,
             'donors.create', 'donors.update',
             'proposals.create', 'proposals.update', 'proposals.manage-reviewers', 'proposals.correct-status', 'proposals.manage-partners',
             // D-70: recording the donor's approval belongs to this role only.
             'proposals.approve',
             'projects.create',
             'funding-agreements.view', 'funding-agreements.create', 'funding-agreements.update',
-            'reports.reopen', 'reports.aggregate',
+            'reports.reopen', 'reports.aggregate', 'reports.combined',
             ...$aiDrafter,
             // The stage task templates are the PR Manager's list (D-63).
             'stage-task-templates.manage',
@@ -272,12 +279,13 @@ return [
         ],
         'MEAL' => [
             ...$viewEverything, ...$taskWriter, ...$reportWriter, 'reports.approve', 'reports.mark-seen',
+            ...$templateLibrary,
             'proposals.edit-details',
             'indicators.create', 'indicators.update', 'indicators.delete', 'indicators.record',
             'results.create', 'results.update', 'results.delete',
             'targets.create', 'targets.update', 'targets.delete',
             'indicator-library.create', 'indicator-library.update', 'indicator-library.delete',
-            'reports.reopen', 'reports.aggregate',
+            'reports.reopen', 'reports.aggregate', 'reports.combined',
             ...$mealOnly, 'sectors.manage', 'risk-library.manage',
             ...$aiDrafter,
         ],
@@ -291,6 +299,7 @@ return [
         ],
         'Managers' => [
             ...$viewEverything, ...$taskWriter, 'tasks.delete', ...$reportWriter,
+            ...$templateViews,
             'proposals.edit-details',
             'strategies.create', 'strategies.update', 'strategies.delete',
             'programs.update',
@@ -299,6 +308,8 @@ return [
             'risks.create', 'risks.update', 'risks.delete',
             // Building the logframe is the MEAL manager's alone (2026-11-13); managers still log readings.
             'indicators.record',
+            // Combined reports, limited to the programs they manage (reports.combined).
+            'reports.combined',
             ...$aiDrafter,
         ],
         'General Manager' => array_values(array_diff($allPermissions, [

@@ -951,3 +951,14 @@ test('Y-05: "To validate" takes a fixed number of queries whatever the number of
 
     expect($render())->toBe($one);
 });
+
+test('a Team Member sees no matrix link, who cannot open the matrix, while MEAL still does', function () {
+    mrpPreparerMonths(mrpProject($this->aleppo));
+
+    Livewire::actingAs(userWithRole('Team Member', $this->ownerEmployee))->test('pages::monthly-reports.index')
+        ->assertSeeHtml('data-month="2026-11"')
+        ->assertDontSeeHtml('data-matrix-link');
+
+    Livewire::actingAs(mealManager())->test('pages::monthly-reports.index')
+        ->assertSeeHtml('data-matrix-link');
+});

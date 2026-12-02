@@ -282,7 +282,7 @@ test('MEAL sets the program donor attribution and it is logged', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $program = Program::factory()->create();
 
-    Livewire::actingAs(User::factory()->role('MEAL')->create())
+    Livewire::actingAs(mealManager())
         ->test('pages::programs.show', ['program' => $program])
         ->assertSeeText(__('programs.donor_attribution'))
         ->call('setDonorAttribution', 'split')
@@ -299,6 +299,18 @@ test('only report-templates.manage holders set the donor attribution', function 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::programs.show', ['program' => $program])
         ->assertSeeText(DonorAttribution::Shared->label())
+        ->call('setDonorAttribution', 'split')
+        ->assertForbidden();
+
+    expect(DB::table('programs')->where('id', $program->id)->value('donor_attribution'))->toBe('shared');
+});
+
+test('a MEAL officer who is not the MEAL Manager cannot post the donor attribution', function () {
+    $this->seed(RolesAndPermissionsSeeder::class);
+    $program = Program::factory()->create();
+
+    Livewire::actingAs(User::factory()->role('MEAL')->create())
+        ->test('pages::programs.show', ['program' => $program])
         ->call('setDonorAttribution', 'split')
         ->assertForbidden();
 

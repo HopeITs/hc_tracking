@@ -43,7 +43,7 @@ trait EditsMonthlyReportRisks
     #[Computed]
     public function risks(): array
     {
-        return MonthlyReportRisks::for($this->report)->map(fn (array $row): array => [
+        return array_values(MonthlyReportRisks::for($this->report)->map(fn (array $row): array => [
             'id' => $row['risk']->id,
             'name' => $row['risk']->localizedName(),
             'proposal' => $row['proposal_name'],
@@ -52,7 +52,7 @@ trait EditsMonthlyReportRisks
             'score' => $row['risk']->heatScore(),
             'happened' => (bool) $row['risk']->happened,
             'answer' => $row['answer'],
-        ])->all();
+        ])->all());
     }
 
     public function updatedUpdatesRisks(): void

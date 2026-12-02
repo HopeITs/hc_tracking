@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Enums\NarrativeQuestionFrequency;
+use App\Enums\QuestionResponder;
 use Carbon\CarbonImmutable;
 use Database\Factories\NarrativeQuestionFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -27,12 +28,13 @@ use Illuminate\Database\Eloquent\Model;
  * @property string $text_ar
  * @property string|null $text_en
  * @property NarrativeQuestionFrequency $frequency
+ * @property QuestionResponder $answered_by
  * @property bool $is_active
  * @property int $sort_order
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['text_ar', 'text_en', 'frequency'])]
+#[Fillable(['text_ar', 'text_en', 'frequency', 'answered_by'])]
 class NarrativeQuestion extends Model
 {
     /** @use HasFactory<NarrativeQuestionFactory> */
@@ -46,6 +48,7 @@ class NarrativeQuestion extends Model
      * @var array<string, mixed>
      */
     protected $attributes = [
+        'answered_by' => 'center',
         'is_active' => true,
         'sort_order' => 0,
     ];
@@ -57,6 +60,7 @@ class NarrativeQuestion extends Model
     {
         return [
             'frequency' => NarrativeQuestionFrequency::class,
+            'answered_by' => QuestionResponder::class,
             'is_active' => 'boolean',
             'sort_order' => 'integer',
         ];

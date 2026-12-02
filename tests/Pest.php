@@ -19,6 +19,8 @@ use App\Models\IndicatorProgress;
 use App\Models\LibraryIndicator;
 use App\Models\Media;
 use App\Models\MonthlyReport;
+use App\Models\MonthlyReportBeneficiary;
+use App\Models\MonthlyReportFile;
 use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportLineShare;
 use App\Models\Permission;
@@ -43,6 +45,7 @@ use App\Notifications\Alerts\NotificationSettings;
 use App\Notifications\NotificationPresenter;
 use App\Support\EmployeeProfile;
 use App\Support\FileKeyring;
+use App\Support\Reporting\BeneficiaryLayout;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\Schema\Blueprint;
@@ -1553,4 +1556,25 @@ function scheduleInstallmentsForTransfers(DonorProposal ...$agreements): void
                 $transfer->forceFill(['installment_id' => $installment->id])->saveQuietly();
             });
     }
+}
+
+/**
+ * Fill every row of a monthly report's beneficiaries table with zeros and, so
+ * a test of another part of the workflow can submit the report, give it the
+ * one supporting file every report needs (`withFile: false` leaves it out).
+ */
+function fillBeneficiaries(MonthlyReport $report, bool $withFile = true): MonthlyReport
+{
+    if ($withFile && ! $report->files()->whereNull('monthly_report_activity_entry_id')->exists()) {
+        Activity::withoutRecording(fn () => MonthlyReportFile::factory()->create(['monthly_report_id' => $report->id, 'uploaded_by' => auth()->id() ?? User::factory()]));
+    }
+
+    foreach (BeneficiaryLayout::rows(BeneficiaryLayout::forReport($report->fresh())) as $row) {
+        MonthlyReportBeneficiary::query()->updateOrCreate(
+            ['monthly_report_id' => $report->id, 'kind' => $row['kind'], 'age_group' => (string) $row['age_group']],
+            ['male' => 0, 'female' => 0, 'with_disability' => 0],
+        );
+    }
+
+    return $report;
 }

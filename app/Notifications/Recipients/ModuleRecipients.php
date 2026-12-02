@@ -55,6 +55,16 @@ abstract class ModuleRecipients
     }
 
     /**
+     * Whether the manager of the activity's program also receives it (the
+     * resolver's program-manager cascade). On by default; a module whose
+     * events go to one side only turns it off.
+     */
+    public function includesProgramManager(Activity $activity): bool
+    {
+        return true;
+    }
+
+    /**
      * ★ — also sent to the top roles.
      */
     public function isKeyEvent(Activity $activity): bool

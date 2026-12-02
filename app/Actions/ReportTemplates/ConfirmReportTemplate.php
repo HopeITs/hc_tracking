@@ -70,6 +70,10 @@ final class ConfirmReportTemplate
 
             Gate::authorize('manage', $locked);
 
+            if ($locked->city_wide && ! $locked->fillers()->where('is_main', true)->exists()) {
+                throw ValidationException::withMessages(['fillers' => __('template_talk.fillers.main_required_to_confirm')]);
+            }
+
             $lines = $this->lockLines($locked, $lineIds);
             $this->ensureConfirmable($lines);
             $proposalIds = array_values($lines->pluck('planIndicator')->filter(fn ($target): bool => $target->source_type === 'proposal')

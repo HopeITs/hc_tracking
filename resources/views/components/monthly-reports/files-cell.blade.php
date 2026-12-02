@@ -1,6 +1,5 @@
 @props([
     'files' => [],
-    'missing' => [],
     'editable' => false,
     'lineId' => null,
     'entryId' => null,
@@ -11,8 +10,8 @@
     /*
      * The evidence of one monthly report line or activity entry (T17B slice
      * 2; D-42, contracts §13.1 item 4): its files with their type and the
-     * protected download link, the required types still missing (lines
-     * only), and Attach / delete when the viewer fills this line or entry.
+     * protected download link, and Attach / delete when the viewer fills
+     * this line or entry.
      * Rows come prebuilt from ReadsMonthlyReport; this runs no query.
      */
     $mutedText = 'text-secondary-medium dark:text-ink-muted';
@@ -43,15 +42,8 @@
         </div>
     @endforeach
 
-    @if ($files === [] && $missing === [] && ! $editable)
+    @if ($files === [] && ! $editable)
         <span class="{{ $mutedText }}">—</span>
-    @endif
-
-    @if ($missing !== [])
-        <p class="flex items-start gap-1 text-[11px] font-semibold text-status-warn" data-missing-evidence="{{ $lineId }}">
-            <flux:icon.exclamation-triangle variant="micro" class="mt-px size-3 shrink-0" aria-hidden="true" />
-            <span dir="auto">{{ __('monthly_reports.missing_evidence', ['types' => implode(app()->getLocale() === 'ar' ? '، ' : ', ', $missing)]) }}</span>
-        </p>
     @endif
 
     @if ($editable)

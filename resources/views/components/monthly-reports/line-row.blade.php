@@ -60,12 +60,6 @@
                         {{ __('monthly_reports.filled_by_meal') }}
                     </span>
                 @endif
-                @if ($row['missing_evidence'] !== [])
-                    <span class="inline-flex items-center gap-1 font-semibold text-status-warn">
-                        <flux:icon.paper-clip variant="micro" class="size-3" aria-hidden="true" />
-                        {{ __('monthly_reports.files_needed', ['types' => implode(app()->getLocale() === 'ar' ? '، ' : ', ', $row['missing_evidence'])]) }}
-                    </span>
-                @endif
             </p>
         </div>
 
@@ -224,7 +218,6 @@
                 <p class="mb-1 text-xs font-semibold {{ $mutedText }}">{{ __('monthly_reports.grid_files') }}</p>
                 <x-monthly-reports.files-cell
                     :files="$row['files']"
-                    :missing="$row['missing_evidence']"
                     :editable="$row['editable']"
                     :line-id="$id"
                     :label="$row['name']"

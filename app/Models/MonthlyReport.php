@@ -43,6 +43,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $revised_due_on the deadline set when the report was returned after its own one passed
  * @property CarbonImmutable|null $seen_by_meal_at
  * @property bool $updates_risks whether the report carries the optional "Update risks" line
+ * @property array{people_reached: bool, age_groups: list<string>|null}|null $beneficiary_layout the beneficiaries table's rows, snapshotted at its first save
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
@@ -132,11 +133,29 @@ class MonthlyReport extends Model implements TracksActivity
     }
 
     /**
+     * @return HasMany<MonthlyReportFieldValue, $this>
+     */
+    public function fieldValues(): HasMany
+    {
+        return $this->hasMany(MonthlyReportFieldValue::class);
+    }
+
+    /**
      * @return HasMany<MonthlyReportAnswer, $this>
      */
     public function answers(): HasMany
     {
         return $this->hasMany(MonthlyReportAnswer::class);
+    }
+
+    /**
+     * The rows of the beneficiaries table that were filled.
+     *
+     * @return HasMany<MonthlyReportBeneficiary, $this>
+     */
+    public function beneficiaries(): HasMany
+    {
+        return $this->hasMany(MonthlyReportBeneficiary::class);
     }
 
     /**
@@ -265,6 +284,7 @@ class MonthlyReport extends Model implements TracksActivity
             'revised_due_on' => 'date',
             'seen_by_meal_at' => 'datetime',
             'updates_risks' => 'boolean',
+            'beneficiary_layout' => 'array',
         ];
     }
 

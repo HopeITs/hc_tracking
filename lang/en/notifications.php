@@ -5,6 +5,19 @@ return [
     'review_meeting_suffix' => ' — review meeting :at',
     'system' => 'The system',
     'report_template_org_wide_targets' => 'the organization-wide targets',
+    'template_changes' => [
+        'line_saved' => 'a line was edited',
+        'line_retired' => 'a line was retired',
+        'question_saved' => 'a question was added or edited',
+        'question_switched_off' => 'a question was switched off',
+        'question_switched_on' => 'a question was switched on',
+        'question_deleted' => 'a question was deleted',
+        'beneficiaries_changed' => 'the beneficiaries table was changed',
+        'field_saved' => 'an extra field was added or edited',
+        'field_moved' => 'an extra field was moved',
+        'field_removed' => 'an extra field was removed',
+        'file_types_saved' => 'the supporting files were changed',
+    ],
     'none' => 'none',
     'inbox' => 'Notifications',
     'bell_label' => '{0} Notifications, none unread|{1} Notifications, 1 unread|[2,*] Notifications, :count unread',
@@ -971,6 +984,26 @@ return [
             'lines_added' => [
                 'title' => 'New indicators to report',
                 'body' => ':actor added indicators for “:proposal” to the report template of “:subject”, from :from_month to :to_month',
+            ],
+            'changed' => [
+                'title' => 'Report template changed',
+                'body' => ':actor changed the report template of “:subject”: :change',
+            ],
+            'program_template_applied' => [
+                'title' => 'Report template updated from the Library',
+                'body' => ':actor applied the changes of the program template “:program_template” to the report template of “:subject”',
+            ],
+            'change_requested' => [
+                'title' => 'Change requested on a report template',
+                'body' => ':actor asked for a change to the report template of “:subject”: :note',
+            ],
+            'change_decided' => [
+                'title' => 'Your change request was answered',
+                'body' => ':actor answered your change request on the report template of “:subject”: :decision',
+            ],
+            'commented' => [
+                'title' => 'Comment on a report template',
+                'body' => ':actor commented on the report template of “:subject”: :note',
             ],
             'question_added' => ':actor added a narrative question to the report template of “:subject”',
             'question_changed' => ':actor edited a narrative question of the report template of “:subject”',

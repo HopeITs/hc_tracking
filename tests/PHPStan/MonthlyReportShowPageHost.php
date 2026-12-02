@@ -5,7 +5,10 @@ declare(strict_types=1);
 namespace Tests\PHPStan;
 
 use App\Livewire\Concerns\MonthlyReports\EditsMonthlyReportActivities;
+use App\Livewire\Concerns\MonthlyReports\EditsMonthlyReportBeneficiaries;
+use App\Livewire\Concerns\MonthlyReports\EditsMonthlyReportFields;
 use App\Livewire\Concerns\MonthlyReports\EditsMonthlyReportLines;
+use App\Livewire\Concerns\MonthlyReports\EditsMonthlyReportRisks;
 use App\Livewire\Concerns\MonthlyReports\ManagesMonthlyReportFiles;
 use App\Livewire\Concerns\MonthlyReports\ReadsMonthlyReport;
 use App\Livewire\Concerns\MonthlyReports\ReadsMonthlyReportContext;
@@ -22,7 +25,10 @@ use Livewire\Component;
 abstract class MonthlyReportShowPageHost extends Component
 {
     use EditsMonthlyReportActivities;
+    use EditsMonthlyReportBeneficiaries;
+    use EditsMonthlyReportFields;
     use EditsMonthlyReportLines;
+    use EditsMonthlyReportRisks;
     use ManagesMonthlyReportFiles;
     use ReadsMonthlyReport;
     use ReadsMonthlyReportContext;

@@ -25,6 +25,8 @@ use App\Http\Controllers\ToggleDeskItemController;
 use App\Http\Controllers\ToggleNavPinController;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Models\DonorReport;
+use App\Models\ProgramTemplate;
+use App\Models\ReportTemplate;
 use App\Models\RiskLibrary;
 use App\Models\Task;
 use App\Models\User;
@@ -279,7 +281,7 @@ Route::middleware(['auth', EnsureTwoFactorIsEnabled::class])->group(function () 
         ->name('reports.index');
 
     Route::livewire('reports/monthly-matrix', 'pages::reports.monthly-matrix')
-        ->can('reports.view')
+        ->can('reports.combined')
         ->name('reports.monthly-matrix');
 
     Route::livewire('reports/{report}', 'pages::reports.show')
@@ -352,13 +354,28 @@ Route::middleware(['auth', EnsureTwoFactorIsEnabled::class])->group(function () 
         ->can('evidence-types.manage')
         ->name('admin.evidence-types.index');
 
-    Route::livewire('admin/narrative-questions', 'pages::admin.narrative-questions')
-        ->can('narrative-questions.manage')
+    Route::get('admin/narrative-questions', fn () => redirect()->route('report-templates.library.index', ['tab' => 'bank']))
         ->name('admin.narrative-questions.index');
 
+    Route::livewire('report-templates/library', 'pages::report-templates.library.index')
+        ->can('viewAny', ProgramTemplate::class)
+        ->name('report-templates.library.index');
+
+    Route::livewire('report-templates/library/{programTemplate}', 'pages::report-templates.library.show')
+        ->can('view', 'programTemplate')
+        ->name('report-templates.library.show');
+
     Route::livewire('report-templates', 'pages::report-templates.index')
-        ->can('report-templates.manage')
+        ->can('report-templates.view')
         ->name('report-templates.index');
+
+    Route::livewire('report-templates/create', 'pages::report-templates.create')
+        ->can('create', ReportTemplate::class)
+        ->name('report-templates.create');
+
+    Route::livewire('report-templates/{reportTemplate}', 'pages::report-templates.show')
+        ->can('view', 'reportTemplate')
+        ->name('report-templates.show');
 
     Route::livewire('admin/accounts', 'pages::admin.accounts')
         ->can('accounts.view')

@@ -22,6 +22,7 @@ use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
+use App\Models\ReportTemplateFiller;
 use App\Models\ReportTemplateLine;
 use App\Models\User;
 use App\Support\Reporting\ReportPlace;
@@ -339,11 +340,12 @@ test('the General Manager cannot confirm a report template', function () {
         ->and($project->fresh()->status)->toBe(ProjectStatus::Approved);
 });
 
-test('the officer assigned to the project is allowed though based in another governorate', function () {
+test('the officer assigned to the place is forbidden, the MEAL Manager is allowed and the row activates', function () {
     holdMealManagerSlot();
     $officer = userWithRole('MEAL', insertHrEmployee(insertHrCity('Homs', 'حمص'), 'Nour', 'Ali'));
     ['project' => $project, 'row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
     $template->forceFill(['center_id' => null, 'city_wide' => true])->save();
+    ReportTemplateFiller::factory()->main()->create(['report_template_id' => $template->id]);
     // The row is the place now (Y-17), so it moves with the template.
     Activity::withoutRecording(function () use ($row): void {
         $row->centers()->delete();
@@ -360,7 +362,11 @@ test('the officer assigned to the project is allowed though based in another gov
     ]);
     Event::fake([LocationActivated::class]);
 
-    rtConfirm($officer, $template, [$line->id]);
+    $this->actingAs($officer);
+    expect(fn () => app(ConfirmReportTemplate::class)->handle($template, [$line->id]))->toThrow(AuthorizationException::class)
+        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
+
+    rtConfirm(mealManager(), $template, [$line->id]);
 
     expect($row->fresh()->status)->toBe(ProjectStatus::Active);
 });

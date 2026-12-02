@@ -26,6 +26,7 @@ use App\Models\Report;
 use App\Models\Result;
 use App\Models\StrategicPillar;
 use App\Models\User;
+use App\Notifications\Alerts\NotificationSettings;
 use App\Support\Reporting\ReportExtraction;
 use App\Support\Reporting\ReportPlace;
 use Carbon\CarbonImmutable;
@@ -33,6 +34,12 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+
+/*
+| These tests count days on a Monday-to-Friday week with a 5 working day
+| report deadline; the site default is now Sunday to Thursday and 3 days.
+*/
+beforeEach(fn () => app(NotificationSettings::class)->save(['working_days' => [1, 2, 3, 4, 5], 'monthly_report_due_working_days' => 5]));
 
 /*
 | The Monthly Matrix (T18 slice 1, Y-05, contracts §13, §14, §14.1): one row
@@ -206,9 +213,9 @@ test('guests are redirected and roleless users are refused', function () {
     $this->actingAs(User::factory()->create())->get(route('reports.monthly-matrix'))->assertForbidden();
 });
 
-test('MEAL and Financial can open the matrix, and a report slug still opens the report page', function () {
+test('MEAL and Managers can open the matrix, and a report slug still opens the report page', function () {
     $this->actingAs(userWithRole('MEAL'))->get(route('reports.monthly-matrix'))->assertOk();
-    $this->actingAs(userWithRole('Financial'))->get('/reports/monthly-matrix')->assertOk()->assertSee(__('titles.monthly_matrix'));
+    $this->actingAs(userWithRole('Managers'))->get('/reports/monthly-matrix')->assertOk()->assertSee(__('titles.monthly_matrix'));
 
     $report = Report::factory()->create();
     $this->actingAs(userWithRole('MEAL'))->get(route('reports.show', $report))->assertOk();
@@ -432,7 +439,7 @@ test('my projects without coverage is an empty result with a hint', function () 
         ->assertSee(__('reports.matrix.no_assigned_projects'));
 });
 
-test('MEAL sees the donor name without a link and no amount, Financial gets the link', function () {
+test('MEAL sees the donor name without a link and no amount, the General Manager gets the link', function () {
     $project = mmProject();
     $donor = Donor::factory()->create(['name' => 'Gulf Donor']);
     mmTarget(mmProposal($project, donor: $donor), $project, LibraryIndicator::factory()->create());
@@ -443,7 +450,7 @@ test('MEAL sees the donor name without a link and no amount, Financial gets the 
 
     expect($mealHtml)->not->toContain(route('donors.show', $donor))->not->toContain('987,654');
 
-    Livewire::actingAs(userWithRole('Financial'))->test('pages::reports.monthly-matrix')->assertSeeHtml(route('donors.show', $donor));
+    Livewire::actingAs(userWithRole('General Manager'))->test('pages::reports.monthly-matrix')->assertSeeHtml(route('donors.show', $donor));
 });
 
 test('the CSV carries the screen rows without money and a filtered-out target is absent', function () {

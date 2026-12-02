@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support\Reporting;
 
+use App\Enums\BeneficiaryKind;
 use App\Enums\DonorAttribution;
 use App\Enums\IndicatorMeasure;
 use App\Enums\MonthlyReportStatus;
@@ -316,6 +317,105 @@ final class ReportExtraction
     }
 
     /**
+     * Beneficiaries (completed the full service) and people reached, summed
+     * over the validated monthly reports of the window at the places the
+     * filters select; male, female, total and of whom with a disability.
+     *
+     * @return array{completed: array{male: int, female: int, total: int, with_disability: int}, reached: array{male: int, female: int, total: int, with_disability: int}}
+     */
+    public function beneficiaryTotals(): array
+    {
+        return $this->foldBeneficiaries($this->beneficiaryQuery()->get(), fn (stdClass $row): string => 'all')['all'] ?? self::emptyBeneficiaries();
+    }
+
+    /**
+     * The same totals per place, keyed by placeKey() (center view groups).
+     *
+     * @return array<string, array{completed: array{male: int, female: int, total: int, with_disability: int}, reached: array{male: int, female: int, total: int, with_disability: int}}>
+     */
+    public function beneficiaryTotalsByPlace(): array
+    {
+        $rows = $this->beneficiaryQuery()
+            ->addSelect(['rt.city_id', 'rt.program_id', 'rt.center_id', 'rt.city_wide'])
+            ->groupBy('rt.city_id', 'rt.program_id', 'rt.center_id', 'rt.city_wide')
+            ->whereNotNull('rt.city_id')
+            ->whereNotNull('rt.program_id')
+            ->get();
+
+        return $this->foldBeneficiaries($rows, fn (stdClass $row): string => self::placeKey((int) $row->city_id, (int) $row->program_id, $row->center_id === null ? null : (int) $row->center_id, (bool) $row->city_wide));
+    }
+
+    /**
+     * The same totals per proposal of the reports' templates (donor view
+     * groups), keyed by proposal id. A template shared by several proposals
+     * counts in full for each (O2). A template linked only to Payroll
+     * proposals counts in the overall total but in no per-proposal group.
+     *
+     * @return array<int, array{completed: array{male: int, female: int, total: int, with_disability: int}, reached: array{male: int, female: int, total: int, with_disability: int}}>
+     */
+    public function beneficiaryTotalsByProposal(): array
+    {
+        $rows = $this->beneficiaryQuery()
+            ->join('proposal_report_template as prt3', 'prt3.report_template_id', '=', 'rt.id')
+            ->join('proposals as pp3', 'pp3.id', '=', 'prt3.proposal_id')
+            ->where('pp3.kind', '!=', ProposalKind::Payroll->value)
+            ->when($this->filter->proposalId !== null, fn (Builder $q) => $q->where('prt3.proposal_id', $this->filter->proposalId))
+            ->when($this->filter->donorId !== null, fn (Builder $q) => $q->where('pp3.donor_id', $this->filter->donorId))
+            ->addSelect('prt3.proposal_id')
+            ->groupBy('prt3.proposal_id')
+            ->get();
+
+        return $this->foldBeneficiaries($rows, fn (stdClass $row): int => (int) $row->proposal_id);
+    }
+
+    /**
+     * The beneficiaries rows of the validated reports in the window, summed
+     * per kind; the callers add their own grouping columns.
+     */
+    private function beneficiaryQuery(): Builder
+    {
+        return $this->reportsBase(true)
+            ->join('monthly_report_beneficiaries as b', 'b.monthly_report_id', '=', 'mr.id')
+            ->where('mr.status', MonthlyReportStatus::Validated->value)
+            ->groupBy('b.kind')
+            ->select('b.kind')
+            ->selectRaw('sum(b.male) as male, sum(b.female) as female, sum(b.with_disability) as with_disability');
+    }
+
+    /**
+     * @template TKey of array-key
+     *
+     * @param  Collection<int, stdClass>  $rows
+     * @param  callable(stdClass): TKey  $keyOf
+     * @return array<TKey, array{completed: array{male: int, female: int, total: int, with_disability: int}, reached: array{male: int, female: int, total: int, with_disability: int}}>
+     */
+    private function foldBeneficiaries(Collection $rows, callable $keyOf): array
+    {
+        $groups = [];
+
+        foreach ($rows as $row) {
+            $key = $keyOf($row);
+            $male = (int) $row->male;
+            $female = (int) $row->female;
+            $group = $groups[$key] ?? self::emptyBeneficiaries();
+            $group[$row->kind === BeneficiaryKind::Reached->value ? 'reached' : 'completed'] = ['male' => $male, 'female' => $female, 'total' => $male + $female, 'with_disability' => (int) $row->with_disability];
+            $groups[$key] = $group;
+        }
+
+        return $groups;
+    }
+
+    /**
+     * @return array{completed: array{male: int, female: int, total: int, with_disability: int}, reached: array{male: int, female: int, total: int, with_disability: int}}
+     */
+    private static function emptyBeneficiaries(): array
+    {
+        $none = ['male' => 0, 'female' => 0, 'total' => 0, 'with_disability' => 0];
+
+        return ['completed' => $none, 'reached' => $none];
+    }
+
+    /**
      * The center view's totals per library entry: the figures of every row of
      * the entry together, a shared target (D-90) counted once. Counts: the
      * target is Σ each row's own targets (combined by attribution) plus each
@@ -573,6 +673,7 @@ final class ReportExtraction
         $filter = $this->filter;
 
         $query
+            ->when($filter->programIds !== null, fn (Builder $q) => $q->whereIn($program, $filter->programIds))
             ->when($filter->cityId !== null, fn (Builder $q) => $q->where($city, $filter->cityId))
             ->when($filter->programId !== null, fn (Builder $q) => $q->where($program, $filter->programId))
             ->when($filter->centerId !== null, fn (Builder $q) => $q->where($center, $filter->centerId)->where($cityWide, false))

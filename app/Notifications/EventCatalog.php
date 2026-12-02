@@ -240,6 +240,13 @@ final class EventCatalog
                 'report_template.pending' => self::entry('report-templates', $now, 'listener', $all),
                 'report_template.confirmed' => self::entry('report-templates', $now, 'module_map', $all, activity: 'report_template.confirmed'),
                 'report_template.lines_added' => self::entry('report-templates', $now, 'module_map', $all, activity: 'report_template.lines_added'),
+                // Report Template Builder (Q7): these reach only the template's own list
+                // (ReportTemplateRecipients / TemplateDirectory), never every MEAL officer or the GM.
+                'report_template.changed' => self::entry('report-templates', $now, 'module_map', OversightMode::None, activity: 'report_template.changed'),
+                'report_template.program_template_applied' => self::entry('report-templates', $now, 'module_map', OversightMode::None, activity: 'report_template.program_template_applied'),
+                'report_template.change_requested' => self::entry('report-templates', $now, 'module_map', OversightMode::None, activity: 'report_template.change_requested'),
+                'report_template.change_decided' => self::entry('report-templates', $now, 'module_map', OversightMode::None, activity: 'report_template.change_decided'),
+                'report_template.commented' => self::entry('report-templates', $now, 'module_map', OversightMode::None, activity: 'report_template.commented'),
             ],
             // donors (W-04, D-57)
             [

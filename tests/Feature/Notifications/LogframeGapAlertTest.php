@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Models\UserNotification;
 use App\Notifications\Alerts\DataGapScanner;
 use App\Notifications\Alerts\LogframeGapAlert;
+use App\Notifications\Alerts\NotificationSettings;
 use App\Notifications\EventCatalog;
 use App\Notifications\SubjectLinks;
 use Carbon\CarbonImmutable;
@@ -21,6 +22,12 @@ use Illuminate\Support\Facades\Cache;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 use Symfony\Component\HttpFoundation\Response;
+
+/*
+| These tests count days on a Monday-to-Friday week with a 5 working day
+| report deadline; the site default is now Sunday to Thursday and 3 days.
+*/
+beforeEach(fn () => app(NotificationSettings::class)->save(['working_days' => [1, 2, 3, 4, 5], 'monthly_report_due_working_days' => 5]));
 
 /**
  * The logframe-missing alerts a user holds.

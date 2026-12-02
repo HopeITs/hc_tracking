@@ -1,4 +1,4 @@
-{{-- The "Report template" tab's dialogs (T33 slice 3), rendered only for the template's managers. --}}
+{{-- The template page's dialogs (T33 slice 3), rendered only for the MEAL Manager: edit a line, confirm the picked lines (naming who is told), retire a line, and the narrative question dialogs. --}}
 <x-ui.modal
     wire:model="showTemplateLineModal"
     size="md"
@@ -32,12 +32,6 @@
                 @endforeach
             </x-ui.form-select>
 
-            <x-ui.form-multiselect wire:model="templateLineEvidenceTypeIds" :label="__('report_templates.tab.field_evidence')" :placeholder="__('common.select')" :help="__('report_templates.tab.field_evidence_help')" data-test="template-line-evidence">
-                @foreach ($this->templateEvidenceTypeOptions as $evidenceType)
-                    <option value="{{ $evidenceType->id }}">{{ $evidenceType->localizedName() }}</option>
-                @endforeach
-            </x-ui.form-multiselect>
-
             <x-ui.form-input type="number" min="1" step="1" wire:model="templateLineFixedDenominator" :label="__('report_templates.tab.field_fixed_denominator')" :help="__('report_templates.tab.field_fixed_denominator_help')" data-test="template-line-fixed-denominator" />
         </div>
     @endif
@@ -56,7 +50,22 @@
     confirm="confirmReportTemplate"
     :confirm-label="__('report_templates.tab.confirm_selected')"
     confirm-test="template-confirm"
-/>
+>
+    @if ($showTemplateConfirmModal)
+        <div class="text-sm text-secondary-dark dark:text-ink" data-test="template-confirm-told">
+            @if ($this->templateNotifiables === [])
+                <p class="text-secondary-medium dark:text-ink-muted">{{ __('report_templates.show.confirm_told_nobody') }}</p>
+            @else
+                <p class="font-semibold">{{ __('report_templates.show.confirm_told') }}</p>
+                <ul class="mt-1 flex flex-col gap-0.5">
+                    @foreach ($this->templateNotifiables as $person)
+                        <li wire:key="template-notifiable-{{ $person->id }}" dir="auto">{{ $person->name }}</li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
+    @endif
+</x-ui.confirm-modal>
 
 <x-ui.confirm-modal
     icon="archive-box"

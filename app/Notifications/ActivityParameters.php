@@ -21,7 +21,7 @@ final class ActivityParameters
     /**
      * Properties copied through verbatim when present.
      */
-    private const PassThrough = ['subtask', 'file', 'note', 'role', 'baseline', 'value', 'added', 'removed', 'action', 'ip', 'name'];
+    private const PassThrough = ['subtask', 'file', 'note', 'role', 'baseline', 'value', 'added', 'removed', 'action', 'ip', 'name', 'program_template'];
 
     /**
      * Properties holding a person's {en, ar} names, rendered in the reader's language.
@@ -71,6 +71,14 @@ final class ActivityParameters
             if (isset($activity->properties[$key])) {
                 $params[$key] = (string) $activity->properties[$key];
             }
+        }
+
+        if (isset($activity->properties['change']) && is_string($activity->properties['change'])) {
+            $params['change'] = ['trans' => 'notifications.template_changes.'.$activity->properties['change']];
+        }
+
+        if (isset($activity->properties['decision']) && is_string($activity->properties['decision'])) {
+            $params['decision'] = ['enum' => 'template_change_request_status', 'value' => $activity->properties['decision']];
         }
 
         if (isset($activity->properties['from_month'], $activity->properties['to_month'])) {
