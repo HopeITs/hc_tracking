@@ -124,19 +124,19 @@ it('refuses an answer for a proposal whose quarter does not end that month', fun
 
 it('stops a second answer to the same slot at the database, monthly or per proposal', function () {
     $report = qepReport('2026-12-01');
-    $row = fn (int $questionId, ?int $proposalId): bool => MonthlyReportAnswer::query()->insert([
+    $row = fn (int $questionId, ?int $proposalId): MonthlyReportAnswer => MonthlyReportAnswer::query()->create([
         'monthly_report_id' => $report->id,
         'report_template_question_id' => $questionId,
         'proposal_id' => $proposalId,
         'question_text' => 'question',
-        'created_at' => now(),
-        'updated_at' => now(),
     ]);
 
-    $row($this->monthly->id, null);
-    $row($this->quarterly->id, $this->january->id);
+    $monthly = $row($this->monthly->id, null);
+    $january = $row($this->quarterly->id, $this->january->id);
     $row($this->quarterly->id, $this->november->id);
 
-    expect(fn () => $row($this->monthly->id, null))->toThrow(UniqueConstraintViolationException::class)
+    expect($monthly->fresh()->slot_proposal_id)->toBe(0)
+        ->and($january->fresh()->slot_proposal_id)->toBe($this->january->id)
+        ->and(fn () => $row($this->monthly->id, null))->toThrow(UniqueConstraintViolationException::class)
         ->and(fn () => $row($this->quarterly->id, $this->january->id))->toThrow(UniqueConstraintViolationException::class);
 });
