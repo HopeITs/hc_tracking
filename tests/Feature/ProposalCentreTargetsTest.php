@@ -9,10 +9,10 @@ use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\Result;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -23,13 +23,10 @@ beforeEach(function () {
     $program = Program::factory()->create();
     $this->proposal = Proposal::factory()->create();
 
+    // Y-18: one number per location row of the proposal (D-93), not per project.
     $cityId = insertHrCity('Idlib', 'إدلب');
-    $this->sarmada = Project::factory()->create(['program_id' => $program->id, 'city_id' => $cityId, 'center_id' => insertHrCenter($cityId, 'Hope Center Sarmada', 'مركز الأمل سرمدا')]);
-    $this->water = Project::factory()->create(['program_id' => $program->id, 'name' => 'Unmapped Water Project']);
-    DB::table('project_proposal')->insert([
-        ['project_id' => $this->sarmada->id, 'proposal_id' => $this->proposal->id],
-        ['project_id' => $this->water->id, 'proposal_id' => $this->proposal->id],
-    ]);
+    $this->sarmada = placeRowFrom(['program_id' => $program->id, 'city_id' => $cityId, 'center_id' => insertHrCenter($cityId, 'Hope Center Sarmada', 'مركز الأمل سرمدا')], proposal: $this->proposal);
+    $this->water = placeRowFrom(['program_id' => $program->id, 'city_id' => insertHrCity('Ariha', 'أريحا'), 'center_id' => null], proposal: $this->proposal);
 
     $output = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $program->id, 'proposal_id' => $this->proposal->id]);
     $entry = LibraryIndicator::factory()->create(['measure' => IndicatorMeasure::Numeric, 'program_id' => $program->id]);
@@ -50,15 +47,15 @@ function centreTargetsBox(User $user): Testable
     return Livewire::actingAs($user)->test('proposals.logframe', ['proposalId' => test()->proposal->id]);
 }
 
-test('the dialog lists each funded project by its centre, else by name, under one period', function () {
+test('the dialog lists each row of the proposal by its centre, else by its place, under one period', function () {
     $box = centreTargetsBox($this->meal)->call('openCentreTargets', $this->indicator->id)
         ->assertSet('showCentreTargetsModal', true)
         ->assertSet('centreTargetsPeriod', 'quarterly')
         ->assertSee('Hope Center Sarmada')
-        ->assertSee('Unmapped Water Project')
+        ->assertSee(ProposalLocation::placeLabels(collect([$this->water->load('program')]))[$this->water->id])
         ->assertSee(__('proposals.framework.not_committed'));
 
-    expect(array_column($box->instance()->centreTargetRows, 'projectId'))->toEqualCanonicalizing([$this->sarmada->id, $this->water->id]);
+    expect(array_column($box->instance()->centreTargetRows, 'locationId'))->toEqualCanonicalizing([$this->sarmada->id, $this->water->id]);
 });
 
 test('saving writes one target per centre with the chosen period and the framework shows them', function () {
@@ -70,7 +67,7 @@ test('saving writes one target per centre with the chosen period and the framewo
         ->assertHasNoErrors()
         ->assertSet('showCentreTargetsModal', false);
 
-    $saved = PlanIndicator::query()->where('source_type', 'proposal')->where('source_id', $this->proposal->id)->where('indicator_id', $this->indicator->id)->get()->keyBy('project_id');
+    $saved = PlanIndicator::query()->where('source_type', 'proposal')->where('source_id', $this->proposal->id)->where('indicator_id', $this->indicator->id)->get()->keyBy('proposal_location_id');
 
     expect((float) $saved[$this->sarmada->id]->target)->toBe(60.0)
         ->and($saved[$this->sarmada->id]->period)->toBe(Period::Monthly)
@@ -89,7 +86,7 @@ test('clearing a number removes that centre target and leaves the others', funct
         ->call('saveCentreTargets')
         ->assertHasNoErrors();
 
-    expect(PlanIndicator::query()->where('source_id', $this->proposal->id)->where('indicator_id', $this->indicator->id)->pluck('project_id')->all())->toBe([$this->sarmada->id]);
+    expect(PlanIndicator::query()->where('source_id', $this->proposal->id)->where('indicator_id', $this->indicator->id)->pluck('proposal_location_id')->all())->toBe([$this->sarmada->id]);
 });
 
 test('a percent target above 100 is refused on its own centre', function () {

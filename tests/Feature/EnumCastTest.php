@@ -13,7 +13,6 @@ use App\Enums\IndicatorMeasure;
 use App\Enums\MediaCollection;
 use App\Enums\MonthlyReportStatus;
 use App\Enums\Period;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ReopenRequestStatus;
 use App\Enums\ReportAudience;
@@ -35,7 +34,6 @@ use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportLineBreakdown;
 use App\Models\MonthlyReportReopenRequest;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\ProjectActivityStatus;
 use App\Models\Proposal;
 use App\Models\ProposalStatusNote;
@@ -170,16 +168,6 @@ function enumColumns(): array
             'stored' => 'bilateral',
             'default' => null,
             'badCasing' => 'Bilateral',
-        ]],
-        'projects.status' => [[
-            'model' => Project::class,
-            'table' => 'projects',
-            'column' => 'status',
-            'width' => 50,
-            'assign' => ProjectStatus::Archived,
-            'stored' => 'archived',
-            'default' => ProjectStatus::Draft,
-            'badCasing' => 'Draft',
         ]],
         'reports.status' => [[
             'model' => Report::class,

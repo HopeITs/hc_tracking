@@ -171,7 +171,7 @@ final class ResultsChain
     }
 
     /**
-     * Statements with their indicators, library entries, targets (+ project)
+     * Statements with their indicators, library entries, targets (+ place)
      * and the reports achievement is measured from.
      *
      * @param  (callable(HasMany<PlanIndicator, Indicator>): mixed)|null  $targetScope
@@ -186,20 +186,15 @@ final class ResultsChain
                 'proposal:id,name,slug,donor_id',
                 'proposal.donor:id,name,slug',
                 'indicators' => fn ($query) => $query
-                    ->select(['id', 'name', 'result_id', 'library_indicator_id', 'code', 'project_id', 'proposal_location_id', 'measure', 'unit'])
+                    ->select(['id', 'name', 'result_id', 'library_indicator_id', 'code', 'proposal_location_id', 'measure', 'unit'])
                     ->with([
                         'libraryIndicator:id,code,name_ar,name_en,is_active',
                         'planIndicators' => function ($query) use ($targetScope): void {
-                            $query->select(['id', 'indicator_id', 'source_type', 'source_id', 'target', 'project_id', 'proposal_location_id', 'period'])
+                            $query->select(['id', 'indicator_id', 'source_type', 'source_id', 'target', 'proposal_location_id', 'city_id', 'program_id', 'center_id', 'city_wide', 'all_centers', 'period'])
                                 ->with([
                                     // chainIssues() reads the row now (Y-16, D-93),
                                     // and a scoped target names the place it is
                                     // committed at, which label() builds.
-                                    // D-44: an annual plan's target carries no
-                                    // row, so the plan's own list still names the
-                                    // project it was committed against.
-                                    'project:id,name,city_id',
-                                    'project.city:id,name_en,name_ar',
                                     'location:id,proposal_id,program_id,city_id,city_wide',
                                     'location.city:id,name_en,name_ar',
                                     'location.program:id',

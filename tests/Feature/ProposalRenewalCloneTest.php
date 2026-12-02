@@ -72,7 +72,7 @@ function renewalSource(array $projectState = []): array
         $outcome = Result::factory()->childOf($root)->type(ResultType::Outcome)->create(['program_id' => $program->id, 'proposal_id' => $previous->id]);
 
         $library = LibraryIndicator::factory()->create();
-        $indicator = Indicator::factory()->create(['result_id' => $outcome->id, 'library_indicator_id' => $library->id, 'project_id' => $project->id]);
+        $indicator = Indicator::factory()->create(['result_id' => $outcome->id, 'library_indicator_id' => $library->id, 'proposal_location_id' => $sourceRow->id]);
         $target = PlanIndicator::factory()->forProposal($previous)->create(['indicator_id' => $indicator->id, 'project_id' => $project->id, 'target' => 100]);
         Report::factory()->approved()->create(['plan_indicator_id' => $target->id, 'value' => 60]);
 

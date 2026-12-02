@@ -45,7 +45,7 @@ trait NarrowsTargetFormOptions
         }
 
         return $this->targetIndicators()
-            ->select(['id', 'name', 'result_id', 'project_id', 'proposal_location_id', 'measure', 'unit', 'frequency'])
+            ->select(['id', 'name', 'result_id', 'proposal_location_id', 'measure', 'unit', 'frequency'])
             ->with(['result:id,statement,program_id', 'location', 'location.city', 'location.program', 'location.centers'])
             ->find((int) $this->targetIndicatorId);
     }

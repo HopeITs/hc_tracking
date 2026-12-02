@@ -57,7 +57,7 @@ new #[Layout('layouts::desk'), Title('titles.sectors')] class extends Component 
     #[Computed]
     public function sectors(): Collection
     {
-        return Sector::query()->ordered()->withCount('projects')->get();
+        return Sector::query()->ordered()->withCount('locations as projects_count')->get();
     }
 
     public function openCreateModal(): void
@@ -154,7 +154,7 @@ new #[Layout('layouts::desk'), Title('titles.sectors')] class extends Component 
 
         $this->deletingSectorId = $sector->id;
         $this->deletingSectorName = $sector->localizedName();
-        $this->deletingSectorInUse = $sector->projects()->exists();
+        $this->deletingSectorInUse = $sector->locations()->exists();
         $this->showDeleteModal = true;
     }
 

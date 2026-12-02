@@ -9,7 +9,6 @@ use App\Enums\ProposalStatus;
 use App\Enums\TaskKind;
 use App\Enums\TaskStatus;
 use App\Models\Activity;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Task;
 use App\Models\User;
@@ -126,10 +125,8 @@ test('a department removed from HR hands its alerts to the proposal owners', fun
     $ownerEmployee = insertHrEmployee();
     $owner = userWithRole('Managers', $ownerEmployee);
     Activity::withoutRecording(function () use ($ownerEmployee): void {
-        // Still read through project_proposal by Proposal::ownerEmployeeIdsFor():
-        // the reader moves to the rows with slice 2, and this fixture with it.
-        $project = Project::factory()->create(['user_id' => $ownerEmployee]);
-        $project->proposals()->attach($this->proposal);
+        // Proposal::ownerEmployeeIdsFor() reads the responsible of each row.
+        placeRowFrom(['user_id' => $ownerEmployee], proposal: $this->proposal);
     });
     departmentAlertTask('2026-09-28', assigned: false, departmentId: 999_999);
 

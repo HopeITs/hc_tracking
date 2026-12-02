@@ -390,14 +390,13 @@ new #[Layout('layouts::desk'), Title('titles.report_templates')] class extends C
                     @continue
                 @endif
                 @php
-                    $project = $row['project'];
                     // Y-16 (D-93): Review opens the place's template tab. The
                     // queue resolves every row's place in one query.
                     $reviewRow = $row['reviewRow'];
                     $openProposal = $row['templateProposals'][0]['id'] ?? null;
                     $place = collect([$row['cityName'], $row['centerName']])->filter()->implode(' · ');
                 @endphp
-                <tr wire:key="queue-{{ $row['template']->id }}" data-queue-row="{{ $project?->id ?? 't'.$row['template']->id }}">
+                <tr wire:key="queue-{{ $row['template']->id }}" data-queue-row="{{ $reviewRow?->id ?? 't'.$row['template']->id }}">
                     <x-ui.data-table.cell :label="__('report_templates.queue.project')">
                         <span class="block font-semibold" dir="auto">{{ $row['name'] }}</span>
                         <span class="block text-xs {{ $muted }}" dir="auto">{{ $place !== '' ? $place : __('common.unknown_city') }}</span>

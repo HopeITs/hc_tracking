@@ -85,7 +85,9 @@ function mrgTemplate(Project $project, string $start = '2026-11-01', string $end
         $template->proposals()->detach();
         $template->proposals()->attach($proposal->id, ['joined_at' => now()]);
         // Its row at the template's place names the project owner as responsible: the preparer (D-84).
-        $row = ProposalLocation::factory()->create([
+        // It carries the project, which is how the template reaches the project's working days
+        // now that `report_templates.project_id` is gone (Y-18).
+        $row = ProposalLocation::factory()->forProject($project)->create([
             'proposal_id' => $proposal->id,
             'city_id' => $template->city_id,
             'program_id' => $template->program_id,
@@ -143,7 +145,7 @@ function mrgConfirmedLine(Project $project, string $from = '2026-11-01', string 
             'actual_date_end' => CarbonImmutable::parse($to)->endOfMonth()->toDateString(),
         ]);
         $proposal->projects()->attach($project->id, ['target_beneficiaries' => 100]);
-        $template = ReportTemplate::query()->where('project_id', $project->id)->first()
+        $template = templatesOfProject($project->id)->first()
             ?? ReportTemplate::factory()->confirmed()->create(['project_id' => $project->id]);
         $indicator = Indicator::factory()->create(['library_indicator_id' => LibraryIndicator::factory()->create()->id]);
         $target = PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'project_id' => $project->id]);
@@ -200,7 +202,6 @@ test('confirmation creates one draft per month of the template window, with no l
     $report = MonthlyReport::query()->where('report_template_id', $template->id)->orderBy('period')->firstOrFail();
     expect($report->status)->toBe(MonthlyReportStatus::Draft)
         ->and($report->period->toDateString())->toBe('2026-11-01')
-        ->and($report->project_id)->toBe($project->id)
         ->and($report->slug)->toBe('report-'.$template->id.'-2026-11')
         ->and($report->prepared_by)->toBeNull()
         ->and(MonthlyReportLine::query()->count())->toBe(0);
@@ -367,10 +368,7 @@ test('two confirmed templates at one place each get their own draft for the mont
     $november = MonthlyReport::query()->where('period', '2026-11-01')->orderBy('report_template_id')->get();
     expect($november)->toHaveCount(2)
         ->and($november->pluck('report_template_id')->all())->toBe([$first->id, $second->id])
-        ->and($november[0]->project_id)->toBe(app(PlaceBridge::class)->legacyProjectIdFor($first))
-        ->and($november[0]->project_id)->toBe($project->id)
         ->and($november[0]->slug)->toBe('report-'.$first->id.'-2026-11')
-        ->and($november[1]->project_id)->toBeNull()
         ->and($november[1]->slug)->toBe('report-'.$second->id.'-2026-11')
         ->and(mrgPeriods($second))->toBe(['2026-11', '2026-12', '2027-01']);
 });
@@ -513,7 +511,6 @@ test('backfill builds the lines of a template with no project', function () {
         ->assertSuccessful();
 
     expect(mrgPeriods($template))->toBe(['2026-09', '2026-10', '2026-11', '2026-12'])
-        ->and(MonthlyReport::query()->whereNotNull('project_id')->count())->toBe(0)
         ->and(MonthlyReportLine::query()->count())->toBe(2);
 });
 

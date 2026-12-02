@@ -122,7 +122,7 @@ function mrlReport(Project $project, string $month, MonthlyReportStatus $status 
  */
 function mrlPeriods(Project $project): MonthlyReportPeriods
 {
-    return MonthlyReportPeriods::for(ReportTemplate::query()->where('project_id', $project->id)->orderBy('id')->firstOrFail());
+    return MonthlyReportPeriods::for(templatesOfProject($project->id)->orderBy('id')->firstOrFail());
 }
 
 /**
@@ -298,8 +298,8 @@ test('the nearest earlier month with lines must be submitted first; a line-less 
     foreach (['2026-11-01', '2026-12-01', '2027-01-01'] as $month) {
         mrlBuild(mrlReport($project, $month));
     }
-    $november = MonthlyReport::query()->where('project_id', $project->id)->where('period', '2026-11-01')->sole();
-    $january = MonthlyReport::query()->where('project_id', $project->id)->where('period', '2027-01-01')->sole();
+    $november = reportsOfProject($project->id)->where('period', '2026-11-01')->sole();
+    $january = reportsOfProject($project->id)->where('period', '2027-01-01')->sole();
     $this->travelTo('2027-01-29 08:00:00');
 
     expect(mrlPeriods($project)->canSubmit($january))

@@ -30,6 +30,7 @@ use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplateQuestion;
 use App\Models\Result;
 use App\Models\User;
+use App\Support\Reporting\PlaceBridge;
 use App\Support\Reporting\ReportPlace;
 use App\Support\ReportTemplatePrefiller;
 use Illuminate\Support\Facades\DB;
@@ -68,7 +69,9 @@ function rtpProject(ProjectStatus $status = ProjectStatus::Approved): array
         'responded_at' => now(),
     ]);
 
-    $template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->create(['project_id' => $project->id]));
+    // The tab lists the row's own templates (Y-18): at its place, joined by
+    // its proposal (`report_templates.project_id` is gone).
+    $template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->forPlace($row->place(), $row->proposal)->create());
 
     return ['project' => $project, 'row' => $row->fresh(), 'template' => $template];
 }
@@ -128,7 +131,7 @@ function rtpLine(ReportTemplate $template, Proposal $proposal, array $library = 
     return Activity::withoutRecording(function () use ($template, $proposal, $library, $linked, $attributes): ReportTemplateLine {
         $entry = $linked ? LibraryIndicator::factory()->create($library) : null;
         $indicator = Indicator::factory()->create(['library_indicator_id' => $entry?->id]);
-        $target = PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'project_id' => $template->project_id, 'target' => 250]);
+        $target = PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'project_id' => app(PlaceBridge::class)->legacyProjectIdFor($template), 'target' => 250]);
 
         return ReportTemplateLine::factory()->create([
             'report_template_id' => $template->id,
@@ -363,7 +366,10 @@ test('retiring a confirmed line ends it this month', function () {
 
 test('unlinked targets, lines needing months and missing fixed denominators are flagged', function () {
     ['project' => $project, 'template' => $template] = rtpProject();
-    $proposal = rtpProposal($project);
+    // The proposal joins the template at a place of its own (Y-18: the template no
+    // longer reaches its targets through `report_templates.project_id`).
+    $proposal = rtpProposal($project, withPlace: true);
+    $template->proposals()->attach($proposal->id, ['joined_at' => now()]);
     $unlinkedLine = rtpLine($template, $proposal, linked: false);
     $seasonal = rtpLine($template, $proposal, ['frequency' => CollectionFrequency::PerSeason]);
     $fixed = rtpLine($template, $proposal, ['denominator_basis' => DenominatorBasis::Fixed, 'measure' => 'percentage'], attributes: ['fixed_denominator' => null]);
@@ -437,7 +443,7 @@ test('a confirmed active template shows when its monthly reports are still being
 
     rtpPage($manager, $project)->assertSeeHtml('data-monthly-reports-preparing');
 
-    MonthlyReport::factory()->for($project)->create(['period' => '2026-11-01']);
+    MonthlyReport::factory()->create(['project_id' => $project->id, 'period' => '2026-11-01']);
 
     rtpPage($manager, $project)->assertDontSeeHtml('data-monthly-reports-preparing');
 });
@@ -483,7 +489,7 @@ test('the activity calendar panel shows the scheduled months with an accessible 
     ['project' => $project, 'template' => $template] = rtpProject();
     // One proposal only: drop the one the factory carries a legacy template with (Y-03).
     $template->proposals()->detach();
-    $activity = rtpCalendar($template, rtpProposal($project), 'Run parenting sessions', ['2026-11-01' => [1, 2], '2026-12-01' => null]);
+    $activity = rtpCalendar($template, rtpProposal($project, withPlace: true), 'Run parenting sessions', ['2026-11-01' => [1, 2], '2026-12-01' => null]);
 
     $page = rtpPage(mealManager(), $project)
         ->assertSeeHtml('data-activity-calendar')
@@ -819,12 +825,12 @@ test('a template covering two or more proposals says so once above the questions
     // The factory carries a legacy template with a proposal of its own (Y-03); this test names its proposals.
     $template->proposals()->detach();
     rtpQuestion($template, 'What went well?');
-    $first = rtpProposal($project, 'Winter WASH');
+    $first = rtpProposal($project, 'Winter WASH', withPlace: true);
     $template->proposals()->attach($first->id, ['joined_at' => now()]);
 
     rtpPage(mealManager(), $project)->assertDontSeeHtml('data-test="template-questions-shared"');
 
-    $second = rtpProposal($project, 'Spring WASH');
+    $second = rtpProposal($project, 'Spring WASH', withPlace: true);
     $template->proposals()->attach($second->id, ['joined_at' => now()]);
 
     rtpPage(mealManager(), $project)

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\HrEmployee;
+use App\Models\ProposalLocation;
 use App\Models\ProposalReviewer;
 use App\Support\ArabicText;
 use App\Support\Desk\DeskWork;
@@ -143,12 +144,12 @@ new #[Layout('layouts::desk'), Title('titles.my_reviews')] class extends Compone
         $term = Like::term($this->search);
 
         return $query
-            ->with(['proposal:id,slug,name,status', 'proposal.projects:projects.id,projects.slug,projects.name'])
+            ->with(['proposal:id,slug,name,status', 'proposal.locations:id,proposal_id,city_id,program_id', 'proposal.locations.program:id'])
             ->oldest('created_at')
             ->oldest('id')
             ->get()
-            ->when($term !== '', fn (Collection $reviews) => $reviews->filter(fn (ProposalReviewer $review): bool => $review->proposal->projects
-                ->pluck('name')
+            ->when($term !== '', fn (Collection $reviews) => $reviews->filter(fn (ProposalReviewer $review): bool => collect(ProposalLocation::placeLabels($review->proposal->locations))
+                ->values()
                 ->prepend($review->proposal->name)
                 ->contains(fn (string $name): bool => ArabicText::containsTyped($name, $term))))
             ->values();
@@ -227,7 +228,7 @@ new #[Layout('layouts::desk'), Title('titles.my_reviews')] class extends Compone
             @foreach ($this->reviews as $review)
                 @php
                     $isAwaiting = $review->isAwaitingReview($review->proposal);
-                    $project = $review->proposal->projects->sortBy('id')->first();
+                    $project = $review->proposal->locations->sortBy('id')->first();
                     $waitedDays = $review->created_at === null ? 0 : (int) $review->created_at->startOfDay()->diffInDays($today);
                     $isLong = $isAwaiting && $waitedDays > $this::LongWaitDays;
                     $askedOn = $review->created_at?->translatedFormat(__('formats.date'));
@@ -236,7 +237,7 @@ new #[Layout('layouts::desk'), Title('titles.my_reviews')] class extends Compone
                     <x-ui.data-table.cell>
                         <span class="block font-semibold" dir="auto">{{ $review->proposal->name }}</span>
                         @if ($project !== null)
-                            <span class="mt-0.5 block text-xs text-secondary-medium dark:text-ink-muted" dir="auto" data-review-project>{{ $project->name }}</span>
+                            <span class="mt-0.5 block text-xs text-secondary-medium dark:text-ink-muted" dir="auto" data-review-project>{{ \App\Models\ProposalLocation::placeLabels([$project])[$project->id] }}</span>
                         @endif
                     </x-ui.data-table.cell>
 

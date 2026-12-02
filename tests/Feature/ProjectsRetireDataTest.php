@@ -2,7 +2,6 @@
 
 declare(strict_types=1);
 
-use App\Enums\MealCoverageScope;
 use App\Models\Activity;
 use App\Models\MealCoverageAssignment;
 use App\Models\Media;
@@ -134,17 +133,15 @@ it('moves a pending owner acknowledgement to the row and deletes the rest', func
         ->and($result['assignments'])->toBe(['moved' => 1, 'deleted' => 2]);
 });
 
-it('deletes the legacy project-scoped coverage row', function () {
-    $project = Activity::withoutRecording(fn (): Project => Project::factory()->create());
-    $coverage = MealCoverageAssignment::factory()->forProject($project->id)->create();
-    DB::table('meal_coverages')->where('id', $coverage->id)->update([
-        'scope_type' => MealCoverageScope::Project->value, 'scope_key' => null, 'program_id' => null, 'city_id' => null,
-    ]);
+it('deletes no coverage once the legacy project column is gone, and keeps place coverage', function () {
+    // Y-18 slice 2 dropped `meal_coverages.project_id`: no project-scoped row
+    // can exist, so the step has nothing to delete.
+    $coverage = MealCoverageAssignment::factory()->forPlace(placeRow()->place())->create();
 
     $result = retire();
 
-    expect(DB::table('meal_coverages')->where('id', $coverage->id)->exists())->toBeFalse()
-        ->and($result['meal_coverages'])->toBe(1);
+    expect(DB::table('meal_coverages')->where('id', $coverage->id)->exists())->toBeTrue()
+        ->and($result['meal_coverages'])->toBe(0);
 });
 
 it('writes nothing on a dry run and reports what a real run writes', function () {

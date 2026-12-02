@@ -35,6 +35,7 @@ use App\Support\Reporting\ReportPlace;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
 /*
@@ -285,7 +286,7 @@ test('the whole walk, with no projects row at any point: concept note to approve
     $reports = MonthlyReport::query()->where('report_template_id', $template->id)->get();
 
     expect($reports)->not->toBeEmpty()
-        ->and($reports->pluck('project_id')->filter()->all())->toBe([]);
+        ->and(Schema::hasColumn('monthly_reports', 'project_id'))->toBeFalse();
 
     // 7. The place is closed. It keeps its dates, and no project ever existed.
     $this->actingAs(userWithRole('General Manager'));

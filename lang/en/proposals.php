@@ -602,7 +602,6 @@ return [
     'change_request_verdict_invalid' => 'Choose “No objection” or “I have remarks”.',
     'change_request_withdrawn_note' => 'Withdrawn by the requester.',
     'location_center_reports' => 'This center already has a submitted monthly report, so it cannot be moved or removed.',
-    'location_row_has_project' => 'This row is linked to a project, so its city or program cannot change yet. You can still change its centers or responsible.',
     'location_locked_after_approval' => 'This place is locked after approval. You can only add centers to a row that has none, or mark it field work.',
     'location_city_wide_has_centers' => 'A field-work row can’t also have centers. Remove the centers or untick Field work.',
     'location_has_targets' => 'A location you removed still has targets. Clear its targets on the Targets tab first, then remove it.',

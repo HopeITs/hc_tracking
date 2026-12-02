@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Notifications\Alerts;
 
-use App\Models\Project;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Closure;
@@ -23,7 +22,7 @@ final class WorkingCalendar
 
     /**
      * The same calendar that also skips official holidays (see
-     * App\Support\HrHolidays::forProject()). Opt-in: the month deadlines and
+     * App\Support\HrHolidays::forPlace()). Opt-in: the month deadlines and
      * the alert scanners still count weekdays only.
      *
      * @param  Closure(CarbonInterface): bool  $isHoliday
@@ -40,17 +39,6 @@ final class WorkingCalendar
     public function nextWorkingDayAfter(CarbonInterface $day): CarbonImmutable
     {
         return $this->addWorkingDays($day, 1);
-    }
-
-    /**
-     * The same calendar over the project's own working days (D-22), or the
-     * global days when the project has none or an invalid list. No query.
-     */
-    public function forProject(Project $project): self
-    {
-        $days = $project->getAttribute('working_days');
-
-        return $this->forDays(is_array($days) ? $days : null);
     }
 
     /**

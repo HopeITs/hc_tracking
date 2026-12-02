@@ -18,7 +18,7 @@ use App\Models\Report;
 use App\Models\Strategy;
 use App\Models\Task;
 use App\Models\UserNotification;
-use App\Support\Locations\ProjectSuccessor;
+use App\Support\Locations\ProjectRedirects;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
 
@@ -59,7 +59,7 @@ final class SubjectLinks
             }
 
             if ($type === 'project') {
-                $rows = app(ProjectSuccessor::class)->rowForMany($ids);
+                $rows = app(ProjectRedirects::class)->rowForMany($ids);
 
                 foreach ($ids as $id) {
                     $this->successors[$id] = $rows[$id] ?? null;
@@ -134,10 +134,9 @@ final class SubjectLinks
     {
         return match ($type) {
             'task' => $this->showRoute('tasks.show', Task::class, $id),
-            // Y-16 (D-93): the page is the row's. A notification stored before
-            // the backfill still names the project, which ProjectSuccessor
-            // answers with the row that took it over (D-94); Y-18 freezes
-            // those in `project_redirects`.
+            // Y-16 (D-93): the page is the row's. Anything still naming a
+            // project is answered by the row frozen in `project_redirects`
+            // (Y-18, D-94).
             'proposal_location' => $this->showRoute('projects.show', ProposalLocation::class, $id),
             'project' => $this->successorRoute($id),
             'program' => $this->showRoute('programs.show', Program::class, $id),
@@ -226,12 +225,12 @@ final class SubjectLinks
     }
 
     /**
-     * The page of the row that took a project over (Y-16, D-94), for a
-     * notification or activity stored before the backfill re-pointed it.
+     * The page of the row that took a project over (D-94, frozen in
+     * `project_redirects` by Y-18).
      */
     private function successorRoute(int $projectId): ?string
     {
-        $row = array_key_exists($projectId, $this->successors) ? $this->successors[$projectId] : app(ProjectSuccessor::class)->rowFor($projectId);
+        $row = array_key_exists($projectId, $this->successors) ? $this->successors[$projectId] : app(ProjectRedirects::class)->rowFor($projectId);
 
         return $row === null ? null : route('projects.show', $row);
     }

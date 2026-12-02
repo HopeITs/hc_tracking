@@ -22,6 +22,8 @@ beforeEach(function () {
     $this->strategy = Strategy::factory()->create(['name' => 'Country Strategy 2026-2030']);
     $this->ours = Project::factory()->create(['name' => 'Ours Project', 'program_id' => Program::factory()->create(['strategy_id' => $this->strategy->id])->id]);
     $this->theirs = Project::factory()->create(['name' => 'Theirs Project']);
+    $this->ourRow = placeRowFrom(['program_id' => $this->ours->program_id]);
+    $this->theirRow = placeRowFrom(['program_id' => $this->theirs->program_id]);
     $this->user = User::factory()->role('Super Admin')->create();
 });
 
@@ -38,9 +40,9 @@ function openedFromStrategy(string $page, array $query = []): Testable
 }
 
 test('the risks register keeps only the strategy\'s high risks and shows a removable chip', function () {
-    Risk::factory()->rated(3, 2)->create(['name' => 'Ours high', 'project_id' => $this->ours->id]);
-    Risk::factory()->rated(1, 1)->create(['name' => 'Ours low', 'project_id' => $this->ours->id]);
-    Risk::factory()->rated(3, 3)->create(['name' => 'Theirs high', 'project_id' => $this->theirs->id]);
+    Risk::factory()->onRow($this->ourRow)->rated(3, 2)->create(['name' => 'Ours high']);
+    Risk::factory()->onRow($this->ourRow)->rated(1, 1)->create(['name' => 'Ours low']);
+    Risk::factory()->onRow($this->theirRow)->rated(3, 3)->create(['name' => 'Theirs high']);
 
     openedFromStrategy('pages::risks.index', ['high' => '1'])
         ->assertSeeText('Ours high')
@@ -91,7 +93,7 @@ test('the funding agreements register keeps only agreements funding the strategy
 });
 
 test('an unknown strategy id narrows nothing and shows no chip', function () {
-    Risk::factory()->create(['name' => 'Theirs risk', 'project_id' => $this->theirs->id]);
+    Risk::factory()->onRow($this->theirRow)->create(['name' => 'Theirs risk']);
 
     Livewire::actingAs($this->user)
         ->withQueryParams(['strategy' => '999999'])

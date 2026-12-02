@@ -50,16 +50,12 @@ trait ReadsAnnualPlanSummary
     public function targets(): Collection
     {
         return PlanIndicator::query()
-            ->select(['id', 'source_type', 'source_id', 'indicator_id', 'target', 'project_id', 'city_id', 'program_id', 'center_id', 'city_wide', 'all_centers', 'period'])
+            ->select(['id', 'source_type', 'source_id', 'indicator_id', 'target', 'city_id', 'program_id', 'center_id', 'city_wide', 'all_centers', 'period'])
             ->where('source_type', 'annual_plan')
             ->where('source_id', $this->annualPlanId)
             ->with([
                 'indicator:id,name,result_id,measure',
                 'indicator.result:id,statement,type',
-                // D-44: an annual plan's target carries no place, so the list
-                // names the project it was committed against.
-                'project:id,slug,name,city_id',
-                'project.city:id,name_en,name_ar',
             ])
             ->withCount('reports')
             ->get();
@@ -246,7 +242,7 @@ trait ReadsAnnualPlanSummary
         return Report::query()
             ->select(['id', 'plan_indicator_id', 'status', 'value', 'period_start', 'period_end', 'submit_date', 'created_at'])
             ->whereIn('plan_indicator_id', $targetIds)
-            ->with(['planIndicator:id,indicator_id,project_id', 'planIndicator.indicator:id,name,measure', 'planIndicator.project:id,name'])
+            ->with(['planIndicator:id,indicator_id,city_id,program_id,center_id,city_wide,all_centers', 'planIndicator.indicator:id,name,measure'])
             ->latest('created_at')
             ->limit(8)
             ->get();

@@ -11,7 +11,6 @@ use App\Models\HrCenter;
 use App\Models\HrCity;
 use App\Models\HrEmployee;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
@@ -31,7 +30,7 @@ use Livewire\Attributes\Computed;
  * @property int $proposalId
  * @property-read Proposal $proposal  #[Computed] proposal()
  * @property-read Collection<int, DonorProposal> $agreements  #[Computed] agreements()
- * @property-read Collection<int, Project> $projects  #[Computed] projects()
+ * @property-read Collection<int, ProposalLocation> $projects  #[Computed] projects()
  * @property-read Collection<int, PlanIndicator> $targets  #[Computed] targets()
  */
 trait ReadsProposalDelivery
@@ -45,13 +44,13 @@ trait ReadsProposalDelivery
      * `missing_center`. City, center, employee and program names are read from
      * HR, never copied; the rows load their relations once.
      *
-     * @return list<array{id: int, city: string, program: string|null, responsible: string|null, centers: list<string>, fieldWork: bool, status: string, project: string|null}>
+     * @return list<array{id: int, city: string, program: string|null, responsible: string|null, centers: list<string>, fieldWork: bool, status: string}>
      */
     #[Computed]
     public function locationRows(): array
     {
         $rows = $this->proposal->locations()
-            ->with(['centers', 'program:id', 'project:id,slug,name,status'])
+            ->with(['centers', 'program:id'])
             ->orderBy('sort')
             ->orderBy('id')
             ->get();
@@ -82,7 +81,6 @@ trait ReadsProposalDelivery
                 'centers' => $row->city_wide ? [] : array_map(fn (int $centerId): string => HrCenter::remembered($centerId)?->name ?? '#'.$centerId, $row->centerIds()),
                 'fieldWork' => $row->city_wide,
                 'status' => $status,
-                'project' => $row->project?->name,
             ];
         })->all();
     }
@@ -96,7 +94,7 @@ trait ReadsProposalDelivery
     public function projects(): Collection
     {
         return $this->proposal->locations()
-            ->select(['proposal_locations.id', 'proposal_locations.proposal_id', 'proposal_locations.project_id', 'proposal_locations.slug', 'proposal_locations.city_id', 'proposal_locations.city_wide', 'proposal_locations.program_id', 'proposal_locations.status', 'proposal_locations.start_date', 'proposal_locations.end_date'])
+            ->select(['proposal_locations.id', 'proposal_locations.proposal_id', 'proposal_locations.slug', 'proposal_locations.city_id', 'proposal_locations.city_wide', 'proposal_locations.program_id', 'proposal_locations.status', 'proposal_locations.start_date', 'proposal_locations.end_date'])
             ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])
             ->withCount('risks')
             ->get()
@@ -143,14 +141,13 @@ trait ReadsProposalDelivery
     public function targets(): Collection
     {
         $targets = PlanIndicator::query()
-            ->select(['id', 'source_type', 'source_id', 'indicator_id', 'target', 'project_id', 'proposal_location_id', 'period'])
+            ->select(['id', 'source_type', 'source_id', 'indicator_id', 'target', 'proposal_location_id', 'city_id', 'program_id', 'center_id', 'city_wide', 'all_centers', 'period'])
             ->where('source_type', 'proposal')
             ->where('source_id', $this->proposalId)
             ->with([
                 // chainIssuesForRow() reads the instance's own row (Y-16, D-93).
-                'indicator:id,name,result_id,project_id,proposal_location_id,measure,unit',
+                'indicator:id,name,result_id,proposal_location_id,measure,unit',
                 'indicator.result:id,statement,type,program_id,proposal_id',
-                'project:id,name,program_id',
                 // chainIssues() reads the row now (Y-16, D-93).
                 'location:id,proposal_id,program_id',
                 'reports:id,plan_indicator_id,status,value,planned_date,period_start,period_end,submit_date',

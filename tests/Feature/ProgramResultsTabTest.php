@@ -5,7 +5,6 @@ use App\Models\AnnualPlan;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Report;
 use App\Models\Result;
 use App\Models\User;
@@ -14,7 +13,6 @@ use Livewire\Livewire;
 
 beforeEach(function () {
     $this->program = Program::factory()->create();
-    $this->project = Project::factory()->create(['program_id' => $this->program->id]);
     $this->plan = AnnualPlan::factory()->create(['program_id' => $this->program->id, 'year' => 2026]);
 });
 
@@ -36,7 +34,6 @@ function resultsTabIndicator(Result $result, string $name, ?float $achieved): In
     if ($achieved !== null) {
         $target = PlanIndicator::factory()->create([
             'source_id' => test()->plan->id,
-            'project_id' => test()->project->id,
             'indicator_id' => $indicator->id,
             'target' => 10,
         ]);

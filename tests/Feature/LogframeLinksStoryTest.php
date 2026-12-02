@@ -2,12 +2,10 @@
 
 use App\Enums\ResultType;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Result;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 beforeEach(function () {
@@ -15,8 +13,7 @@ beforeEach(function () {
     $this->user = User::factory()->role('MEAL')->create();
     $this->program = Program::factory()->create();
     $this->proposal = Proposal::factory()->create();
-    $this->project = Project::factory()->create(['program_id' => $this->program->id]);
-    DB::table('project_proposal')->insert(['project_id' => $this->project->id, 'proposal_id' => $this->proposal->id, 'target_beneficiaries' => 10]);
+    $this->project = placeRowFrom(['program_id' => $this->program->id, 'target_beneficiaries' => 10], proposal: $this->proposal);
 });
 
 test('the empty targets checklist switches the proposal to the logframe tab in place', function () {

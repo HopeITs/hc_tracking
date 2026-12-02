@@ -74,7 +74,6 @@ class ProjectActivityStatusFactory extends Factory
 
         return MonthlyReport::factory()->validated()->create([
             'report_template_id' => $template->id,
-            'project_id' => null,
         ])->id;
     }
 }

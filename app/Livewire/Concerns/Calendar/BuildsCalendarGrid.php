@@ -17,6 +17,8 @@ use App\Models\ReportTemplate;
 use App\Models\Task;
 use App\Models\TransfersTracking;
 use App\Models\User;
+use App\Support\Locations\MonthlyReportsAtRows;
+use App\Support\MonthlyReportNames;
 use App\Support\MonthlyReportPeriods;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -42,6 +44,13 @@ use Livewire\Attributes\Computed;
  */
 trait BuildsCalendarGrid
 {
+    /**
+     * The place of each template already named this request (monthlyReportPlace()).
+     *
+     * @var array<int, string>
+     */
+    protected array $monthlyReportPlaces = [];
+
     /**
      * The calendar grid. In month view, full weeks covering the active
      * month (padded with the tail of adjacent months). In day/4-days/week
@@ -141,7 +150,7 @@ trait BuildsCalendarGrid
             : ProposalLocation::query()->whereIn('responsible_employee_id', $employeeIds)->pluck('proposal_id')->filter()->unique()->values()->all();
 
         $myRows = fn (string $column): Builder => ProposalLocation::query()
-            ->select(['id', 'proposal_id', 'project_id', 'slug', 'status', 'city_id', 'city_wide', 'program_id', $column])
+            ->select(['id', 'proposal_id', 'slug', 'status', 'city_id', 'city_wide', 'program_id', $column])
             ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])
             ->whereIn('responsible_employee_id', $employeeIds)
             ->whereNotNull($column)
@@ -246,7 +255,9 @@ trait BuildsCalendarGrid
 
     /**
      * The monthly reports the calendar shows for these people: reports of
-     * the projects they own, or that one of them prepared, limited to months
+     * the templates they prepare as a row's responsible (Y-18,
+     * MonthlyReportsAtRows::preparedTemplateIds()), or that one of them
+     * prepared, limited to months
      * that must be reported (at least one line), the same rule the alert
      * scanners use for a report's deadline.
      *
@@ -256,13 +267,27 @@ trait BuildsCalendarGrid
      */
     protected function scopedMonthlyReports(array $employeeIds, array $preparerUserIds): Builder
     {
+        $templateIds = $employeeIds === [] ? [] : app(MonthlyReportsAtRows::class)->preparedTemplateIds(ProposalLocation::query()
+            ->with('centers')
+            ->whereIn('responsible_employee_id', $employeeIds)
+            ->get(['id', 'proposal_id', 'city_id', 'program_id', 'city_wide']));
+
         return MonthlyReport::query()
-            ->select(['id', 'slug', 'project_id', 'report_template_id', 'period', 'status', 'prepared_by', 'revised_due_on'])
-            ->with(['project', 'template'])
+            ->select(['id', 'slug', 'report_template_id', 'period', 'status', 'prepared_by', 'revised_due_on'])
+            ->with('template')
             ->whereHas('lines')
             ->where(fn (Builder $query) => $query
-                ->whereIn('project_id', ProposalLocation::query()->whereIn('responsible_employee_id', $employeeIds)->select('project_id'))
+                ->whereIn('report_template_id', $templateIds === [] ? [0] : $templateIds)
                 ->orWhereIn('prepared_by', $preparerUserIds === [] ? [0] : $preparerUserIds));
+    }
+
+    /**
+     * How the calendar names a monthly report's place: its template's place
+     * (Y-18), read once per template.
+     */
+    public function monthlyReportPlace(MonthlyReport $report): string
+    {
+        return $this->monthlyReportPlaces[$report->report_template_id] ??= app(MonthlyReportNames::class)->place($report->template);
     }
 
     /**

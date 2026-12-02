@@ -74,7 +74,7 @@ final class TeamScope
     }
 
     /**
-     * Assignees of open tasks on the user's projects or created by the user.
+     * Assignees of open tasks on the user's places or created by the user.
      * Reads past TaskVisibilityScope: being on a team is about who works
      * together, not about which tasks the viewer may open.
      *
@@ -82,7 +82,7 @@ final class TeamScope
      */
     private static function projectPeople(User $user): array
     {
-        $projectIds = $user->ownedProjectIds();
+        $locationIds = $user->ownedLocationIds();
 
         $tasks = Task::query()
             ->withoutGlobalScope(TaskVisibilityScope::class)
@@ -90,8 +90,8 @@ final class TeamScope
             ->where('status', '!=', TaskStatus::Done)
             ->where(fn (Builder $query) => $query
                 ->where('created_by', $user->id)
-                ->when($projectIds !== [], fn (Builder $query) => $query
-                    ->orWhere(fn (Builder $query) => $query->where('source_type', 'project')->whereIn('source_id', $projectIds))));
+                ->when($locationIds !== [], fn (Builder $query) => $query
+                    ->orWhere(fn (Builder $query) => $query->where('source_type', 'proposal_location')->whereIn('source_id', $locationIds))));
 
         return array_values(array_unique(TaskAssignee::query()
             ->whereIn('task_id', $tasks)

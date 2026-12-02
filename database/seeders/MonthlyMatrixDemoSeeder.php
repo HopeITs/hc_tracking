@@ -187,7 +187,7 @@ class MonthlyMatrixDemoSeeder extends Seeder
 
         if ($template === null) {
             $template = new ReportTemplate;
-            $template->forceFill(['project_id' => null, 'city_id' => $place->city_id, 'program_id' => $place->program_id, 'center_id' => null, 'city_wide' => false])->save();
+            $template->forceFill(['city_id' => $place->city_id, 'program_id' => $place->program_id, 'center_id' => null, 'city_wide' => false])->save();
         }
 
         if (! $template->isConfirmed()) {

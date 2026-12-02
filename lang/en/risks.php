@@ -70,14 +70,5 @@ return [
     'solution_too_long' => 'Keep the mitigation under 5,000 characters.',
 
     'console' => [
-        'backfill_applying' => 'Applying: register risks will be moved onto their location row.',
-        'backfill_dry_run' => 'Dry run: nothing will be written.',
-        'backfill_moved' => 'Register risks moved onto a row: :count.',
-        'backfill_by_date' => 'Decided by the day the risk was recorded: :count.',
-        'backfill_by_most_recent' => 'Decided by the most recent proposal (no single period covered the day): :count.',
-        'backfill_by_own_proposal' => 'Decided by the risk’s own proposal (no date rule): :count.',
-        'backfill_rows' => 'Risks per row (row id x count): :rows.',
-        'backfill_unmapped' => 'Risks no row could take (ids, left alone): :ids.',
-        'backfill_none' => 'none',
     ],
 ];

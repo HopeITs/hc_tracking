@@ -99,8 +99,8 @@ test('MEAL enters a target per center and the grid saves it in one batch', funct
         ->assertHasNoErrors()
         ->assertSet('grid.'.cellKey($this->indicator, $this->rowA).'.value', '120');
 
-    expect(DB::table('plan_indicators')->where('source_type', 'proposal')->where('source_id', $this->proposal->id)->pluck('target', 'project_id')->all())
-        ->toEqual([$this->centerA->id => '120.00', $this->centerB->id => '0.00']);
+    expect(DB::table('plan_indicators')->where('source_type', 'proposal')->where('source_id', $this->proposal->id)->pluck('target', 'proposal_location_id')->all())
+        ->toEqual([$this->rowA->id => '120.00', $this->rowB->id => '0.00']);
 });
 
 test('an invalid cell refuses the whole batch and names the cell', function () {
@@ -268,6 +268,8 @@ test('a renewal suggests last year achievement and saves it only once accepted',
     $previous = Proposal::factory()->create();
     DB::table('proposals')->where('id', $this->proposal->id)->update(['previous_proposal_id' => $previous->id]);
     DB::table('project_proposal')->insert(['project_id' => $this->centerA->id, 'proposal_id' => $previous->id]);
+    // A renewal's targets sit on the previous proposal's own row at the same place (D-93).
+    proposalRowForProject($previous, $this->centerA, (int) $this->centerA->center_id);
     $oldNode = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $previous->id]);
     $oldInstance = Indicator::factory()->create(['result_id' => $oldNode->id, 'library_indicator_id' => $this->indicator->library_indicator_id]);
     $oldTarget = PlanIndicator::factory()->create(['source_type' => 'proposal', 'source_id' => $previous->id, 'indicator_id' => $oldInstance->id, 'project_id' => $this->centerA->id, 'target' => 100]);

@@ -27,9 +27,7 @@ use Livewire\Attributes\Locked;
  * the measure locked once targets exist.
  *
  * Y-16 (D-93): an instance is scoped to one place of a proposal, so the picker
- * offers location rows, not projects. `project_id` is left as it is on an
- * existing instance and null on a new one: the project writers still fill it
- * until Y-18, and nothing reads it here any more.
+ * offers location rows, not projects.
  *
  * Used by indicators/index and the in-place form on a results framework
  * (components/indicators/quick-form). The host provides forgetIndicators()
@@ -164,7 +162,7 @@ trait ManagesIndicatorForm
 
         $indicator = Indicator::query()
             ->when($this->indicatorFormProposalId() !== null, fn ($query) => $query->whereHas('result', fn ($result) => $result->proposalFramework($this->indicatorFormProposalId())))
-            ->select(['id', 'name', 'result_id', 'project_id', 'proposal_location_id', 'measure', 'unit', 'baseline', 'target', 'frequency', 'library_indicator_id'])
+            ->select(['id', 'name', 'result_id', 'proposal_location_id', 'measure', 'unit', 'baseline', 'target', 'frequency', 'library_indicator_id'])
             ->findOrFail($indicatorId);
 
         $this->resetValidation();

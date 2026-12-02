@@ -51,7 +51,7 @@ final class MonthlyReportPeriods
             ->where('report_template_id', $template->id)
             ->withCount('lines')
             ->orderBy('period')
-            ->get(['id', 'report_template_id', 'project_id', 'period', 'status', 'revised_due_on']);
+            ->get(['id', 'report_template_id', 'period', 'status', 'revised_due_on']);
 
         return self::fromLoaded($template, $reports, self::workingDaysOf([$template])[$template->id] ?? null);
     }
@@ -75,22 +75,19 @@ final class MonthlyReportPeriods
     }
 
     /**
-     * The ISO working days of each template, read from its legacy project
-     * through PlaceBridge (D-74) in a fixed number of queries; null when it
-     * has none (the global days apply). Moves to the location row in Stage B.
+     * The ISO working days of each template, read from its location row
+     * (PlaceBridge::rowsFor(), Y-18) in a fixed number of queries; null when
+     * it has none (the global days apply).
      *
      * @param  iterable<ReportTemplate>  $templates
      * @return array<int, list<int>|null> template id => working days
      */
     public static function workingDaysOf(iterable $templates): array
     {
-        $bridge = app(PlaceBridge::class);
-        $projectIds = $bridge->legacyProjectIdsFor($templates);
-        $projects = $bridge->projectsByIds(array_values(array_unique(array_filter($projectIds, fn (?int $id): bool => $id !== null))));
         $result = [];
 
-        foreach ($projectIds as $templateId => $projectId) {
-            $days = $projectId === null ? null : $projects->get($projectId)?->getAttribute('working_days');
+        foreach (app(PlaceBridge::class)->rowsFor($templates) as $templateId => $row) {
+            $days = $row?->working_days;
             $result[$templateId] = is_array($days) && $days !== [] ? array_values($days) : null;
         }
 

@@ -623,7 +623,7 @@ function mrsActivity(Project $project, ActivityKind $kind = ActivityKind::Contin
         }
 
         // The report lists the activities of its template's proposals (Y-03).
-        ReportTemplate::query()->where('project_id', $project->id)->get()
+        templatesOfProject($project->id)->get()
             ->each(fn (ReportTemplate $template) => $template->proposals()->syncWithoutDetaching([$proposal->id => ['joined_at' => now()]]));
 
         $output = Result::factory()->type(ResultType::Output)->create(['proposal_id' => $proposal->id]);

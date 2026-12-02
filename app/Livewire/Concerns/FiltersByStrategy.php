@@ -58,33 +58,8 @@ trait FiltersByStrategy
     }
 
     /**
-     * Keep only rows whose project belongs to the filtered strategy.
-     *
-     * @template TModel of \Illuminate\Database\Eloquent\Model
-     *
-     * @param  Builder<TModel>  $query
-     * @param  string  $projectColumn  the qualified column holding the row's project id
-     * @return Builder<TModel>
-     */
-    protected function whereInStrategy(Builder $query, string $projectColumn): Builder
-    {
-        $strategy = $this->strategyFilter;
-
-        if ($strategy === null) {
-            return $query;
-        }
-
-        return $query->whereIn($projectColumn, fn ($projects) => $projects
-            ->select('projects.id')
-            ->from('projects')
-            ->join('programs', 'programs.id', '=', 'projects.program_id')
-            ->where('programs.strategy_id', $strategy->id));
-    }
-
-    /**
      * Keep only records whose location row sits under a program of the
-     * filtered strategy (Y-13, D-93). The twin of `whereInStrategy()` for a
-     * module that has left `projects` behind.
+     * filtered strategy (Y-13, D-93).
      *
      * @template TModel of \Illuminate\Database\Eloquent\Model
      *
@@ -108,7 +83,8 @@ trait FiltersByStrategy
     }
 
     /**
-     * Keep only rows whose proposal funds a project of the filtered strategy.
+     * Keep only rows whose proposal has a location row under a program of
+     * the filtered strategy (Y-18: a project of it, through `project_proposal`).
      *
      * @template TModel of \Illuminate\Database\Eloquent\Model
      *
@@ -124,11 +100,10 @@ trait FiltersByStrategy
             return $query;
         }
 
-        return $query->whereIn($proposalColumn, fn ($links) => $links
-            ->select('project_proposal.proposal_id')
-            ->from('project_proposal')
-            ->join('projects', 'projects.id', '=', 'project_proposal.project_id')
-            ->join('programs', 'programs.id', '=', 'projects.program_id')
+        return $query->whereIn($proposalColumn, fn ($rows) => $rows
+            ->select('proposal_locations.proposal_id')
+            ->from('proposal_locations')
+            ->join('programs', 'programs.id', '=', 'proposal_locations.program_id')
             ->where('programs.strategy_id', $strategy->id));
     }
 }

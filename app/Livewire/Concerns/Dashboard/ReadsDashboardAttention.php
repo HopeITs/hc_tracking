@@ -109,8 +109,8 @@ trait ReadsDashboardAttention
         // Y-13 (D-93): a risk names the place it belongs to, which is one
         // location row of a proposal, and the register opens on that row.
         $happenedRisks = $this->visible(Risk::query(), 'risks')
-            ->select(['id', 'project_id', 'proposal_location_id', 'name', 'updated_at'])
-            ->with(['project:id,name', 'location:id,program_id,city_id', 'location.program:id'])
+            ->select(['id', 'proposal_location_id', 'name', 'updated_at'])
+            ->with(['location:id,program_id,city_id', 'location.program:id'])
             ->where('happened', true)
             ->latest('updated_at')
             ->limit(self::AttentionLimit)
@@ -124,7 +124,7 @@ trait ReadsDashboardAttention
                 group: 'risks',
                 icon: 'exclamation-triangle',
                 title: $risk->name,
-                context: __('dashboard.risk_in', ['project' => $places[$risk->proposal_location_id] ?? $risk->project?->name ?? '—']),
+                context: __('dashboard.risk_in', ['project' => $places[$risk->proposal_location_id] ?? '—']),
                 daysLate: null,
                 href: route('risks.index', ['location' => $risk->proposal_location_id, 'materialisedOnly' => 1]),
             ));
@@ -187,7 +187,7 @@ trait ReadsDashboardAttention
                 fn (Builder $query) => $query->forEmployee((int) $employeeId),
             )
             ->awaitingReview()
-            ->with(['proposal:id,slug,name,status', 'proposal.projects:projects.id,projects.slug'])
+            ->with(['proposal:id,slug,name,status'])
             ->oldest('id');
     }
 

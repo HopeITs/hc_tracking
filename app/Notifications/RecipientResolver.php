@@ -53,7 +53,7 @@ final class RecipientResolver
             ...$this->usersWithRoles($map->watcherRoles($activity)),
             ...($map->isKeyEvent($activity) ? $this->usersWithRoles(config('notifications.top_roles')) : []),
             ...($eventKey !== null && $event !== null && $event['importance'] === EventImportance::Immediate
-                ? $this->oversight->userIdsFor($eventKey, $this->projectIdOf($activity))
+                ? $this->oversight->userIdsFor($eventKey, $this->locationIdOf($activity))
                 : []),
         ];
 
@@ -109,18 +109,20 @@ final class RecipientResolver
     }
 
     /**
-     * The project an activity is about, for the MEAL officer: the subject
-     * itself, or the `project_id` the recording module put in its properties.
+     * The location row an activity is about, for the MEAL officer of its
+     * place: the subject itself, or the `location_id` the recording module
+     * put in its properties (Y-18: it was a project id, which the oversight
+     * read as a row id).
      */
-    public function projectIdOf(Activity $activity): ?int
+    public function locationIdOf(Activity $activity): ?int
     {
-        if ($activity->subject_type === 'project') {
+        if ($activity->subject_type === 'proposal_location') {
             return $activity->subject_id;
         }
 
-        $projectId = $activity->properties['project_id'] ?? null;
+        $locationId = $activity->properties['location_id'] ?? null;
 
-        return is_numeric($projectId) ? (int) $projectId : null;
+        return is_numeric($locationId) ? (int) $locationId : null;
     }
 
     private function mapFor(string $module): ?ModuleRecipients

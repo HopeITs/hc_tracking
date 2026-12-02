@@ -2,7 +2,6 @@
 
 use App\Enums\ProposalStatus;
 use App\Models\Activity;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\UserNotification;
 use App\Notifications\Alerts\NotificationSettings;
@@ -31,7 +30,7 @@ function heldProposal(string $remindOn, bool $held = true): Proposal
 {
     return Activity::withoutRecording(function () use ($remindOn, $held): Proposal {
         $proposal = Proposal::factory()->create(['name' => 'Winter Kits', 'status' => ProposalStatus::Submitted, 'status_remind_on' => $remindOn, 'on_hold_since' => $held ? '2026-10-01' : null]);
-        $proposal->projects()->attach(Project::factory()->create(['user_id' => test()->ownerEmployee])->id);
+        placeRowFrom(['user_id' => test()->ownerEmployee], proposal: $proposal);
 
         return $proposal;
     });

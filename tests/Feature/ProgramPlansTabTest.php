@@ -44,15 +44,32 @@ function programWithPlanTargets(): array
     return compact('program', 'plan', 'reached', 'late', 'review');
 }
 
+/**
+ * A plan target's group on the plans tab: its place (Y-18, D-44), named
+ * "City · Program · Centre". It was the target's legacy project.
+ *
+ * @return array{key: string, label: string}
+ */
+function planTargetGroup(PlanIndicator $target): array
+{
+    $target = $target->fresh();
+
+    return [
+        'key' => implode('-', [$target->city_id, $target->program_id, $target->center_id, (int) $target->city_wide]),
+        'label' => PlanIndicator::placeLabels([$target])[$target->id],
+    ];
+}
+
 test('the plans tab opens on the current year and counts its targets by state', function () {
-    ['program' => $program] = programWithPlanTargets();
+    ['program' => $program, 'late' => $late] = programWithPlanTargets();
     AnnualPlan::factory()->create(['program_id' => $program->id, 'year' => 2025]);
+    $group = planTargetGroup($late);
 
     $component = Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::programs.show', ['program' => $program])
         ->set('tab', 'plans')
         ->assertSee('Annual plan 2026')
-        ->assertSee('Clean Water Daraa')
+        ->assertSee($group['label'])
         ->assertSee('Households reached');
 
     $board = $component->instance()->planBoard;
@@ -60,7 +77,7 @@ test('the plans tab opens on the current year and counts its targets by state', 
     expect($component->instance()->shownPlanYear)->toBe(2026)
         ->and($board['counts'])->toMatchArray(['all' => 3, 'reached' => 1, 'late' => 1, 'review' => 1])
         ->and($board['groups'])->toHaveCount(1)
-        ->and($board['groups'][0])->toMatchArray(['label' => 'Clean Water Daraa', 'count' => 3, 'late' => 1, 'reached' => 1]);
+        ->and($board['groups'][0])->toMatchArray(['label' => $group['label'], 'count' => 3, 'late' => 1, 'reached' => 1]);
 });
 
 test('each group card opens its own targets in a modal', function () {
@@ -76,14 +93,14 @@ test('each group card opens its own targets in a modal', function () {
         ->test('pages::programs.show', ['program' => $program])
         ->set('tab', 'plans')
         ->assertSee('Show 3 targets')
-        ->assertSee("\$flux.modal('plan-targets-project-{$late->project_id}').show()", false)
+        ->assertSee("\$flux.modal('plan-targets-project-".planTargetGroup($late)['key']."').show()", false)
         ->html();
 
     // Each target sits only in its own card's modal.
-    $modal = fn (int $projectId): string => str($html)->after('data-plan-targets-modal="project-'.$projectId.'"')->before('</ul>')->toString();
+    $modal = fn (string $key): string => str($html)->after('data-plan-targets-modal="project-'.$key.'"')->before('</ul>')->toString();
 
-    expect($modal($late->project_id))->toContain('data-plan-target="'.$late->id.'"')->not->toContain('data-plan-target="'.$elsewhere->id.'"')
-        ->and($modal($otherProject->id))->toContain('data-plan-target="'.$elsewhere->id.'"');
+    expect($modal(planTargetGroup($late)['key']))->toContain('data-plan-target="'.$late->id.'"')->not->toContain('data-plan-target="'.$elsewhere->id.'"')
+        ->and($modal(planTargetGroup($elsewhere)['key']))->toContain('data-plan-target="'.$elsewhere->id.'"');
 });
 
 test('the year strip offers only last year, this year and next year', function () {

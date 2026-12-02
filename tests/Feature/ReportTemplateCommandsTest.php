@@ -15,6 +15,7 @@ use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\Result;
@@ -162,8 +163,7 @@ describe('report-templates:prefill-active', function () {
             ->assertSuccessful();
 
         $template = ReportTemplate::query()->sole();
-        expect($template->project_id)->toBeNull()
-            ->and($template->city_id)->toBe($this->active->city_id)
+        expect($template->city_id)->toBe($this->active->city_id)
             ->and($template->proposals()->pluck('proposals.id')->all())->toBe([$this->proposal->id])
             ->and($template->status)->toBe(ReportTemplateStatus::Pending)
             ->and(DB::table('report_template_questions')->where('report_template_id', $template->id)->count())->toBe($questions)
@@ -226,6 +226,8 @@ describe('report-templates:prefill-active', function () {
 
     test('with target beneficiaries set, no line is listed and "none" shows in both modes', function () {
         $this->proposal->projects()->updateExistingPivot($this->active->id, ['target_beneficiaries' => 120]);
+        // Y-17: the readers take the beneficiaries from the row.
+        ProposalLocation::query()->where('proposal_id', $this->proposal->id)->where('project_id', $this->active->id)->update(['target_beneficiaries' => 120]);
 
         $this->artisan('report-templates:prefill-active', ['--dry-run' => true])
             ->expectsOutputToContain(__('report_templates.console.missing_none'))
@@ -242,6 +244,8 @@ describe('report-templates:prefill-active', function () {
         $this->artisan('report-templates:prefill-active')->assertSuccessful();
         $line = ReportTemplateLine::query()->where('plan_indicator_id', $this->fixed->id)->sole();
         $this->proposal->projects()->updateExistingPivot($this->active->id, ['target_beneficiaries' => 90]);
+        // Y-17: the readers take the beneficiaries from the row.
+        ProposalLocation::query()->where('proposal_id', $this->proposal->id)->where('project_id', $this->active->id)->update(['target_beneficiaries' => 90]);
 
         $this->artisan('report-templates:prefill-active', ['--dry-run' => true])
             ->expectsOutputToContain(__('report_templates.console.refreshed_lines', ['ids' => $line->id]))
@@ -265,6 +269,6 @@ describe('report-templates:prefill-active', function () {
             ->expectsOutputToContain(($this->row)($empty, 'none', 0, 0, __('report_templates.console.none')))
             ->assertSuccessful();
 
-        expect(ReportTemplate::query()->where('project_id', $empty->id)->exists())->toBeFalse();
+        expect(templatesOfProject($empty->id)->exists())->toBeFalse();
     });
 });

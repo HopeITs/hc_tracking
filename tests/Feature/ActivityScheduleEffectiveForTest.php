@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 use App\Enums\ResultType;
 use App\Models\ActivitySchedule;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Result;
@@ -20,8 +19,8 @@ use Livewire\Livewire;
  */
 beforeEach(function () {
     $this->proposal = Proposal::factory()->create(['planned_date_begin' => '2026-01-01', 'planned_date_end' => '2026-12-31']);
-    $this->row = proposalRowForProject($this->proposal, Project::factory()->create(), false);
-    $this->otherRow = proposalRowForProject($this->proposal, Project::factory()->create(), false);
+    $this->row = placeRowFrom(['city_wide' => true], proposal: $this->proposal);
+    $this->otherRow = placeRowFrom(['city_wide' => true], proposal: $this->proposal);
     $output = Result::factory()->type(ResultType::Output)->create(['proposal_id' => $this->proposal->id]);
     $this->activity = Result::factory()->activity($output)->create(['proposal_id' => $this->proposal->id]);
 });

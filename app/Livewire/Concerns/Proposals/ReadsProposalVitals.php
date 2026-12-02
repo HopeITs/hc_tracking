@@ -8,8 +8,8 @@ use App\Enums\ProposalStatus;
 use App\Enums\TaskStatus;
 use App\Models\DonorProposal;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\Task;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
@@ -26,7 +26,7 @@ use Livewire\Attributes\Computed;
  *
  * @property-read Proposal $proposal  #[Computed] proposal()
  * @property-read array<string, array{committed: float, received: float, pending: float, unscheduled: float, percent: int, overdue: float, overdueCount: int, failedCount: int, nextDue: CarbonImmutable|null}> $moneyByCurrency  #[Computed] moneyByCurrency()
- * @property-read Collection<int, Project> $projects  #[Computed] projects()
+ * @property-read Collection<int, ProposalLocation> $projects  #[Computed] projects()
  * @property-read Collection<int, Task> $tasks  #[Computed] tasks()
  * @property-read Collection<int, PlanIndicator> $targets  #[Computed] targets()
  * @property-read array{start: CarbonImmutable, end: CarbonImmutable, days: int, dayIn: int, percent: float, state: string, untilStart: int, overBy: int} $term  #[Computed] term()

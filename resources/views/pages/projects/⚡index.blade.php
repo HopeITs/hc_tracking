@@ -101,7 +101,6 @@ new #[Layout('layouts::desk'), Title('titles.projects')] class extends Component
                 'proposal_locations.city_id',
                 'proposal_locations.city_wide',
                 'proposal_locations.program_id',
-                'proposal_locations.project_id',
                 'proposal_locations.responsible_employee_id',
                 'proposal_locations.updated_at',
             ])

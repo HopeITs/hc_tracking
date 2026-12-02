@@ -4,14 +4,12 @@ use App\Actions\Proposals\SaveProposal;
 use App\Enums\ProposalStatus;
 use App\Models\Activity;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalChangeRequest;
 use App\Models\ProposalLocation;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Auth\Access\AuthorizationException;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /*
@@ -104,18 +102,13 @@ function refusedAfterApproval(Proposal $proposal, array $locations, User $actor)
     throw new RuntimeException('The save was not refused.');
 }
 
-test('an approved row with no center gains centers and records the fill, creating no project', function () {
-    $projects = Project::query()->count();
-
+test('an approved row with no center gains centers and records the fill', function () {
     saveApproved($this->proposal, storedAsSent($this->proposal, [0 => ['center_ids' => [$this->aleppoCenterTwo, $this->aleppoCenter]]]), $this->user);
 
     $row = $this->empty->fresh();
 
     expect($row->centerIds())->toBe([$this->aleppoCenter, $this->aleppoCenterTwo])
         ->and($row->city_wide)->toBeFalse()
-        ->and($row->project_id)->toBeNull()
-        ->and(Project::query()->count())->toBe($projects)
-        ->and(DB::table('proposal_locations')->where('proposal_id', $this->proposal->id)->whereNotNull('project_id')->count())->toBe(0)
         ->and($this->withCenter->fresh()->centerIds())->toBe([$this->homsCenter]);
 
     $activity = Activity::query()->where('event', 'proposal.locations_changed')->sole();

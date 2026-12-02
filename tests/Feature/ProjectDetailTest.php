@@ -151,8 +151,8 @@ test('the project has no Risks tab; its risks show as a read-only awareness sect
 
     Risk::factory()->onRow($subjectRow)->create(['name' => 'Access restrictions']);
     Risk::factory()->onRow($otherRow)->create(['name' => 'Currency collapse']);
-    Risk::factory()->create(['project_id' => null, 'proposal_id' => $linked->id, 'name' => 'تأخر التمويل', 'name_en' => 'Funding delay', 'likelihood' => 3, 'severity' => 2]);
-    Risk::factory()->create(['project_id' => null, 'proposal_id' => $unlinked->id, 'name' => 'منع الوصول', 'name_en' => 'Foreign proposal risk']);
+    Risk::factory()->create(['proposal_id' => $linked->id, 'name' => 'تأخر التمويل', 'name_en' => 'Funding delay', 'likelihood' => 3, 'severity' => 2]);
+    Risk::factory()->create(['proposal_id' => $unlinked->id, 'name' => 'منع الوصول', 'name_en' => 'Foreign proposal risk']);
 
     $component = Livewire::actingAs($user)
         ->test('pages::projects.show', ['project' => $subject->slug])

@@ -116,7 +116,7 @@
 
                 <div class="grid gap-3 sm:grid-cols-2">
                     @foreach ($targetRows as $row)
-                        <x-ui.form-input type="number" min="0" step="any" wire:model="centreTargets.{{ $row['projectId'] }}" :label="$row['label']" :placeholder="__('proposals.framework.not_committed')" data-centre-target data-test="centre-target-{{ $row['projectId'] }}" wire:key="centre-target-{{ $row['projectId'] }}" />
+                        <x-ui.form-input type="number" min="0" step="any" wire:model="centreTargets.{{ $row['locationId'] }}" :label="$row['label']" :placeholder="__('proposals.framework.not_committed')" data-centre-target data-test="centre-target-{{ $row['locationId'] }}" wire:key="centre-target-{{ $row['locationId'] }}" />
                     @endforeach
                 </div>
 

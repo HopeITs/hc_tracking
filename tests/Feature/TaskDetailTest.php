@@ -4,7 +4,6 @@ use App\Enums\FileType;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Models\Donor;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Task;
 use App\Models\TaskAttachment;
@@ -29,9 +28,9 @@ test('task detail shows the task project assignees and creator', function () {
     $user = User::factory()->role('General Manager')->create();
     $assignee = insertHrEmployee(firstNameEn: 'Alice', lastNameEn: 'Nadir');
     $creator = User::factory()->create(['name' => 'Bob Rahman']);
-    $project = Project::factory()->create(['name' => 'Winter Support']);
+    $project = placeRowFrom(['name' => 'Winter Support']);
     $task = Task::factory()->create([
-        'source_type' => 'project',
+        'source_type' => 'proposal_location',
         'source_id' => $project->id,
         'title' => 'Draft distribution plan',
         'created_by' => $creator->id,
@@ -156,9 +155,9 @@ test('task detail renders a task with no attachments and no project link when th
 
 test('a subtask can be added from the task detail page via the add subtask modal and inherits the parent source', function () {
     $user = User::factory()->role('General Manager')->create();
-    $sourceProject = Project::factory()->create();
+    $sourceProject = placeRow();
     $assignee = insertHrEmployee();
-    $parent = Task::factory()->create(['source_type' => 'project', 'source_id' => $sourceProject->id]);
+    $parent = Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $sourceProject->id]);
     $parent->taskAssignees()->delete();
     $parent->taskAssignees()->create(['employee_id' => $assignee]);
 
@@ -177,7 +176,7 @@ test('a subtask can be added from the task detail page via the add subtask modal
     $subtask = Task::query()->where('title', 'Confirm the delivery window')->sole();
 
     expect($subtask->parent_task_id)->toBe($parent->id)
-        ->and($subtask->source_type)->toBe('project')
+        ->and($subtask->source_type)->toBe('proposal_location')
         ->and($subtask->source_id)->toBe($sourceProject->id)
         ->and($subtask->taskAssignees->pluck('employee_id')->all())->toBe([$assignee])
         ->and($subtask->status)->toBe(TaskStatus::InProgress)

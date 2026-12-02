@@ -237,19 +237,20 @@ final class ProposalRecipients extends WatcherRecipients
     }
 
     /**
-     * The MEAL officer responsible for each project the change names.
+     * The MEAL officer responsible for each location row the change names
+     * (SaveProposal records `location_id` per changed row since Y-17).
      *
      * @return list<int>
      */
     private function mealOfficerIds(Activity $activity): array
     {
-        $projects = $activity->properties['projects'] ?? [];
-        $projectIds = is_array($projects)
-            ? array_map(fn (mixed $project): int => is_array($project) ? (int) ($project['project_id'] ?? 0) : 0, $projects)
+        $changes = $activity->properties['projects'] ?? [];
+        $locationIds = is_array($changes)
+            ? array_map(fn (mixed $change): int => is_array($change) ? (int) ($change['location_id'] ?? 0) : 0, $changes)
             : [];
 
-        $officerIds = collect($this->uniqueIds($projectIds))
-            ->flatMap(MealCoverage::officersForLegacyProject(...))->all();
+        $officerIds = ProposalLocation::query()->with('centers')->whereKey($this->uniqueIds($locationIds))->get()
+            ->flatMap(MealCoverage::responsibleForLocation(...))->all();
 
         return $this->uniqueIds($officerIds);
     }

@@ -16,21 +16,16 @@ use Illuminate\Support\Facades\DB;
  *
  * Two answers, in order:
  *
- * 1. a **location row** with that slug — the new links;
- * 2. a **project** with that slug, answered by the row that took it over
- *    (`ProjectSuccessor`, D-94) so every saved link, and every page not yet
- *    moved to rows, keeps working. The caller redirects to the row's own URL.
+ * 1. a **location row** with that slug — the links of today;
+ * 2. an old project slug frozen in `project_redirects` (Y-18, contracts §7),
+ *    answered by the row of that project's most recent proposal, so every
+ *    saved link keeps working once `projects` is gone. The caller redirects
+ *    (301) to the row's own URL.
  *
- * A slug that is neither, or a project no row carries (D-80), resolves to
- * nothing and the caller 404s — which is also the honest answer for a project
- * without a proposal, since one no longer exists (D-84, D-87).
- *
- * @deprecated Y-18 freezes these redirects in `project_redirects`.
+ * A slug that is neither resolves to nothing and the caller 404s.
  */
 final class LocationFromSlug
 {
-    public function __construct(private ProjectSuccessor $successor) {}
-
     /**
      * The row whose own slug this is, or null.
      */
@@ -40,16 +35,13 @@ final class LocationFromSlug
     }
 
     /**
-     * The row that took over the project with this slug, or null when no
-     * project has it or no row carries that project.
+     * The row an old project slug redirects to, or null when no redirect
+     * names it.
      */
     public function successorOfProjectSlug(string $slug): ?ProposalLocation
     {
-        // Through the query builder, not the model: this folder is scanned by
-        // WaveFourProjectsGuardTest and only the mirror and the backfill may
-        // name `Project` (Y-11).
-        $projectId = DB::table('projects')->where('slug', $slug)->value('id');
+        $locationId = DB::table('project_redirects')->where('slug', $slug)->value('proposal_location_id');
 
-        return $projectId === null ? null : $this->successor->rowFor((int) $projectId);
+        return $locationId === null ? null : ProposalLocation::query()->find((int) $locationId);
     }
 }

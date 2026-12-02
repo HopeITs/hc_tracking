@@ -88,7 +88,7 @@ trait ManagesReportForm
     public function targetOptions(): array
     {
         return array_values(PlanIndicator::query()
-            ->select(['id', 'indicator_id', 'source_type', 'source_id', 'target', 'period', 'project_id', 'proposal_location_id'])
+            ->select(['id', 'indicator_id', 'source_type', 'source_id', 'target', 'period', 'proposal_location_id'])
             ->with([
                 'indicator:id,name,measure',
                 'location',

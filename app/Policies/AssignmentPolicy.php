@@ -11,7 +11,7 @@ use App\Models\User;
 
 /**
  * Only the person an assignment was made to decides on it, and only while it
- * is pending. A rejection locks the record (see ProjectPolicy) until the top
+ * is pending. A rejection locks the record (see ProposalLocationPolicy) until the top
  * level unblocks it.
  */
 class AssignmentPolicy

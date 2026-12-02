@@ -20,6 +20,7 @@ use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\Result;
@@ -332,6 +333,10 @@ test('a re-run fills the fixed_denominator of a pending line once the beneficiar
     $confirmed->forceFill(['status' => ReportTemplateLineStatus::Confirmed])->save();
 
     $this->proposal->projects()->updateExistingPivot($this->centerB->id, ['target_beneficiaries' => 240]);
+
+    // Y-17: the readers take the beneficiaries from the row.
+
+    ProposalLocation::query()->where('proposal_id', $this->proposal->id)->where('project_id', $this->centerB->id)->update(['target_beneficiaries' => 240]);
 
     expect($prefiller->previewProject($this->centerB->id)['refreshedLineIds'])->toBe([$pending->id])
         ->and($pending->fresh()->fixed_denominator)->toBeNull();

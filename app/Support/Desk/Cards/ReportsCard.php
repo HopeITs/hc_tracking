@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Desk\Cards;
 
 use App\Enums\ReportStatus;
+use App\Models\PlanIndicator;
 use App\Models\Report;
 use App\Models\User;
 use Illuminate\Support\Collection;
@@ -65,7 +66,7 @@ final class ReportsCard extends PageCard
 
     protected function records(User $user, string $search): Collection
     {
-        return Report::query()->with(['planIndicator.indicator:id,name', 'planIndicator.project:id,name'])
+        return Report::query()->with(['planIndicator:id,indicator_id,city_id,program_id,center_id,city_wide,all_centers', 'planIndicator.indicator:id,name'])
             ->latest('planned_date')->latest('id')->limit(self::RowLimit)->get()
             ->map(function (Report $report): array {
                 $badge = $this->badgeOf($report->status);
@@ -74,7 +75,7 @@ final class ReportsCard extends PageCard
                     $this->row(
                         'rp-'.$report->id,
                         (string) ($report->planIndicator?->indicator?->name ?? '—'),
-                        (string) ($report->planIndicator?->project?->name ?? ''),
+                        (string) ($report->planIndicator === null ? '' : (PlanIndicator::placeLabels([$report->planIndicator])[$report->plan_indicator_id] ?? '')),
                         $badge,
                         route('reports.show', $report),
                     ),

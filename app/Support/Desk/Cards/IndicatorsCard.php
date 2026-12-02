@@ -6,6 +6,7 @@ namespace App\Support\Desk\Cards;
 
 use App\Enums\IndicatorMeasure;
 use App\Models\Indicator;
+use App\Models\ProposalLocation;
 use App\Models\User;
 use Illuminate\Support\Collection;
 
@@ -68,11 +69,18 @@ final class IndicatorsCard extends PageCard
 
     protected function records(User $user, string $search): Collection
     {
-        return Indicator::query()->with(['result:id,statement', 'project:id,name'])->latest('id')->limit(self::RowLimit)->get()
+        $indicators = Indicator::query()
+            ->with(['result:id,statement', 'location:id,proposal_id,city_id,program_id', 'location.program:id'])
+            ->latest('id')
+            ->limit(self::RowLimit)
+            ->get();
+        $places = ProposalLocation::placeLabels($indicators->pluck('location')->filter()->unique('id'));
+
+        return $indicators
             ->map(fn (Indicator $indicator): array => $this->row(
                 'in-'.$indicator->id,
                 collect([$indicator->code, $indicator->name])->filter()->implode(' · '),
-                (string) ($indicator->project?->name ?? $indicator->result?->statement ?? ''),
+                (string) ($places[$indicator->proposal_location_id] ?? $indicator->result?->statement ?? ''),
                 ['label' => (string) $indicator->measure->label(), 'tone' => self::Tones[$indicator->measure->value] ?? 'neutral'],
                 route('indicators.index', ['inspect' => $indicator->id]),
             ));

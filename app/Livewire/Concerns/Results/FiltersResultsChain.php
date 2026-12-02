@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Livewire\Concerns\Results;
 
 use App\Models\ProposalLocation;
-use App\Support\Locations\ProjectSuccessor;
+use App\Support\Locations\ProjectRedirects;
 use Livewire\Attributes\Url;
 
 /**
@@ -70,7 +70,7 @@ trait FiltersResultsChain
             return;
         }
 
-        $row = app(ProjectSuccessor::class)->rowFor($id);
+        $row = app(ProjectRedirects::class)->rowFor($id);
 
         if ($row !== null) {
             $this->chainCenter = (string) $row->id;

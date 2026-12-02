@@ -61,18 +61,7 @@ class Sector extends Model
     }
 
     /**
-     * The projects that cover this sector.
-     *
-     * @return BelongsToMany<Project, $this>
-     */
-    public function projects(): BelongsToMany
-    {
-        return $this->belongsToMany(Project::class)->withTimestamps();
-    }
-
-    /**
-     * The places that cover this sector (Y-16, D-93): the twin of
-     * `projects()`, which goes with the `projects` table in Y-18.
+     * The places that cover this sector (Y-16, D-93).
      *
      * @return BelongsToMany<ProposalLocation, $this>
      */

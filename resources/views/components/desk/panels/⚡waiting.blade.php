@@ -9,6 +9,7 @@ use App\Models\ProposalReviewer;
 use App\Models\Task;
 use App\Support\Desk\DeskWork;
 use App\Support\MealCoverage;
+use App\Support\MonthlyReportNames;
 use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Support\Collection;
@@ -52,14 +53,15 @@ new class extends Component {
 
         $reports = DeskWork::waitingReports($user)
             // `report_template_id` is read below, through the template's place.
-            ->select(['id', 'slug', 'report_template_id', 'project_id', 'period', 'submitted_at'])
-            ->with(['project', 'template'])
+            ->select(['id', 'slug', 'report_template_id', 'period', 'submitted_at'])
+            ->with('template')
             ->get();
+        $reportPlaces = app(MonthlyReportNames::class)->placesFor($reports->pluck('template'));
         $reportOfficers = MealCoverage::responsibleForPlaces($reports->filter(fn (MonthlyReport $report): bool => $report->template !== null)->mapWithKeys(fn (MonthlyReport $report): array => [$report->id => $report->template->place()])->all());
         $reports = $reports
             ->map(fn (MonthlyReport $report): array => [
                 'key' => 'monthly-report-'.$report->id,
-                'text' => __('desk.waiting_report', ['project' => $report->project?->name ?? '—', 'month' => $report->period->translatedFormat('F')]),
+                'text' => __('desk.waiting_report', ['project' => $reportPlaces[$report->report_template_id] ?? '—', 'month' => $report->period->translatedFormat('F')]),
                 'sub' => $report->submitted_at === null ? '' : __('desk.sent_on', ['date' => $report->submitted_at->translatedFormat($format)]),
                 'href' => route('monthly-reports.show', $report),
                 'date' => $report->submitted_at?->toImmutable(),

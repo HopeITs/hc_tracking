@@ -20,7 +20,6 @@ use App\Enums\ReportTemplateStatus;
 use App\Models\ActivitySchedule;
 use App\Models\EvidenceType;
 use App\Models\MonthlyReportAnswer;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
@@ -140,7 +139,7 @@ trait ManagesReportTemplate
     #[Computed]
     public function reportTemplateOptions(): Collection
     {
-        return ReportTemplate::query()->whereKey(app(PlaceBridge::class)->templateIdsOfProject((int) $this->location->project_id))
+        return ReportTemplate::query()->whereKey($this->templateIdsOfThisRow())
             ->with('proposals:id,name')->orderBy('id')->get();
     }
 
@@ -154,7 +153,7 @@ trait ManagesReportTemplate
     public function reportTemplate(): ?ReportTemplate
     {
         return ReportTemplate::query()
-            ->whereKey(app(PlaceBridge::class)->templateIdsOfProject((int) $this->location->project_id))
+            ->whereKey($this->templateIdsOfThisRow())
             ->withCount(['lines as pending_lines_count' => fn ($query) => $query->where('status', ReportTemplateLineStatus::Pending)])
             ->when($this->reportTemplateOptions->contains('id', (int) $this->selectedReportTemplate),
                 fn ($query) => $query->whereKey((int) $this->selectedReportTemplate))
@@ -654,7 +653,7 @@ trait ManagesReportTemplate
 
     private function managedTemplate(): ReportTemplate
     {
-        $templateIds = app(PlaceBridge::class)->templateIdsOfProject((int) $this->location->project_id);
+        $templateIds = $this->templateIdsOfThisRow();
 
         return ReportTemplate::query()->whereKey($templateIds)
             ->when(in_array((int) $this->selectedReportTemplate, $templateIds, true),
@@ -817,6 +816,16 @@ trait ManagesReportTemplate
         $this->forgetReportTemplate();
 
         Flux::toast(variant: 'danger', text: __('report_templates.tab.question_missing'));
+    }
+
+    /**
+     * The row's templates: at its place and joined by its proposal (D-93).
+     *
+     * @return list<int>
+     */
+    private function templateIdsOfThisRow(): array
+    {
+        return app(PlaceBridge::class)->templateIdsOfRow($this->location);
     }
 
     private function forgetReportTemplate(): void

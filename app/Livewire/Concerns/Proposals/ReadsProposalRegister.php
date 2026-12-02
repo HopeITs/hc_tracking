@@ -309,7 +309,7 @@ trait ReadsProposalRegister
     {
         $query
             ->select(['proposals.id', 'proposals.slug', 'proposals.name', 'proposals.internal_project_number', 'proposals.donor_id', 'proposals.main_partner_id', 'proposals.planned_date_begin', 'proposals.planned_date_end', 'proposals.status', 'proposals.kind', 'proposals.on_hold_since'])
-            ->withCount(['projects', 'donorProposals']);
+            ->withCount(['locations as projects_count', 'donorProposals']);
 
         // The Main Partner is a donor-library name, not money: anyone who may view donors sees it.
         if (auth()->user()?->can('donors.view')) {

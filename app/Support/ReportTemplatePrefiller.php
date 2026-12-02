@@ -16,6 +16,7 @@ use App\Models\NarrativeQuestion;
 use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplatePlacement;
@@ -99,22 +100,19 @@ final class ReportTemplatePrefiller
     }
 
     /**
-     * Pre-fill the places of the project's rows, for each of its
-     * donor-approved proposals (the launch command, one project at a time).
+     * Pre-fill the places of one location row when its proposal is
+     * donor-approved (the launch command, one row at a time; Y-18: one
+     * project at a time).
      */
-    public function prefillProject(int $projectId): PrefillResult
+    public function prefillRow(ProposalLocation $row): PrefillResult
     {
-        $result = new PrefillResult;
+        $proposal = $this->approvedProposalOf($row);
 
-        foreach ($this->approvedProposals($projectId) as $proposal) {
-            $result = $result->merge($this->prefillPlaces($proposal, $this->places->placesOfProject($proposal, $projectId)));
-        }
-
-        return $result;
+        return $proposal === null ? new PrefillResult : $this->prefillPlaces($proposal, $this->places->placesOfRow($row));
     }
 
     /**
-     * What prefillProject() would do, read-only: whether the project's
+     * What prefillRow() would do, read-only: whether the row's
      * places have or would get a template and whether any is new, the lines
      * already on them, the targets that would get a new line, the lines
      * whose `fixed_denominator` would be filled, the unlinked targets and the
@@ -124,7 +122,7 @@ final class ReportTemplatePrefiller
      *
      * @return array{hasTemplate: bool, createsTemplate: bool, existingLineCount: int, newLinePlanIndicatorIds: list<int>, refreshedLineIds: list<int>, unlinkedPlanIndicatorIds: list<int>, missingFixedDenominatorPlanIndicatorIds: list<int>, sharedFixedPlanIndicatorIds: list<int>}
      */
-    public function previewProject(int $projectId): array
+    public function previewRow(ProposalLocation $row): array
     {
         $preview = [
             'hasTemplate' => false,
@@ -138,8 +136,9 @@ final class ReportTemplatePrefiller
         ];
 
         $countedTemplateIds = [];
-        foreach ($this->approvedProposals($projectId) as $proposal) {
-            foreach ($this->places->placesOfProject($proposal, $projectId) as $place) {
+        $proposal = $this->approvedProposalOf($row);
+        foreach ($proposal === null ? [] : [$proposal] as $proposal) {
+            foreach ($this->places->placesOfRow($row) as $place) {
                 ['lines' => $lines, 'unlinked' => $unlinked, 'sharedFixed' => $sharedFixed] = $this->plannedLines($proposal, $place);
                 $preview['sharedFixedPlanIndicatorIds'] = [...$preview['sharedFixedPlanIndicatorIds'], ...$sharedFixed];
 
@@ -195,16 +194,14 @@ final class ReportTemplatePrefiller
     }
 
     /**
-     * The project's donor-approved proposals.
-     *
-     * @return Collection<int, Proposal>
+     * The row's proposal when the donor approved it, else null.
      */
-    private function approvedProposals(int $projectId): Collection
+    private function approvedProposalOf(ProposalLocation $row): ?Proposal
     {
-        return new Collection($this->places->proposalsOfProject($projectId, array_map(
-            fn (ProposalStatus $status): string => $status->value,
-            ProposalStatus::approvedByDonor(),
-        ))->all());
+        return Proposal::query()
+            ->whereKey($row->proposal_id)
+            ->whereIn('status', array_map(fn (ProposalStatus $status): string => $status->value, ProposalStatus::approvedByDonor()))
+            ->first();
     }
 
     /**
@@ -349,7 +346,7 @@ final class ReportTemplatePrefiller
 
         $proposalTargets = PlanIndicator::query()
             ->with('indicator.libraryIndicator')
-            ->whereNotNull('project_id')
+            ->whereNotNull('proposal_location_id')
             ->where('source_type', 'proposal')
             ->where('source_id', $proposal->id)
             ->orderBy('id')
@@ -407,21 +404,24 @@ final class ReportTemplatePrefiller
 
     /**
      * The annual-plan targets of institutional `HC.*` library entries
-     * (D-44) of the projects the proposal's rows carry.
+     * (D-44) in the cities and programs of the proposal's rows; the caller
+     * keeps the ones that cover each place (Y-18: they were read through the
+     * projects the rows carried).
      *
      * @return Collection<int, PlanIndicator>
      */
     private function institutionalPlanTargets(Proposal $proposal): Collection
     {
-        $projectIds = $proposal->locations()->whereNotNull('project_id')->pluck('project_id')->all();
+        $rows = $proposal->locations()->whereNotNull('program_id')->get(['id', 'city_id', 'program_id']);
 
-        if ($projectIds === []) {
+        if ($rows->isEmpty()) {
             return new Collection;
         }
 
         return PlanIndicator::query()
             ->with(['indicator.libraryIndicator', 'source'])
-            ->whereIn('project_id', $projectIds)
+            ->whereIn('city_id', $rows->pluck('city_id')->unique()->values()->all())
+            ->whereIn('program_id', $rows->pluck('program_id')->unique()->values()->all())
             ->where('source_type', 'annual_plan')
             ->whereHas('indicator.libraryIndicator', fn ($library) => $library->where('code', 'like', 'HC.%'))
             ->orderBy('id')
@@ -655,16 +655,14 @@ final class ReportTemplatePrefiller
             return;
         }
 
-        $project = $this->places->legacyProjectFor($template);
-        $subject = $project ?? $template;
         $payload = new NotificationPayload(
             kind: NotificationKind::Action,
             module: $event['module'],
             priority: NotificationPriority::Important,
             key: 'notifications.events.'.self::PendingEvent,
-            params: ['subject' => $project->name ?? $template->activityLabel()],
-            subjectType: $subject->getMorphClass(),
-            subjectId: $subject->getKey(),
+            params: ['subject' => $template->activityLabel()],
+            subjectType: $template->getMorphClass(),
+            subjectId: $template->getKey(),
         );
 
         foreach (User::query()->whereIn('id', $recipients)->get() as $user) {

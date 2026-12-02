@@ -13,7 +13,7 @@
             @php
                 $formIndicator = $this->formIndicator;
                 $formIsPercentage = $formIndicator?->measure === IndicatorMeasure::Percentage;
-                $indicatorHelp = $formIndicator === null ? null : $formIndicator->measure->label().($formIndicator->project !== null ? ' · '.__('targets.scoped_to_project', ['project' => $formIndicator->project->name]) : '');
+                $indicatorHelp = $formIndicator === null ? null : $formIndicator->measure->label().($formIndicator->location !== null ? ' · '.__('targets.scoped_to_project', ['project' => $formIndicator->location->label()]) : '');
             @endphp
 
             {{-- The indicator comes first: it decides which plans and projects fit. --}}

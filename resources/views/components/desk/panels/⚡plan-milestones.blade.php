@@ -16,9 +16,9 @@ new class extends Component {
     {
         $user = auth()->user();
         $programIds = $user->managedProgramIds();
-        $projectIds = $user->ownedProjectIds();
+        $locationIds = $user->ownedLocationIds();
 
-        if (! $user->can('annual-plans.view') || ($programIds === [] && $projectIds === [])) {
+        if (! $user->can('annual-plans.view') || ($programIds === [] && $locationIds === [])) {
             return collect();
         }
 
@@ -26,9 +26,9 @@ new class extends Component {
             ->whereHas('plan', fn ($query) => $query
                 ->where('status', ActivityPlanStatus::Approved->value)
                 ->where(fn ($query) => $query->whereIn('program_id', $programIds)
-                    ->orWhereHas('proposal.projects', fn ($query) => $query
-                        ->whereIn('projects.id', $projectIds)
-                        ->whereColumn('projects.program_id', 'activity_plans.program_id'))))
+                    ->orWhereHas('proposal.locations', fn ($query) => $query
+                        ->whereIn('proposal_locations.id', $locationIds)
+                        ->whereColumn('proposal_locations.program_id', 'activity_plans.program_id'))))
             ->with(['plan.proposal', 'target.indicator', 'target.reports'])
             ->orderBy('due_date')->orderBy('id')->get()->toBase();
     }

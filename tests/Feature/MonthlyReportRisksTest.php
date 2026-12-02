@@ -8,9 +8,7 @@ use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportRisk;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
-use App\Models\ReportTemplate;
 use App\Models\Risk;
 use App\Support\MonthlyReportRisks;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -32,18 +30,17 @@ beforeEach(function () {
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($city)->create(['employee_id' => $officerEmployee]));
     $this->officer = userWithRole('MEAL', $officerEmployee);
 
-    $this->project = Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
+    $this->proposal = Activity::withoutRecording(fn (): Proposal => Proposal::factory()->create(['status' => ProposalStatus::Approved, 'name' => 'Proposal Alpha']));
+    $this->project = placeRowFrom([
         'program_id' => Program::factory()->create()->id,
         'city_id' => $city,
         'center_id' => null,
         'user_id' => $ownerEmployee,
         'start_date' => '2026-10-01',
         'end_date' => '2026-12-31',
-    ]));
-    $this->proposal = Activity::withoutRecording(fn (): Proposal => Proposal::factory()->create(['status' => ProposalStatus::Approved, 'name' => 'Proposal Alpha']));
-    $this->project->proposals()->attach($this->proposal->id, ['target_beneficiaries' => 100]);
-    $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->create(['project_id' => $this->project->id]));
-    $this->template->proposals()->attach($this->proposal->id, ['joined_at' => now()]);
+        'target_beneficiaries' => 100,
+    ], 'active', $this->proposal);
+    $this->template = templateAtRow($this->project);
 
     $this->risk = Activity::withoutRecording(fn (): Risk => Risk::factory()->onProposalFramework($this->proposal)->create(['name' => 'Road closure', 'happened' => true]));
     $this->quietRisk = Activity::withoutRecording(fn (): Risk => Risk::factory()->onProposalFramework($this->proposal)->create(['name' => 'Staff turnover', 'happened' => false]));
@@ -51,7 +48,7 @@ beforeEach(function () {
 
 function mrrReport(MonthlyReportStatus $status = MonthlyReportStatus::Draft): MonthlyReport
 {
-    $attributes = ['project_id' => test()->project->id, 'report_template_id' => test()->template->id, 'period' => '2026-11-01'];
+    $attributes = ['report_template_id' => test()->template->id, 'period' => '2026-11-01'];
 
     return Activity::withoutRecording(fn (): MonthlyReport => match ($status) {
         MonthlyReportStatus::Draft => MonthlyReport::factory()->create($attributes),
@@ -63,7 +60,7 @@ function mrrReport(MonthlyReportStatus $status = MonthlyReportStatus::Draft): Mo
 it('lists only the logframe risks of the proposals the report covers', function () {
     $otherProposal = Activity::withoutRecording(fn (): Proposal => Proposal::factory()->create(['status' => ProposalStatus::Approved]));
     Activity::withoutRecording(fn () => Risk::factory()->onProposalFramework($otherProposal)->create());
-    Activity::withoutRecording(fn () => Risk::factory()->create(['project_id' => $this->project->id]));
+    Activity::withoutRecording(fn () => Risk::factory()->create());
 
     $ids = MonthlyReportRisks::for(mrrReport())->map(fn (array $row): int => $row['risk']->id)->all();
 

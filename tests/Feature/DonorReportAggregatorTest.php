@@ -21,7 +21,6 @@ use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\Proposal;
 use App\Models\Report;
-use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\Result;
 use App\Models\TransfersTracking;
@@ -206,7 +205,7 @@ describe('figures', function () {
 
         donorReportFigures($center, '2026-01', $library, [$target->id => ['value' => 7]]);
         Activity::withoutRecording(fn () => ReportTemplateLine::factory()->retired()->create([
-            'report_template_id' => ReportTemplate::factory()->create(['project_id' => $center->id])->id,
+            'report_template_id' => templateAtRow($center)->id,
             'plan_indicator_id' => $target->id,
         ]));
 
@@ -249,7 +248,7 @@ describe('donor attribution', function () {
         $second = donorReportProposal();
         $program = Program::factory()->create(['donor_attribution' => DonorAttribution::Split]);
         $center = donorReportCenter($first, program: $program);
-        $second->projects()->attach($center->id, ['target_beneficiaries' => 40]);
+        donorReportRow($second, $center, 40);
         $library = LibraryIndicator::factory()->create();
         $targetFirst = donorReportTarget($first, $center, $library);
         $targetSecond = donorReportTarget($second, $center, $library);
@@ -271,7 +270,7 @@ describe('donor attribution', function () {
         $second = donorReportProposal();
         $program = Program::factory()->create(['donor_attribution' => DonorAttribution::Shared]);
         $center = donorReportCenter($first, program: $program);
-        $second->projects()->attach($center->id, ['target_beneficiaries' => 40]);
+        donorReportRow($second, $center, 40);
         $library = LibraryIndicator::factory()->create();
         $targetFirst = donorReportTarget($first, $center, $library);
         $targetSecond = donorReportTarget($second, $center, $library);

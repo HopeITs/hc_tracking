@@ -238,7 +238,7 @@ new #[Layout('layouts::desk'), Title('titles.reports')] class extends Component 
     private function targetRelations(): array
     {
         return [
-            'planIndicator:id,indicator_id,target,period,source_type,source_id,project_id,proposal_location_id',
+            'planIndicator:id,indicator_id,target,period,source_type,source_id,proposal_location_id',
             'planIndicator.indicator:id,name,measure,unit',
             'planIndicator.location',
             'planIndicator.location.city',

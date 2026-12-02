@@ -12,9 +12,9 @@ use App\Models\Donor;
 use App\Models\DonorProposal;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalAttentionDismissal;
+use App\Models\ProposalLocation;
 use App\Models\ProposalReviewer;
 use App\Models\ProposalStatusNote;
 use App\Models\Result;
@@ -41,7 +41,7 @@ use Livewire\Attributes\Computed;
  * @property-read Proposal $proposal  #[Computed] proposal()
  * @property-read list<array{key: string, kind: string, date: CarbonImmutable, title: string, detail: string, state: string, days: int, url: string|null, tab: string}> $deadlines  #[Computed] deadlines()
  * @property-read array<string, array{committed: float, received: float, pending: float, unscheduled: float, percent: int, overdue: float, overdueCount: int, failedCount: int, nextDue: CarbonImmutable|null}> $moneyByCurrency  #[Computed] moneyByCurrency()
- * @property-read Collection<int, Project> $projects  #[Computed] projects()
+ * @property-read Collection<int, ProposalLocation> $projects  #[Computed] projects()
  * @property-read Collection<int, PlanIndicator> $targets  #[Computed] targets()
  * @property-read Collection<int, ProposalStatusNote> $statusNotes  #[Computed] statusNotes()
  * @property-read array<int, array{missingNetCount: int}> $agreementMoney  #[Computed] agreementMoney()

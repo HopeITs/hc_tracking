@@ -100,7 +100,7 @@ trait TracksProgramHealth
         // Y-16 (D-93): the ledger is one line per **place** of the program,
         // which is what the projects directory counts when filtered by it.
         $projects = ProposalLocation::query()
-            ->select(['id', 'proposal_id', 'project_id', 'slug', 'status', 'start_date', 'end_date', 'program_id', 'responsible_employee_id', 'city_id', 'city_wide'])
+            ->select(['id', 'proposal_id', 'slug', 'status', 'start_date', 'end_date', 'program_id', 'responsible_employee_id', 'city_id', 'city_wide'])
             ->where('program_id', $this->programId)
             ->with(['responsible', 'city', 'centers', 'program:id', 'proposal:id,name'])
             ->withCount([

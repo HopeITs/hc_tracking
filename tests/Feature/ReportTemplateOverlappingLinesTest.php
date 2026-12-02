@@ -14,7 +14,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 test('a shared line survives the end of one proposal and only its expired shares stop', function () {
     $fixture = placementFixture();
     $fixture['proposals'][0]->forceFill(['actual_date_end' => '2026-06-30'])->save();
-    $exclusive = donorReportTarget($fixture['proposals'][0], $fixture['project'], LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'project_team', 'measure' => 'numeric', 'denominator_basis' => null]));
+    $exclusive = donorReportTarget($fixture['proposals'][0], $fixture['row'], LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'project_team', 'measure' => 'numeric', 'denominator_basis' => null]));
     $this->actingAs(mealManager());
     $prefiller = app(ReportTemplatePrefiller::class);
     $prefiller->prefillForProposal($fixture['proposals'][0]);

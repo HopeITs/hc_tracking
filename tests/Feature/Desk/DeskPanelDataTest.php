@@ -24,6 +24,7 @@ use App\Models\Task;
 use App\Models\TransfersTracking;
 use App\Models\User;
 use App\Notifications\SubjectLinks;
+use App\Support\MonthlyReportNames;
 use App\Support\Reporting\PlaceBridge;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Livewire\Livewire;
@@ -172,11 +173,10 @@ test('a task outside the viewer\'s list cannot be completed from the panel', fun
 test('waiting on others lists my monthly reports at MEAL and my late tasks held by others', function () {
     $me = userWithRole('Managers', insertHrEmployee());
     $colleague = insertHrEmployee(firstNameEn: 'Rana');
-    // The panel still names the report's legacy project (MonthlyReport::project);
-    // slice 2 moves it to the row, and this fixture with it.
+    // The panel names a report by its template's place (Y-18).
     $project = Project::factory()->create(['name' => 'Aleppo Wells', 'user_id' => $me->employee_id]);
     $row = rowFor($project);
-    MonthlyReport::factory()->submitted()->create(['project_id' => $project->id, 'period' => '2026-08-01', 'submitted_by' => $me->id]);
+    $report = MonthlyReport::factory()->submitted()->create(['project_id' => $project->id, 'period' => '2026-08-01', 'submitted_by' => $me->id]);
     Activity::withoutRecording(function () use ($me, $colleague): void {
         $task = Task::factory()->create(['title' => 'Book the venue', 'due_date' => '2026-09-01', 'created_by' => $me->id]);
         $task->taskAssignees()->delete();
@@ -185,7 +185,7 @@ test('waiting on others lists my monthly reports at MEAL and my late tasks held 
 
     Livewire::actingAs($me)->test('desk.panels.waiting', ['size' => 'M'])
         ->assertSee('Book the venue')
-        ->assertSee('Aleppo Wells');
+        ->assertSee(app(MonthlyReportNames::class)->place($report->template));
 });
 
 test('donor reporting shows every open report to agreement viewers and only one\'s own to others', function () {

@@ -5,7 +5,6 @@ use App\Enums\AssignmentStatus;
 use App\Enums\ProjectStatus;
 use App\Models\Account;
 use App\Models\DonorReport;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
@@ -151,13 +150,11 @@ test('a location row without demographics keeps its headline target', function (
 test('a place row stands on its own proposal with no project behind it', function () {
     $row = placeRow();
 
-    expect($row->project_id)->toBeNull()
-        ->and($row->proposal_id)->not->toBeNull()
+    expect($row->proposal_id)->not->toBeNull()
         ->and($row->program_id)->not->toBeNull()
         ->and($row->responsible_employee_id)->not->toBeNull()
         ->and($row->centers()->count())->toBe(1)
-        ->and($row->city_wide)->toBeFalse()
-        ->and(Project::query()->count())->toBe(0);
+        ->and($row->city_wide)->toBeFalse();
 });
 
 test('a field-work place row has no center and says so', function () {

@@ -221,14 +221,8 @@
                                                 @if ($target->location === null)
                                                     <span>{{ __('common.organisation_wide') }}</span>
                                                 @else
-                                                    {{-- Y-16: the row names the place. The link still goes through the
-                                                         row's project while projects.show binds one; Y-16 slice 2 binds
-                                                         the row and this becomes route('projects.show', $target->location). --}}
-                                                    @if ($target->location->project === null)
-                                                        <span><bdi>{{ $target->location->label() }}</bdi></span>
-                                                    @else
-                                                        <a href="{{ route('projects.show', $target->location->project) }}" wire:navigate class="{{ $linkClass }}"><bdi>{{ $target->location->label() }}</bdi></a>
-                                                    @endif
+                                                    {{-- The row names the place and its page is projects.show (Y-16). --}}
+                                                    <a href="{{ route('projects.show', $target->location) }}" wire:navigate class="{{ $linkClass }}"><bdi>{{ $target->location->label() }}</bdi></a>
                                                     <span class="inline-flex items-center gap-1">
                                                         <flux:icon.map-pin variant="micro" class="size-3.5 text-secondary-light" aria-hidden="true" />
                                                         {{ $target->location->city?->name ?? __('common.unknown_city') }}

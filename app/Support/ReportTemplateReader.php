@@ -205,35 +205,38 @@ final class ReportTemplateReader
 
     /**
      * The donor-approved proposal targets of this template's proposals that
-     * cover its place (or, for a template that still carries a project, that
-     * project's), whose indicator has no library link and no line yet: "Link
-     * it to the library first".
+     * cover its place, whose indicator has no library link and no line yet:
+     * "Link it to the library first".
      *
      * @return Collection<int, PlanIndicator>
      */
     private function unlinkedTargets(ReportTemplate $template): Collection
     {
         $targets = PlanIndicator::query()
-            ->select(['plan_indicators.id', 'plan_indicators.source_type', 'plan_indicators.source_id', 'plan_indicators.project_id', 'plan_indicators.indicator_id', 'plan_indicators.target'])
+            // The place columns are read by targetCoversPlace() below.
+            ->select(['plan_indicators.id', 'plan_indicators.source_type', 'plan_indicators.source_id', 'plan_indicators.indicator_id', 'plan_indicators.target',
+                'plan_indicators.city_id', 'plan_indicators.program_id', 'plan_indicators.center_id', 'plan_indicators.city_wide', 'plan_indicators.all_centers'])
             ->with('indicator:id,name,code,proposal_location_id')
             ->where('plan_indicators.source_type', 'proposal')
-            ->whereNotNull('plan_indicators.project_id')
-            ->when($template->project_id !== null, fn ($query) => $query->where('plan_indicators.project_id', $template->project_id))
+            ->whereNotNull('plan_indicators.proposal_location_id')
             ->whereIn('plan_indicators.source_id', Proposal::query()
                 ->select('id')
-                ->when($template->project_id === null, fn ($query) => $query->whereIn('id', $template->proposals->modelKeys()))
+                ->whereIn('id', $template->proposals->modelKeys())
                 ->whereIn('status', array_map(fn (ProposalStatus $status): string => $status->value, ProposalStatus::approvedByDonor())))
             ->whereIn('plan_indicators.indicator_id', fn ($query) => $query->select('id')->from('indicators')->whereNull('library_indicator_id'))
             ->whereNotIn('plan_indicators.id', $template->lines->pluck('plan_indicator_id')->all())
             ->orderBy('plan_indicators.id')
             ->get();
 
-        if ($template->project_id === null) {
-            $place = $template->place();
-            $targets = $targets->filter(fn (PlanIndicator $target): bool => $this->places->targetCoversPlace($target, $place));
-        }
+        // A template whose centre is not set (D-82) covers the targets of its
+        // city and program, as MonthlyReportPreparers reads such a place; it
+        // reached them through its legacy project until Y-18 dropped
+        // `report_templates.project_id`.
+        $place = $template->place();
 
-        return $targets->values()->toBase();
+        return $targets->filter(fn (PlanIndicator $target): bool => $place->isUnset()
+            ? (int) $target->city_id === $place->cityId && (int) $target->program_id === $place->programId
+            : $this->places->targetCoversPlace($target, $place))->values()->toBase();
     }
 
     /**

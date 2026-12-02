@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Actions\Tasks;
 
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ProposalLocation;
 use App\Models\Task;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +13,7 @@ use Illuminate\Support\Facades\Gate;
 /**
  * Move a task, with its subtasks, somewhere else inside its own program: the
  * program itself ("program") or one of its location rows ("location:ID";
- * "project:ID" is still accepted for an unmapped legacy task). A subtask always follows its parent, so
+ * Y-18 retired "project:ID" with the table). A subtask always follows its parent, so
  * it never moves on its own, and a task raised outside a program (a proposal,
  * a report…) has nowhere to move to.
  *
@@ -92,7 +91,7 @@ class MoveTask
     }
 
     /**
-     * A target ("program", "project:ID") inside the program, or null for anything else.
+     * A target ("program", "location:ID") inside the program, or null for anything else.
      *
      * @return array{type: string, id: int}|null
      */
@@ -105,23 +104,19 @@ class MoveTask
         [$type, $id] = array_pad(explode(':', $target, 2), 2, '');
         $id = (int) $id;
 
-        // "location:ID" is where a task moves from Y-12 on; "project:ID" is
-        // still accepted for tasks the backfill could not map (until Y-18).
-        $belongs = match ($type) {
-            'location' => ProposalLocation::query()->whereKey($id)->where('program_id', $programId)->exists(),
-            'project' => Project::query()->whereKey($id)->where('program_id', $programId)->exists(),
-            default => false,
-        };
+        // "location:ID" is where a task moves from Y-12 on.
+        $belongs = $type === 'location'
+            && ProposalLocation::query()->whereKey($id)->where('program_id', $programId)->exists();
 
         if (! $belongs) {
             return null;
         }
 
-        return ['type' => $type === 'location' ? 'proposal_location' : $type, 'id' => $id];
+        return ['type' => 'proposal_location', 'id' => $id];
     }
 
     /**
-     * A record's place in the target format: "program" or "project:ID".
+     * A record's place in the target format: "program" or "location:ID".
      */
     public function targetFor(string $type, int $id): string
     {
@@ -133,7 +128,7 @@ class MoveTask
     }
 
     /**
-     * The program a task source lives in: itself, or a project's.
+     * The program a task source lives in: itself, or a location row's.
      */
     public function programIdOfSource(string $type, int $id): ?int
     {
@@ -143,7 +138,6 @@ class MoveTask
 
         $programId = match ($type) {
             'proposal_location' => ProposalLocation::programIdFor($id),
-            'project' => Project::query()->whereKey($id)->value('program_id'),
             default => null,
         };
 

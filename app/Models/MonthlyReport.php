@@ -29,7 +29,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property int $id
  * @property string $slug
  * @property int $report_template_id
- * @property int|null $project_id Only for reports that existed before Y-03, and the legacy mirror.
  * @property CarbonImmutable $period
  * @property MonthlyReportStatus $status
  * @property int|null $prepared_by
@@ -48,7 +47,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  */
 #[Fillable([
     'report_template_id',
-    'project_id',
     'period',
     'status',
     'prepared_by',
@@ -95,16 +93,6 @@ class MonthlyReport extends Model implements TracksActivity
     public function template(): BelongsTo
     {
         return $this->belongsTo(ReportTemplate::class, 'report_template_id');
-    }
-
-    /**
-     * @deprecated Y-03 (D-76): a report belongs to its template; kept for the readers not moved yet.
-     *
-     * @return BelongsTo<Project, $this>
-     */
-    public function project(): BelongsTo
-    {
-        return $this->belongsTo(Project::class);
     }
 
     /**
@@ -252,7 +240,6 @@ class MonthlyReport extends Model implements TracksActivity
     {
         return [
             'report_template_id' => 'integer',
-            'project_id' => 'integer',
             'period' => 'date',
             'status' => MonthlyReportStatus::class,
             'prepared_by' => 'integer',
@@ -274,20 +261,14 @@ class MonthlyReport extends Model implements TracksActivity
     }
 
     /**
-     * The template's program, read by id so nothing is lazy-loaded; a report
-     * without a template falls back to its project.
+     * The template's program, read by id so nothing is lazy-loaded.
      */
     public function activityProgramId(): ?int
     {
         $templateId = $this->activityAttribute('report_template_id');
+        $programId = $templateId === null ? null : ReportTemplate::query()->whereKey($templateId)->value('program_id');
 
-        if ($templateId !== null) {
-            $programId = ReportTemplate::query()->whereKey($templateId)->value('program_id');
-
-            return $programId === null ? null : (int) $programId;
-        }
-
-        return Project::programIdFor($this->activityAttribute('project_id'));
+        return $programId === null ? null : (int) $programId;
     }
 
     /**

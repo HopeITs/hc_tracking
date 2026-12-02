@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Livewire\Concerns\Projects;
 
 use App\Models\Assignment;
-use App\Models\Project;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;

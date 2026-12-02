@@ -164,8 +164,7 @@ class MonthlyReportPolicy
     /**
      * The responsible officer, the MEAL Manager slot holder, or any MEAL role
      * holder when no one is responsible; never the preparer, the submitter or
-     * the General Manager. A template with no legacy project falls back to the
-     * report's own project_id mirror, as MonthlyReport::validatableBy() does.
+     * the General Manager. The responsible is read from the template's place.
      */
     private function isValidator(User $user, MonthlyReport $monthlyReport): bool
     {

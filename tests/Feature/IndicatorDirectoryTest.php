@@ -12,7 +12,6 @@ use App\Models\Indicator;
 use App\Models\IndicatorProgress;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
@@ -487,11 +486,12 @@ test('the project page can open the form already scoped to a location row', func
 
 test('an old project deep link opens the form on the row that took the project over', function () {
     $user = User::factory()->role('General Manager')->create();
-    $project = Project::factory()->create();
-    $row = proposalRowForProject(Proposal::factory()->create(), $project);
+    $row = placeRow();
+    // The old project id is answered by `project_redirects` (contracts §7).
+    DB::table('project_redirects')->insert(['slug' => 'old-wells', 'project_id' => 4242, 'proposal_location_id' => $row->id, 'created_at' => now(), 'updated_at' => now()]);
 
     Livewire::actingAs($user)
-        ->withQueryParams(['create' => 1, 'project' => $project->id])
+        ->withQueryParams(['create' => 1, 'project' => 4242])
         ->test('pages::indicators.index')
         ->assertSet('openIndicatorEntryOnLoad', true)
         ->assertSet('initialIndicatorLocationId', $row->id)

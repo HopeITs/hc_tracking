@@ -19,8 +19,8 @@ class IndicatorFactory extends Factory
      * is unique on (result_id, name), so the name carries a sequence number. A
      * Faker unique() modifier would overflow once its word pool were exhausted.
      *
-     * `project_id` is left null: most indicators sit at outcome level and
-     * belong to no single project. Use forProject() for the other case.
+     * `proposal_location_id` is left null: most indicators sit at outcome
+     * level and belong to no single place. Use forLocation() for the other case.
      *
      * `baseline` and `target` are nullable with no database default, so setting
      * them here exercises nothing the schema tests assert — and an indicator
@@ -46,11 +46,11 @@ class IndicatorFactory extends Factory
     }
 
     /**
-     * Scope this indicator to a project as well as its result.
+     * Scope this indicator to one place of a proposal as well as its result.
      */
-    public function forProject(int $projectId): static
+    public function forLocation(int $locationId): static
     {
-        return $this->state(['project_id' => $projectId]);
+        return $this->state(['proposal_location_id' => $locationId]);
     }
 
     /**

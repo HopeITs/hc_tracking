@@ -142,7 +142,7 @@ new #[Layout('layouts::desk'), Title('titles.program')] class extends Component 
     public function allProjects(): Collection
     {
         return ProposalLocation::query()
-            ->select(['id', 'proposal_id', 'project_id', 'slug', 'city_id', 'city_wide', 'program_id'])
+            ->select(['id', 'proposal_id', 'slug', 'city_id', 'city_wide', 'program_id'])
             ->where('program_id', $this->programId)
             ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])
             ->get()

@@ -3,7 +3,7 @@
 use App\Jobs\FanOutActivity;
 use App\Models\Activity;
 use App\Models\NotificationMute;
-use App\Models\Project;
+use App\Models\ProposalLocation;
 use App\Models\Role;
 use App\Models\TransfersTracking;
 use App\Models\User;
@@ -20,23 +20,24 @@ beforeEach(function () {
     $this->owner = userWithRole('Team Member', $this->ownerEmployee);
     $this->bystander = userWithRole('Media Team');
     $this->actor = userWithRole('Public Relations');
-    $this->project = Activity::withoutRecording(fn () => Project::factory()->create(['user_id' => $this->ownerEmployee]));
+    $this->project = placeRowFrom(['user_id' => $this->ownerEmployee]);
 });
 
 /**
- * A project activity written by hand, so only the resolver is under test.
+ * A place activity written by hand, so only the resolver is under test. The
+ * `project.*` events are stored against the location row (Y-18).
  */
-function projectEvent(Project $project, string $event, ?int $actorId): Activity
+function projectEvent(ProposalLocation $project, string $event, ?int $actorId): Activity
 {
     return Activity::withoutRecording(fn () => Activity::query()->create([
         'actor_id' => $actorId,
-        'subject_type' => 'project',
+        'subject_type' => 'proposal_location',
         'subject_id' => $project->id,
         'program_id' => null,
         'module' => 'projects',
         'event' => $event,
         'changes' => [],
-        'properties' => ['label' => $project->name, 'notify' => true],
+        'properties' => ['label' => $project->headline(), 'notify' => true],
     ]));
 }
 

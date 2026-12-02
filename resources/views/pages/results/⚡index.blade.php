@@ -8,7 +8,7 @@ use App\Livewire\Concerns\Results\ManagesProgramRisks;
 use App\Livewire\Concerns\Results\ManagesResultForm;
 use App\Models\Indicator;
 use App\Models\Program;
-use App\Models\Project;
+use App\Models\ProposalLocation;
 use App\Models\Proposal;
 use App\Models\Result;
 use App\Support\MonthlyReportLineBuilder;
@@ -165,11 +165,11 @@ new #[Layout('layouts::desk'), Title('titles.results_framework')] class extends 
                 ->when($this->program === 'none', fn (Builder $query): Builder => $query->whereNull('program_id'))
                 ->when($this->program !== '' && $this->program !== 'none', fn (Builder $query): Builder => $query->where('program_id', (int) $this->program)))
             ->when($search !== '', fn (Builder $query): Builder => $query->where('name', 'like', '%'.addcslashes($search, '%_\\').'%'))
-            ->when($mayViewProjects, fn (Builder $query): Builder => $query->with(['projects' => fn ($projects) => $projects->select(['projects.id', 'projects.slug', 'projects.program_id'])->orderBy('projects.id')]))
+            ->when($mayViewProjects, fn (Builder $query): Builder => $query->with(['locations' => fn ($rows) => $rows->select(['id', 'proposal_id', 'slug', 'program_id', 'responsible_employee_id'])->orderBy('id')]))
             ->orderBy('name')
             ->get()
             ->map(function (Proposal $proposal) use ($user, $mayViewProposals, $mayViewProjects): ?array {
-                $project = $mayViewProjects ? $proposal->projects->first(fn (Project $project): bool => $user->can('view', $project)) : null;
+                $project = $mayViewProjects ? $proposal->locations->first(fn (ProposalLocation $row): bool => $user->can('view', $row)) : null;
 
                 // A proposal opens on its own page (user decision 2026-11-19); the
                 // project's Story is the fallback for someone who may not view proposals.

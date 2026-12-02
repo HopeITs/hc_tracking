@@ -180,7 +180,7 @@ test('confirming a line on an approved project activates it through ActivateProj
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Active)
         ->and(Activity::query()->where('event', 'report_template.confirmed')->count())->toBe(1)
         ->and(Activity::query()->where('event', 'report_template.lines_added')->exists())->toBeFalse()
-        ->and(sentencesFor($owner))->toContain($actor->name.' confirmed the report template of “'.$project->name.'”');
+        ->and(sentencesFor($owner))->toContain($actor->name.' confirmed the report template of “'.$template->fresh()->program->name.'”');
 
     Event::assertDispatchedTimes(LocationActivated::class, 1);
     Event::assertDispatched(LocationActivated::class, fn (LocationActivated $event): bool => $event->row->is($row));
@@ -219,8 +219,7 @@ test('a template at a place activates the approved project of its row through th
 
     rtConfirm($actor, $template, [$line->id]);
 
-    expect($template->fresh()->project_id)->toBeNull()
-        ->and($template->fresh()->status)->toBe(ReportTemplateStatus::Confirmed)
+    expect($template->fresh()->status)->toBe(ReportTemplateStatus::Confirmed)
         ->and($row->fresh()->status)->toBe(ProjectStatus::Active);
     Event::assertDispatchedTimes(LocationActivated::class, 1);
 
@@ -312,7 +311,7 @@ test('new lines on an active project tell the owner the proposal and month range
         ->and($activity->properties['proposal_ids'])->toBe([$spring->id])
         ->and($activity->properties['from_month'])->toBe('2027-01')
         ->and($activity->properties['to_month'])->toBe('2027-06')
-        ->and(sentencesFor($owner))->toContain($actor->name.' added indicators for “Spring Hygiene” to the report template of “'.$project->name.'”, from January 2027 to June 2027');
+        ->and(sentencesFor($owner))->toContain($actor->name.' added indicators for “Spring Hygiene” to the report template of “'.$template->fresh()->program->name.'”, from January 2027 to June 2027');
 
     Event::assertNotDispatched(LocationActivated::class);
 });

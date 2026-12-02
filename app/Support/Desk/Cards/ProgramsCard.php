@@ -58,7 +58,7 @@ final class ProgramsCard extends PageCard
     protected function records(User $user, string $search): Collection
     {
         $planned = AnnualPlan::query()->where('year', now()->year)->pluck('program_id')->flip();
-        $programs = Program::query()->with('strategy:id,name')->withCount('projects')->orderByName()->limit(self::RowLimit)->get();
+        $programs = Program::query()->with('strategy:id,name')->withCount('locations as projects_count')->orderByName()->limit(self::RowLimit)->get();
         $most = (int) $programs->max('projects_count');
 
         return $programs->map(fn (Program $program): array => $this->shaped(

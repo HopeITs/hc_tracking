@@ -793,9 +793,9 @@ test('a monthly report appears on its due date and is marked late once that date
     $viewer = linkUserToEmployee(User::factory()->role('Team Member')->create(), $employeeId);
     $project = Project::factory()->create(['user_id' => $employeeId]);
 
-    $draft = MonthlyReport::factory()->for($project)->create(['period' => Carbon::create(2026, 6, 1)]);
-    $validated = MonthlyReport::factory()->for($project)->validated()->create(['period' => Carbon::create(2026, 5, 1)]);
-    $lineless = MonthlyReport::factory()->for($project)->create(['period' => Carbon::create(2026, 4, 1)]);
+    $draft = MonthlyReport::factory()->create(['project_id' => $project->id, 'period' => Carbon::create(2026, 6, 1)]);
+    $validated = MonthlyReport::factory()->validated()->create(['project_id' => $project->id, 'period' => Carbon::create(2026, 5, 1)]);
+    $lineless = MonthlyReport::factory()->create(['project_id' => $project->id, 'period' => Carbon::create(2026, 4, 1)]);
     MonthlyReportLine::factory()->for($draft)->create();
     MonthlyReportLine::factory()->for($validated)->create();
 
@@ -823,7 +823,7 @@ test('focusing on monthly reports lists their due dates in the related-dates pan
     $employeeId = insertHrEmployee();
     $viewer = linkUserToEmployee(User::factory()->role('Team Member')->create(), $employeeId);
     $project = Project::factory()->create(['user_id' => $employeeId]);
-    $report = MonthlyReport::factory()->for($project)->create(['period' => Carbon::create(2026, 7, 1)]);
+    $report = MonthlyReport::factory()->create(['project_id' => $project->id, 'period' => Carbon::create(2026, 7, 1)]);
     MonthlyReportLine::factory()->for($report)->create();
 
     $items = Livewire::actingAs($viewer)

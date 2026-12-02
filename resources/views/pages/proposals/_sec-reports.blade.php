@@ -59,7 +59,7 @@
                 <span class="pp-lrow-s">
                     <a href="{{ route('reports.show', $report) }}" wire:navigate dir="auto"><b>{{ $report->planIndicator->indicator->name }}</b></a>
                     <span class="pp-small">
-                        <span dir="auto">{{ $report->planIndicator->project?->name ?? __('common.organisation_wide') }}</span> ·
+                        <span dir="auto">{{ \App\Models\PlanIndicator::placeLabels([$report->planIndicator])[$report->plan_indicator_id] ?? __('common.organisation_wide') }}</span> ·
                         @if ($isOwed)
                             {{ __('proposals.sections.due_on', ['date' => $report->planned_date->translatedFormat(__('formats.date'))]) }}
                             @if ($isLate)

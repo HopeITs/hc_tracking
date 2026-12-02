@@ -24,19 +24,19 @@ final class SectorsCard extends PageCard
 
         return [
             $this->figure(__('desk-workspace.card.figure.offered'), $active, 'good'),
-            $this->figure(__('desk-workspace.card.figure.tagged_projects'), Sector::query()->has('projects')->count()),
+            $this->figure(__('desk-workspace.card.figure.tagged_projects'), Sector::query()->has('locations')->count()),
             $this->figure(__('desk-workspace.card.figure.inactive'), Sector::query()->count() - $active),
         ];
     }
 
     public function hero(User $user): ?array
     {
-        $sectors = Sector::query()->active()->withCount('projects')->orderByDesc('projects_count')->limit(6)->get();
+        $sectors = Sector::query()->active()->withCount('locations as projects_count')->orderByDesc('projects_count')->limit(6)->get();
         $most = max(1, (int) $sectors->max('projects_count'));
 
         return [
             'kind' => 'bubbles',
-            'big' => $this->number(Sector::query()->has('projects')->count()),
+            'big' => $this->number(Sector::query()->has('locations')->count()),
             'caption' => (string) __('desk-workspace.card.figure.tagged_projects'),
             'tone' => 'good',
             'items' => $sectors->map(fn (Sector $sector): array => [
@@ -55,7 +55,7 @@ final class SectorsCard extends PageCard
 
     protected function records(User $user, string $search): Collection
     {
-        $sectors = Sector::query()->ordered()->withCount('projects')->get();
+        $sectors = Sector::query()->ordered()->withCount('locations as projects_count')->get();
         $most = (int) $sectors->max('projects_count');
 
         return $sectors->map(fn (Sector $sector): array => $this->shaped(

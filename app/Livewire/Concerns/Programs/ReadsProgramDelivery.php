@@ -66,7 +66,7 @@ trait ReadsProgramDelivery
             ->leftJoin('results', 'results.id', '=', 'indicators.result_id')
             ->groupBy('plan_indicators.source_id')
             ->selectRaw('plan_indicators.source_id as plan_id, count(*) as targets')
-            ->selectRaw('sum(case when plan_indicators.project_id is not null then 1 else 0 end) as attributed')
+            ->selectRaw('sum(case when plan_indicators.proposal_location_id is not null or plan_indicators.city_id is not null then 1 else 0 end) as attributed')
             ->selectRaw('sum(case when results.type = ? then 1 else 0 end) as impact', [ResultType::Impact->value])
             ->selectRaw('sum(case when results.type = ? then 1 else 0 end) as outcome', [ResultType::Outcome->value])
             ->selectRaw('sum(case when results.type = ? then 1 else 0 end) as output', [ResultType::Output->value])

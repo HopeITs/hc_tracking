@@ -4,6 +4,7 @@ use App\Enums\ProjectStatus;
 use App\Enums\ReportTemplateStatus;
 use App\Livewire\Concerns\Desk\IsDeskPanel;
 use App\Models\HrEmployee;
+use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Support\Locations\MonthlyReportsAtRows;
 use App\Models\ReportTemplate;
@@ -45,7 +46,7 @@ new class extends Component {
         // Y-16 (D-93): one line per **place** waiting for its report template,
         // which is where a template's place points (D-75).
         $projects = ProposalLocation::query()
-            ->select(['id', 'proposal_id', 'project_id', 'slug', 'status', 'city_id', 'city_wide', 'program_id', 'responsible_employee_id'])
+            ->select(['id', 'proposal_id', 'slug', 'status', 'city_id', 'city_wide', 'program_id', 'responsible_employee_id'])
             ->whereIn('proposal_locations.status', [ProjectStatus::Active, ProjectStatus::Approved])
             ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])
             ->get()
@@ -101,8 +102,8 @@ new class extends Component {
      * runs), then open the place's Report template tab. A place with no
      * target to plan gets no template, and the toast says so.
      *
-     * The pre-filler still writes against the project the place carries
-     * (Y-17 moves it), reached through `project_id`.
+     * The row is of one proposal (D-93), so the pre-fill runs for that
+     * proposal; the row's own templates tell whether anything was planned.
      */
     public function createTemplate(int $locationId, ReportTemplatePrefiller $prefiller, PlaceBridge $places): void
     {
@@ -115,9 +116,9 @@ new class extends Component {
         }
 
         $project = $row['project'];
-        $prefiller->prefillProject((int) $project->project_id);
+        $prefiller->prefillForProposal(Proposal::query()->findOrFail($project->proposal_id));
 
-        if ($places->templateIdsOfProject((int) $project->project_id) === []) {
+        if ($places->templateIdsOfRow($project) === []) {
             Flux::toast(variant: 'warning', text: __('desk.template_nothing_to_plan', ['project' => $project->headline()]));
 
             return;

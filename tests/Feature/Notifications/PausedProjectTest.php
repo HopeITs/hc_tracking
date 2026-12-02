@@ -167,20 +167,17 @@ test('the data gap scanner skips a paused place', function () {
 
 test('the off-track scanner skips the indicators of a paused place', function () {
     $recorder = userWithRole('MEAL');
-    // Indicator::notPaused() still reads the legacy project's centre, so this
-    // case keeps a project behind each place until slice 2 moves the scope.
-    $make = fn (ProposalLocation $project, int $centerId): Indicator => Activity::withoutRecording(function () use ($project, $centerId, $recorder): Indicator {
-        $legacy = Project::factory()->active()->create(['center_id' => $centerId, 'city_id' => $project->city_id]);
-        $indicator = Indicator::factory()->create(['project_id' => $legacy->id, 'proposal_location_id' => $project->id, 'baseline' => '0', 'target' => '100', 'name' => 'People reached']);
+    $make = fn (ProposalLocation $row): Indicator => Activity::withoutRecording(function () use ($row, $recorder): Indicator {
+        $indicator = Indicator::factory()->create(['proposal_location_id' => $row->id, 'baseline' => '0', 'target' => '100', 'name' => 'People reached']);
         IndicatorProgress::factory()->create(['indicator_id' => $indicator->id, 'value' => '10', 'date' => '2026-06-30', 'recorded_by' => $recorder->id]);
 
         return $indicator;
     });
-    $make($this->paused, $this->closedCenter);
+    $make($this->paused);
 
     expect(app(OffTrackIndicatorScanner::class)->scan(CarbonImmutable::parse('2026-07-01 06:00')))->toBe(0);
 
-    $make($this->live, $this->liveCenter);
+    $make($this->live);
 
     expect(app(OffTrackIndicatorScanner::class)->scan(CarbonImmutable::parse('2026-07-01 06:00')))->toBeGreaterThan(0);
 });

@@ -23,7 +23,6 @@ use App\Models\MonthlyReportLineShare;
 use App\Models\Permission;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalChangeRequest;
 use App\Models\ProposalLocation;
@@ -43,6 +42,7 @@ use App\Support\EmployeeProfile;
 use App\Support\FileKeyring;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -286,14 +286,14 @@ function insertIndicator(int $resultId, string $name = 'Number of people reached
  * `source_type`/`source_id` are polymorphic and carry no foreign key, so the
  * caller decides what the target is planned against.
  */
-function insertPlanIndicator(int $indicatorId, string $sourceType, int $sourceId, ?int $projectId = null, string $target = '12000.00'): int
+function insertPlanIndicator(int $indicatorId, string $sourceType, int $sourceId, ?int $locationId = null, string $target = '12000.00'): int
 {
     return PlanIndicator::factory()->create([
         'source_type' => $sourceType,
         'source_id' => $sourceId,
         'indicator_id' => $indicatorId,
         'target' => $target,
-        'project_id' => $projectId,
+        'proposal_location_id' => $locationId,
     ])->id;
 }
 
@@ -803,125 +803,62 @@ function placePayload(array $overrides = []): array
 }
 
 /**
- * The location row that carries this project (Y-16, D-93): the state the
- * Projects screen shows, where one entry is one row of one proposal.
- *
- * One line for the tests that navigate to `projects.index` or `projects.show`,
- * composing with any factory state the test already uses. The proposal is
- * approved unless a proposal is given, because a project exists only once
- * one was (D-84), and the row carries the state the Projects screen shows.
- * The row takes the project's own centre when it has one and is "centre not
- * set" otherwise (D-82) — never a centre invented for it.
- *
- * @deprecated Y-18: a row needs no project. `placeRow()` is the replacement;
- *             this stays while the fixtures are converted folder by folder.
- */
-function rowFor(Project $project, ?Proposal $proposal = null): ProposalLocation
-{
-    return Activity::withoutRecording(function () use ($project, $proposal): ProposalLocation {
-        $existing = ProposalLocation::query()->where('project_id', $project->id)->orderBy('id')->first();
-
-        if ($existing !== null) {
-            return $existing;
-        }
-
-        // The row's proposal carries the project's own name, so a register
-        // that names the proposal (Y-16) reads as the fixture wrote it. The
-        // project id is appended only when another proposal already holds
-        // that name: faker repeats names, and the slug the name produces is
-        // unique (Y-11).
-        $proposal ??= Proposal::factory()->running()->create(array_filter([
-            'name' => Proposal::query()->where('name', $project->name)->exists() ? $project->name.' #'.$project->id : $project->name,
-            'planned_date_begin' => $project->start_date?->toDateString(),
-            'planned_date_end' => $project->end_date?->toDateString(),
-        ]));
-
-        $row = ProposalLocation::factory()->forProject($project)->create([
-            'proposal_id' => $proposal->id,
-            'status' => $project->status,
-            'start_date' => $project->start_date,
-            'end_date' => $project->end_date,
-            'target_beneficiaries' => $project->target_beneficiaries,
-            'target_men' => $project->target_men,
-            'target_women' => $project->target_women,
-            'target_boys' => $project->target_boys,
-            'target_girls' => $project->target_girls,
-            'description' => $project->description,
-            'schedule_weekend' => $project->schedule_weekend,
-            'working_days' => $project->working_days,
-        ]);
-
-        if ($project->center_id !== null) {
-            $row->centers()->create(['center_id' => $project->center_id]);
-        }
-
-        return $row;
-    });
-}
-
-/**
  * A monthly report at a location row's place (Y-16).
  *
  * A report belongs to a template, and a template reaches a row by matching
  * its place, so a test that wants "this row's report" needs a template at
- * that place. ReportTemplateFactory carries a legacy template with a row of
- * its own (Y-03); that second row is removed here, since it would sit at the
- * same place and read the same report (D-77 is tested on its own).
+ * that place: the one already there, or one of the Y-02 kind carried by the
+ * row's own proposal.
  *
  * @param  array<string, mixed>  $attributes  passed to MonthlyReport::factory()
  */
 function reportAtRow(ProposalLocation $row, array $attributes = []): MonthlyReport
 {
-    return Activity::withoutRecording(function () use ($row, $attributes): MonthlyReport {
-        $template = ReportTemplate::query()
-            ->where('city_id', $row->city_id)
-            ->where('program_id', $row->program_id)
-            ->first();
+    return Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create([
+        'report_template_id' => templateAtRow($row)->id,
+        ...$attributes,
+    ]));
+}
+
+/**
+ * The report template at a row's place, carried by the row's proposal,
+ * created on first ask.
+ */
+function templateAtRow(ProposalLocation $row): ReportTemplate
+{
+    return Activity::withoutRecording(function () use ($row): ReportTemplate {
+        $template = ReportTemplate::query()->atPlace($row->place())->orderBy('id')->first();
 
         if ($template === null) {
-            // A row with no project (Y-18) gets a template of the Y-02 kind,
-            // carried by the row's own proposal; `forPlace()` attaches it,
-            // which the legacy branch leaves to ReportTemplateFactory.
-            $template = $row->project_id === null
-                ? ReportTemplate::factory()->forPlace($row->place(), $row->proposal)->create()
-                : ReportTemplate::factory()->create([
-                    'project_id' => $row->project_id,
-                    'city_id' => $row->city_id,
-                    'program_id' => $row->program_id,
-                    'center_id' => $row->centerIds()[0] ?? null,
-                    'city_wide' => $row->city_wide,
-                ]);
-
-            ProposalLocation::query()
-                ->where('city_id', $row->city_id)
-                ->where('program_id', $row->program_id)
-                ->whereKeyNot($row->id)
-                ->delete();
+            return ReportTemplate::factory()->forPlace($row->place(), $row->proposal)->create();
         }
 
-        return MonthlyReport::factory()->create([
-            'report_template_id' => $template->id,
-            'project_id' => $row->project_id,
-            ...$attributes,
-        ]);
+        if (! $template->proposals()->whereKey($row->proposal_id)->exists()) {
+            $template->proposals()->attach($row->proposal_id, ['joined_at' => now()]);
+        }
+
+        return $template;
     });
 }
 
 /**
- * A project and the row that carries it, for the common case with no factory
- * state (Y-16).
+ * The templates at a row's place (Y-18: a template reaches a row by place).
  *
- * @param  array<string, mixed>  $attributes  passed to Project::factory()
- *
- * @deprecated Y-18: use `placeRow()`, which needs no project at all. Kept
- *             while the fixtures are converted folder by folder.
+ * @return Builder<ReportTemplate>
  */
-function projectWithRow(array $attributes = []): Project
+function templatesOfRow(ProposalLocation $row): Builder
 {
-    $project = Project::factory()->create($attributes);
-    rowFor($project);
+    return ReportTemplate::query()->atPlace($row->place());
+}
 
-    return $project;
+/**
+ * The monthly reports of the templates at a row's place.
+ *
+ * @return Builder<MonthlyReport>
+ */
+function reportsOfRow(ProposalLocation $row): Builder
+{
+    return MonthlyReport::query()->whereIn('report_template_id', templatesOfRow($row)->select('id'));
 }
 
 /**
@@ -1007,33 +944,6 @@ function placeRowFrom(array $project = [], ?string $state = null, ?Proposal $pro
 
         return $row->fresh();
     });
-}
-
-/**
- * A location row of the proposal that carries the project (Y-02): the
- * project's city and program, and one center (a new HR center of the city
- * unless one is given; `null` makes the row city-wide).
- *
- * @param  int|false|null  $centerId  false = city-wide, null = a new center
- *
- * @deprecated Y-18: use `placeRow()`. Kept while the fixtures that still
- *             build a project are converted folder by folder.
- */
-function proposalRowForProject(Proposal $proposal, Project $project, int|false|null $centerId = null): ProposalLocation
-{
-    $row = ProposalLocation::factory()->create([
-        'proposal_id' => $proposal->id,
-        'city_id' => $project->city_id,
-        'program_id' => $project->program_id,
-        'project_id' => $project->id,
-        'city_wide' => $centerId === false,
-    ]);
-
-    if ($centerId !== false) {
-        $row->centers()->create(['center_id' => $centerId ?? insertHrCenter((int) $project->city_id, 'Center '.Str::random(6))]);
-    }
-
-    return $row;
 }
 
 /**
@@ -1327,58 +1237,73 @@ function donorReportProposal(array $attributes = [], bool $internal = false, boo
 }
 
 /**
- * A center of the proposal with its beneficiaries: a project, the location row
- * that carries it (Y-11, Y-16 — the row holds `target_beneficiaries` and is
- * what the aggregator reads) and a report template at the row's place (Y-02).
- *
- * Still returns the project, which most call sites pass around; ask
- * donorReportRow() for its row.
+ * A center of the proposal with its beneficiaries: the location row that
+ * holds `target_beneficiaries` (what the aggregator reads, Y-11, Y-16) and a
+ * report template at the row's place (Y-02). Y-18: the row is the center; no
+ * project stands behind it.
  */
-function donorReportCenter(Proposal $proposal, DonorAttribution $attribution = DonorAttribution::Shared, ?int $beneficiaries = 100, ?Program $program = null): Project
+function donorReportCenter(Proposal $proposal, DonorAttribution $attribution = DonorAttribution::Shared, ?int $beneficiaries = 100, ?Program $program = null): ProposalLocation
 {
-    return Activity::withoutRecording(function () use ($proposal, $attribution, $beneficiaries, $program): Project {
-        $project = Project::factory()->create([
+    return Activity::withoutRecording(function () use ($proposal, $attribution, $beneficiaries, $program): ProposalLocation {
+        $row = ProposalLocation::factory()->complete()->create([
+            'proposal_id' => $proposal->id,
             'program_id' => ($program ?? Program::factory()->create(['donor_attribution' => $attribution]))->id,
-            'center_id' => null,
-        ]);
-        $proposal->projects()->attach($project->id, ['target_beneficiaries' => $beneficiaries]);
+            'target_beneficiaries' => $beneficiaries,
+        ])->fresh();
 
-        ProposalLocation::query()->where('proposal_id', $proposal->id)->where('project_id', $project->id)->first()
-            ?? ProposalLocation::factory()->forProject($project)->create([
-                'proposal_id' => $proposal->id,
-                'target_beneficiaries' => $beneficiaries,
-            ]);
+        templateAtRow($row);
 
-        ReportTemplate::query()->where('project_id', $project->id)->first()
-            ?? ReportTemplate::factory()->create(['project_id' => $project->id]);
-
-        return $project;
+        return $row;
     });
 }
 
 /**
- * The location row of the proposal that carries the center, created on first
+ * The location row of the proposal at the center's place, created on first
  * ask. Two proposals may each have a row at one place (D-77), so a center
- * attached to a second proposal gets its own row with that proposal's
+ * shared with a second proposal gets that proposal's own row, with its own
  * beneficiaries.
  */
-function donorReportRow(Proposal $proposal, Project $center): ProposalLocation
+function donorReportRow(Proposal $proposal, ProposalLocation $center, ?int $beneficiaries = null): ProposalLocation
 {
-    $row = ProposalLocation::query()->where('proposal_id', $proposal->id)->where('project_id', $center->id)->first();
+    if ($center->proposal_id === $proposal->id) {
+        return $center;
+    }
+
+    $row = ProposalLocation::query()
+        ->where('proposal_id', $proposal->id)
+        ->where('city_id', $center->city_id)
+        ->where('program_id', $center->program_id)
+        ->where('city_wide', $center->city_wide)
+        ->get()
+        ->first(fn (ProposalLocation $candidate): bool => $candidate->centerIds() === $center->centerIds());
 
     if ($row !== null) {
+        if ($beneficiaries !== null) {
+            $row->forceFill(['target_beneficiaries' => $beneficiaries])->save();
+        }
+
         return $row;
     }
 
-    $beneficiaries = DB::table('project_proposal')
-        ->where('proposal_id', $proposal->id)
-        ->where('project_id', $center->id)
-        ->value('target_beneficiaries');
+    return Activity::withoutRecording(function () use ($proposal, $center, $beneficiaries): ProposalLocation {
+        $row = ProposalLocation::factory()->create([
+            'proposal_id' => $proposal->id,
+            'city_id' => $center->city_id,
+            'program_id' => $center->program_id,
+            'city_wide' => $center->city_wide,
+            'responsible_employee_id' => $center->responsible_employee_id,
+            'status' => $center->status,
+            'start_date' => $center->start_date,
+            'end_date' => $center->end_date,
+            'target_beneficiaries' => $beneficiaries,
+        ]);
 
-    return Activity::withoutRecording(fn (): ProposalLocation => ProposalLocation::factory()->forProject($center)->create([
-        'proposal_id' => $proposal->id,
-        'target_beneficiaries' => $beneficiaries === null ? null : (int) $beneficiaries,
-    ]));
+        foreach ($center->centerIds() as $centerId) {
+            $row->centers()->create(['center_id' => $centerId]);
+        }
+
+        return $row->fresh();
+    });
 }
 
 /**
@@ -1387,7 +1312,7 @@ function donorReportRow(Proposal $proposal, Project $center): ProposalLocation
  *
  * @param  array<string, mixed>  $indicator
  */
-function donorReportTarget(Proposal $proposal, Project $center, LibraryIndicator $library, string $target = '100', array $indicator = []): PlanIndicator
+function donorReportTarget(Proposal $proposal, ProposalLocation $center, LibraryIndicator $library, string $target = '100', array $indicator = []): PlanIndicator
 {
     return Activity::withoutRecording(function () use ($proposal, $center, $library, $target, $indicator): PlanIndicator {
         $instance = Indicator::query()
@@ -1403,17 +1328,20 @@ function donorReportTarget(Proposal $proposal, Project $center, LibraryIndicator
 
         return PlanIndicator::factory()->forProposal($proposal)->create([
             'indicator_id' => $instance->id,
-            'project_id' => $center->id,
             'proposal_location_id' => donorReportRow($proposal, $center)->id,
             'target' => $target,
         ]);
     });
 }
 
-function donorReportMonth(Project $center, string $month, MonthlyReportStatus $status = MonthlyReportStatus::Validated): MonthlyReport
+function donorReportMonth(ProposalLocation $center, string $month, MonthlyReportStatus $status = MonthlyReportStatus::Validated): MonthlyReport
 {
     return Activity::withoutRecording(function () use ($center, $month, $status): MonthlyReport {
-        $existing = MonthlyReport::query()->where('project_id', $center->id)->where('period', $month.'-01')->first();
+        $template = templateAtRow($center);
+        $existing = MonthlyReport::query()
+            ->where('report_template_id', $template->id)
+            ->where('period', $month.'-01')
+            ->first();
 
         if ($existing !== null) {
             return $existing;
@@ -1425,7 +1353,7 @@ function donorReportMonth(Project $center, string $month, MonthlyReportStatus $s
             MonthlyReportStatus::Validated => MonthlyReport::factory()->validated(),
         };
 
-        return $factory->create(['project_id' => $center->id, 'period' => $month.'-01']);
+        return $factory->create(['report_template_id' => $template->id, 'period' => $month.'-01']);
     });
 }
 
@@ -1436,7 +1364,7 @@ function donorReportMonth(Project $center, string $month, MonthlyReportStatus $s
  * @param  array<int, array{value?: ?float, numerator?: ?float, denominator?: ?float, fixed?: ?int}>  $figures  keyed by plan indicator id
  * @return array<int, MonthlyReportLineShare> keyed by plan indicator id
  */
-function donorReportFigures(Project $center, string $month, LibraryIndicator $library, array $figures, MonthlyReportStatus $status = MonthlyReportStatus::Validated): array
+function donorReportFigures(ProposalLocation $center, string $month, LibraryIndicator $library, array $figures, MonthlyReportStatus $status = MonthlyReportStatus::Validated): array
 {
     return Activity::withoutRecording(function () use ($center, $month, $library, $figures, $status): array {
         $report = donorReportMonth($center, $month, $status);
@@ -1475,53 +1403,66 @@ function donorReportFigures(Project $center, string $month, LibraryIndicator $li
 }
 
 /**
- * Two approved proposals with targets at one explicit reporting place.
+ * Two approved proposals with targets at one explicit reporting place: one
+ * approved row of each at that place, with one responsible who acknowledged
+ * the appointment (Y-17), and one target each on a shared monthly library
+ * line. `row` is the first proposal's row, `rows` both.
  *
- * @return array<string, mixed>
+ * @return array{program: Program, row: ProposalLocation, rows: list<ProposalLocation>, proposals: list<Proposal>, targets: list<PlanIndicator>, library: LibraryIndicator, cityId: int, centerId: ?int, responsibleId: int}
  */
 function placementFixture(bool $cityWide = false): array
 {
-    return (function () use ($cityWide): array {
-        $program = Program::factory()->create();
-        $cityId = insertHrCity();
-        $centerId = $cityWide ? null : insertHrCenter($cityId);
-        $project = Project::factory()->approved()->create([
-            'program_id' => $program->id, 'city_id' => $cityId, 'center_id' => $centerId,
-            'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
+    $program = Program::factory()->create();
+    $cityId = insertHrCity();
+    $centerId = $cityWide ? null : insertHrCenter($cityId);
+    $responsibleId = insertHrEmployee($cityId);
+    $proposals = [];
+    $rows = [];
+    $targets = [];
+    $library = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'project_team', 'measure' => 'numeric', 'denominator_basis' => null]);
+
+    foreach (['First grant', 'Second grant'] as $name) {
+        $proposal = Proposal::factory()->create([
+            'name' => $name, 'status' => ProposalStatus::Approved,
+            'actual_date_begin' => '2026-01-01', 'actual_date_end' => '2026-12-31',
+            'planned_date_begin' => '2026-01-01', 'planned_date_end' => '2026-12-31',
         ]);
-        $project->currentAssignment('user_id')?->forceFill(['status' => AssignmentStatus::Acknowledged])->save();
-        $proposals = [];
-        $targets = [];
-        $library = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'project_team', 'measure' => 'numeric', 'denominator_basis' => null]);
-        foreach (['First grant', 'Second grant'] as $name) {
-            $proposal = Proposal::factory()->create([
-                'name' => $name, 'status' => ProposalStatus::Approved,
-                'actual_date_begin' => '2026-01-01', 'actual_date_end' => '2026-12-31',
-                'planned_date_begin' => '2026-01-01', 'planned_date_end' => '2026-12-31',
-            ]);
-            $proposal->projects()->attach($project->id, ['target_beneficiaries' => 100]);
-            $row = proposalRowForProject($proposal, $project, $cityWide ? false : $centerId);
-            // Y-17: the place is what MEAL confirms a template for, so it
-            // carries the project's approved state, its period and an
-            // acknowledged appointment.
-            $row->forceFill([
-                'responsible_employee_id' => $project->user_id,
-                'status' => $project->status,
-                'start_date' => $project->start_date,
-                'end_date' => $project->end_date,
-            ])->save();
+        $row = Activity::withoutRecording(fn (): ProposalLocation => ProposalLocation::factory()->approved()->create([
+            'proposal_id' => $proposal->id,
+            'city_id' => $cityId,
+            'program_id' => $program->id,
+            'city_wide' => $cityWide,
+            'responsible_employee_id' => $responsibleId,
+            'target_beneficiaries' => 100,
+            'start_date' => '2026-01-01',
+            'end_date' => '2026-12-31',
+        ]));
+
+        if ($centerId !== null) {
+            $row->centers()->create(['center_id' => $centerId]);
+        }
+
+        $assignment = $row->currentAssignment('responsible_employee_id');
+
+        if ($assignment !== null) {
+            $assignment->forceFill(['status' => AssignmentStatus::Acknowledged->value, 'responded_at' => now()])->save();
+        } else {
             Assignment::query()->create([
                 'assignable_type' => 'proposal_location',
                 'assignable_id' => $row->id,
                 'field' => 'responsible_employee_id',
-                'employee_id' => (int) $project->user_id,
+                'employee_id' => $responsibleId,
                 'status' => AssignmentStatus::Acknowledged->value,
                 'responded_at' => now(),
             ]);
-            $targets[] = donorReportTarget($proposal, $project, $library);
-            $proposals[] = $proposal;
         }
 
-        return compact('program', 'project', 'proposals', 'targets', 'library');
-    })();
+        $row = $row->fresh();
+        $rows[] = $row;
+        $targets[] = donorReportTarget($proposal, $row, $library);
+        $proposals[] = $proposal;
+    }
+
+    return ['program' => $program, 'row' => $rows[0], 'rows' => $rows, 'proposals' => $proposals, 'targets' => $targets,
+        'library' => $library, 'cityId' => $cityId, 'centerId' => $centerId, 'responsibleId' => $responsibleId];
 }

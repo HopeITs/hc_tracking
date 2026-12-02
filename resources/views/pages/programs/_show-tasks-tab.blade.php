@@ -1,5 +1,4 @@
 @use('App\Enums\TaskStatus')
-@use('App\Models\Project')
 @use('App\Models\Task')
 @use('Carbon\CarbonImmutable')
 @php

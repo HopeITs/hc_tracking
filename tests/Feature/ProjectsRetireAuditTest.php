@@ -2,18 +2,13 @@
 
 declare(strict_types=1);
 
-use App\Enums\MealCoverageScope;
 use App\Models\Activity;
-use App\Models\Indicator;
-use App\Models\MealCoverageAssignment;
 use App\Models\PlanIndicator;
-use App\Models\Program;
 use App\Models\Project;
-use App\Models\Proposal;
-use App\Models\Risk;
 use App\Models\Task;
 use App\Support\Locations\ProjectsRetireAudit;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -55,57 +50,6 @@ function projectActivity(Project $project): int
         'properties' => json_encode([]),
         'created_at' => now(),
         'updated_at' => now(),
-    ]);
-}
-
-/**
- * One row of $table carrying a project with no successor. Each arm plants the
- * leftover that table's audit row is about, and nothing else.
- */
-function plantLegacyRow(string $table): void
-{
-    $project = orphanProject();
-
-    match ($table) {
-        'risks' => Risk::factory()->create(['project_id' => $project->id, 'proposal_location_id' => null]),
-        'indicators' => Indicator::factory()->create(['project_id' => $project->id, 'proposal_location_id' => null]),
-        'meal_coverages' => placeless(
-            MealCoverageAssignment::factory()->forProject($project->id)->create(),
-        ),
-        'plan_indicators' => unplacedTarget($project),
-    };
-}
-
-/**
- * A coverage row as Y-14 left the legacy ones: scoped to a project, with no
- * place key, "retained for rollback".
- */
-function placeless(MealCoverageAssignment $coverage): void
-{
-    DB::table('meal_coverages')->where('id', $coverage->id)->update([
-        'scope_type' => MealCoverageScope::Project->value,
-        'scope_key' => null,
-        'program_id' => null,
-        'city_id' => null,
-    ]);
-}
-
-/**
- * A proposal target that carries a project and has neither a row nor a place:
- * when the column goes it has nowhere to be.
- */
-function unplacedTarget(Project $project): void
-{
-    $target = PlanIndicator::factory()->create([
-        'source_type' => 'proposal',
-        'source_id' => Proposal::factory()->create()->id,
-        'project_id' => $project->id,
-    ]);
-
-    DB::table('plan_indicators')->where('id', $target->id)->update([
-        'proposal_location_id' => null,
-        'city_id' => null,
-        'program_id' => null,
     ]);
 }
 
@@ -203,25 +147,16 @@ it('does not count a project a location row carries', function (): void {
     expect(audit()['projects_without_row'])->toBe(0);
 });
 
-it('counts a row whose legacy column is set while the column that replaces it is empty', function (string $table): void {
-    plantLegacyRow($table);
-
-    expect(audit()['columns'][$table])->toBe(1);
-})->with(['risks', 'indicators', 'meal_coverages', 'plan_indicators']);
-
-it('leaves an annual-plan target alone: D-44 gives it a place and no row', function (): void {
-    $program = Program::factory()->create();
-    $target = PlanIndicator::factory()->create(['project_id' => orphanProject()->id]);
-
-    DB::table('plan_indicators')->where('id', $target->id)->update([
-        'source_type' => 'annual_plan',
-        'proposal_location_id' => null,
-        'city_id' => 10,
-        'program_id' => $program->id,
-    ]);
-
-    expect(audit()['columns']['plan_indicators'])->toBe(0);
-});
+it('answers zero for a legacy column once slice 2 dropped it', function (string $table): void {
+    // Y-18 slice 2 dropped every legacy column but `proposal_locations.project_id`
+    // (slice 3), so no leftover can be planted any more: the row reads zero.
+    expect(Schema::hasColumn($table, 'project_id'))->toBeFalse()
+        ->and(audit()['columns'][$table])->toBe(0);
+})->with([
+    'activity_plan_follow_up_tasks', 'activity_schedules', 'indicators', 'meal_coverages', 'monthly_reports',
+    'plan_indicators', 'plan_updates', 'project_activity_statuses', 'report_templates', 'risks',
+    'schedule_baselines', 'schedule_dependencies',
+]);
 
 it('counts a morph column still naming a project', function (string $column): void {
     plantMorphRow($column);
@@ -238,7 +173,7 @@ it('counts a morph column still naming a project', function (string $column): vo
 
 it('adds its total up out of every row it printed', function (): void {
     plantMorphRow('tasks.source_type');
-    plantLegacyRow('risks');
+    plantMorphRow('media.mediable_type');
 
     $result = audit();
 

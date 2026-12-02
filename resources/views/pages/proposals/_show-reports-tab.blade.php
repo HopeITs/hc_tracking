@@ -48,7 +48,7 @@
                             <div class="min-w-0 flex-1">
                                 <a href="{{ route('reports.show', $report) }}" wire:navigate class="line-clamp-2 text-sm font-semibold underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary-medium {{ $inkText }}">{{ $report->planIndicator->indicator->name }}</a>
                                 <p class="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs tabular-nums {{ $mutedText }}">
-                                    <span>{{ $report->planIndicator->project?->name ?? __('common.organisation_wide') }}</span>
+                                    <span>{{ \App\Models\PlanIndicator::placeLabels([$report->planIndicator])[$report->plan_indicator_id] ?? __('common.organisation_wide') }}</span>
                                     @if ($report->period_start !== null && $report->period_end !== null)
                                         <span aria-hidden="true">·</span>
                                         <span>{{ __('proposals.period_range', ['from' => $report->period_start->translatedFormat(__('formats.date_short')), 'to' => $report->period_end->translatedFormat(__('formats.date_short'))]) }}</span>

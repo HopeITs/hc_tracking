@@ -80,7 +80,7 @@ trait ReadsMonthlyReport
                 'lines' => fn (Relation $query) => $query->orderBy('id'),
                 'lines.libraryIndicator',
                 'lines.shares' => fn (Relation $query) => $query->orderBy('id'),
-                'lines.shares.planIndicator:id,indicator_id,target,period,source_type,source_id,project_id',
+                'lines.shares.planIndicator:id,indicator_id,target,period,source_type,source_id',
                 'lines.shares.planIndicator.source',
                 'lines.breakdowns',
                 'files' => fn (Relation $query) => $query->orderBy('id'),

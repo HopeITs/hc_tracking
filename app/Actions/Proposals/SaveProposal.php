@@ -360,10 +360,6 @@ final class SaveProposal
             $place = ['city_id' => (int) $row->city_id, 'program_id' => $row->program_id];
 
             if (! array_key_exists($key, $sent)) {
-                if ($row->project_id !== null) {
-                    throw ValidationException::withMessages(['locations' => __('proposals.location_row_has_project')]);
-                }
-
                 $differences[] = ['field' => 'locations', 'row' => $place, 'from' => $from, 'to' => null];
 
                 continue;

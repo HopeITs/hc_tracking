@@ -17,12 +17,12 @@ use App\Enums\AssignmentStatus;
 use App\Models\HrCenter;
 use App\Models\HrEmployee;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ProposalLocation;
 use App\Support\Locations\LocationFromSlug;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
+use Illuminate\Http\Exceptions\HttpResponseException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
@@ -84,7 +84,8 @@ new #[Layout('layouts::desk'), Title('titles.project')] class extends Component 
 
             abort_if($successor === null, 404);
 
-            return $this->redirectRoute('projects.show', [$successor, ...request()->query()], navigate: false);
+            // An old project link (`project_redirects`, Y-18): moved for good.
+            throw new HttpResponseException(redirect()->route('projects.show', [$successor, ...request()->query()], 301));
         }
 
         $this->locationId = $row->id;
@@ -225,7 +226,6 @@ new #[Layout('layouts::desk'), Title('titles.project')] class extends Component 
                 'program.strategy:id,name',
                 'centers',
                 'responsible:id,first_name_en,last_name_en,first_name_ar,last_name_ar',
-                'project:id,slug',
                 'sectors' => fn ($query) => $query->select(['sectors.id', 'sectors.name_ar', 'sectors.name_en', 'sectors.is_active'])->ordered(),
                 'ownerAssignment',
                 'media' => fn ($query) => $query
