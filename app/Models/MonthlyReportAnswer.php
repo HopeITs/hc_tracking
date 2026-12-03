@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models;
 
+use App\Models\Concerns\FillsProposalSlot;
 use Carbon\CarbonImmutable;
 use Database\Factories\MonthlyReportAnswerFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -20,6 +21,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property int $monthly_report_id
  * @property int|null $report_template_question_id
  * @property int|null $proposal_id
+ * @property int $slot_proposal_id
  * @property string $question_text
  * @property string|null $answer
  * @property CarbonImmutable|null $created_at
@@ -29,7 +31,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class MonthlyReportAnswer extends Model
 {
     /** @use HasFactory<MonthlyReportAnswerFactory> */
-    use HasFactory;
+    use FillsProposalSlot, HasFactory;
 
     /**
      * @return BelongsTo<MonthlyReport, $this>
