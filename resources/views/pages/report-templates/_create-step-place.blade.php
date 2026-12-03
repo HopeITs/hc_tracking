@@ -1,5 +1,5 @@
 {{-- Step 2: the place (city, program, center or field work) of the proposal. --}}
-<p class="type-meta text-secondary-medium dark:text-ink-muted" dir="auto">{{ $this->proposal?->name }} · {{ __('report_template_wizard.place.help') }}</p>
+<p class="type-meta text-secondary-medium dark:text-ink-muted">{{ __('report_template_wizard.place.help') }}</p>
 
 <div class="flex flex-col gap-2" role="radiogroup" aria-label="{{ __('report_template_wizard.place.heading') }}">
     @foreach ($this->places as $entry)

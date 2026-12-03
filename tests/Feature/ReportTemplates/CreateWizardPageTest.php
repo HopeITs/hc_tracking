@@ -75,14 +75,34 @@ test('the first step lists the donor-approved proposals and skips the way at a f
     Livewire::actingAs(mealManager())->test('pages::report-templates.create')
         ->assertSet('step', 1)
         ->assertSee('First grant')
+        ->assertSeeHtml('data-test="wizard-proposal-search"')
+        ->assertSeeHtml('data-search="'.e(mb_strtolower($fixture['proposals'][0]->name.' '.$fixture['proposals'][0]->internal_project_number)).'"')
         ->set('proposalId', (string) $fixture['proposals'][0]->id)
         ->call('chooseProposal')->assertSet('step', 2)
         ->assertSeeHtml('data-place-option="'.$placeKey.'"')
-        ->set('placeKey', $placeKey)
+        ->assertSet('placeKey', $placeKey)
         ->call('choosePlace')->assertSet('step', 4)->assertSet('way', 'new')
         ->assertSeeHtml('data-test="start-from-none"')
         ->assertSee(__('report_template_wizard.picked.new'))
         ->call('goToStep', 3)->assertSet('step', 2);
+});
+
+test('step 4 ticks every indicator or none, and shows how many are ticked', function () {
+    ['fixture' => $fixture, 'placeKey' => $placeKey] = wizardFixture();
+    $logframe = wizardLogframeIndicator($fixture);
+
+    $page = Livewire::actingAs(mealManager())
+        ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
+        ->test('pages::report-templates.create')
+        ->set('programTemplateId', '')
+        ->call('tickNoIndicators')
+        ->assertSet('selectedPlacementTargets', [])->assertSet('selectedIndicators', [])
+        ->assertSee(__('report_template_wizard.indicators.ticked', ['count' => 0, 'total' => 3]))
+        ->call('tickAllIndicators')
+        ->assertSet('selectedIndicators', [$logframe->id])
+        ->assertSee(__('report_template_wizard.indicators.ticked', ['count' => 3, 'total' => 3]));
+
+    expect($page->get('selectedPlacementTargets'))->toHaveCount(2);
 });
 
 test('a free place starts a pending template with the ticked lines and the program template questions', function () {
@@ -247,6 +267,9 @@ test('joining adds the shared indicator and decides the waiting placement', func
         ->assertSee(__('report_templates.placement_shared'))
         ->assertSee(__('report_template_wizard.picked.join', ['names' => $fixture['proposals'][0]->name]))
         ->assertSeeHtml('wire:click="goToStep(3)"')
+        ->call('tickNoIndicators')
+        ->tap(fn ($page) => expect($page->get('selectedPlacementTargets'))->toBe(array_column(array_filter($page->instance()->targets, fn (array $target): bool => $target['shared']), 'id'))->not->toBeEmpty())
+        ->call('tickAllIndicators')
         ->call('save')->assertHasNoErrors()
         ->assertRedirect(route('report-templates.show', $template));
 
