@@ -945,6 +945,7 @@ return [
         'centre_targets_title' => 'Centre targets',
         'centre_targets_saved' => 'Centre targets saved',
         'indicator_target_is' => 'indicator target :target :unit',
+        'centre_targets_links_library' => 'This indicator is not in the Indicator Library yet. Saving adds it there, so it can take targets.',
         'centre_targets_no_locations' => 'Add a location with its program to this proposal first: each location gets its own target.',
         'centre_targets_period' => 'Reported every',
         'not_committed' => 'Not committed',

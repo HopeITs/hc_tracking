@@ -48,6 +48,13 @@ trait EditsCentreTargets
     /** @var array<int|string, string|null> location row id => saved target population, kept as it is */
     public array $centreTargetPopulations = [];
 
+    /** Whether saving may link an indicator to the library first (SaveProposalTargetsGrid). */
+    #[Computed]
+    public function canLinkCentreTargetIndicator(): bool
+    {
+        return Gate::allows('indicators.create');
+    }
+
     /** MEAL enters targets (D-23); a closed proposal is read-only. */
     #[Computed]
     public function canEditCentreTargets(): bool

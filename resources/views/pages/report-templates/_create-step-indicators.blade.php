@@ -29,11 +29,15 @@
     </fieldset>
 @endif
 
+@php
+    $targetInput = 'w-24 rounded-lg border border-secondary-light bg-white px-2 py-1.5 text-end tabular-nums text-secondary-dark focus:border-primary focus:ring-primary dark:border-line-strong dark:bg-surface-2 dark:text-ink';
+@endphp
+
 <fieldset class="flex flex-col gap-2" data-test="wizard-indicators">
     <legend class="text-sm font-bold">{{ __('report_template_wizard.indicators.heading') }}</legend>
     <p class="type-meta text-secondary-medium dark:text-ink-muted">{{ $this->isJoining ? __('report_template_wizard.indicators.help_join') : __('report_template_wizard.indicators.help') }}</p>
 
-    @forelse ($this->targets as $target)
+    @foreach ($this->targets as $target)
         <label class="flex items-start gap-2 rounded-lg px-1 py-1" wire:key="wizard-target-{{ $target['id'] }}">
             <input type="checkbox" wire:model="selectedPlacementTargets" value="{{ $target['id'] }}" @disabled($target['shared']) class="mt-1 size-4 shrink-0 accent-primary">
             <span dir="auto">
@@ -43,32 +47,32 @@
                 @endif
             </span>
         </label>
-    @empty
-        <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('report_template_wizard.indicators.none') }}</p>
-    @endforelse
+    @endforeach
+
+    @foreach ($this->newIndicators as $indicator)
+        <div class="flex flex-wrap items-start gap-x-3 gap-y-1 rounded-lg px-1 py-1" wire:key="wizard-indicator-{{ $indicator['id'] }}" data-test="wizard-indicator-{{ $indicator['id'] }}">
+            <label class="flex min-w-0 flex-1 items-start gap-2">
+                <input type="checkbox" wire:model="selectedIndicators" value="{{ $indicator['id'] }}" class="mt-1 size-4 shrink-0 accent-primary">
+                <span dir="auto">{{ $indicator['name'] }}</span>
+            </label>
+            <div class="flex flex-col items-end gap-1">
+                <label class="flex items-center gap-2 text-xs text-secondary-medium dark:text-ink-muted">
+                    {{ __('report_template_wizard.indicators.target') }}
+                    <input type="number" min="0" step="any" @if ($indicator['percent']) max="100" @endif
+                        wire:model="newTargets.{{ $indicator['id'] }}"
+                        class="{{ $targetInput }}" data-test="wizard-new-target-{{ $indicator['id'] }}"
+                        aria-label="{{ __('report_template_wizard.indicators.target') }} — {{ $indicator['name'] }}">
+                    @if ($indicator['percent'])
+                        <span aria-hidden="true">%</span>
+                    @endif
+                </label>
+                <flux:error name="newTargets.{{ $indicator['id'] }}" />
+            </div>
+        </div>
+    @endforeach
+
+    @if ($this->targets === [] && $this->newIndicators === [])
+        <p class="text-sm text-secondary-medium dark:text-ink-muted" data-test="wizard-no-indicators">{{ __('report_template_wizard.indicators.none') }}</p>
+    @endif
     <flux:error name="selectedPlacementTargets" />
 </fieldset>
-
-@php
-    $missing = $this->missingTargets;
-@endphp
-
-@if ($missing['noTargets'] || $missing['unlinked'] !== [] || $missing['otherPlace'] > 0 || $missing['noPlace'] > 0)
-    <div class="flex flex-col gap-1 rounded-lg border border-secondary-soft px-3 py-3 dark:border-line" data-test="wizard-missing">
-        <p class="text-sm font-bold">{{ __('report_template_wizard.indicators.missing_heading') }}</p>
-        <ul class="flex list-disc flex-col gap-1 ps-5 text-sm text-secondary-medium dark:text-ink-muted">
-            @if ($missing['noTargets'])
-                <li data-test="missing-no-targets">{{ __('report_template_wizard.indicators.missing_no_targets') }}</li>
-            @endif
-            @foreach ($missing['unlinked'] as $name)
-                <li data-test="missing-unlinked" dir="auto">{{ __('report_template_wizard.indicators.missing_unlinked', ['name' => $name]) }}</li>
-            @endforeach
-            @if ($missing['otherPlace'] > 0)
-                <li data-test="missing-other-place">{{ trans_choice('report_template_wizard.indicators.missing_other_place', $missing['otherPlace']) }}</li>
-            @endif
-            @if ($missing['noPlace'] > 0)
-                <li data-test="missing-no-place">{{ trans_choice('report_template_wizard.indicators.missing_no_place', $missing['noPlace']) }}</li>
-            @endif
-        </ul>
-    </div>
-@endif

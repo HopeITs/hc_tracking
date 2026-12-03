@@ -103,11 +103,15 @@
                 <span class="text-ink-muted">· {{ $targetIndicator['target'] === null ? __('proposals.framework.no_target_yet') : __('proposals.framework.indicator_target_is', ['target' => rtrim(rtrim(number_format($targetIndicator['target'], 2, '.', ''), '0'), '.'), 'unit' => $targetIndicator['unit'] ?? '']) }}</span>
             </p>
 
-            @if (! $targetIndicator['linked'])
+            @if (! $targetIndicator['linked'] && ! $this->canLinkCentreTargetIndicator)
                 <p class="text-sm text-status-critical-text" data-test="centre-targets-not-linked">{{ __('targets.cell_indicator_not_linked') }}</p>
             @elseif ($targetRows === [])
                 <p class="text-sm" data-test="centre-targets-none">{{ __('proposals.framework.centre_targets_no_locations') }}</p>
             @else
+                @if (! $targetIndicator['linked'])
+                    <p class="text-sm text-secondary-medium dark:text-ink-muted" data-test="centre-targets-links-library">{{ __('proposals.framework.centre_targets_links_library') }}</p>
+                @endif
+
                 <x-ui.form-select wire:model="centreTargetsPeriod" :label="__('proposals.framework.centre_targets_period')" required data-test="centre-targets-period">
                     @foreach (\App\Enums\Period::cases() as $period)
                         <option value="{{ $period->value }}">{{ $period->label() }}</option>

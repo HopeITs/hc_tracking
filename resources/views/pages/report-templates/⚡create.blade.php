@@ -3,10 +3,16 @@
 use App\Actions\ReportTemplates\CreateReportTemplateForProposal;
 use App\Actions\ReportTemplates\JoinReportTemplate;
 use App\Actions\ReportTemplates\StartReportTemplate;
+use App\Actions\Targets\SaveProposalTargetsGrid;
+use App\Enums\IndicatorMeasure;
+use App\Enums\Period;
 use App\Enums\ProposalStatus;
+use App\Models\Indicator;
 use App\Models\PlanIndicator;
 use App\Models\ProgramTemplate;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
+use App\Models\Result;
 use App\Models\ReportTemplate;
 use App\Support\MonthlyReportNames;
 use App\Support\Reporting\PlaceBridge;
@@ -14,6 +20,7 @@ use App\Support\Reporting\ReportPlace;
 use App\Support\ReportTemplatePrefiller;
 use Flux\Flux;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
@@ -29,7 +36,13 @@ use Livewire\Component;
 | (StartReportTemplate); an occupied place is joined or made separate, which
 | decides the waiting placement (JoinReportTemplate,
 | CreateReportTemplateForProposal). The URL carries the proposal and the place
-| (ReportPlace::key()), so a waiting placement opens the wizard at step 3.
+| (ReportPlace::key()), so a waiting placement opens the wizard at step 3,
+| and a free place skips step 3 (it has one answer) straight to step 4.
+| Step 4 lists the proposal's logframe indicators of the place's program: the
+| ones with a target at the place, and the others with a target box filled
+| from the logframe. Saving creates those targets on the place's location row
+| (SaveProposalTargetsGrid, which links an indicator to the library first) in
+| the same transaction as the template.
 | Nothing from the page is trusted: every action re-reads the proposal, the
 | place and the template from the database and the actions authorize again.
 */
@@ -52,6 +65,12 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
     /** @var list<int|string> */
     public array $selectedPlacementTargets = [];
 
+    /** @var list<int|string> logframe indicators ticked that have no target at the place yet */
+    public array $selectedIndicators = [];
+
+    /** @var array<int|string, string> indicator id => the target typed for the place */
+    public array $newTargets = [];
+
     public function mount(): void
     {
         $this->authorizeBuild();
@@ -62,10 +81,19 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
         } elseif ($this->placeEntry === null || ! $this->placeEntry['selectable']) {
             $this->placeKey = '';
             $this->step = 2;
+        } elseif ($this->placeIsFree) {
+            $this->way = 'new';
+            $this->openIndicators();
         } else {
-            $this->way = $this->placeEntry['state'] === 'free' ? 'new' : '';
             $this->step = 3;
         }
+    }
+
+    /** Whether the chosen place has no report yet, so step 3 has one answer and is skipped. */
+    #[Computed]
+    public function placeIsFree(): bool
+    {
+        return ($this->placeEntry['state'] ?? null) === 'free';
     }
 
     /**
@@ -183,7 +211,7 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
      * The proposal's targets at the place; a joined report's own indicators are
      * marked shared (always added).
      *
-     * @return list<array{id: int, name: string, shared: bool, libraryId: int|null}>
+     * @return list<array{id: int, indicatorId: int, name: string, shared: bool, libraryId: int|null}>
      */
     #[Computed]
     public function targets(): array
@@ -203,6 +231,7 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
             ->with('indicator')->orderBy('id')->get()
             ->map(fn (PlanIndicator $target): array => [
                 'id' => $target->id,
+                'indicatorId' => $target->indicator_id,
                 'name' => (string) $target->indicator->name,
                 'shared' => in_array($target->indicator->library_indicator_id, $sharedLibraries, true),
                 'libraryId' => $target->indicator->library_indicator_id,
@@ -210,47 +239,66 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
     }
 
     /**
-     * Why the proposal's other targets are not listed at the place: none at
-     * all, not linked to the library (named), at another place or shared,
-     * or on a row with no center or field work yet (counted).
+     * The proposal's logframe indicators of the place's program that have no
+     * target at the place yet: ticking one creates its target on save. The
+     * box starts from the logframe's own target when the proposal has one
+     * location for the program (or the indicator is a percentage), else empty.
      *
-     * @return array{noTargets: bool, unlinked: list<string>, otherPlace: int, noPlace: int}
+     * @return list<array{id: int, name: string, libraryId: int|null, percent: bool, prefill: string}>
      */
     #[Computed]
-    public function missingTargets(): array
+    public function newIndicators(): array
     {
-        $reasons = ['noTargets' => false, 'unlinked' => [], 'otherPlace' => 0, 'noPlace' => 0];
-
-        if ($this->proposal === null || $this->placeEntry === null || ! $this->placeEntry['selectable']) {
-            return $reasons;
+        if ($this->proposal === null || $this->placeEntry === null || ! $this->placeEntry['selectable'] || $this->locationForPlace === null) {
+            return [];
         }
 
-        $planned = app(ReportTemplatePrefiller::class)->plannedLines($this->proposal, $this->placeEntry['place']);
-        $all = PlanIndicator::query()->where('source_type', 'proposal')->where('source_id', $this->proposal->id)
-            ->with('indicator')->orderBy('id')->get();
-        $reasons['noTargets'] = $all->isEmpty();
+        $programId = $this->placeEntry['place']->programId;
+        $taken = array_column($this->targets, 'indicatorId');
+        $single = $this->proposal->locations()->where('program_id', $programId)->count() === 1;
 
-        foreach ($all as $target) {
-            if (array_key_exists($target->id, $planned['lines'])) {
-                continue;
-            }
+        return array_values(Indicator::query()
+            ->whereIn('result_id', Result::query()->proposalFramework($this->proposal->id)
+                ->where(fn ($query) => $query->whereNull('program_id')->orWhere('program_id', $programId))->select('id'))
+            ->whereNotIn('id', $taken)
+            ->orderBy('result_id')->orderBy('id')
+            ->get(['id', 'name', 'library_indicator_id', 'measure', 'target'])
+            ->map(function (Indicator $indicator) use ($single): array {
+                $percent = $indicator->measure === IndicatorMeasure::Percentage;
 
-            if (in_array($target->id, $planned['unlinked'], true)) {
-                $reasons['unlinked'][] = (string) $target->indicator->name;
+                return [
+                    'id' => $indicator->id,
+                    'name' => (string) $indicator->name,
+                    'libraryId' => $indicator->library_indicator_id,
+                    'percent' => $percent,
+                    'prefill' => $indicator->target !== null && ($single || $percent) ? rtrim(rtrim(number_format((float) $indicator->target, 2, '.', ''), '0'), '.') : '',
+                ];
+            })->all());
+    }
 
-                continue;
-            }
-
-            $place = $target->place();
-
-            if (! $target->all_centers && ($place === null || $place->isUnset())) {
-                $reasons['noPlace']++;
-            } else {
-                $reasons['otherPlace']++;
-            }
+    /**
+     * The proposal's location row whose targets report at the place: its
+     * own place equals it, or it is shared by several centres, one of them
+     * the place's (D-90).
+     */
+    #[Computed]
+    public function locationForPlace(): ?ProposalLocation
+    {
+        if ($this->proposal === null || $this->placeEntry === null) {
+            return null;
         }
 
-        return $reasons;
+        $place = $this->placeEntry['place'];
+
+        return $this->proposal->locations()->where('city_id', $place->cityId)->where('program_id', $place->programId)
+            ->with('centers')->orderBy('sort')->orderBy('id')->get()
+            ->first(function (ProposalLocation $row) use ($place): bool {
+                $columns = PlanIndicator::placeColumnsForRow($row);
+
+                return $columns['all_centers']
+                    ? ! $place->cityWide && in_array($place->centerId, $row->centerIds(), true)
+                    : $columns['city_wide'] === $place->cityWide && $columns['center_id'] === $place->centerId;
+            });
     }
 
     /**
@@ -305,7 +353,14 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
             return;
         }
 
-        $this->way = $this->placeEntry['state'] === 'free' ? 'new' : '';
+        if ($this->placeIsFree) {
+            $this->way = 'new';
+            $this->openIndicators();
+
+            return;
+        }
+
+        $this->way = '';
         $this->step = 3;
     }
 
@@ -334,8 +389,16 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
             return;
         }
 
+        $this->openIndicators();
+    }
+
+    /** Step 4 opens with "Start from" set and the indicators ticked from it. */
+    private function openIndicators(): void
+    {
         $this->programTemplateId = $this->isJoining ? '' : (string) ($this->programTemplates->first()?->id ?? '');
         $this->selectedPlacementTargets = $this->defaultTargets();
+        $this->selectedIndicators = $this->defaultIndicators();
+        $this->newTargets = array_column($this->newIndicators, 'prefill', 'id');
         $this->step = 4;
     }
 
@@ -344,12 +407,17 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
     {
         $this->forget();
         $this->selectedPlacementTargets = $this->defaultTargets();
+        $this->selectedIndicators = $this->defaultIndicators();
     }
 
-    /** Back to an earlier step; never forward, the steps validate on the way. */
+    /** Back to an earlier step; never forward, the steps validate on the way. A free place skips step 3 going back too. */
     public function goToStep(int $step): void
     {
         $this->authorizeBuild();
+
+        if ($step === 3 && $this->placeIsFree) {
+            $step = 2;
+        }
 
         if ($step >= 1 && $step < $this->step) {
             $this->resetValidation();
@@ -375,20 +443,99 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
                 ?? throw ValidationException::withMessages(['programTemplateId' => __('report_template_wizard.indicators.program_template_invalid')]);
         }
 
-        $ids = array_values(array_map(intval(...), $this->selectedPlacementTargets));
+        $template = DB::transaction(function () use ($proposal, $entry, $from): ReportTemplate {
+            $ids = [...array_values(array_map(intval(...), $this->selectedPlacementTargets)), ...$this->createTickedTargets($proposal)];
 
-        if ($entry['state'] === 'free') {
-            abort_unless($this->way === 'new', 422);
-            $template = app(StartReportTemplate::class)->handle($proposal, $entry['place'], $from, $ids);
-        } elseif ($this->way === 'create') {
-            $template = app(CreateReportTemplateForProposal::class)->handle($proposal, $entry['place'], 'pending', $from, $ids);
-        } else {
+            if ($entry['state'] === 'free') {
+                abort_unless($this->way === 'new', 422);
+
+                return app(StartReportTemplate::class)->handle($proposal, $entry['place'], $from, $ids);
+            }
+
+            if ($this->way === 'create') {
+                return app(CreateReportTemplateForProposal::class)->handle($proposal, $entry['place'], 'pending', $from, $ids);
+            }
+
             $joined = $this->joinableTemplates->firstWhere('id', (int) $this->way) ?? abort(404);
-            $template = app(JoinReportTemplate::class)->handle($proposal, $joined, $ids);
-        }
+
+            return app(JoinReportTemplate::class)->handle($proposal, $joined, $ids);
+        });
 
         Flux::toast(variant: 'success', text: __('report_template_wizard.saved'));
         $this->redirectRoute('report-templates.show', $template, navigate: true);
+    }
+
+    /**
+     * Create the targets of the ticked logframe indicators on the place's
+     * location row, with the typed numbers and each indicator's frequency.
+     * Runs inside save()'s transaction, so a refused template keeps none.
+     *
+     * @return list<int> the new plan_indicator ids
+     */
+    private function createTickedTargets(Proposal $proposal): array
+    {
+        $offered = collect($this->newIndicators)->keyBy('id');
+        $ticked = array_values(array_filter(array_map(intval(...), $this->selectedIndicators), fn (int $id): bool => $offered->has($id)));
+        $row = $this->locationForPlace;
+
+        if ($ticked === [] || $row === null) {
+            return [];
+        }
+
+        $errors = [];
+
+        foreach ($ticked as $id) {
+            if (! is_numeric(trim((string) ($this->newTargets[$id] ?? '')))) {
+                $errors['newTargets.'.$id] = __('report_template_wizard.indicators.target_required');
+            }
+        }
+
+        if ($errors !== []) {
+            throw ValidationException::withMessages($errors);
+        }
+
+        $frequencies = Indicator::query()->whereKey($ticked)->get(['id', 'frequency'])->keyBy('id');
+        $cells = array_map(fn (int $id): array => [
+            'indicator_id' => $id,
+            'location_id' => $row->id,
+            'value' => trim((string) $this->newTargets[$id]),
+            'period' => $frequencies->get($id)?->frequency?->value ?? Period::Monthly->value,
+            'target_population' => null,
+            'version' => null,
+        ], $ticked);
+
+        try {
+            app(SaveProposalTargetsGrid::class)->handle($proposal, $cells);
+        } catch (ValidationException $exception) {
+            throw ValidationException::withMessages(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => preg_match('/^cells\.(\d+)/', $key, $match) === 1
+                ? ['newTargets.'.$ticked[(int) $match[1]] => $messages]
+                : ['placement' => $messages])->all());
+        }
+
+        return array_values(array_map(intval(...), PlanIndicator::query()
+            ->where('source_type', SaveProposalTargetsGrid::SourceType)->where('source_id', $proposal->id)
+            ->where('proposal_location_id', $row->id)->whereIn('indicator_id', $ticked)->pluck('id')->all()));
+    }
+
+    /**
+     * The logframe indicators ticked when step 4 opens or "Start from"
+     * changes: every one with no program template, else those whose library
+     * entry the program template chose.
+     *
+     * @return list<int>
+     */
+    private function defaultIndicators(): array
+    {
+        $from = $this->isJoining || $this->programTemplateId === '' ? null : $this->programTemplates->firstWhere('id', (int) $this->programTemplateId);
+        $indicators = collect($this->newIndicators);
+
+        if ($from === null) {
+            return array_values(array_map(intval(...), $indicators->pluck('id')->all()));
+        }
+
+        $chosen = $from->indicators()->pluck('library_indicators.id')->all();
+
+        return array_values(array_map(intval(...), $indicators->filter(fn (array $indicator): bool => in_array($indicator['libraryId'], $chosen, true))->pluck('id')->all()));
     }
 
     /**
@@ -417,7 +564,7 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
 
     private function forget(): void
     {
-        unset($this->proposalOptions, $this->proposal, $this->places, $this->placeEntry, $this->joinableTemplates, $this->isJoining, $this->targets, $this->missingTargets, $this->programTemplates);
+        unset($this->proposalOptions, $this->proposal, $this->places, $this->placeEntry, $this->placeIsFree, $this->joinableTemplates, $this->isJoining, $this->targets, $this->newIndicators, $this->locationForPlace, $this->programTemplates);
     }
 };
 ?>
@@ -436,7 +583,7 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
 
     @include('pages.report-templates._create-stepper')
 
-    <x-ui.panel :title="__('report_template_wizard.'.$steps[$step - 1].'.heading')" :subtitle="__('report_template_wizard.step_of', ['current' => $step, 'total' => 4])" data-test="wizard-step-{{ $step }}">
+    <x-ui.panel :title="__('report_template_wizard.'.$steps[$step - 1].'.heading')" data-test="wizard-step-{{ $step }}">
         <div class="flex flex-col gap-4 p-4">
             @if ($step === 1)
                 @include('pages.report-templates._create-step-proposal')

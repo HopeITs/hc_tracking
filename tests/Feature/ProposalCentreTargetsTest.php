@@ -14,6 +14,8 @@ use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 /*
 | The logframe's "Centre targets" dialog: one number per location row of the
@@ -45,12 +47,28 @@ function centreTargetsBox(User $user): Testable
     return Livewire::actingAs($user)->test('proposals.logframe', ['proposalId' => test()->proposal->id]);
 }
 
-test('an indicator not linked to the library says so instead of offering numbers', function () {
+test('an indicator not linked to the library still takes numbers, and saving links it', function () {
     $this->indicator->update(['library_indicator_id' => null, 'code' => null]);
 
     centreTargetsBox($this->meal)->call('openCentreTargets', $this->indicator->id)
+        ->assertDontSeeHtml('data-test="centre-targets-not-linked"')
+        ->assertSeeHtml('data-test="centre-targets-links-library"')
+        ->assertSeeHtml('data-test="centre-target-'.$this->sarmada->id.'"')
+        ->set("centreTargets.{$this->sarmada->id}", '30')
+        ->call('saveCentreTargets')
+        ->assertHasNoErrors();
+
+    expect($this->indicator->refresh()->library_indicator_id)->not->toBeNull()
+        ->and(PlanIndicator::query()->where('indicator_id', $this->indicator->id)->where('proposal_location_id', $this->sarmada->id)->exists())->toBeTrue();
+});
+
+test('without indicators.create an unlinked indicator says so instead of offering numbers', function () {
+    $this->indicator->update(['library_indicator_id' => null, 'code' => null]);
+    Role::findByName('MEAL')->revokePermissionTo('indicators.create');
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
+
+    centreTargetsBox($this->meal)->call('openCentreTargets', $this->indicator->id)
         ->assertSeeHtml('data-test="centre-targets-not-linked"')
-        ->assertDontSeeHtml('data-test="centre-targets-save"')
         ->assertDontSeeHtml('data-test="centre-target-'.$this->sarmada->id.'"');
 });
 

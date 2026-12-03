@@ -1,6 +1,9 @@
 <?php
 
 use App\Actions\ReportTemplates\CreateReportTemplateForProposal;
+use App\Enums\IndicatorMeasure;
+use App\Enums\ResultType;
+use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\NarrativeQuestion;
 use App\Models\PlanIndicator;
@@ -8,6 +11,7 @@ use App\Models\ProgramTemplate;
 use App\Models\Proposal;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplatePlacement;
+use App\Models\Result;
 use App\Support\Reporting\PlaceBridge;
 use App\Support\ReportTemplatePrefiller;
 use Illuminate\Validation\ValidationException;
@@ -15,8 +19,8 @@ use Livewire\Livewire;
 
 /*
 | The New report template wizard (Report Template Builder, Task 1.5): four
-| steps (proposal, place, new or existing, indicators with "Start from"),
-| MEAL Manager only. A free place starts a template; an occupied place is
+| steps (proposal, place, report, indicators with "Start from"; a free place
+| skips the report step), MEAL Manager only. A free place starts a template; an occupied place is
 | joined or made separate, which is how a waiting reporting choice is decided.
 */
 
@@ -65,7 +69,7 @@ test('only the MEAL Manager opens the wizard or acts in it', function () {
     expect(ReportTemplate::query()->count())->toBe(0);
 });
 
-test('the first step lists the donor-approved proposals and walks to the place and the way', function () {
+test('the first step lists the donor-approved proposals and skips the way at a free place', function () {
     ['fixture' => $fixture, 'placeKey' => $placeKey] = wizardFixture();
 
     Livewire::actingAs(mealManager())->test('pages::report-templates.create')
@@ -75,10 +79,10 @@ test('the first step lists the donor-approved proposals and walks to the place a
         ->call('chooseProposal')->assertSet('step', 2)
         ->assertSeeHtml('data-place-option="'.$placeKey.'"')
         ->set('placeKey', $placeKey)
-        ->call('choosePlace')->assertSet('step', 3)
-        ->assertSeeHtml('data-test="way-new"')
-        ->call('chooseWay')->assertSet('step', 4)
-        ->assertSeeHtml('data-test="start-from-none"');
+        ->call('choosePlace')->assertSet('step', 4)->assertSet('way', 'new')
+        ->assertSeeHtml('data-test="start-from-none"')
+        ->assertSee(__('report_template_wizard.picked.new'))
+        ->call('goToStep', 3)->assertSet('step', 2);
 });
 
 test('a free place starts a pending template with the ticked lines and the program template questions', function () {
@@ -92,8 +96,7 @@ test('a free place starts a pending template with the ticked lines and the progr
     $page = Livewire::actingAs(mealManager())
         ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
         ->test('pages::report-templates.create')
-        ->assertSet('step', 3)
-        ->call('chooseWay')->assertSet('step', 4)
+        ->assertSet('step', 4)
         ->assertSet('programTemplateId', (string) $first->id)
         ->assertSet('selectedPlacementTargets', [$extraTargetId])
         ->call('save')->assertHasNoErrors();
@@ -116,7 +119,7 @@ test('changing Start from re-ticks the indicators, and no program template ticks
     $page = Livewire::actingAs(mealManager())
         ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
         ->test('pages::report-templates.create')
-        ->call('chooseWay')
+        ->assertSet('step', 4)
         ->assertSet('selectedPlacementTargets', [$extraTargetId])
         ->set('programTemplateId', '');
 
@@ -136,7 +139,7 @@ test('a target with no project still shows and saves in step 4, since projects a
     Livewire::actingAs(mealManager())
         ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
         ->test('pages::report-templates.create')
-        ->call('chooseWay')->set('programTemplateId', '')
+        ->set('programTemplateId', '')
         ->assertDontSee(__('report_template_wizard.indicators.none'))
         ->assertSeeHtml('wizard-target-'.$extraTargetId)
         ->call('save')->assertHasNoErrors();
@@ -144,44 +147,68 @@ test('a target with no project still shows and saves in step 4, since projects a
     expect(ReportTemplate::query()->sole()->lines()->count())->toBe(2);
 });
 
-test('step 4 says why an indicator of the proposal is not listed', function (string $reason) {
-    ['fixture' => $fixture, 'placeKey' => $placeKey, 'extraTargetId' => $extraTargetId] = wizardFixture();
-    $target = PlanIndicator::query()->with('indicator')->findOrFail($extraTargetId);
+/**
+ * A logframe indicator of the fixture's first proposal with no target yet,
+ * not linked to the library, with the logframe target given.
+ */
+function wizardLogframeIndicator(array $fixture, ?string $target = '40'): Indicator
+{
+    return Indicator::factory()->create([
+        'result_id' => Result::factory()->type(ResultType::Output)->create(['proposal_id' => $fixture['proposals'][0]->id, 'program_id' => null])->id,
+        'library_indicator_id' => null,
+        'measure' => IndicatorMeasure::Numeric,
+        'target' => $target,
+        'name' => 'Households reached by the logframe',
+    ]);
+}
 
-    match ($reason) {
-        'unlinked' => $target->indicator->forceFill(['library_indicator_id' => null])->save(),
-        'other-place' => $target->forceFill(['center_id' => null, 'city_wide' => true])->save(),
-        'no-place' => $target->forceFill(['center_id' => null, 'city_wide' => false])->save(),
-    };
+test('step 4 lists a logframe indicator with no target, its box filled from the logframe, and saving creates the target and the line', function () {
+    ['fixture' => $fixture, 'placeKey' => $placeKey] = wizardFixture();
+    $indicator = wizardLogframeIndicator($fixture);
 
     $page = Livewire::actingAs(mealManager())
         ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
         ->test('pages::report-templates.create')
-        ->call('chooseWay')
-        ->assertDontSeeHtml('wizard-target-'.$extraTargetId)
-        ->assertSeeHtml('data-test="missing-'.$reason.'"');
+        ->set('programTemplateId', '')
+        ->assertSeeHtml('data-test="wizard-indicator-'.$indicator->id.'"')
+        ->assertSet('newTargets.'.$indicator->id, '40')
+        ->assertDontSeeHtml('data-test="wizard-no-indicators"');
 
-    if ($reason === 'unlinked') {
-        $page->assertSee($target->indicator->name);
-    }
-})->with(['unlinked', 'other-place', 'no-place']);
+    expect($page->get('selectedIndicators'))->toContain($indicator->id);
 
-test('step 4 says the proposal has no targets yet, and shows no reasons when every indicator is listed', function () {
+    $page->set('newTargets.'.$indicator->id, '35')->call('save')->assertHasNoErrors();
+
+    $target = PlanIndicator::query()->where('indicator_id', $indicator->id)->sole();
+    expect((float) $target->target)->toBe(35.0)
+        ->and($indicator->refresh()->library_indicator_id)->not->toBeNull()
+        ->and(ReportTemplate::query()->sole()->lines()->where('plan_indicator_id', $target->id)->exists())->toBeTrue();
+});
+
+test('a ticked logframe indicator with no target number is refused and nothing is written', function () {
     ['fixture' => $fixture, 'placeKey' => $placeKey] = wizardFixture();
+    $indicator = wizardLogframeIndicator($fixture, target: null);
 
     Livewire::actingAs(mealManager())
         ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
         ->test('pages::report-templates.create')
-        ->call('chooseWay')
-        ->assertDontSeeHtml('data-test="wizard-missing"');
+        ->set('programTemplateId', '')
+        ->assertSet('newTargets.'.$indicator->id, '')
+        ->call('save')->assertHasErrors(['newTargets.'.$indicator->id]);
 
+    expect(ReportTemplate::query()->count())->toBe(0)
+        ->and(PlanIndicator::query()->where('indicator_id', $indicator->id)->exists())->toBeFalse();
+});
+
+test('a proposal whose logframe has no indicator says so', function () {
+    ['fixture' => $fixture, 'placeKey' => $placeKey] = wizardFixture();
     PlanIndicator::query()->where('source_type', 'proposal')->where('source_id', $fixture['proposals'][0]->id)->delete();
+    Indicator::query()->whereHas('result', fn ($query) => $query->where('proposal_id', $fixture['proposals'][0]->id))->delete();
 
     Livewire::actingAs(mealManager())
         ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
         ->test('pages::report-templates.create')
-        ->call('chooseWay')
-        ->assertSeeHtml('data-test="missing-no-targets"');
+        ->assertSet('step', 4)
+        ->assertSeeHtml('data-test="wizard-no-indicators"');
 });
 
 test('unticking every indicator shows an error and writes nothing', function () {
@@ -190,7 +217,7 @@ test('unticking every indicator shows an error and writes nothing', function () 
     Livewire::actingAs(mealManager())
         ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
         ->test('pages::report-templates.create')
-        ->call('chooseWay')->set('selectedPlacementTargets', [])
+        ->set('selectedPlacementTargets', [])
         ->call('save')->assertHasErrors(['placement']);
 
     expect(ReportTemplate::query()->count())->toBe(0);
@@ -218,6 +245,8 @@ test('joining adds the shared indicator and decides the waiting placement', func
         ->call('chooseWay')->assertSet('step', 4)
         ->assertDontSeeHtml('data-test="start-from-none"')
         ->assertSee(__('report_templates.placement_shared'))
+        ->assertSee(__('report_template_wizard.picked.join', ['names' => $fixture['proposals'][0]->name]))
+        ->assertSeeHtml('wire:click="goToStep(3)"')
         ->call('save')->assertHasNoErrors()
         ->assertRedirect(route('report-templates.show', $template));
 
@@ -317,7 +346,7 @@ test('a program template of another program, or a target of another proposal, is
     $page = Livewire::actingAs(mealManager())
         ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
         ->test('pages::report-templates.create')
-        ->call('chooseWay')
+        ->assertSet('step', 4)
         ->set('programTemplateId', (string) $foreign->id)->set('selectedPlacementTargets', [$fixture['targets'][0]->id])
         ->call('save')->assertHasErrors(['programTemplateId']);
 

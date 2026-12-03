@@ -20,6 +20,8 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Spatie\Permission\Models\Role;
+use Spatie\Permission\PermissionRegistrar;
 
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -218,11 +220,35 @@ test('an indicator outside the proposal framework rejects the whole batch', func
     expect(proposalTargets($this->proposal))->toBe(0);
 });
 
-test('an indicator not linked to the library takes no target', function () {
+test('an indicator not linked to the library is linked on save and takes its target', function () {
     $legacy = gridIndicator($this->output, linked: false);
+
+    saveGrid($this->proposal, [gridCell($legacy, $this->rowA, '5')]);
+
+    $legacy->refresh();
+    expect($legacy->library_indicator_id)->not->toBeNull()
+        ->and($legacy->code)->toBe($legacy->libraryIndicator->code)
+        ->and(proposalTargets($this->proposal))->toBe(1);
+});
+
+test('an indicator not linked to the library reuses the entry with its name and measure', function () {
+    $entry = LibraryIndicator::factory()->create(['program_id' => $this->output->program_id, 'measure' => IndicatorMeasure::Numeric, 'name_ar' => 'Shared count']);
+    $legacy = gridIndicator($this->output, linked: false);
+    $legacy->forceFill(['name' => 'Shared count'])->save();
+
+    saveGrid($this->proposal, [gridCell($legacy, $this->rowA, '5')]);
+
+    expect($legacy->refresh()->library_indicator_id)->toBe($entry->id);
+});
+
+test('without indicators.create an unlinked indicator is not linked and takes no target', function () {
+    $legacy = gridIndicator($this->output, linked: false);
+    Role::findByName('MEAL')->revokePermissionTo('indicators.create');
+    app(PermissionRegistrar::class)->forgetCachedPermissions();
 
     expect(gridRefusal(fn () => saveGrid($this->proposal, [gridCell($legacy, $this->rowA, '5')])))
         ->toHaveKey('cells.0', [__('targets.cell_indicator_not_linked')]);
+    expect($legacy->refresh()->library_indicator_id)->toBeNull();
 });
 
 test('values are validated', function () {
