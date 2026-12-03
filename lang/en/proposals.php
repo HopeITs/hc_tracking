@@ -945,7 +945,7 @@ return [
         'centre_targets_title' => 'Centre targets',
         'centre_targets_saved' => 'Centre targets saved',
         'indicator_target_is' => 'indicator target :target :unit',
-        'centre_targets_no_projects' => 'Link a funded project first: each project’s centre gets its own target.',
+        'centre_targets_no_locations' => 'Add a location with its program to this proposal first: each location gets its own target.',
         'centre_targets_period' => 'Reported every',
         'not_committed' => 'Not committed',
         'centre_sum_percent' => 'Percent targets are set per centre; they are not added up.',

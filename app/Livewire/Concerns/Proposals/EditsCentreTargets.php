@@ -10,8 +10,8 @@ use App\Enums\Period;
 use App\Models\HrCenter;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\Result;
 use Flux\Flux;
 use Illuminate\Support\Facades\Gate;
@@ -20,15 +20,16 @@ use Livewire\Attributes\Computed;
 
 /**
  * The framework box's "Centre targets" dialog (proposal page redesign): one
- * number per funded project, shown by its centre, under one period for the
- * whole dialog. Saved through SaveProposalTargetsGrid, the one routine that
+ * number per location row of the proposal (Y-10, D-91), shown by its city,
+ * program and centres (or field work), under one period for the whole
+ * dialog. A row still waiting for its program takes no target and is left out. Saved through SaveProposalTargetsGrid, the one routine that
  * writes proposal targets, so its rules (targets.update / targets.delete,
  * percent 0–100, a period with every number, stale versions) all hold.
  * A cleared number removes that centre's target. Used by components/proposals/⚡logframe.
  *
  * @property-read Proposal $proposal  #[Computed] proposal()
  * @property-read array{id: int, name: string, unit: string|null, target: float|null, percent: bool, linked: bool}|null $centreTargetIndicator  #[Computed] centreTargetIndicator()
- * @property-read list<array{projectId: int, label: string}> $centreTargetRows  #[Computed] centreTargetRows()
+ * @property-read list<array{locationId: int, label: string}> $centreTargetRows  #[Computed] centreTargetRows()
  */
 trait EditsCentreTargets
 {
@@ -38,13 +39,13 @@ trait EditsCentreTargets
 
     public string $centreTargetsPeriod = '';
 
-    /** @var array<int|string, string> project id => number */
+    /** @var array<int|string, string> location row id => number */
     public array $centreTargets = [];
 
-    /** @var array<int|string, string> project id => saved version */
+    /** @var array<int|string, string> location row id => saved version */
     public array $centreTargetVersions = [];
 
-    /** @var array<int|string, string|null> project id => saved target population, kept as it is */
+    /** @var array<int|string, string|null> location row id => saved target population, kept as it is */
     public array $centreTargetPopulations = [];
 
     /** MEAL enters targets (D-23); a closed proposal is read-only. */
@@ -61,12 +62,13 @@ trait EditsCentreTargets
         $indicator = $this->frameworkIndicator($indicatorId);
 
         $saved = PlanIndicator::query()
-            ->select(['id', 'indicator_id', 'project_id', 'target', 'target_population', 'period', 'updated_at'])
+            ->select(['id', 'indicator_id', 'proposal_location_id', 'target', 'target_population', 'period', 'updated_at'])
             ->where('source_type', SaveProposalTargetsGrid::SourceType)
             ->where('source_id', $this->proposalId)
             ->where('indicator_id', $indicator->id)
+            ->whereNotNull('proposal_location_id')
             ->get()
-            ->keyBy('project_id');
+            ->keyBy('proposal_location_id');
 
         $this->resetValidation();
         $this->centreTargetsIndicatorId = $indicator->id;
@@ -75,12 +77,12 @@ trait EditsCentreTargets
         $this->centreTargetPopulations = [];
 
         foreach ($this->centreTargetRows as $row) {
-            $target = $saved->get($row['projectId']);
-            $this->centreTargets[$row['projectId']] = $target === null ? '' : self::plainNumber((float) $target->target);
+            $target = $saved->get($row['locationId']);
+            $this->centreTargets[$row['locationId']] = $target === null ? '' : self::plainNumber((float) $target->target);
 
             if ($target !== null) {
-                $this->centreTargetVersions[$row['projectId']] = SaveProposalTargetsGrid::versionOf($target);
-                $this->centreTargetPopulations[$row['projectId']] = $target->target_population === null ? null : (string) $target->target_population;
+                $this->centreTargetVersions[$row['locationId']] = SaveProposalTargetsGrid::versionOf($target);
+                $this->centreTargetPopulations[$row['locationId']] = $target->target_population === null ? null : (string) $target->target_population;
             }
         }
 
@@ -105,8 +107,8 @@ trait EditsCentreTargets
         $rowKeys = [];
 
         foreach ($this->centreTargetRows as $row) {
-            $value = trim((string) ($this->centreTargets[$row['projectId']] ?? ''));
-            $version = $this->centreTargetVersions[$row['projectId']] ?? null;
+            $value = trim((string) ($this->centreTargets[$row['locationId']] ?? ''));
+            $version = $this->centreTargetVersions[$row['locationId']] ?? null;
 
             if ($value === '' && $version === null) {
                 continue;
@@ -114,13 +116,13 @@ trait EditsCentreTargets
 
             $cells[] = [
                 'indicator_id' => $indicator->id,
-                'project_id' => $row['projectId'],
+                'location_id' => $row['locationId'],
                 'value' => $value === '' ? null : $value,
                 'period' => $value === '' ? null : $this->centreTargetsPeriod,
-                'target_population' => $this->centreTargetPopulations[$row['projectId']] ?? null,
+                'target_population' => $this->centreTargetPopulations[$row['locationId']] ?? null,
                 'version' => $version,
             ];
-            $rowKeys[] = $row['projectId'];
+            $rowKeys[] = $row['locationId'];
         }
 
         try {
@@ -165,23 +167,28 @@ trait EditsCentreTargets
     }
 
     /**
-     * One row per funded project, named by its centre (or the project when it has none).
+     * One row per location of the proposal that has its program, named
+     * "city · program — centres", "— Field work" or "— Center not set".
+     * A row with several centres takes one shared target (D-90).
      *
-     * @return list<array{projectId: int, label: string}>
+     * @return list<array{locationId: int, label: string}>
      */
     #[Computed]
     public function centreTargetRows(): array
     {
-        return $this->proposal->projects()
-            ->select(['projects.id', 'projects.name', 'projects.center_id'])
-            ->get()
-            ->map(fn (Project $project): array => [
-                'projectId' => (int) $project->id,
-                'label' => ($project->center_id !== null ? HrCenter::remembered((int) $project->center_id)?->name : null) ?? $project->name,
-            ])
-            ->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)
-            ->values()
-            ->all();
+        $rows = $this->proposal->locations()->whereNotNull('program_id')->with(['program', 'centers'])->orderBy('sort')->orderBy('id')->get();
+        $labels = ProposalLocation::placeLabels($rows);
+
+        return array_values($rows->map(function (ProposalLocation $row) use ($labels): array {
+            $centres = array_map(fn (int $id): string => HrCenter::remembered($id)?->name ?? '#'.$id, $row->centerIds());
+            $detail = match (true) {
+                $row->city_wide => __('targets.column_field_work'),
+                $centres === [] => __('targets.column_center_not_set'),
+                default => implode(', ', $centres),
+            };
+
+            return ['locationId' => (int) $row->id, 'label' => $labels[$row->id].' — '.$detail];
+        })->all());
     }
 
     /**

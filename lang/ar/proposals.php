@@ -945,7 +945,7 @@ return [
         'centre_targets_title' => 'أهداف المراكز',
         'centre_targets_saved' => 'حُفظت أهداف المراكز',
         'indicator_target_is' => 'هدف المؤشر :target :unit',
-        'centre_targets_no_projects' => 'اربط مشروعًا مموَّلًا أولًا: يأخذ مركز كل مشروع هدفه الخاص.',
+        'centre_targets_no_locations' => 'أضف أولًا موقعًا مع برنامجه إلى هذا المقترح: يأخذ كل موقع هدفه الخاص.',
         'centre_targets_period' => 'يُقدَّم التقرير كل',
         'not_committed' => 'غير ملتزَم به',
         'centre_sum_percent' => 'الأهداف بالنسبة المئوية تُحدَّد لكل مركز ولا تُجمع.',

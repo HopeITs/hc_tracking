@@ -83,7 +83,7 @@
     confirm-test="confirm-delete-result"
 />
 
-{{-- Centre targets (EditsCentreTargets): one number per funded project's centre, one period for all. --}}
+{{-- Centre targets (EditsCentreTargets): one number per location row, one period for all. --}}
 <x-ui.modal wire:model="showCentreTargetsModal" size="md" submit="saveCentreTargets" close="closeCentreTargets" :title="__('proposals.framework.centre_targets_title')">
     @if ($showCentreTargetsModal && ($targetIndicator = $this->centreTargetIndicator) !== null)
         @php
@@ -106,7 +106,7 @@
             @if (! $targetIndicator['linked'])
                 <p class="text-sm text-status-critical-text" data-test="centre-targets-not-linked">{{ __('targets.cell_indicator_not_linked') }}</p>
             @elseif ($targetRows === [])
-                <p class="text-sm" data-test="centre-targets-none">{{ __('proposals.framework.centre_targets_no_projects') }}</p>
+                <p class="text-sm" data-test="centre-targets-none">{{ __('proposals.framework.centre_targets_no_locations') }}</p>
             @else
                 <x-ui.form-select wire:model="centreTargetsPeriod" :label="__('proposals.framework.centre_targets_period')" required data-test="centre-targets-period">
                     @foreach (\App\Enums\Period::cases() as $period)
@@ -116,7 +116,7 @@
 
                 <div class="grid gap-3 sm:grid-cols-2">
                     @foreach ($targetRows as $row)
-                        <x-ui.form-input type="number" min="0" step="any" wire:model="centreTargets.{{ $row['projectId'] }}" :label="$row['label']" :placeholder="__('proposals.framework.not_committed')" data-centre-target data-test="centre-target-{{ $row['projectId'] }}" wire:key="centre-target-{{ $row['projectId'] }}" />
+                        <x-ui.form-input type="number" min="0" step="any" wire:model="centreTargets.{{ $row['locationId'] }}" :label="$row['label']" :placeholder="__('proposals.framework.not_committed')" data-centre-target data-test="centre-target-{{ $row['locationId'] }}" wire:key="centre-target-{{ $row['locationId'] }}" />
                     @endforeach
                 </div>
 
