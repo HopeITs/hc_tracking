@@ -48,3 +48,27 @@
     @endforelse
     <flux:error name="selectedPlacementTargets" />
 </fieldset>
+
+@php
+    $missing = $this->missingTargets;
+@endphp
+
+@if ($missing['noTargets'] || $missing['unlinked'] !== [] || $missing['otherPlace'] > 0 || $missing['noPlace'] > 0)
+    <div class="flex flex-col gap-1 rounded-lg border border-secondary-soft px-3 py-3 dark:border-line" data-test="wizard-missing">
+        <p class="text-sm font-bold">{{ __('report_template_wizard.indicators.missing_heading') }}</p>
+        <ul class="flex list-disc flex-col gap-1 ps-5 text-sm text-secondary-medium dark:text-ink-muted">
+            @if ($missing['noTargets'])
+                <li data-test="missing-no-targets">{{ __('report_template_wizard.indicators.missing_no_targets') }}</li>
+            @endif
+            @foreach ($missing['unlinked'] as $name)
+                <li data-test="missing-unlinked" dir="auto">{{ __('report_template_wizard.indicators.missing_unlinked', ['name' => $name]) }}</li>
+            @endforeach
+            @if ($missing['otherPlace'] > 0)
+                <li data-test="missing-other-place">{{ trans_choice('report_template_wizard.indicators.missing_other_place', $missing['otherPlace']) }}</li>
+            @endif
+            @if ($missing['noPlace'] > 0)
+                <li data-test="missing-no-place">{{ trans_choice('report_template_wizard.indicators.missing_no_place', $missing['noPlace']) }}</li>
+            @endif
+        </ul>
+    </div>
+@endif

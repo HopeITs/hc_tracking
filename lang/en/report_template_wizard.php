@@ -46,6 +46,11 @@ return [
         'start_from_none' => 'No program template',
         'start_from_none_body' => 'Every active question of the bank, and every indicator of this proposal ticked.',
         'program_template_invalid' => 'Choose a program template of this program.',
+        'missing_heading' => 'Why some indicators are not listed',
+        'missing_no_targets' => 'This proposal has no indicator targets yet. Add them on the proposal first.',
+        'missing_unlinked' => '“:name” is not linked to the indicator library, so it cannot be reported. Link it first.',
+        'missing_other_place' => '{1} One indicator of this proposal reports at another place.|[2,*] :count indicators of this proposal report at other places.',
+        'missing_no_place' => '{1} One indicator is on a location with no center or field work yet. Set it on the proposal.|[2,*] :count indicators are on a location with no center or field work yet. Set it on the proposal.',
     ],
     'save' => [
         'new' => 'Create the report template',

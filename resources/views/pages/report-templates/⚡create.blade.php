@@ -210,6 +210,50 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
     }
 
     /**
+     * Why the proposal's other targets are not listed at the place: none at
+     * all, not linked to the library (named), at another place or shared,
+     * or on a row with no center or field work yet (counted).
+     *
+     * @return array{noTargets: bool, unlinked: list<string>, otherPlace: int, noPlace: int}
+     */
+    #[Computed]
+    public function missingTargets(): array
+    {
+        $reasons = ['noTargets' => false, 'unlinked' => [], 'otherPlace' => 0, 'noPlace' => 0];
+
+        if ($this->proposal === null || $this->placeEntry === null || ! $this->placeEntry['selectable']) {
+            return $reasons;
+        }
+
+        $planned = app(ReportTemplatePrefiller::class)->plannedLines($this->proposal, $this->placeEntry['place']);
+        $all = PlanIndicator::query()->where('source_type', 'proposal')->where('source_id', $this->proposal->id)
+            ->with('indicator')->orderBy('id')->get();
+        $reasons['noTargets'] = $all->isEmpty();
+
+        foreach ($all as $target) {
+            if (array_key_exists($target->id, $planned['lines'])) {
+                continue;
+            }
+
+            if (in_array($target->id, $planned['unlinked'], true)) {
+                $reasons['unlinked'][] = (string) $target->indicator->name;
+
+                continue;
+            }
+
+            $place = $target->place();
+
+            if (! $target->all_centers && ($place === null || $place->isUnset())) {
+                $reasons['noPlace']++;
+            } else {
+                $reasons['otherPlace']++;
+            }
+        }
+
+        return $reasons;
+    }
+
+    /**
      * The program templates of the place's program, first by id first.
      *
      * @return \Illuminate\Database\Eloquent\Collection<int, ProgramTemplate>
@@ -373,7 +417,7 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
 
     private function forget(): void
     {
-        unset($this->proposalOptions, $this->proposal, $this->places, $this->placeEntry, $this->joinableTemplates, $this->isJoining, $this->targets, $this->programTemplates);
+        unset($this->proposalOptions, $this->proposal, $this->places, $this->placeEntry, $this->joinableTemplates, $this->isJoining, $this->targets, $this->missingTargets, $this->programTemplates);
     }
 };
 ?>

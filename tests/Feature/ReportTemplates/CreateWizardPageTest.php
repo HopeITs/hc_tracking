@@ -3,6 +3,7 @@
 use App\Actions\ReportTemplates\CreateReportTemplateForProposal;
 use App\Models\LibraryIndicator;
 use App\Models\NarrativeQuestion;
+use App\Models\PlanIndicator;
 use App\Models\ProgramTemplate;
 use App\Models\Proposal;
 use App\Models\ReportTemplate;
@@ -126,6 +127,61 @@ test('changing Start from re-ticks the indicators, and no program template ticks
     expect($template->program_template_id)->toBeNull()
         ->and($template->lines()->count())->toBe(2)
         ->and($template->questions()->count())->toBe(NarrativeQuestion::query()->active()->count());
+});
+
+test('a target with no project still shows and saves in step 4, since projects are gone', function () {
+    ['fixture' => $fixture, 'placeKey' => $placeKey, 'extraTargetId' => $extraTargetId] = wizardFixture();
+    PlanIndicator::query()->where('source_type', 'proposal')->where('source_id', $fixture['proposals'][0]->id)->update(['project_id' => null]);
+
+    Livewire::actingAs(mealManager())
+        ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
+        ->test('pages::report-templates.create')
+        ->call('chooseWay')->set('programTemplateId', '')
+        ->assertDontSee(__('report_template_wizard.indicators.none'))
+        ->assertSeeHtml('wizard-target-'.$extraTargetId)
+        ->call('save')->assertHasNoErrors();
+
+    expect(ReportTemplate::query()->sole()->lines()->count())->toBe(2);
+});
+
+test('step 4 says why an indicator of the proposal is not listed', function (string $reason) {
+    ['fixture' => $fixture, 'placeKey' => $placeKey, 'extraTargetId' => $extraTargetId] = wizardFixture();
+    $target = PlanIndicator::query()->with('indicator')->findOrFail($extraTargetId);
+
+    match ($reason) {
+        'unlinked' => $target->indicator->forceFill(['library_indicator_id' => null])->save(),
+        'other-place' => $target->forceFill(['center_id' => null, 'city_wide' => true])->save(),
+        'no-place' => $target->forceFill(['center_id' => null, 'city_wide' => false])->save(),
+    };
+
+    $page = Livewire::actingAs(mealManager())
+        ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
+        ->test('pages::report-templates.create')
+        ->call('chooseWay')
+        ->assertDontSeeHtml('wizard-target-'.$extraTargetId)
+        ->assertSeeHtml('data-test="missing-'.$reason.'"');
+
+    if ($reason === 'unlinked') {
+        $page->assertSee($target->indicator->name);
+    }
+})->with(['unlinked', 'other-place', 'no-place']);
+
+test('step 4 says the proposal has no targets yet, and shows no reasons when every indicator is listed', function () {
+    ['fixture' => $fixture, 'placeKey' => $placeKey] = wizardFixture();
+
+    Livewire::actingAs(mealManager())
+        ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
+        ->test('pages::report-templates.create')
+        ->call('chooseWay')
+        ->assertDontSeeHtml('data-test="wizard-missing"');
+
+    PlanIndicator::query()->where('source_type', 'proposal')->where('source_id', $fixture['proposals'][0]->id)->delete();
+
+    Livewire::actingAs(mealManager())
+        ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
+        ->test('pages::report-templates.create')
+        ->call('chooseWay')
+        ->assertSeeHtml('data-test="missing-no-targets"');
 });
 
 test('unticking every indicator shows an error and writes nothing', function () {

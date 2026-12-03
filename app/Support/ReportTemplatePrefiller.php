@@ -352,7 +352,6 @@ final class ReportTemplatePrefiller
 
         $proposalTargets = PlanIndicator::query()
             ->with('indicator.libraryIndicator')
-            ->whereNotNull('project_id')
             ->where('source_type', 'proposal')
             ->where('source_id', $proposal->id)
             ->orderBy('id')
