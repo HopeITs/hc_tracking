@@ -1,6 +1,4 @@
 {{-- Step 3: a free place starts a new report; an occupied one joins a report or makes a separate one. --}}
-<p class="type-meta text-secondary-medium dark:text-ink-muted" dir="auto">{{ $this->placeEntry['label'] ?? '' }}</p>
-
 @if (($this->placeEntry['state'] ?? '') === 'free')
     <div class="rounded-lg border border-primary bg-secondary-soft/40 px-3 py-3 dark:border-brand" data-test="way-new">
         <p class="font-semibold">{{ __('report_template_wizard.way.new_title') }}</p>

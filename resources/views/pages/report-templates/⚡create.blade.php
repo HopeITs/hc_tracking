@@ -79,7 +79,7 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
             $this->proposalId = '';
             $this->placeKey = '';
         } elseif ($this->placeEntry === null || ! $this->placeEntry['selectable']) {
-            $this->placeKey = '';
+            $this->placeKey = $this->onlyPlaceKey();
             $this->step = 2;
         } elseif ($this->placeIsFree) {
             $this->way = 'new';
@@ -330,8 +330,16 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
             return;
         }
 
-        $this->placeKey = '';
+        $this->placeKey = $this->onlyPlaceKey();
         $this->step = 2;
+    }
+
+    /** The key of the proposal's place when it is the only one that can be chosen, so step 2 opens with it ticked. */
+    private function onlyPlaceKey(): string
+    {
+        $selectable = collect($this->places)->where('selectable', true);
+
+        return $selectable->count() === 1 ? $selectable->first()['key'] : '';
     }
 
     /** Step 2 to 3: the place must be one of the proposal's that can be chosen. */
@@ -408,6 +416,20 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
         $this->forget();
         $this->selectedPlacementTargets = $this->defaultTargets();
         $this->selectedIndicators = $this->defaultIndicators();
+    }
+
+    /** Step 4 "Tick all": every indicator listed, the shared ones included. */
+    public function tickAllIndicators(): void
+    {
+        $this->selectedPlacementTargets = array_column($this->targets, 'id');
+        $this->selectedIndicators = array_column($this->newIndicators, 'id');
+    }
+
+    /** Step 4 "None": only the shared indicators stay, since a joined report always adds them. */
+    public function tickNoIndicators(): void
+    {
+        $this->selectedPlacementTargets = array_column(array_filter($this->targets, fn (array $target): bool => $target['shared']), 'id');
+        $this->selectedIndicators = [];
     }
 
     /** Back to an earlier step; never forward, the steps validate on the way. A free place skips step 3 going back too. */
@@ -583,7 +605,7 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
 
     @include('pages.report-templates._create-stepper')
 
-    <x-ui.panel :title="__('report_template_wizard.'.$steps[$step - 1].'.heading')" data-test="wizard-step-{{ $step }}">
+    <x-ui.panel :clip="false" :title="__('report_template_wizard.'.$steps[$step - 1].'.heading')" data-test="wizard-step-{{ $step }}">
         <div class="flex flex-col gap-4 p-4">
             @if ($step === 1)
                 @include('pages.report-templates._create-step-proposal')
@@ -598,7 +620,7 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
             <flux:error name="placement" />
         </div>
 
-        <x-slot:footer>
+        <div class="sticky bottom-0 z-10 rounded-b-panel border-t border-panel-border bg-white/95 backdrop-blur dark:bg-surface-1/95" data-test="wizard-actions">
             <div class="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                 @if ($step > 1)
                     <x-ui.button wire:click="goToStep({{ $step - 1 }})" data-test="wizard-back">{{ __('report_template_wizard.previous') }}</x-ui.button>
@@ -616,6 +638,6 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
                     <x-ui.button tone="primary" wire:click="save" wire:loading.attr="disabled" data-test="wizard-save">{{ __('report_template_wizard.save.'.$saveKey) }}</x-ui.button>
                 @endif
             </div>
-        </x-slot:footer>
+        </div>
     </x-ui.panel>
 </div>

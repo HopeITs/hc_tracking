@@ -33,8 +33,31 @@
     $targetInput = 'w-24 rounded-lg border border-secondary-light bg-white px-2 py-1.5 text-end tabular-nums text-secondary-dark focus:border-primary focus:ring-primary dark:border-line-strong dark:bg-surface-2 dark:text-ink';
 @endphp
 
+@php
+    $indicatorTotal = count($this->targets) + count($this->newIndicators);
+@endphp
+
 <fieldset class="flex flex-col gap-2" data-test="wizard-indicators">
-    <legend class="text-sm font-bold">{{ __('report_template_wizard.indicators.heading') }}</legend>
+    <legend class="sr-only">{{ __('report_template_wizard.indicators.heading') }}</legend>
+    @if ($indicatorTotal > 0)
+        {{-- The count follows the ticks in the browser ($wire), with no round trip per tick. --}}
+        <div class="flex flex-wrap items-center justify-between gap-2 border-b border-panel-border pb-2">
+            <p class="text-sm font-bold text-secondary-dark dark:text-ink">
+                {{ __('report_template_wizard.steps.indicators') }}
+                <span
+                    class="ms-1 text-xs font-semibold tabular-nums text-secondary-medium dark:text-ink-muted"
+                    x-data
+                    x-text="@js(__('report_template_wizard.indicators.ticked', ['count' => '__C__', 'total' => $indicatorTotal])).replace('__C__', $wire.selectedPlacementTargets.length + $wire.selectedIndicators.length)"
+                    data-test="wizard-ticked-count"
+                >{{ __('report_template_wizard.indicators.ticked', ['count' => count($selectedPlacementTargets) + count($selectedIndicators), 'total' => $indicatorTotal]) }}</span>
+            </p>
+            <p class="flex items-center gap-2 text-xs font-semibold">
+                <button type="button" wire:click="tickAllIndicators" class="text-primary hover:underline dark:text-brand-text" data-test="wizard-tick-all">{{ __('report_template_wizard.indicators.tick_all') }}</button>
+                <span class="text-secondary-light dark:text-line-strong" aria-hidden="true">·</span>
+                <button type="button" wire:click="tickNoIndicators" class="text-primary hover:underline dark:text-brand-text" data-test="wizard-tick-none">{{ __('report_template_wizard.indicators.tick_none') }}</button>
+            </p>
+        </div>
+    @endif
     <p class="type-meta text-secondary-medium dark:text-ink-muted">{{ $this->isJoining ? __('report_template_wizard.indicators.help_join') : __('report_template_wizard.indicators.help') }}</p>
 
     @foreach ($this->targets as $target)

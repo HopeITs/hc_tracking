@@ -26,6 +26,9 @@ return [
         'join' => 'Join: :names',
     ],
     'proposal' => [
+        'search' => 'Search by name or number',
+        'count' => ':shown of :total',
+        'no_match' => 'No proposal matches this search.',
         'heading' => 'Which proposal is it for?',
         'help' => 'Only proposals the donor approved can report.',
         'empty' => 'No donor-approved proposal has a place to report at yet.',
@@ -49,6 +52,9 @@ return [
         'invalid' => 'Choose how this proposal reports.',
     ],
     'indicators' => [
+        'ticked' => ':count of :total ticked',
+        'tick_all' => 'Tick all',
+        'tick_none' => 'None',
         'heading' => 'Which indicators does it report?',
         'help' => 'Tick the indicators of this proposal that the report includes. You can change them after.',
         'help_join' => 'Indicators the report already has are always added, and the proposal’s target counts in full.',
