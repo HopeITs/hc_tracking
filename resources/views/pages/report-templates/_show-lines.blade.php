@@ -92,9 +92,18 @@
                                                     <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-secondary-soft px-2 py-0.5 font-semibold text-secondary-dark dark:bg-surface-2 dark:text-ink" title="{{ __('report_templates.tab.col_window') }}">
                                                         <flux:icon name="calendar" variant="micro" class="size-3 shrink-0" aria-hidden="true" /><span class="sr-only">{{ __('report_templates.tab.col_window') }}:</span>{{ $line['window'] }}
                                                     </span>
+                                                    @if ($line['denominatorBasis'] === \App\Enums\DenominatorBasis::Fixed && $line['fixedDenominator'] !== null)
+                                                        <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-secondary-soft px-2 py-0.5 font-semibold text-secondary-dark dark:bg-surface-2 dark:text-ink" title="{{ __('report_templates.tab.denominator') }}" data-template-denominator="{{ $line['id'] }}">
+                                                            <flux:icon name="divide" variant="micro" class="size-3 shrink-0" aria-hidden="true" /><span class="sr-only">{{ __('report_templates.tab.denominator') }}:</span>{{ __('report_templates.tab.denominator_fixed', ['count' => \Illuminate\Support\Number::format($line['fixedDenominator'])]) }}
+                                                        </span>
+                                                    @elseif ($line['denominatorBasis'] === \App\Enums\DenominatorBasis::Entered)
+                                                        <span class="inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 font-semibold text-secondary-dark dark:bg-surface-2 dark:text-ink" title="{{ __('report_templates.tab.denominator') }}" data-template-denominator="{{ $line['id'] }}">
+                                                            <flux:icon name="divide" variant="micro" class="size-3 shrink-0" aria-hidden="true" /><span class="sr-only">{{ __('report_templates.tab.denominator') }}:</span><span dir="auto">{{ $line['denominatorLabel'] !== null && $line['denominatorLabel'] !== '' ? __('report_templates.tab.denominator_entered_named', ['label' => $line['denominatorLabel']]) : __('report_templates.tab.denominator_entered') }}</span>
+                                                        </span>
+                                                    @endif
                                                 </div>
 
-                                                @if ($line['unlinked'] || $line['needsMonths'] || $line['missingFixedDenominator'])
+                                                @if ($line['unlinked'] || $line['needsMonths'] || $line['missingFixedDenominator'] || $line['missingDenominatorBasis'])
                                                     <span class="flex flex-wrap gap-1">
                                                         @if ($line['unlinked'])
                                                             <span class="inline-flex items-center gap-1 rounded-full border border-status-critical px-2 py-0.5 text-[11px] font-bold text-status-critical" data-template-flag="unlinked-{{ $line['id'] }}">
@@ -112,6 +121,12 @@
                                                             <span class="inline-flex items-center gap-1 rounded-full border border-status-critical px-2 py-0.5 text-[11px] font-bold text-status-critical" data-template-flag="denominator-{{ $line['id'] }}">
                                                                 <flux:icon name="exclamation-circle" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
                                                                 {{ __('report_templates.missing_fixed_denominator') }}
+                                                            </span>
+                                                        @endif
+                                                        @if ($line['missingDenominatorBasis'])
+                                                            <span class="inline-flex items-center gap-1 rounded-full border border-status-critical px-2 py-0.5 text-[11px] font-bold text-status-critical" data-template-flag="denominator-basis-{{ $line['id'] }}">
+                                                                <flux:icon name="exclamation-circle" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
+                                                                {{ __('report_templates.missing_denominator_basis') }}
                                                             </span>
                                                         @endif
                                                     </span>
@@ -288,6 +303,22 @@
             @endif
         </section>
 </details>
+
+@if ($canManageTemplate && $templateItems['template']['pendingCount'] > 0 && $this->templateConfirmBlockers !== [])
+    {{-- Why a confirmation would be refused, before anyone clicks (ConfirmReportTemplate::blockingPlaces). --}}
+    <div class="flex flex-col gap-1.5 rounded-xl border border-status-critical px-4 py-3 text-sm text-status-critical" role="status" data-test="template-confirm-blockers">
+        <p class="font-bold">{{ __('report_templates.confirm_blocked.heading') }}</p>
+        @foreach ($this->templateConfirmBlockers as $blocker)
+            <p class="flex flex-wrap items-start gap-x-2 gap-y-1">
+                <flux:icon.exclamation-triangle variant="micro" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+                <span class="min-w-0 flex-1" dir="auto">{{ $blocker['reason'] }}</span>
+                @can('view', $blocker['proposal'])
+                    <a href="{{ route('proposals.show', $blocker['proposal']) }}" wire:navigate class="font-semibold underline underline-offset-4">{{ __('report_templates.confirm_blocked.open_proposal') }}</a>
+                @endcan
+            </p>
+        @endforeach
+    </div>
+@endif
 
 @if ($canManageTemplate && $templateItems['template']['pendingCount'] > 0)
     <div class="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-panel-border bg-white px-4 py-3 shadow-card dark:bg-surface-1 dark:shadow-raised" data-test="template-confirm-bar">

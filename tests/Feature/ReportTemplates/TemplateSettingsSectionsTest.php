@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\ExtraFieldType;
+use App\Enums\NarrativeQuestionFrequency;
 use App\Models\Activity;
 use App\Models\EvidenceType;
 use App\Models\Indicator;
@@ -258,6 +260,21 @@ test('saving a field without changing anything tells nobody', function () {
     expect(tssChanged())->toBe(0);
 });
 
+test('every hidden radio of the field form sits inside its relative pill, so a press never scrolls the page away', function () {
+    $html = tssPage(mealManager(), tssTemplate())
+        ->call('editTemplateSection', 'fields')
+        ->html();
+
+    $dom = new DOMDocument;
+    @$dom->loadHTML('<?xml encoding="utf-8"?>'.$html);
+    $hiddenRadios = (new DOMXPath($dom))->query('//form[@data-test="template-field-form"]//input[@type="radio" and contains(concat(" ", normalize-space(@class), " "), " sr-only ")]');
+    $pillClasses = collect(iterator_to_array($hiddenRadios))
+        ->map(fn (DOMElement $radio): array => $radio->parentNode instanceof DOMElement && $radio->parentNode->tagName === 'label' ? explode(' ', $radio->parentNode->getAttribute('class')) : []);
+
+    expect($pillClasses)->toHaveCount(count(ExtraFieldType::cases()) + count(NarrativeQuestionFrequency::cases()))
+        ->and($pillClasses->every(fn (array $classes): bool => in_array('relative', $classes, true)))->toBeTrue();
+});
+
 test('a choice field needs two choices and a bad field saves nothing', function () {
     $template = tssTemplate(confirmed: true);
 
@@ -493,4 +510,24 @@ test('an optional kind is offered but never owed by the report', function () {
 
     expect($status['asked']->modelKeys())->toBe([$sheet->id, $photos->id])
         ->and($status['missing']->modelKeys())->toBe([$sheet->id]);
+});
+
+test('a percentage line shows its denominator on its card, and an alert when it has none', function () {
+    $template = tssTemplate();
+    $percentageLine = fn (?string $basis, ?int $fixedDenominator, ?string $denominatorLabel = null): ReportTemplateLine => Activity::withoutRecording(function () use ($template, $basis, $fixedDenominator, $denominatorLabel): ReportTemplateLine {
+        $library = LibraryIndicator::factory()->create(['measure' => 'percentage', 'denominator_basis' => $basis, 'denominator_label' => $denominatorLabel]);
+        $target = PlanIndicator::factory()->create(['indicator_id' => Indicator::factory()->create(['library_indicator_id' => $library->id])->id]);
+
+        return ReportTemplateLine::factory()->create(['report_template_id' => $template->id, 'plan_indicator_id' => $target->id, 'fixed_denominator' => $fixedDenominator]);
+    });
+    $fixed = $percentageLine('fixed', 120);
+    $percentageLine('entered', null, 'Trained people');
+    $noBasis = $percentageLine(null, null);
+
+    tssPage(mealManager(), $template)
+        ->assertSeeHtml('data-template-denominator="'.$fixed->id.'"')
+        ->assertSee(__('report_templates.tab.denominator_fixed', ['count' => '120']))
+        ->assertSee(__('report_templates.tab.denominator_entered_named', ['label' => 'Trained people']))
+        ->assertSeeHtml('data-template-flag="denominator-basis-'.$noBasis->id.'"')
+        ->assertDontSeeHtml('data-template-flag="denominator-basis-'.$fixed->id.'"');
 });

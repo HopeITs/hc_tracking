@@ -8,7 +8,6 @@ use App\Livewire\Concerns\Results\ManagesProgramRisks;
 use App\Livewire\Concerns\Results\ManagesResultForm;
 use App\Models\Indicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Result;
 use App\Support\MonthlyReportLineBuilder;
@@ -139,10 +138,12 @@ new #[Layout('layouts::desk'), Title('titles.results_framework')] class extends 
 
     /**
      * Proposals that own a framework, narrowed by the same program filter and
-     * by the search on their title; each is a small card linking to its
-     * logframe. A proposal funding a project the user may open links to that
-     * project's Story block (its Logical Framework tab); otherwise to the
-     * proposal page's tab. A proposal the user can reach neither way is left out.
+     * by the search on their title; each is a small card that opens the
+     * proposal page on its logframe (user, 2026-12-04: never the project).
+     * Only proposals the user may open are listed (ProposalPolicy::view:
+     * proposals.view, its reviewer or a project owner): the old project
+     * fallback never showed the logframe to someone who cannot view the
+     * proposal, so it led nowhere.
      *
      * @return Collection<int, array{id: int, name: string, href: string}>
      */
@@ -151,12 +152,6 @@ new #[Layout('layouts::desk'), Title('titles.results_framework')] class extends 
     {
         $user = auth()->user();
         $mayViewProposals = $user->can('proposals.view');
-        $mayViewProjects = $user->can('projects.view');
-
-        if (! $mayViewProposals && ! $mayViewProjects) {
-            return collect();
-        }
-
         $search = trim($this->search);
 
         return Proposal::query()
@@ -165,23 +160,15 @@ new #[Layout('layouts::desk'), Title('titles.results_framework')] class extends 
                 ->when($this->program === 'none', fn (Builder $query): Builder => $query->whereNull('program_id'))
                 ->when($this->program !== '' && $this->program !== 'none', fn (Builder $query): Builder => $query->where('program_id', (int) $this->program)))
             ->when($search !== '', fn (Builder $query): Builder => $query->where('name', 'like', '%'.addcslashes($search, '%_\\').'%'))
-            ->when($mayViewProjects, fn (Builder $query): Builder => $query->with(['projects' => fn ($projects) => $projects->select(['projects.id', 'projects.slug', 'projects.program_id'])->orderBy('projects.id')]))
+            ->when(! $mayViewProposals, fn (Builder $query): Builder => $query->with('reviewers:id,proposal_id,employee_id'))
             ->orderBy('name')
             ->get()
-            ->map(function (Proposal $proposal) use ($user, $mayViewProposals, $mayViewProjects): ?array {
-                $project = $mayViewProjects ? $proposal->projects->first(fn (Project $project): bool => $user->can('view', $project)) : null;
-
-                // A proposal opens on its own page (user decision 2026-11-19); the
-                // project's Story is the fallback for someone who may not view proposals.
-                $href = match (true) {
-                    $mayViewProposals => route('proposals.show', ['proposal' => $proposal, 'ptab' => 'logframe']),
-                    $project !== null => route('projects.show', ['project' => $project, 'proposal' => $proposal->id, 'ptab' => 'logframe']).'#proposal',
-                    default => null,
-                };
-
-                return $href === null ? null : ['id' => $proposal->id, 'name' => $proposal->name, 'href' => $href];
-            })
-            ->filter()
+            ->filter(fn (Proposal $proposal): bool => $mayViewProposals || $user->can('view', $proposal))
+            ->map(fn (Proposal $proposal): array => [
+                'id' => $proposal->id,
+                'name' => $proposal->name,
+                'href' => route('proposals.show', ['proposal' => $proposal, 'ptab' => 'logframe']),
+            ])
             ->values();
     }
 };

@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\Concerns\AnnualPlans\AssignsPlanOfficers;
 use App\Livewire\Concerns\AnnualPlans\EditsActivityPlan;
 use App\Models\ActivityPlan;
 use Illuminate\Support\Facades\Gate;
@@ -13,6 +14,7 @@ use Livewire\Component;
  * of its own (records are pages, 2026-11-04).
  */
 new #[Layout('layouts::desk'), Title('titles.annual_plan')] class extends Component {
+    use AssignsPlanOfficers;
     use EditsActivityPlan;
 
     public function mount(ActivityPlan $activityPlan): void

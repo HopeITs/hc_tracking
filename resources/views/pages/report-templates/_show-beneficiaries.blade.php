@@ -29,7 +29,7 @@
     $state = fn (bool $on): string => $on
         ? 'rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-white'
         : 'rounded-full border border-secondary-light px-2 py-0.5 text-[11px] font-semibold text-secondary-medium dark:border-line-strong dark:text-ink-muted';
-    $groupPill = 'cursor-pointer select-none rounded-full border px-3 py-1.5 text-sm font-semibold tabular-nums transition border-secondary-light text-secondary-dark has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-white dark:border-line-strong dark:text-ink';
+    $groupPill = 'relative cursor-pointer select-none rounded-full border px-3 py-1.5 text-sm font-semibold tabular-nums transition border-secondary-light text-secondary-dark has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-white dark:border-line-strong dark:text-ink';
     $groupChip = 'inline-flex items-center gap-1 rounded-full bg-secondary-soft px-3 py-1 text-sm font-semibold tabular-nums text-secondary-dark dark:bg-surface-2 dark:text-ink';
 @endphp
 

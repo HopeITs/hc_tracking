@@ -962,3 +962,37 @@ test('a Team Member sees no matrix link, who cannot open the matrix, while MEAL 
     Livewire::actingAs(mealManager())->test('pages::monthly-reports.index')
         ->assertSeeHtml('data-matrix-link');
 });
+
+test('Record report on the Reports page picks a program, a month and a template, then opens that month to fill', function () {
+    $this->travelTo('2026-11-20 10:00:00');
+    $november = mrpMonth(mrpProject($this->aleppo), '2026-11-01');
+    $template = $november->template;
+
+    $picker = Livewire::actingAs($this->owner)->test('pages::reports.index')
+        ->call('openFillModal')
+        ->assertSet('showFillModal', true)
+        ->assertSet('fillProgram', (string) $template->program_id)
+        ->assertSet('fillMonth', '2026-11')
+        ->assertSet('fillTemplate', (string) $template->id)
+        ->assertSeeHtml('data-test="fill-report-form"')
+        ->assertDontSeeHtml('<option value="2026-12"');
+
+    $picker->set('fillMonth', '2026-01')
+        ->call('openReportToFill')
+        ->assertHasErrors('fillMonth');
+
+    $picker->set('fillMonth', '2026-10')
+        ->call('openReportToFill')
+        ->assertHasNoErrors();
+
+    $october = $template->monthlyReports()->whereDate('period', '2026-10-01')->firstOrFail();
+    $picker->assertRedirect(route('monthly-reports.show', $october));
+});
+
+test('Record report tells a user who fills no monthly report where reports come from', function () {
+    Livewire::actingAs(userWithRole('Public Relations', insertHrEmployee(firstNameEn: 'Nour', lastNameEn: 'Nobody')))
+        ->test('pages::reports.index')
+        ->call('openFillModal')
+        ->assertSeeHtml('data-test="fill-report-none"')
+        ->assertDontSeeHtml('data-test="fill-report-open"');
+});

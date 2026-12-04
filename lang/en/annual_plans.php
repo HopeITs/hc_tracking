@@ -189,6 +189,8 @@ return [
         'follow_up_placeholder' => 'Task, e.g. run the post test',
         'follow_ups_help' => "For example: \"When Basic sessions finish, run the post test.\" Each governorate's MEAL officer gets their own task when the activity reaches that point there, due in 2 weeks.",
         'follow_ups_title' => 'Follow-up tasks (optional)',
+        'officers_title' => 'Who gets the tasks: the MEAL officer of each governorate',
+        'officer_missing' => 'No MEAL officer: its tasks go to no one',
         'from_to' => 'From which week to which week?',
         'guide_title' => 'How this works for you',
         'guide' => [

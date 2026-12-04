@@ -7,6 +7,7 @@ namespace App\Support;
 use App\Actions\ReportTemplates\ConfirmReportTemplate;
 use App\Enums\DenominatorBasis;
 use App\Enums\IndicatorCollector;
+use App\Enums\IndicatorMeasure;
 use App\Enums\LineSchedule;
 use App\Enums\NarrativeQuestionFrequency;
 use App\Enums\ProposalStatus;
@@ -45,7 +46,7 @@ final class ReportTemplateReader
     /**
      * @return array{
      *     template: array{id: int, status: ReportTemplateStatus, pendingCount: int, confirmableCount: int, lineCount: int, proposals: list<array{id: int, name: string, number: string|null}>},
-     *     groups: list<array{key: string, title: string, code: string|null, lines: list<array{id: int, name: string, code: string|null, target: string|null, status: ReportTemplateLineStatus, schedule: LineSchedule, scheduleLabel: string, scheduleMonths: list<int>, onceAfterMonths: int|null, enteredBy: IndicatorCollector, window: string, fixedDenominator: int|null, updatedAt: string, unlinked: bool, needsMonths: bool, missingFixedDenominator: bool, confirmable: bool}>, unlinkedTargets: list<array{id: int, name: string, code: string|null, target: string|null}>}>,
+     *     groups: list<array{key: string, title: string, code: string|null, lines: list<array{id: int, name: string, code: string|null, target: string|null, status: ReportTemplateLineStatus, schedule: LineSchedule, scheduleLabel: string, scheduleMonths: list<int>, onceAfterMonths: int|null, enteredBy: IndicatorCollector, window: string, fixedDenominator: int|null, denominatorBasis: DenominatorBasis|null, denominatorLabel: string|null, updatedAt: string, unlinked: bool, needsMonths: bool, missingFixedDenominator: bool, missingDenominatorBasis: bool, confirmable: bool}>, unlinkedTargets: list<array{id: int, name: string, code: string|null, target: string|null}>}>,
      *     questions: list<array{id: int, text: string, textAr: string, textEn: string|null, frequency: NarrativeQuestionFrequency, isActive: bool, fromBank: bool, hasAnswers: bool, position: int, updatedAt: string}>
      * }|null
      */
@@ -58,7 +59,7 @@ final class ReportTemplateReader
                 'lines' => fn ($query) => $query->orderBy('id'),
                 'lines.planIndicator:id,source_type,source_id,indicator_id,target',
                 'lines.planIndicator.indicator:id,name,code,library_indicator_id',
-                'lines.planIndicator.indicator.libraryIndicator:id,code,name_ar,name_en,frequency,denominator_basis',
+                'lines.planIndicator.indicator.libraryIndicator:id,code,name_ar,name_en,frequency,measure,denominator_basis,denominator_label',
                 'questions' => fn ($query) => $query->ordered()->select('report_template_questions.*')->addSelect([
                     'has_answers' => MonthlyReportAnswer::query()
                         ->selectRaw('1')
@@ -235,7 +236,7 @@ final class ReportTemplateReader
     }
 
     /**
-     * @return array{id: int, name: string, code: string|null, target: string|null, status: ReportTemplateLineStatus, schedule: LineSchedule, scheduleLabel: string, scheduleMonths: list<int>, onceAfterMonths: int|null, enteredBy: IndicatorCollector, window: string, fixedDenominator: int|null, updatedAt: string, unlinked: bool, needsMonths: bool, missingFixedDenominator: bool, confirmable: bool}
+     * @return array{id: int, name: string, code: string|null, target: string|null, status: ReportTemplateLineStatus, schedule: LineSchedule, scheduleLabel: string, scheduleMonths: list<int>, onceAfterMonths: int|null, enteredBy: IndicatorCollector, window: string, fixedDenominator: int|null, denominatorBasis: DenominatorBasis|null, denominatorLabel: string|null, updatedAt: string, unlinked: bool, needsMonths: bool, missingFixedDenominator: bool, missingDenominatorBasis: bool, confirmable: bool}
      */
     private function lineItem(ReportTemplateLine $line): array
     {
@@ -261,10 +262,14 @@ final class ReportTemplateReader
             'enteredBy' => $line->entered_by,
             'window' => $this->window($line),
             'fixedDenominator' => $line->fixed_denominator,
+            'denominatorBasis' => $library?->denominator_basis,
+            'denominatorLabel' => $library?->denominator_label,
             'updatedAt' => (string) $line->updated_at?->toDateTimeString(),
             'unlinked' => $unlinked,
             'needsMonths' => $needsMonths,
             'missingFixedDenominator' => $library?->denominator_basis === DenominatorBasis::Fixed && $line->fixed_denominator === null,
+            // A percentage with no basis has nothing to divide by: the center could never report it.
+            'missingDenominatorBasis' => $library?->measure === IndicatorMeasure::Percentage && $library->denominator_basis === null,
             'confirmable' => $line->status === ReportTemplateLineStatus::Pending && ! $unlinked && ! $needsMonths,
         ];
     }

@@ -16,7 +16,7 @@
     $needBadge = fn (bool $required): string => $required
         ? 'rounded-full bg-secondary-dark px-2 py-0.5 text-[11px] font-bold text-white dark:bg-ink dark:text-surface-0'
         : 'rounded-full border border-secondary-light px-2 py-0.5 text-[11px] font-semibold text-secondary-medium dark:border-line-strong dark:text-ink-muted';
-    $pill = 'cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-white border-secondary-light text-secondary-dark dark:border-line-strong dark:text-ink';
+    $pill = 'relative cursor-pointer rounded-full border px-3 py-1 text-xs font-semibold transition has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-white border-secondary-light text-secondary-dark dark:border-line-strong dark:text-ink';
 @endphp
 
 <details id="files" class="group rounded-panel border border-panel-border bg-white shadow-card dark:bg-surface-1 dark:shadow-raised" wire:ignore.self data-section="files">

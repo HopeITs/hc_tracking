@@ -22,6 +22,7 @@ return [
     'confirm_at_least_one' => 'Confirm at least one line before activating the project.',
     'stale' => 'This template was changed by someone else. Reload.',
     'missing_fixed_denominator' => 'Target beneficiaries are missing for this line\'s fixed denominator.',
+    'missing_denominator_basis' => 'No denominator: set what it divides by on the library indicator.',
     'schedule_months_invalid' => 'Choose months between 1 and 12.',
     'once_after_months_invalid' => 'Enter a whole number of months of at least 1.',
     'schedule_invalid' => 'Choose when this indicator is reported.',
@@ -117,6 +118,10 @@ return [
         'legend_now' => 'This month',
     ],
     'tab' => [
+        'denominator' => 'Denominator',
+        'denominator_fixed' => 'Out of :count',
+        'denominator_entered' => 'Denominator entered each month',
+        'denominator_entered_named' => 'Out of: :label (entered each month)',
         'proposals' => 'Proposals',
         'group_annual_plan' => 'Annual plan :year',
         'group_other' => 'Other targets',
@@ -357,5 +362,13 @@ return [
         'band_months' => 'Months',
         'read_only' => 'Read only. It follows the lines, questions and fields of the Build tab.',
         'legend_outside' => 'Outside the reporting period: no report that month.',
+    ],
+    'confirm_blocked' => [
+        'heading' => 'Lines cannot be confirmed yet:',
+        'open_proposal' => 'Open the proposal',
+        'not_accepted' => ':place is not approved yet: :name has not accepted being its responsible. It is approved as soon as they accept.',
+        'declined' => ':place is not approved: :name declined being its responsible. Choose another responsible on the proposal.',
+        'no_responsible' => ':place is not approved: it has no responsible yet. Choose one on the proposal.',
+        'status' => ':place cannot start reporting while it is :status.',
     ],
 ];

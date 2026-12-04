@@ -26,8 +26,16 @@
         ExtraFieldType::Choice->value => 'list-bullet',
     ];
     $iconDot = 'inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-white';
-    $choicePill = 'flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 px-2 py-2.5 text-center text-xs font-semibold transition border-secondary-soft text-secondary-dark has-[:checked]:border-primary has-[:checked]:text-primary dark:border-line dark:text-ink dark:has-[:checked]:text-ink';
-    $whenPill = 'cursor-pointer rounded-full border px-3 py-1.5 text-sm font-semibold transition border-secondary-light text-secondary-dark has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-white dark:border-line-strong dark:text-ink';
+    /*
+     * Each pill is `relative` so its sr-only radio (position: absolute) is
+     * placed inside the pill. Without it the radio's containing block is the
+     * page root, outside the .dk-page-scroll box, so it sits at its unscrolled
+     * spot far below the window; a press focuses it and the browser scrolls
+     * the overflow-hidden root to reach it, pushing the whole page up and
+     * leaving a blank page below the form.
+     */
+    $choicePill = 'relative flex cursor-pointer flex-col items-center gap-1 rounded-xl border-2 px-2 py-2.5 text-center text-xs font-semibold transition border-secondary-soft text-secondary-dark has-[:checked]:border-primary has-[:checked]:text-primary dark:border-line dark:text-ink dark:has-[:checked]:text-ink';
+    $whenPill = 'relative cursor-pointer rounded-full border px-3 py-1.5 text-sm font-semibold transition border-secondary-light text-secondary-dark has-[:checked]:border-primary has-[:checked]:bg-primary has-[:checked]:text-white dark:border-line-strong dark:text-ink';
     $previewField = new \App\Models\ReportTemplateField;
     $previewField->forceFill([
         'label_en' => $fieldLabelEn !== '' ? $fieldLabelEn : $fieldLabelAr,

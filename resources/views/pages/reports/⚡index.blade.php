@@ -4,6 +4,7 @@ use App\Support\Like;
 use App\Enums\ReportStatus;
 use App\Livewire\Concerns\FiltersByStrategy;
 use App\Livewire\Concerns\ManagesReportForm;
+use App\Livewire\Concerns\Reports\PicksMonthlyReportToFill;
 use App\Models\AnnualPlan;
 use App\Models\PlanIndicator;
 use App\Models\ProposalLocation;
@@ -26,6 +27,7 @@ use Livewire\WithPagination;
 new #[Layout('layouts::desk'), Title('titles.reports')] class extends Component {
     use FiltersByStrategy;
     use ManagesReportForm;
+    use PicksMonthlyReportToFill;
     use WithPagination;
 
     #[Url(except: '')]
@@ -402,7 +404,7 @@ new #[Layout('layouts::desk'), Title('titles.reports')] class extends Component 
 >
     <x-slot:actions>
             @can('create', App\Models\Report::class)
-                <button type="button" class="dk-btn dk-primary" wire:click="openCreateModal" data-test="create-report-button" data-quick-create><x-desk.icon name="plus" />{{ __('reports.record_report') }}</button>
+                <button type="button" class="dk-btn dk-primary" wire:click="openFillModal" data-test="create-report-button" data-quick-create><x-desk.icon name="plus" />{{ __('reports.record_report') }}</button>
             @endcan
         </x-slot:actions>
     <x-slot:search>
@@ -460,6 +462,8 @@ new #[Layout('layouts::desk'), Title('titles.reports')] class extends Component 
     @endif
 
     @include('pages.reports._index-list')
+
+    @include('pages.reports._index-fill-modal')
 
     <x-reports.form-modal
         :open="$showReportModal"

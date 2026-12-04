@@ -24,6 +24,44 @@
     <div class="ap-grp" data-follow-ups>
         <h3>{{ __('annual_plans.wf.follow_ups_title') }}</h3>
         <p class="ap-sm ap-muted">{{ __('annual_plans.wf.follow_ups_help') }}</p>
+
+        {{-- Who gets the tasks: each governorate's MEAL officer, assigned here by the MEAL Manager (AssignsPlanOfficers). --}}
+        <div class="ap-grp" data-plan-officers>
+            <span class="ap-lbl">{{ __('annual_plans.wf.officers_title') }}</span>
+            @foreach ($this->planOfficers as $cityId => $row)
+                <div class="ap-bt" wire:key="officer-{{ $cityId }}" data-plan-officer="{{ $cityId }}">
+                    <b style="min-width: 0">{{ $row['name'] }}</b>
+                    @if ($row['officer'] === null)
+                        <span class="ap-sm text-status-critical font-semibold" data-plan-officer-missing="{{ $cityId }}">{{ __('annual_plans.wf.officer_missing') }}</span>
+                    @else
+                        <span class="ap-sm">{{ $row['officer']['name'] }}</span>
+                        @if ($row['officer']['inactive'])
+                            <span class="ap-sm text-status-warn font-semibold">{{ __('cities.responsible_inactive') }}</span>
+                        @endif
+                    @endif
+                    <span class="ap-sp"></span>
+                    @if ($this->canAssignPlanOfficers && $officerCityId !== $cityId)
+                        <button type="button" class="dk-btn" wire:click="pickPlanOfficer({{ $cityId }})" data-test="pick-plan-officer-{{ $cityId }}">
+                            {{ $row['officer'] === null ? __('cities.assign_meal_officer') : __('cities.change_meal_officer') }}
+                        </button>
+                    @endif
+                </div>
+                @if ($this->canAssignPlanOfficers && $officerCityId === $cityId)
+                    <div class="ap-grp ap-add-task" wire:key="officer-form-{{ $cityId }}" data-plan-officer-form>
+                        <x-ui.form-select wire:model="officerEmployeeId" :label="__('cities.meal_officer_for_name', ['name' => $row['name']])" :placeholder="__('common.select')" required searchable data-test="plan-officer-employee">
+                            @foreach ($this->planOfficerChoices as $employee)
+                                <option value="{{ $employee->id }}">{{ $employee->name }} · {{ $employee->secondary_name }}</option>
+                            @endforeach
+                        </x-ui.form-select>
+                        @error('officerEmployeeId') <p class="ap-err">{{ $message }}</p> @enderror
+                        <div class="ap-row">
+                            <button type="button" class="dk-btn" wire:click="cancelPlanOfficer">{{ __('annual_plans.wf.cancel') }}</button>
+                            <button type="button" class="dk-btn dk-primary" wire:click="savePlanOfficer" wire:loading.attr="disabled" wire:target="savePlanOfficer" data-test="save-plan-officer">{{ __('common.save_changes') }}</button>
+                        </div>
+                    </div>
+                @endif
+            @endforeach
+        </div>
         @foreach ($plan->followUps as $followUp)
             @php $followItem = $plan->items->firstWhere('id', $followUp->activity_plan_item_id); @endphp
             <div class="ap-bt" wire:key="fu-{{ $followUp->id }}" data-follow-up="{{ $followUp->id }}">

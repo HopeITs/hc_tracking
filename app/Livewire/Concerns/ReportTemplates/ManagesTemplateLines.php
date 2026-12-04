@@ -43,13 +43,14 @@ use Livewire\Attributes\Locked;
  *
  * @phpstan-type TemplateTabItems array{
  *     template: array{id: int, status: ReportTemplateStatus, pendingCount: int, confirmableCount: int, lineCount: int, proposals: list<array{id: int, name: string, number: string|null}>},
- *     groups: list<array{key: string, title: string, code: string|null, lines: list<array{id: int, name: string, code: string|null, target: string|null, status: ReportTemplateLineStatus, schedule: LineSchedule, scheduleLabel: string, scheduleMonths: list<int>, onceAfterMonths: int|null, enteredBy: IndicatorCollector, window: string, fixedDenominator: int|null, updatedAt: string, unlinked: bool, needsMonths: bool, missingFixedDenominator: bool, confirmable: bool}>, unlinkedTargets: list<array{id: int, name: string, code: string|null, target: string|null}>}>,
+ *     groups: list<array{key: string, title: string, code: string|null, lines: list<array{id: int, name: string, code: string|null, target: string|null, status: ReportTemplateLineStatus, schedule: LineSchedule, scheduleLabel: string, scheduleMonths: list<int>, onceAfterMonths: int|null, enteredBy: IndicatorCollector, window: string, fixedDenominator: int|null, denominatorBasis: DenominatorBasis|null, denominatorLabel: string|null, updatedAt: string, unlinked: bool, needsMonths: bool, missingFixedDenominator: bool, missingDenominatorBasis: bool, confirmable: bool}>, unlinkedTargets: list<array{id: int, name: string, code: string|null, target: string|null}>}>,
  *     questions: list<array{id: int, text: string, textAr: string, textEn: string|null, frequency: NarrativeQuestionFrequency, isActive: bool, fromBank: bool, hasAnswers: bool, position: int, updatedAt: string}>
  * }
  *
  * @property int $reportTemplateId
  * @property-read ReportTemplate $reportTemplate  #[Computed] reportTemplate()
  * @property-read bool $canManageReportTemplate  #[Computed] canManageReportTemplate()
+ * @property-read list<array{reason: string, proposal: Proposal}> $templateConfirmBlockers  #[Computed] templateConfirmBlockers()
  * @property-read TemplateTabItems|array{} $reportTemplateItems  #[Computed] reportTemplateItems() (ReportTemplateReader::tabItems())
  * @property-read list<User> $templateNotifiables  #[Computed] templateNotifiables()
  */
@@ -94,6 +95,19 @@ trait ManagesTemplateLines
     public function canManageReportTemplate(): bool
     {
         return Auth::user()?->can('manage', $this->reportTemplate) ?? false;
+    }
+
+    /**
+     * The places that would refuse a confirmation now, said above the
+     * Confirm lines bar (user, 2026-12-04: the refusal only came as a toast
+     * after the click).
+     *
+     * @return list<array{reason: string, proposal: Proposal}>
+     */
+    #[Computed]
+    public function templateConfirmBlockers(): array
+    {
+        return app(ConfirmReportTemplate::class)->blockingPlaces($this->reportTemplate);
     }
 
     /**
@@ -426,6 +440,6 @@ trait ManagesTemplateLines
 
     private function forgetReportTemplate(): void
     {
-        unset($this->reportTemplate, $this->reportTemplateItems, $this->templateCalendar, $this->canManageReportTemplate, $this->templateNotifiables);
+        unset($this->reportTemplate, $this->reportTemplateItems, $this->templateCalendar, $this->canManageReportTemplate, $this->templateNotifiables, $this->templateConfirmBlockers);
     }
 }

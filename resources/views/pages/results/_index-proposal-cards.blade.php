@@ -1,9 +1,9 @@
 {{--
     After the program logframes: one small card per proposal that has its own logframe
     (often started from a program's). Each opens that proposal's Logical Framework tab.
-    Hidden for a user who can open neither proposals nor projects.
+    Hidden for a user who may open no proposal.
 --}}
-@if (auth()->user()->can('proposals.view') || auth()->user()->can('projects.view'))
+@if (auth()->user()->can('proposals.view') || $proposalFrameworks->isNotEmpty())
     <section class="space-y-3 pt-2" aria-labelledby="proposal-logframes-heading" data-test="proposal-logframes">
         <div>
             <h2 id="proposal-logframes-heading" class="text-base font-bold text-secondary-dark dark:text-ink">

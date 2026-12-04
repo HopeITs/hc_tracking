@@ -22,6 +22,7 @@ return [
     'confirm_at_least_one' => 'أكّد سطرًا واحدًا على الأقل قبل تفعيل المشروع',
     'stale' => 'عُدّل هذا القالب من مستخدم آخر، أعد التحميل',
     'missing_fixed_denominator' => 'عدد المستفيدين المستهدفين غير محدد لمقام هذا السطر',
+    'missing_denominator_basis' => 'لا يوجد مقام: حدّد على مؤشر المكتبة ما يُقسم عليه.',
     'schedule_months_invalid' => 'اختر أشهرًا بين 1 و12',
     'once_after_months_invalid' => 'أدخل عدد أشهر صحيحًا لا يقل عن 1',
     'schedule_invalid' => 'اختر متى يُبلَّغ عن هذا المؤشر',
@@ -117,6 +118,10 @@ return [
         'legend_now' => 'هذا الشهر',
     ],
     'tab' => [
+        'denominator' => 'المقام',
+        'denominator_fixed' => 'من أصل :count',
+        'denominator_entered' => 'يُدخل المقام كل شهر',
+        'denominator_entered_named' => 'من أصل: :label (يُدخل كل شهر)',
         'proposals' => 'المقترحات',
         'group_annual_plan' => 'الخطة السنوية :year',
         'group_other' => 'مستهدفات أخرى',
@@ -357,5 +362,13 @@ return [
         'band_months' => 'الأشهر',
         'read_only' => 'للقراءة فقط. يتبع أسطر وأسئلة وحقول تبويب البناء.',
         'legend_outside' => 'خارج فترة التقارير: لا تقرير في ذلك الشهر.',
+    ],
+    'confirm_blocked' => [
+        'heading' => 'لا يمكن اعتماد الأسطر بعد:',
+        'open_proposal' => 'فتح المقترح',
+        'not_accepted' => ':place غير معتمد بعد: لم يقبل :name أن يكون مسؤوله. يُعتمد فور قبوله.',
+        'declined' => ':place غير معتمد: رفض :name أن يكون مسؤوله. اختر مسؤولاً آخر في المقترح.',
+        'no_responsible' => ':place غير معتمد: ليس له مسؤول بعد. اختر مسؤولاً في المقترح.',
+        'status' => 'لا يمكن أن يبدأ :place بالتقارير وهو :status.',
     ],
 ];

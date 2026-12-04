@@ -303,4 +303,17 @@ return [
     'more_filters' => 'More filters',
     'open_report' => 'Open report',
     'more_actions_for_name' => 'More actions for :name',
+    'fill' => [
+        'title' => 'Record a monthly report',
+        'description' => 'Choose the program, the month and the report. The report opens for you to fill.',
+        'program' => 'Program',
+        'month' => 'Month',
+        'template' => 'Report',
+        'open' => 'Open the report',
+        'none' => 'You do not fill any monthly report yet. A report is filled by the responsible of its place, their supervisor, or someone added as a filler on its template.',
+        'no_months' => 'No month of this program can be filled yet.',
+        'choose_program' => 'Choose a program.',
+        'choose_month' => 'Choose a month.',
+        'choose_template' => 'Choose a report.',
+    ],
 ];

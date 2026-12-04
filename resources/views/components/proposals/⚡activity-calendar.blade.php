@@ -31,6 +31,10 @@ use Livewire\Component;
  * version the row was rendered with, so a calendar changed by someone else
  * is refused instead of overwritten. Nested in the tab so a toggle re-renders
  * the grid only. A flat query count; no money.
+ *
+ * The grid opens read only for everyone: an editor presses "Edit calendar"
+ * before a click changes a month, and "Done" to leave (user decision
+ * 2026-12-04), so a stray click never reschedules an activity.
  */
 new class extends Component {
     #[Locked]
@@ -45,6 +49,9 @@ new class extends Component {
 
     public bool $showResetModal = false;
 
+    /** True once an editor pressed "Edit calendar": only then do clicks write. */
+    public bool $editing = false;
+
     #[Locked]
     public ?int $resettingActivityId = null;
 
@@ -54,6 +61,24 @@ new class extends Component {
     public function mount(int $proposalId): void
     {
         $this->proposalId = $proposalId;
+    }
+
+    public function startEditing(): void
+    {
+        Gate::authorize('update', [ActivitySchedule::class, $this->proposal]);
+
+        if ($this->activityPlan !== null) {
+            return;
+        }
+
+        $this->editing = true;
+    }
+
+    public function stopEditing(): void
+    {
+        $this->editing = false;
+        $this->justSaved = false;
+        $this->cancelReset();
     }
 
     public function updatedScope(): void
@@ -292,7 +317,7 @@ new class extends Component {
      */
     private function save(int $activityId, array $months, array $weeks, string $version): void
     {
-        if ($this->activityPlan !== null) {
+        if ($this->activityPlan !== null || ! $this->editing) {
             return;
         }
 
@@ -332,6 +357,7 @@ new class extends Component {
     $groups = $this->groups;
     $months = $this->months;
     $canEdit = $this->canEdit;
+    $isEditing = $canEdit && $editing;
     $isApproved = $this->proposal->status->isApprovedByDonor();
     $scopeLocationId = $this->scopeLocationId;
     $years = collect($months)->groupBy('year');
@@ -390,13 +416,28 @@ new class extends Component {
     <div class="flex flex-wrap items-end gap-x-3 gap-y-2">
         <div class="me-auto min-w-0">
             <h3 id="activity-calendar-heading" class="text-base font-bold text-secondary-dark dark:text-ink">{{ __('results_framework.calendar_heading') }}</h3>
-            <p class="type-meta text-secondary-medium dark:text-ink-muted">{{ __('results_framework.calendar_intro') }}</p>
+            <p class="type-meta text-secondary-medium dark:text-ink-muted" data-test="calendar-intro">
+                {{ __('results_framework.calendar_intro') }}
+                @if ($isEditing)
+                    {{ __('results_framework.calendar_edit_hint') }}
+                @endif
+            </p>
         </div>
 
         <button type="button" class="dk-btn dk-sm" x-on:click="calendarOpen = ! calendarOpen" x-bind:aria-expanded="calendarOpen.toString()" aria-controls="activity-calendar-body" data-test="calendar-toggle">
             <span x-show="! calendarOpen">{{ __('results_framework.calendar_show', ['count' => collect($groups)->sum(fn (array $group): int => count($group['rows']))]) }}</span>
             <span x-show="calendarOpen" x-cloak>{{ __('results_framework.calendar_hide') }}</span>
         </button>
+
+        @if ($isEditing)
+            <button type="button" class="dk-btn dk-sm dk-primary" wire:click="stopEditing" x-on:click="pop && close(false)" wire:loading.attr="disabled" wire:target="{{ $writeTargets }}" data-test="calendar-done">
+                <flux:icon.check variant="micro" class="size-3.5" aria-hidden="true" />{{ __('results_framework.calendar_done') }}
+            </button>
+        @elseif ($canEdit && $groups !== [])
+            <button type="button" class="dk-btn dk-sm" wire:click="startEditing" x-on:click="calendarOpen = true" data-test="calendar-edit">
+                <flux:icon.pencil-square variant="micro" class="size-3.5" aria-hidden="true" />{{ __('results_framework.calendar_edit') }}
+            </button>
+        @endif
 
         <p class="type-meta text-secondary-medium dark:text-ink-muted" role="status" aria-live="polite" data-test="calendar-save-state">
             <span wire:loading wire:target="{{ $writeTargets }}">{{ __('results_framework.calendar_saving') }}</span>
@@ -508,7 +549,7 @@ new class extends Component {
                                                     @endif
                                                     @if ($row['isOverride'])
                                                         <span class="inline-flex items-center rounded-full border border-secondary-light px-2 py-0.5 text-[11px] font-semibold text-secondary-dark dark:border-line-strong dark:text-ink" data-test="center-calendar-{{ $row['id'] }}">{{ __('results_framework.calendar_center_own') }}</span>
-                                                        @if ($canEdit)
+                                                        @if ($isEditing)
                                                             <x-ui.button tone="ghost" size="xs" icon="arrow-uturn-left" wire:click="confirmReset({{ $row['id'] }}, '{{ $row['version'] }}')" :aria-label="__('results_framework.calendar_reset_center')" data-test="reset-center-{{ $row['id'] }}" />
                                                         @endif
                                                     @endif
@@ -539,7 +580,7 @@ new class extends Component {
                                                     .(! $nextScheduled ? ' me-1 rounded-e-full border-e' : ''),
                                                 default => 'mx-auto h-5 w-7 rounded-full border border-secondary-medium bg-secondary-soft dark:border-ink-muted dark:bg-surface-3',
                                             };
-                                            $isFocusable = $canEdit && $month['inPeriod'];
+                                            $isFocusable = $isEditing && $month['inPeriod'];
                                         @endphp
                                         <td class="h-11 border-b border-secondary-soft p-0 dark:border-line" role="gridcell">
                                             @if ($isFocusable)

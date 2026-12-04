@@ -58,6 +58,9 @@ function report() {
 if (deskParent()) {
     document.documentElement.classList.add('dk-in-tab');
 
+    // A press in the tab never reaches the Desk's document, so the Desk's open menus (the bell, Help, the avatar menu) would stay open: the Desk closes them.
+    document.addEventListener('pointerdown', () => tell({ hcTab: 'press' }), true);
+
     // The address keeps the marker after an in-tab replaceState too (filters written to the URL by #[Url]).
     if (new URL(window.location.href).searchParams.get(param) !== '1') {
         const url = new URL(window.location.href);
