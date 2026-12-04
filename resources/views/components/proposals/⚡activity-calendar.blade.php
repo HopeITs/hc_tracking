@@ -344,7 +344,7 @@ new class extends Component {
     data-test="activity-calendar"
     data-tour="activity-calendar"
     x-data="{
-        calendarOpen: false,
+        calendarOpen: window.location.hash === '#activity-calendar',
         pop: null,
         rtl: document.documentElement.dir === 'rtl',
         open(cell) {

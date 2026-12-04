@@ -47,6 +47,7 @@ return [
     'view_projects_in_name' => 'عرض مشاريع :name',
     'meal_officer' => 'مسؤول المتابعة والتقييم',
     'no_meal_officer' => 'غير معيّن',
+    'no_meal_officer_blocks' => 'غير معيّن: لا يمكن إرسال التقارير',
     'assign_meal_officer' => 'تعيين',
     'change_meal_officer' => 'تغيير',
     'meal_officer_for_name' => 'مسؤول المتابعة والتقييم في :name',

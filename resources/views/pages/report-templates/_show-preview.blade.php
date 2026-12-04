@@ -102,11 +102,22 @@
 
         <div class="flex flex-col gap-2 rounded-panel border border-panel-border bg-white p-4 shadow-card dark:bg-surface-1 dark:shadow-raised" data-test="preview-files">
             <h3 class="text-base font-bold text-secondary-dark dark:text-ink">{{ __('program_templates.show.supporting_files') }}</h3>
-            @forelse ($preview['files'] as $name)
-                <p class="flex items-center gap-2 text-sm text-secondary-dark dark:text-ink" dir="auto" wire:key="preview-file-{{ $loop->index }}">
-                    <flux:icon.paper-clip variant="micro" class="size-4 shrink-0 text-secondary-medium dark:text-ink-muted" aria-hidden="true" />
-                    {{ $name }}
-                </p>
+            <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('report_templates.files.preview_help') }}</p>
+            @forelse ($preview['files'] as $file)
+                <div class="flex flex-col gap-1.5 rounded-xl border border-panel-border p-3 dark:border-line" wire:key="preview-file-{{ $loop->index }}">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <flux:icon.paper-clip variant="micro" class="size-4 shrink-0 text-primary" aria-hidden="true" />
+                        <span class="text-sm font-bold text-secondary-dark dark:text-ink" dir="auto">{{ $file['name'] }}</span>
+                        <span class="rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-semibold text-secondary-dark dark:bg-surface-2 dark:text-ink">{{ $file['required'] ? __('report_templates.files.required') : __('report_templates.files.optional') }}</span>
+                    </div>
+                    @if (filled($file['instruction']))
+                        <p class="text-sm text-secondary-medium dark:text-ink-muted" dir="auto">{{ $file['instruction'] }}</p>
+                    @endif
+                    <span class="inline-flex min-h-9 w-fit items-center gap-1 rounded-lg border border-dashed border-secondary-light px-3 py-1.5 text-sm font-semibold text-secondary-medium dark:border-line-strong dark:text-ink-muted" aria-disabled="true">
+                        <flux:icon.arrow-up-tray variant="micro" class="size-3.5" aria-hidden="true" />
+                        {{ __('monthly_reports.supporting_files_attach_kind', ['type' => $file['name']]) }}
+                    </span>
+                </div>
             @empty
                 <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('program_templates.show.supporting_files_empty') }}</p>
             @endforelse

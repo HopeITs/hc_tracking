@@ -115,6 +115,24 @@ test('the header names the place, program manager, fillers and MEAL officer', fu
         ->assertSeeHtml('id="questions"');
 });
 
+test('every build section starts collapsed, the talk thread too while no request is open', function () {
+    $made = rtsTemplate();
+
+    $html = rtsPage(mealManager(), $made['template'])->html();
+
+    preg_match_all('/<details\b[^>]*>/', $html, $folds);
+
+    expect($folds[0])->toHaveCount(8)
+        ->and(array_filter($folds[0], fn (string $tag): bool => preg_match('/\sopen[\s>]/', $tag) === 1))->toBe([]);
+});
+
+test('the calendar link opens the proposal page at its activity calendar', function () {
+    $made = rtsTemplate();
+
+    rtsPage(mealManager(), $made['template'])
+        ->assertSeeHtml('href="'.e(route('proposals.show', $made['proposal']).'#activity-calendar').'"');
+});
+
 test('a field work template reads "Field work, no center"', function () {
     $made = rtsTemplate();
     $made['template']->forceFill(['city_wide' => true, 'center_id' => null])->save();

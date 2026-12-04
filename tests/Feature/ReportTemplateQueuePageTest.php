@@ -123,7 +123,7 @@ test('every visible template is listed, and a confirmed one with pending lines s
         ->assertSee('Settled Project')
         ->assertSee('Growing Project')
         ->assertSeeHtml('data-to-confirm="2"')
-        ->assertSee('Lines added');
+        ->assertSee('Indicators added');
     expect($grown->fresh()->status->value)->toBe('confirmed')
         ->and($page->instance()->focusCounts['lines'])->toBe(1);
 });
@@ -182,7 +182,7 @@ test('the queue renders in Arabic', function () {
         ->get(route('report-templates.index'))
         ->assertOk()
         ->assertSee('قوالب التقارير')
-        ->assertSee('أُضيفت أسطر');
+        ->assertSee('أُضيفت مؤشرات');
 });
 
 test('the sidebar links to the list for report-templates.view holders', function () {
@@ -193,7 +193,7 @@ test('the sidebar links to the list for report-templates.view holders', function
     $this->actingAs(User::factory()->role('Team Member')->create())->get(route('dashboard'))->assertOk()->assertDontSee($link, false);
 });
 
-test('the status buttons count what a click shows, and pressing one again clears it', function () {
+test('the tabs count what a click shows, and pressing the open tab again goes back to All', function () {
     $manager = mealManager();
     rtqTemplate('Fresh Project');
     rtqTemplate('Growing Project', confirmed: true, lineStatuses: [ReportTemplateLineStatus::Confirmed, ReportTemplateLineStatus::Pending]);
@@ -204,18 +204,15 @@ test('the status buttons count what a click shows, and pressing one again clears
     expect($page->instance()->focusCounts)->toBe(['pending' => 1, 'lines' => 2, 'placement' => 0, 'changes' => 0, 'total' => 3]);
 
     $page->call('setFocus', 'lines')
-        ->assertSeeHtml('data-test="focus-tab-clear-lines"')
-        ->assertSeeText('Showing 2 of 3 templates.')
-        ->assertSeeHtml('wire:click="setFocus(&#039;lines&#039;)" class="cursor-pointer')
-        ->assertSeeHtml('data-test="focus-showing"')
+        ->assertSeeText('Showing 2 of 2')
+        ->assertSeeHtml('data-test="queue-tab-lines"')
         ->assertSet('focus', 'lines')
         ->assertSee('Growing Project')
         ->assertSee('Growing Again')
         ->assertDontSee('Fresh Project')
         ->call('setFocus', 'lines')
         ->assertSet('focus', '')
-        ->assertDontSeeHtml('data-test="focus-showing"')
-        ->assertDontSeeHtml('data-test="focus-tab-clear-lines"')
+        ->assertSeeText('Showing 3 of 3')
         ->assertSee('Fresh Project')
         ->call('setFocus', 'bogus')
         ->assertSet('focus', '');
@@ -317,8 +314,11 @@ test('a covered officer sees no placement choice and cannot decide one, only the
     $this->actingAs($officer)->get(route('report-templates.create', ['proposal' => $placement->proposal_id, 'place' => $place->key()]))->assertForbidden();
 
     Livewire::actingAs($manager = mealManager())->test('pages::report-templates.index')
-        ->assertSeeHtml('data-placement-row="'.$placement->id.'"')
-        ->assertSeeHtml('data-new-template');
+        ->assertSeeHtml('data-test="placement-notice"')
+        ->assertDontSeeHtml('data-placement-row="'.$placement->id.'"')
+        ->assertSeeHtml('data-new-template')
+        ->call('setFocus', 'placement')
+        ->assertSeeHtml('data-placement-row="'.$placement->id.'"');
 });
 
 test('templates without a center explain that it must be set first', function (string $locale) {
@@ -331,3 +331,34 @@ test('templates without a center explain that it must be set first', function (s
         ->assertSeeHtml('data-center-unset')
         ->assertSee(__('report_templates.placement_center_missing'));
 })->with(['en', 'ar']);
+
+test('the cards come 12 at a time, Load more adds the next ones and a new search starts again', function () {
+    $manager = mealManager();
+
+    foreach (range(1, 14) as $number) {
+        rtqTemplate('Project '.$number);
+    }
+
+    $page = Livewire::actingAs($manager)->test('pages::report-templates.index')
+        ->assertSeeText('Showing 12 of 14')
+        ->assertSeeHtml('data-test="load-more"')
+        ->assertSeeText('Load 2 more');
+
+    expect(substr_count($page->html(), 'data-template-card='))->toBe(12);
+
+    $page->call('loadMore')
+        ->assertSeeText('Showing 14 of 14')
+        ->assertDontSeeHtml('data-test="load-more"');
+
+    expect(substr_count($page->html(), 'data-template-card='))->toBe(14);
+
+    $page->set('search', 'Project')->assertSet('shown', 12);
+});
+
+test('someone who only reads sees no tabs', function () {
+    rtqTemplate('Read Project');
+    $officer = userWithRole('MEAL', insertHrEmployee());
+
+    Livewire::actingAs($officer)->test('pages::report-templates.index')
+        ->assertDontSeeHtml('data-test="queue-focus-tabs"');
+});

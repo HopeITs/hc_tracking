@@ -23,12 +23,14 @@ class ReportTemplatePolicy
      * report-templates.view for the places and programs they answer for, and
      * everything for the MEAL Manager, General Manager and Public Relations.
      * Whoever fills it (a stored filler, or a location responsible at its
-     * place) reads it without the permission: they are told about its changes.
+     * place) and whoever the MEAL Manager added as "Reads only" or "Comments
+     * only" read it without the permission: they are told about its changes.
      */
     public function view(User $user, ReportTemplate $reportTemplate): bool
     {
         return $this->viewsWithPermission($user, $reportTemplate)
-            || TemplateDirectory::filledBy($user)->whereKey($reportTemplate->id)->exists();
+            || TemplateDirectory::filledBy($user)->whereKey($reportTemplate->id)->exists()
+            || TemplateDirectory::watchedBy($user)->whereKey($reportTemplate->id)->exists();
     }
 
     /**
@@ -52,11 +54,11 @@ class ReportTemplatePolicy
 
     /**
      * Determine whether the user can comment on the template: the manager of
-     * its program, or whoever manages it.
+     * its program, a "Comments only" person, or whoever manages it.
      */
     public function comment(User $user, ReportTemplate $reportTemplate): bool
     {
-        if ($this->manage($user, $reportTemplate)) {
+        if ($this->manage($user, $reportTemplate) || TemplateDirectory::commentsOn($user, $reportTemplate)) {
             return true;
         }
 

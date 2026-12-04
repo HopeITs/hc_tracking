@@ -303,6 +303,7 @@ test('the list page links the new button and each waiting placement to the wizar
 
     Livewire::actingAs(mealManager())->test('pages::report-templates.index')
         ->assertSeeHtml('href="'.route('report-templates.create').'"')
+        ->call('setFocus', 'placement')
         ->assertSeeHtml('href="'.e($link).'"')
         ->assertDontSeeHtml('wire:click="openPlacement');
 

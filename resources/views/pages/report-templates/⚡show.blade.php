@@ -1,5 +1,6 @@
 <?php
 
+use App\Livewire\Concerns\ReportTemplates\EditsTemplateSections;
 use App\Livewire\Concerns\ReportTemplates\ManagesTemplateFillers;
 use App\Livewire\Concerns\ReportTemplates\ManagesTemplateLines;
 use App\Livewire\Concerns\ReportTemplates\ManagesTemplateQuestions;
@@ -28,6 +29,7 @@ use Livewire\Component;
 | 2.7) sit around the questions.
 */
 new #[Layout('layouts::desk'), Title('titles.report_template')] class extends Component {
+    use EditsTemplateSections;
     use ManagesTemplateFillers;
     use ManagesTemplateLines;
     use ManagesTemplateQuestions;
@@ -63,7 +65,7 @@ new #[Layout('layouts::desk'), Title('titles.report_template')] class extends Co
         $template = $this->reportTemplate;
         $parts = app(MonthlyReportNames::class)->placeParts($template);
         $managerId = Program::query()->whereKey($template->program_id)->value('manager_id');
-        $officerId = MealCoverage::responsibleForPlace($template->place());
+        $officerId = MealCoverage::officerForPlace($template->place());
 
         return [
             'governorate' => $parts['city'],

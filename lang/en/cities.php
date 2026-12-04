@@ -47,6 +47,7 @@ return [
     'view_projects_in_name' => 'View projects in :name',
     'meal_officer' => 'MEAL officer',
     'no_meal_officer' => 'Not assigned',
+    'no_meal_officer_blocks' => 'Not assigned: reports cannot be sent',
     'assign_meal_officer' => 'Assign',
     'change_meal_officer' => 'Change',
     'meal_officer_for_name' => 'MEAL officer for :name',

@@ -31,6 +31,9 @@ new #[Layout('layouts::desk'), Title('titles.report_templates')] class extends C
 {
     public const array GroupOptions = ['none', 'proposal', 'governorate', 'center', 'program'];
 
+    /** How many cards show at first, and how many more each "Load more" adds. */
+    public const int PageSize = 12;
+
     /** The governorate filter (HR city id); '' shows every governorate. */
     #[Url(except: '')]
     public string $city = '';
@@ -49,6 +52,9 @@ new #[Layout('layouts::desk'), Title('titles.report_templates')] class extends C
 
     #[Url(except: '')]
     public string $search = '';
+
+    /** How many cards are shown; "Load more" adds PageSize, any filter or tab starts again. */
+    public int $shown = self::PageSize;
 
     public function mount(): void
     {
@@ -203,14 +209,29 @@ new #[Layout('layouts::desk'), Title('titles.report_templates')] class extends C
         return in_array($this->groupBy, self::GroupOptions, true) ? $this->groupBy : 'none';
     }
 
-    /** Press a status button to narrow the list; press it again to show everything. */
+    /** Open a tab; an unknown one, or the open one pressed again, goes back to All. */
     public function setFocus(string $focus): void
     {
         $this->focus = $this->focus === $focus || ! in_array($focus, ['pending', 'lines', 'placement', 'changes'], true) ? '' : $focus;
+        $this->shown = self::PageSize;
+    }
+
+    public function loadMore(): void
+    {
+        $this->shown += self::PageSize;
+    }
+
+    /** A new filter, search or grouping starts the list from its first cards again. */
+    public function updated(string $property): void
+    {
+        if (in_array($property, ['city', 'program', 'groupBy', 'search'], true)) {
+            $this->shown = self::PageSize;
+        }
     }
 
     public function clearFilters(): void
     {
+        $this->shown = self::PageSize;
         $this->focus = '';
         $this->search = '';
         $this->city = '';
@@ -300,8 +321,9 @@ new #[Layout('layouts::desk'), Title('titles.report_templates')] class extends C
     }
 
     /**
-     * The visible cards in their groups: one group with no heading when not
-     * grouped, otherwise one per proposal, governorate, center or program.
+     * The cards shown so far (Load more) in their groups: one group with no
+     * heading when not grouped, otherwise one per proposal, governorate,
+     * center or program.
      *
      * @return list<array{key: string, heading: string|null, rows: list<array<string, mixed>>}>
      */
@@ -309,14 +331,15 @@ new #[Layout('layouts::desk'), Title('titles.report_templates')] class extends C
     public function groups(): array
     {
         $mode = $this->selectedGroupBy;
+        $shownRows = array_slice($this->visibleRows, 0, max(self::PageSize, $this->shown));
 
         if ($mode === 'none') {
-            return $this->visibleRows === [] ? [] : [['key' => 'all', 'heading' => null, 'rows' => $this->visibleRows]];
+            return $shownRows === [] ? [] : [['key' => 'all', 'heading' => null, 'rows' => $shownRows]];
         }
 
         $groups = [];
 
-        foreach ($this->visibleRows as $row) {
+        foreach ($shownRows as $row) {
             $headings = match ($mode) {
                 'proposal' => $row['proposals'] === [] ? [(string) __('report_templates.index.group_none')] : array_column($row['proposals'], 'name'),
                 'governorate' => [$row['cityName'] ?? (string) __('common.unknown_city')],
@@ -339,7 +362,9 @@ new #[Layout('layouts::desk'), Title('titles.report_templates')] class extends C
 @php
     $focusCounts = $this->focusCounts;
     $groups = $this->groups;
-    $showPlacements = $this->canBuild && in_array($focus, ['', 'placement'], true) && $this->matchingPlacementRows !== [];
+    $showPlacements = $this->canBuild && $focus === 'placement' && $this->matchingPlacementRows !== [];
+    $visibleCount = count($this->visibleRows);
+    $shownCount = min($visibleCount, max($this->shown, self::PageSize));
 @endphp
 
 <x-desk.register class="@container" heading-id="report-templates-heading" :title="__('titles.report_templates')" :count="$focusCounts['total']" data-report-template-queue>
@@ -384,19 +409,24 @@ new #[Layout('layouts::desk'), Title('titles.report_templates')] class extends C
     @else
         @if ($showPlacements)
             @include('pages.report-templates._index-placements')
+        @elseif ($focus === 'placement')
+            <x-ui.empty-state icon="check-circle" :heading="__('report_templates.index.placement_empty')" data-test="placement-empty" />
         @endif
 
-        @if ($focus !== '' && isset($focusCounts[$focus]))
-            <x-ui.focus-showing
-                class="-mt-2 mb-4"
-                :text="__('report_templates.queue.focus_showing', ['shown' => $focusCounts[$focus], 'total' => $focusCounts['total']])"
-                action="setFocus('{{ $focus }}')"
-                :label="__('report_templates.queue.focus_show_all')"
-                data-test="focus-showing"
-            />
+        @if ($focus === '' && $this->canBuild && $focusCounts['placement'] > 0)
+            <div class="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border border-secondary-soft bg-white p-4 shadow-card dark:border-line dark:bg-surface-1 dark:shadow-raised" data-test="placement-notice">
+                <span class="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-primary text-base font-bold tabular-nums text-white" aria-hidden="true">{{ $focusCounts['placement'] }}</span>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[15px] font-bold text-secondary-dark dark:text-ink">{{ trans_choice('report_templates.index.placement_notice_title', $focusCounts['placement'], ['count' => $focusCounts['placement']]) }}</p>
+                    <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('report_templates.index.placement_notice_body') }}</p>
+                </div>
+                <x-ui.button tone="primary" size="sm" wire:click="setFocus('placement')" data-test="placement-notice-open">{{ __('report_templates.index.placement_notice_action') }}</x-ui.button>
+            </div>
         @endif
 
-        @if ($groups === [] && ($focus === '' || in_array($focus, ['pending', 'lines'], true)))
+        @if ($focus === 'placement')
+            {{-- The waiting places have their own tab; the template cards stay under All and the other tabs. --}}
+        @elseif ($groups === [] && ($focus === '' || in_array($focus, ['pending', 'lines'], true)))
             <x-ui.empty-state icon="clipboard-document-check" :heading="__('desk.register.nothing_matches')" :body="__('report_templates.index.empty_body')">
                 <x-slot:action>
                     <x-ui.button tone="ghost" size="sm" wire:click="clearFilters" data-test="reset-filters">{{ __('common.reset_filters') }}</x-ui.button>
@@ -412,11 +442,20 @@ new #[Layout('layouts::desk'), Title('titles.report_templates')] class extends C
                     @else
                         <div data-group-heading="{{ $group['heading'] }}" wire:key="group-{{ $group['key'] }}">
                             <x-ui.group-header :label="$group['heading']" :count="count($group['rows'])" :storage-key="'rt-group-'.$this->selectedGroupBy.'-'.$group['key']">
-                                @include('pages.report-templates._index-cards', ['cards' => $group['rows'], 'prefix' => $group['key']])
+                                @include('pages.report-templates._index-cards', ['cards' => $group['rows'], 'prefix' => $group['key'], 'padded' => true])
                             </x-ui.group-header>
                         </div>
                     @endif
                 @endforeach
+            </div>
+
+            <div class="mt-4 flex flex-col items-center gap-2" data-test="load-more-bar">
+                <p class="text-xs text-secondary-medium tabular-nums dark:text-ink-muted" data-test="shown-count">{{ __('report_templates.index.shown_count', ['shown' => $shownCount, 'total' => $visibleCount]) }}</p>
+                @if ($shownCount < $visibleCount)
+                    <x-ui.button tone="secondary" size="sm" icon="chevron-down" wire:click="loadMore" wire:target="loadMore" wire:loading.attr="disabled" data-test="load-more">
+                        {{ __('report_templates.index.load_more', ['count' => min(self::PageSize, $visibleCount - $shownCount)]) }}
+                    </x-ui.button>
+                @endif
             </div>
         @endif
     @endif

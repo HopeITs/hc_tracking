@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\MonthlyReports\ApproveMonthlyReportAsOfficer;
+use App\Actions\MonthlyReports\ValidateMonthlyReport;
 use App\Actions\Proposals\SaveProposal;
 use App\Enums\AssignmentStatus;
 use App\Enums\Currency;
@@ -46,6 +48,7 @@ use App\Notifications\NotificationPresenter;
 use App\Support\EmployeeProfile;
 use App\Support\FileKeyring;
 use App\Support\Reporting\BeneficiaryLayout;
+use App\Support\Slots;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\Schema\Blueprint;
@@ -1577,4 +1580,33 @@ function fillBeneficiaries(MonthlyReport $report, bool $withFile = true): Monthl
     }
 
     return $report;
+}
+
+/**
+ * Validate a sent monthly report through both steps of the approval (Rami's
+ * answers, 2026-12-04): the given MEAL officer approves it, then the MEAL
+ * Manager slot holder gives the final approval; with the slot vacant, another
+ * MEAL role holder does. Where the officer is the slot holder himself, his one
+ * approval is final.
+ */
+function approveThroughBothSteps(MonthlyReport $report, User $officer): MonthlyReport
+{
+    test()->actingAs($officer);
+
+    $managerEmployee = Slots::holderOf('meal_manager');
+
+    if ($managerEmployee !== null && $officer->employee_id === $managerEmployee) {
+        return app(ValidateMonthlyReport::class)->handle($report->fresh(), MonthlyReportStatus::Submitted);
+    }
+
+    app(ApproveMonthlyReportAsOfficer::class)->handle($report->fresh(), MonthlyReportStatus::Submitted);
+
+    // With the slot vacant any MEAL role holder gives the final approval (D-12a); the slot stays vacant.
+    $manager = $managerEmployee === null
+        ? userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Mia', lastNameEn: 'Meal'))
+        : (User::query()->where('employee_id', $managerEmployee)->first() ?? userWithRole('MEAL', $managerEmployee));
+
+    test()->actingAs($manager);
+
+    return app(ValidateMonthlyReport::class)->handle($report->fresh(), MonthlyReportStatus::Submitted);
 }

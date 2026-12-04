@@ -72,6 +72,8 @@
                         {{ $monthLabel }}
                         @unless ($isSubmitted)
                             <span class="block"><x-monthly-reports.state-chip state="validated" /></span>
+                        @else
+                            <span class="block text-xs font-semibold text-secondary-medium dark:text-ink-muted" data-approval-step="{{ $queued->officer_approved_at !== null ? 'manager' : 'officer' }}">{{ $queued->officer_approved_at !== null ? __('monthly_reports.approval.state_with_manager') : __('monthly_reports.approval.state_with_officer') }}</span>
                         @endunless
                     </td>
                     <td class="whitespace-nowrap tabular-nums">

@@ -1,4 +1,4 @@
-{{-- The "Supporting files" section on ⚡show.blade.php: files attached once for the whole report. At least one is needed, and one of each kind the template names. The preparers attach and delete while the report is a draft; afterwards it is read only. --}}
+{{-- The "Supporting files" section on ⚡show.blade.php: files attached once for the whole report. At least one is needed, and one of each kind the template marks required; optional kinds are offered, and each kind shows the MEAL Manager's note. The preparers attach and delete while the report is a draft; afterwards it is read only. --}}
 @php
     $supporting = $this->supportingFiles;
     $filesEditable = $this->report->status === \App\Enums\MonthlyReportStatus::Draft && $this->abilities['update'];
@@ -20,16 +20,20 @@
                 <div class="flex flex-col gap-2 border-b border-secondary-soft pb-4 last:border-b-0 last:pb-0 dark:border-line" data-supporting-kind="{{ $kind['id'] }}" wire:key="supporting-kind-{{ $kind['id'] }}">
                     <div class="flex flex-wrap items-center gap-2">
                         <span class="text-[15px] font-bold" dir="auto">{{ $kind['name'] }}</span>
+                        <span class="rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-semibold text-secondary-dark dark:bg-surface-2 dark:text-ink" data-supporting-kind-need="{{ $kind['required'] ? 'required' : 'optional' }}">{{ $kind['required'] ? __('report_templates.files.required') : __('report_templates.files.optional') }}</span>
                         @if ($kind['done'])
                             <span class="inline-flex items-center gap-1 text-xs font-semibold text-secondary-dark dark:text-ink" data-supporting-kind-done>
                                 <flux:icon.check-circle variant="micro" class="size-3.5" aria-hidden="true" />{{ __('monthly_reports.supporting_files_attached') }}
                             </span>
-                        @elseif ($this->report->status === \App\Enums\MonthlyReportStatus::Draft)
+                        @elseif ($kind['missing'] && $this->report->status === \App\Enums\MonthlyReportStatus::Draft)
                             <span class="inline-flex items-center gap-1 text-xs font-semibold text-status-critical" data-supporting-kind-missing>
                                 <flux:icon.exclamation-triangle variant="micro" class="size-3.5" aria-hidden="true" />{{ __('monthly_reports.supporting_files_missing') }}
                             </span>
                         @endif
                     </div>
+                    @if (filled($kind['instruction']))
+                        <p class="text-sm {{ $mutedText }}" dir="auto" data-supporting-kind-instruction>{{ $kind['instruction'] }}</p>
+                    @endif
 
                     @foreach ($kind['files'] as $file)
                         @include('pages.monthly-reports._show-supporting-file', ['file' => $file])

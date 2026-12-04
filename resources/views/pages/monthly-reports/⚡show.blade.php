@@ -91,6 +91,7 @@ new #[Layout('layouts::desk'), Title('titles.monthly_report')] class extends Com
     @include('pages.monthly-reports._show-journey')
 
     @include('pages.monthly-reports._show-workflow')
+    @include('pages.monthly-reports._show-notes')
 
     <div class="mrp-cols">
         <div class="mrp-main">

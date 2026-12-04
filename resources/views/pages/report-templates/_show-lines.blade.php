@@ -1,11 +1,14 @@
 {{--
-    The "Lines" fold of the template page: the lines grouped by proposal, with
-    edit and retire for the MEAL Manager only, then the read-only activity
-    calendar. Ported from the project tab (no project lookups). Expects
+    The "What the center reports" fold of the template page (redesigned with
+    Rami's notes of 2026-12-04): the indicator lines grouped by proposal, each
+    a card with its target, schedule, who enters it, its months and status,
+    edit and retire for the MEAL Manager only; then the read-only activity
+    calendar, compact enough to fit (a dot per scheduled month, the year above
+    its months, the current month shaded). Ported from the project tab (no project lookups). Expects
     $template, $templateItems and $canManageTemplate; the confirm bar follows
     the fold so it stays in reach while the manager picks lines.
 --}}
-<details id="lines" class="group rounded-panel border border-panel-border bg-white shadow-card dark:bg-surface-1 dark:shadow-raised" open wire:ignore.self data-section="lines" data-report-template>
+<details id="lines" class="group rounded-panel border border-panel-border bg-white shadow-card dark:bg-surface-1 dark:shadow-raised" wire:ignore.self data-section="lines" data-report-template>
     <summary class="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 py-3 focus-visible:outline-2 focus-visible:outline-secondary-medium [&::-webkit-details-marker]:hidden">
         <flux:icon.chevron-right variant="micro" class="size-4 shrink-0 transition-transform group-open:rotate-90 rtl:-scale-x-100" aria-hidden="true" />
         <span class="text-base font-bold text-secondary-dark dark:text-ink">{{ __('report_templates.show.lines_title') }}</span>
@@ -36,114 +39,114 @@
                             </h3>
 
                             @if ($group['lines'] !== [])
-                                <x-ui.data-table :caption="$group['title']">
-                                    <x-slot:head>
-                                        @if ($canManageTemplate)
-                                            <th class="w-10!"><span class="sr-only">{{ __('report_templates.tab.col_select') }}</span></th>
-                                        @endif
-                                        <th>{{ __('report_templates.tab.col_indicator') }}</th>
-                                        <th class="text-end!">{{ __('report_templates.tab.col_target') }}</th>
-                                        <th>{{ __('report_templates.tab.col_schedule') }}</th>
-                                        <th>{{ __('report_templates.tab.col_entered_by') }}</th>
-                                        <th>{{ __('report_templates.tab.col_window') }}</th>
-                                        <th>{{ __('report_templates.tab.col_status') }}</th>
-                                        @if ($canManageTemplate)
-                                            <th class="w-24!"><span class="sr-only">{{ __('report_templates.tab.col_actions') }}</span></th>
-                                        @endif
-                                    </x-slot:head>
-
+                                <ul class="grid gap-2.5 xl:grid-cols-2" aria-label="{{ $group['title'] }}">
                                     @foreach ($group['lines'] as $line)
-                                        <tr wire:key="template-line-{{ $line['id'] }}" data-template-line="{{ $line['id'] }}">
-                                            @if ($canManageTemplate)
-                                                <x-ui.data-table.cell :label="__('report_templates.tab.col_select')">
-                                                    @if ($line['confirmable'])
-                                                        <input
-                                                            type="checkbox"
-                                                            value="{{ $line['id'] }}"
-                                                            wire:model.live="selectedTemplateLineIds"
-                                                            data-template-select="{{ $line['id'] }}"
-                                                            aria-label="{{ __('report_templates.tab.select_line', ['name' => $line['name']]) }}"
-                                                            class="size-4 rounded border-secondary-light accent-primary focus-visible:outline-2 focus-visible:outline-primary dark:border-line-strong"
-                                                        />
-                                                    @endif
-                                                </x-ui.data-table.cell>
+                                        @php
+                                            $isPending = $line['status'] === \App\Enums\ReportTemplateLineStatus::Pending;
+                                            $isRetired = $line['status'] === \App\Enums\ReportTemplateLineStatus::Retired;
+                                        @endphp
+                                        <li wire:key="template-line-{{ $line['id'] }}" data-template-line="{{ $line['id'] }}" @class([
+                                            'flex min-w-0 gap-3 rounded-xl border p-3.5',
+                                            'border-primary' => $isPending,
+                                            'border-panel-border dark:border-line' => ! $isPending,
+                                            'opacity-70' => $isRetired,
+                                        ])>
+                                            @if ($canManageTemplate && $line['confirmable'])
+                                                <input
+                                                    type="checkbox"
+                                                    value="{{ $line['id'] }}"
+                                                    wire:model.live="selectedTemplateLineIds"
+                                                    data-template-select="{{ $line['id'] }}"
+                                                    aria-label="{{ __('report_templates.tab.select_line', ['name' => $line['name']]) }}"
+                                                    class="mt-1 size-5 shrink-0 rounded border-secondary-light accent-primary focus-visible:outline-2 focus-visible:outline-primary dark:border-line-strong"
+                                                />
                                             @endif
-                                            <x-ui.data-table.cell :label="__('report_templates.tab.col_indicator')">
-                                                <span class="block font-semibold" dir="auto">{{ $line['name'] }}</span>
-                                                @if ($line['code'] !== null)
-                                                    <span class="type-meta block text-secondary-medium dark:text-ink-muted" dir="ltr">{{ $line['code'] }}</span>
-                                                @endif
+
+                                            <div class="flex min-w-0 flex-1 flex-col gap-2">
+                                                <div class="flex items-start justify-between gap-3">
+                                                    <div class="min-w-0">
+                                                        <span class="block text-[15px] font-bold text-secondary-dark dark:text-ink" dir="auto">{{ $line['name'] }}</span>
+                                                        @if ($line['code'] !== null)
+                                                            <span class="type-meta block text-secondary-medium dark:text-ink-muted" dir="ltr">{{ $line['code'] }}</span>
+                                                        @endif
+                                                    </div>
+                                                    <div class="shrink-0 text-end">
+                                                        <span class="block text-xl leading-none font-bold tabular-nums text-secondary-dark dark:text-ink" dir="ltr">{{ $line['target'] ?? '—' }}</span>
+                                                        <span class="type-label text-secondary-medium dark:text-ink-muted">{{ __('report_templates.tab.col_target') }}</span>
+                                                    </div>
+                                                </div>
+
+                                                <div class="flex flex-wrap items-center gap-1.5 text-xs">
+                                                    <span @class([
+                                                        'inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 font-bold',
+                                                        'bg-primary text-white' => $isPending,
+                                                        'bg-secondary-dark text-white dark:bg-ink dark:text-surface-0' => $line['status'] === \App\Enums\ReportTemplateLineStatus::Confirmed,
+                                                        'border border-secondary-light text-secondary-medium dark:border-line-strong dark:text-ink-muted' => $isRetired,
+                                                    ]) data-line-status="{{ $line['status']->value }}">{{ $line['status']->label() }}</span>
+                                                    <span class="inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 font-semibold text-secondary-dark dark:bg-surface-2 dark:text-ink" title="{{ __('report_templates.tab.col_schedule') }}">
+                                                        <flux:icon name="arrow-path" variant="micro" class="size-3 shrink-0" aria-hidden="true" /><span class="sr-only">{{ __('report_templates.tab.col_schedule') }}:</span>{{ $line['scheduleLabel'] }}
+                                                    </span>
+                                                    <span class="inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 font-semibold text-secondary-dark dark:bg-surface-2 dark:text-ink" title="{{ __('report_templates.tab.col_entered_by') }}">
+                                                        <flux:icon name="user" variant="micro" class="size-3 shrink-0" aria-hidden="true" /><span class="sr-only">{{ __('report_templates.tab.col_entered_by') }}:</span>{{ $line['enteredBy']->label() }}
+                                                    </span>
+                                                    <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-secondary-soft px-2 py-0.5 font-semibold text-secondary-dark dark:bg-surface-2 dark:text-ink" title="{{ __('report_templates.tab.col_window') }}">
+                                                        <flux:icon name="calendar" variant="micro" class="size-3 shrink-0" aria-hidden="true" /><span class="sr-only">{{ __('report_templates.tab.col_window') }}:</span>{{ $line['window'] }}
+                                                    </span>
+                                                </div>
+
                                                 @if ($line['unlinked'] || $line['needsMonths'] || $line['missingFixedDenominator'])
-                                                    <span class="mt-1 flex flex-wrap gap-1">
+                                                    <span class="flex flex-wrap gap-1">
                                                         @if ($line['unlinked'])
-                                                            <span class="inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-bold text-status-critical dark:bg-surface-2" data-template-flag="unlinked-{{ $line['id'] }}">
+                                                            <span class="inline-flex items-center gap-1 rounded-full border border-status-critical px-2 py-0.5 text-[11px] font-bold text-status-critical" data-template-flag="unlinked-{{ $line['id'] }}">
                                                                 <flux:icon name="link-slash" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
                                                                 {{ __('report_templates.link_library_first') }}
                                                             </span>
                                                         @endif
                                                         @if ($line['needsMonths'])
-                                                            <span class="inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-bold text-status-critical dark:bg-surface-2" data-template-flag="months-{{ $line['id'] }}">
+                                                            <span class="inline-flex items-center gap-1 rounded-full border border-status-critical px-2 py-0.5 text-[11px] font-bold text-status-critical" data-template-flag="months-{{ $line['id'] }}">
                                                                 <flux:icon name="calendar" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
                                                                 {{ __('report_templates.choose_measurement_months') }}
                                                             </span>
                                                         @endif
                                                         @if ($line['missingFixedDenominator'])
-                                                            <span class="inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-bold text-status-critical dark:bg-surface-2" data-template-flag="denominator-{{ $line['id'] }}">
+                                                            <span class="inline-flex items-center gap-1 rounded-full border border-status-critical px-2 py-0.5 text-[11px] font-bold text-status-critical" data-template-flag="denominator-{{ $line['id'] }}">
                                                                 <flux:icon name="exclamation-circle" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
                                                                 {{ __('report_templates.missing_fixed_denominator') }}
                                                             </span>
                                                         @endif
                                                     </span>
                                                 @endif
-                                            </x-ui.data-table.cell>
-                                            <x-ui.data-table.cell :label="__('report_templates.tab.col_target')" numeric>
-                                                <span dir="ltr">{{ $line['target'] ?? '—' }}</span>
-                                            </x-ui.data-table.cell>
-                                            <x-ui.data-table.cell :label="__('report_templates.tab.col_schedule')">{{ $line['scheduleLabel'] }}</x-ui.data-table.cell>
-                                            <x-ui.data-table.cell :label="__('report_templates.tab.col_entered_by')">{{ $line['enteredBy']->label() }}</x-ui.data-table.cell>
-                                            <x-ui.data-table.cell :label="__('report_templates.tab.col_window')">
-                                                <span class="whitespace-nowrap">{{ $line['window'] }}</span>
-                                            </x-ui.data-table.cell>
-                                            <x-ui.data-table.cell :label="__('report_templates.tab.col_status')">
-                                                <span @class([
-                                                    'inline-flex items-center whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-semibold',
-                                                    'bg-secondary-soft text-status-critical dark:bg-surface-2' => $line['status'] === \App\Enums\ReportTemplateLineStatus::Pending,
-                                                    'bg-secondary-soft text-secondary-dark dark:bg-surface-2 dark:text-ink' => $line['status'] !== \App\Enums\ReportTemplateLineStatus::Pending,
-                                                ]) data-line-status="{{ $line['status']->value }}">{{ $line['status']->label() }}</span>
-                                            </x-ui.data-table.cell>
-                                            @if ($canManageTemplate)
-                                                <x-ui.data-table.cell>
-                                                    <span class="flex items-center justify-end gap-1">
-                                                        @if ($line['status'] !== \App\Enums\ReportTemplateLineStatus::Retired)
-                                                            <x-ui.button
-                                                                tone="ghost"
-                                                                size="sm"
-                                                                icon="pencil-square"
-                                                                wire:click="openTemplateLineModal({{ $line['id'] }})"
-                                                                wire:target="openTemplateLineModal({{ $line['id'] }})"
-                                                                wire:loading.attr="disabled"
-                                                                :aria-label="__('report_templates.tab.edit_line', ['name' => $line['name']])"
-                                                                data-test="template-edit-line-{{ $line['id'] }}"
-                                                            />
-                                                        @endif
-                                                        @if ($line['status'] === \App\Enums\ReportTemplateLineStatus::Confirmed)
-                                                            <x-ui.button
-                                                                tone="ghost"
-                                                                size="sm"
-                                                                icon="stop-circle"
-                                                                wire:click="askRetireTemplateLine({{ $line['id'] }})"
-                                                                wire:target="askRetireTemplateLine({{ $line['id'] }})"
-                                                                wire:loading.attr="disabled"
-                                                                :aria-label="__('report_templates.tab.retire_line', ['name' => $line['name']])"
-                                                                data-test="template-retire-line-{{ $line['id'] }}"
-                                                            />
-                                                        @endif
-                                                    </span>
-                                                </x-ui.data-table.cell>
+                                            </div>
+
+                                            @if ($canManageTemplate && ! $isRetired)
+                                                <div class="flex shrink-0 flex-col items-center gap-0.5">
+                                                    <x-ui.button
+                                                        tone="ghost"
+                                                        size="sm"
+                                                        icon="pencil-square"
+                                                        wire:click="openTemplateLineModal({{ $line['id'] }})"
+                                                        wire:target="openTemplateLineModal({{ $line['id'] }})"
+                                                        wire:loading.attr="disabled"
+                                                        :aria-label="__('report_templates.tab.edit_line', ['name' => $line['name']])"
+                                                        data-test="template-edit-line-{{ $line['id'] }}"
+                                                    />
+                                                    @if ($line['status'] === \App\Enums\ReportTemplateLineStatus::Confirmed)
+                                                        <x-ui.button
+                                                            tone="ghost"
+                                                            size="sm"
+                                                            icon="stop-circle"
+                                                            wire:click="askRetireTemplateLine({{ $line['id'] }})"
+                                                            wire:target="askRetireTemplateLine({{ $line['id'] }})"
+                                                            wire:loading.attr="disabled"
+                                                            :aria-label="__('report_templates.tab.retire_line', ['name' => $line['name']])"
+                                                            data-test="template-retire-line-{{ $line['id'] }}"
+                                                        />
+                                                    @endif
+                                                </div>
                                             @endif
-                                        </tr>
+                                        </li>
                                     @endforeach
-                                </x-ui.data-table>
+                                </ul>
                             @endif
 
                             @if ($group['unlinkedTargets'] !== [])
@@ -179,30 +182,52 @@
         $calendarScope = $template->city_wide ? 'adjusted_field' : 'adjusted_center';
     @endphp
 
-        <x-ui.panel class="mx-4" :title="__('report_templates.calendar.title')" :subtitle="__('report_templates.calendar.subtitle')" data-activity-calendar>
+        <section class="mx-3.5 mb-4 flex flex-col gap-3 rounded-xl border border-panel-border p-3.5 lg:mx-5 dark:border-line" aria-labelledby="template-activity-calendar-title" data-activity-calendar>
+            <div class="flex flex-wrap items-start justify-between gap-3">
+                <div class="min-w-0">
+                    <h3 id="template-activity-calendar-title" class="text-base font-bold text-secondary-dark dark:text-ink">{{ __('report_templates.calendar.title') }}</h3>
+                    <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('report_templates.calendar.subtitle') }}</p>
+                </div>
+                @if ($calendarEditUrl !== null && ! $calendar['multiple'])
+                    <a href="{{ $calendarEditUrl }}" class="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-secondary-light px-3 py-1.5 text-sm font-semibold text-secondary-dark hover:bg-secondary-soft dark:border-line-strong dark:text-ink dark:hover:bg-white/[0.06]" data-calendar-edit-link>
+                        <flux:icon name="pencil-square" variant="micro" class="size-4" aria-hidden="true" />{{ __('report_templates.calendar.edit_link') }}
+                    </a>
+                @endif
+            </div>
+
             @if (! $calendarHasActivities)
-                <p class="px-4 py-3 text-sm text-secondary-medium dark:text-ink-muted" data-calendar-empty>
+                <p class="text-sm text-secondary-medium dark:text-ink-muted" data-calendar-empty>
                     {{ __('report_templates.calendar.empty') }}
-                    @if ($calendarEditUrl !== null)
-                        <a href="{{ $calendarEditUrl }}" wire:navigate class="font-semibold text-secondary-dark underline underline-offset-2 dark:text-ink" data-calendar-edit-link>{{ __('report_templates.calendar.edit_link') }}</a>
+                    @if ($calendarEditUrl !== null && $calendar['multiple'])
+                        <a href="{{ $calendarEditUrl }}" class="font-semibold text-secondary-dark underline underline-offset-2 dark:text-ink" data-calendar-edit-link>{{ __('report_templates.calendar.edit_link') }}</a>
                     @endif
                 </p>
             @else
-                <p class="border-b border-secondary-soft px-4 py-2.5 text-sm text-secondary-medium dark:border-line dark:text-ink-muted">
-                    {{ __('report_templates.calendar.where_edited') }}
-                    @if ($calendarEditUrl !== null && ! $calendar['multiple'])
-                        <a href="{{ $calendarEditUrl }}" wire:navigate class="font-semibold text-secondary-dark underline underline-offset-2 dark:text-ink" data-calendar-edit-link>{{ __('report_templates.calendar.edit_link') }}</a>
-                    @endif
-                </p>
-
-                <div class="overflow-x-auto" tabindex="0" role="region" aria-label="{{ __('report_templates.calendar.title') }}">
-                    <table class="w-max min-w-full border-collapse text-start text-sm">
+                @php
+                    $calendarYears = collect($calendar['months'])->groupBy(fn (array $month): string => substr($month['key'], 0, 4));
+                    $currentMonthKey = now()->format('Y-m');
+                @endphp
+                <div class="relative max-w-full overflow-x-auto rounded-lg border border-panel-border dark:border-line" tabindex="0" role="region" aria-label="{{ __('report_templates.calendar.title') }}">
+                    <table class="w-full border-collapse text-sm">
                         <caption class="sr-only">{{ __('report_templates.calendar.title') }}</caption>
                         <thead class="bg-board-head">
                             <tr>
-                                <th scope="col" class="type-label sticky start-0 z-10 min-w-56 bg-board-head px-3.5 py-2.5 text-start text-secondary-medium dark:text-ink-faint">{{ __('report_templates.calendar.col_activity') }}</th>
+                                <th scope="col" rowspan="2" class="type-label sticky start-0 z-10 w-56 min-w-44 border-e border-panel-border bg-board-head px-3 py-2 text-start align-bottom text-secondary-medium dark:border-line dark:text-ink-faint">{{ __('report_templates.calendar.col_activity') }}</th>
+                                @foreach ($calendarYears as $year => $yearMonths)
+                                    <th scope="colgroup" colspan="{{ count($yearMonths) }}" class="border-s border-panel-border px-2 pt-2 pb-0.5 text-start text-xs font-bold tabular-nums text-secondary-dark dark:border-line dark:text-ink" dir="ltr">{{ $year }}</th>
+                                @endforeach
+                            </tr>
+                            <tr>
                                 @foreach ($calendar['months'] as $month)
-                                    <th scope="col" class="type-label px-2 py-2.5 text-center whitespace-nowrap text-secondary-medium dark:text-ink-faint" dir="ltr">{{ $month['label'] }}</th>
+                                    @php
+                                        $monthDate = \Carbon\CarbonImmutable::createFromFormat('Y-m-d', $month['key'].'-01');
+                                    @endphp
+                                    <th scope="col" @class([
+                                        'min-w-10 px-1 pt-0.5 pb-2 text-center text-[11px] font-semibold uppercase',
+                                        'border-s border-panel-border dark:border-line' => $monthDate->month === 1 || $loop->first,
+                                        'text-primary dark:text-ink' => $month['key'] === $currentMonthKey,
+                                        'text-secondary-medium dark:text-ink-faint' => $month['key'] !== $currentMonthKey,
+                                    ]) title="{{ $month['label'] }}">{{ $monthDate->translatedFormat('M') }}</th>
                                 @endforeach
                             </tr>
                         </thead>
@@ -210,24 +235,22 @@
                             @foreach ($calendar['groups'] as $group)
                                 @if ($calendar['multiple'])
                                     <tr data-calendar-group="{{ $group['proposal']->id }}">
-                                        <th scope="colgroup" colspan="{{ count($calendar['months']) + 1 }}" class="sticky start-0 bg-secondary-soft px-3.5 py-2 text-start text-sm font-bold text-secondary-dark dark:bg-surface-2 dark:text-ink">
+                                        <th scope="colgroup" colspan="{{ count($calendar['months']) + 1 }}" class="sticky start-0 bg-secondary-soft px-3 py-2 text-start text-sm font-bold text-secondary-dark dark:bg-surface-2 dark:text-ink">
                                             <span dir="auto">{{ $group['proposal']->name }}</span>
                                             @if ($group['editUrl'] !== null)
-                                                <a href="{{ $group['editUrl'] }}" wire:navigate class="ms-3 text-xs font-semibold underline underline-offset-2" data-calendar-edit-link>{{ __('report_templates.calendar.edit_link') }}</a>
+                                                <a href="{{ $group['editUrl'] }}" class="ms-3 text-xs font-semibold underline underline-offset-2" data-calendar-edit-link>{{ __('report_templates.calendar.edit_link') }}</a>
                                             @endif
                                         </th>
                                     </tr>
                                 @endif
                                 @foreach ($group['rows'] as $row)
-                                    <tr wire:key="calendar-row-{{ $row['id'] }}" data-calendar-row="{{ $row['id'] }}">
-                                        <th scope="row" class="sticky start-0 z-10 min-w-56 bg-white px-3.5 py-2 text-start font-semibold text-secondary-dark dark:bg-surface-1 dark:text-ink">
-                                            <span dir="auto">{{ $row['statement'] }}</span>
+                                    <tr wire:key="calendar-row-{{ $row['id'] }}" data-calendar-row="{{ $row['id'] }}" class="hover:bg-secondary-soft/40 dark:hover:bg-surface-2/60">
+                                        <th scope="row" class="sticky start-0 z-10 w-56 min-w-44 border-e border-panel-border bg-white px-3 py-2 text-start font-semibold text-secondary-dark dark:border-line dark:bg-surface-1 dark:text-ink">
+                                            <span class="line-clamp-2" dir="auto" title="{{ $row['statement'] }}">{{ $row['statement'] }}</span>
                                             @if ($row['adjusted'])
-                                                <span class="mt-1 flex">
-                                                    <span class="inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-bold text-secondary-dark dark:bg-surface-2 dark:text-ink" data-calendar-adjusted="{{ $row['id'] }}">
-                                                        <flux:icon name="adjustments-horizontal" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
-                                                        {{ __('report_templates.calendar.'.$calendarScope) }}
-                                                    </span>
+                                                <span class="mt-1 inline-flex items-center gap-1 rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-bold text-secondary-dark dark:bg-surface-2 dark:text-ink" data-calendar-adjusted="{{ $row['id'] }}">
+                                                    <flux:icon name="adjustments-horizontal" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
+                                                    {{ __('report_templates.calendar.'.$calendarScope) }}
                                                 </span>
                                             @endif
                                         </th>
@@ -235,12 +258,16 @@
                                             @php
                                                 $cell = $row['cells'][$month['key']] ?? null;
                                             @endphp
-                                            <td class="px-2 py-2 text-center">
+                                            <td @class([
+                                                'px-1 py-2 text-center',
+                                                'border-s border-panel-border dark:border-line' => str_ends_with($month['key'], '-01') || $loop->first,
+                                                'bg-secondary-soft/50 dark:bg-surface-2/60' => $month['key'] === $currentMonthKey,
+                                            ])>
                                                 @if ($cell !== null)
-                                                    <span class="inline-flex min-w-8 flex-col items-center gap-0.5 rounded-md bg-secondary-soft px-1.5 py-1 text-secondary-dark dark:bg-surface-2 dark:text-ink" data-calendar-cell="{{ $row['id'] }}-{{ $month['key'] }}">
-                                                        <flux:icon name="check" variant="micro" class="size-3.5" aria-hidden="true" />
+                                                    <span class="inline-flex flex-col items-center gap-0.5" data-calendar-cell="{{ $row['id'] }}-{{ $month['key'] }}">
+                                                        <span class="block size-3 rounded-full bg-primary" aria-hidden="true"></span>
                                                         @if ($cell['weeks'] !== null)
-                                                            <span class="type-meta tabular-nums" dir="ltr" aria-hidden="true">{{ \App\Support\ReportTemplateReader::weeksText($cell['weeks']) }}</span>
+                                                            <span class="text-[10px] leading-none tabular-nums text-secondary-medium dark:text-ink-muted" dir="ltr" aria-hidden="true">{{ \App\Support\ReportTemplateReader::weeksText($cell['weeks']) }}</span>
                                                         @endif
                                                         <span class="sr-only">{{ $cell['label'] }}</span>
                                                     </span>
@@ -253,8 +280,13 @@
                         </tbody>
                     </table>
                 </div>
+                <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-secondary-medium dark:text-ink-muted">
+                    <span class="inline-flex items-center gap-1.5"><span class="block size-3 rounded-full bg-primary" aria-hidden="true"></span>{{ __('report_templates.calendar.legend_runs') }}</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="tabular-nums" dir="ltr">W1–2</span>{{ __('report_templates.calendar.legend_weeks') }}</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="block size-3 rounded-sm bg-secondary-soft dark:bg-surface-2" aria-hidden="true"></span>{{ __('report_templates.calendar.legend_now') }}</span>
+                </p>
             @endif
-        </x-ui.panel>
+        </section>
 </details>
 
 @if ($canManageTemplate && $templateItems['template']['pendingCount'] > 0)

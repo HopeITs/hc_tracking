@@ -5,7 +5,6 @@ use App\Actions\MonthlyReports\RequestMonthlyReportReopen;
 use App\Actions\MonthlyReports\ReturnMonthlyReport;
 use App\Actions\MonthlyReports\SaveMonthlyReportActivities;
 use App\Actions\MonthlyReports\SubmitMonthlyReport;
-use App\Actions\MonthlyReports\ValidateMonthlyReport;
 use App\Enums\ActivityKind;
 use App\Enums\ActivityStatus;
 use App\Enums\MonthlyReportStatus;
@@ -396,7 +395,7 @@ it('writes the statuses on validate, none on return, and restores them on a gran
         ->and(ProjectActivityStatus::query()->where('result_id', $fresh->id)->exists())->toBeFalse();
 
     Activity::withoutRecording(fn () => $november->fresh()->forceFill(['status' => MonthlyReportStatus::Submitted])->save());
-    app(ValidateMonthlyReport::class)->handle($november->fresh(), MonthlyReportStatus::Submitted);
+    approveThroughBothSteps($november, $this->officer);
 
     $started = ProjectActivityStatus::query()->where('result_id', $activity->id)->sole();
     expect($started->status)->toBe(ActivityStatus::Started)
@@ -430,7 +429,7 @@ it('confirms each activity on its own proposal\'s row when two proposals share t
     MonthlyReportActivityEntry::query()->create(['monthly_report_id' => $november->id, 'result_id' => $betaActivity->id, 'status' => ActivityStatus::Ongoing, 'started_on' => '2026-11-05']);
 
     $this->actingAs($this->officer);
-    app(ValidateMonthlyReport::class)->handle($november->fresh(), MonthlyReportStatus::Submitted);
+    approveThroughBothSteps($november, $this->officer);
 
     $written = DB::table('project_activity_statuses')->where('monthly_report_id', $november->id)->orderBy('result_id')->get();
 
@@ -454,7 +453,7 @@ it('refuses to validate an activity whose proposal has no row at the report\'s p
     MonthlyReportActivityEntry::query()->create(['monthly_report_id' => $november->id, 'result_id' => $betaActivity->id, 'status' => ActivityStatus::Ongoing, 'started_on' => '2026-11-05']);
 
     $this->actingAs($this->officer);
-    $errors = mraErrors(fn () => app(ValidateMonthlyReport::class)->handle($november->fresh(), MonthlyReportStatus::Submitted));
+    $errors = mraErrors(fn () => approveThroughBothSteps($november, $this->officer));
 
     expect($errors['activities'])->toBe([__('monthly_reports.activity_no_location', ['proposal' => 'Proposal Beta'])])
         ->and($november->fresh()->status)->toBe(MonthlyReportStatus::Submitted)

@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Livewire\Concerns\MonthlyReports;
 
+use App\Actions\MonthlyReports\AddMonthlyReportNote;
+use App\Actions\MonthlyReports\ApproveMonthlyReportAsOfficer;
 use App\Actions\MonthlyReports\DecideMonthlyReportReopen;
 use App\Actions\MonthlyReports\DeleteMonthlyReport;
 use App\Actions\MonthlyReports\MarkMonthlyReportSeen;
+use App\Actions\MonthlyReports\MarkMonthlyReportSeenByProgramManager;
 use App\Actions\MonthlyReports\RefreshMonthlyReportLines;
 use App\Actions\MonthlyReports\RequestMonthlyReportReopen;
 use App\Actions\MonthlyReports\ReturnMonthlyReport;
+use App\Actions\MonthlyReports\ReturnMonthlyReportToOfficer;
 use App\Actions\MonthlyReports\SubmitMonthlyReport;
 use App\Actions\MonthlyReports\ValidateMonthlyReport;
 use App\Models\MonthlyReport;
@@ -43,6 +47,14 @@ trait RunsMonthlyReportWorkflow
     public bool $showDecisionModal = false;
 
     public bool $showDeleteModal = false;
+
+    public bool $showOfficerApproveModal = false;
+
+    public bool $showReturnToOfficerModal = false;
+
+    public string $managerReturnReason = '';
+
+    public string $noteBody = '';
 
     public string $returnReason = '';
 
@@ -78,6 +90,67 @@ trait RunsMonthlyReportWorkflow
     {
         if ($this->runWorkflow(fn () => app(ValidateMonthlyReport::class)->handle($this->report, $this->renderedStatus()), __('monthly_reports.toast_validated'))) {
             $this->showValidateModal = false;
+        }
+    }
+
+    /**
+     * The MEAL officer's approval (two-step approval, Rami's answers
+     * 2026-12-04): the report moves on to the MEAL Manager.
+     */
+    public function openOfficerApproveModal(): void
+    {
+        Gate::authorize('approveAsOfficer', $this->report);
+        $this->resetErrorBag('workflow');
+        $this->showOfficerApproveModal = true;
+    }
+
+    public function approveAsOfficer(): void
+    {
+        if ($this->runWorkflow(fn () => app(ApproveMonthlyReportAsOfficer::class)->handle($this->report, $this->renderedStatus()), __('monthly_reports.approval.toast_officer_approved'))) {
+            $this->showOfficerApproveModal = false;
+        }
+    }
+
+    /**
+     * The MEAL Manager sends an officer-approved report back to the officer.
+     */
+    public function openReturnToOfficerModal(): void
+    {
+        Gate::authorize('returnToOfficer', $this->report);
+        $this->resetErrorBag();
+        $this->managerReturnReason = '';
+        $this->showReturnToOfficerModal = true;
+    }
+
+    public function returnToOfficer(): void
+    {
+        $succeeded = $this->runWorkflow(
+            fn () => app(ReturnMonthlyReportToOfficer::class)->handle($this->report, $this->renderedStatus(), $this->managerReturnReason),
+            __('monthly_reports.approval.toast_returned_to_officer'),
+            ['reason' => 'managerReturnReason'],
+        );
+
+        if ($succeeded) {
+            $this->showReturnToOfficerModal = false;
+            $this->managerReturnReason = '';
+        }
+    }
+
+    /**
+     * The program manager's "Seen" on an approved report.
+     */
+    public function markSeenAsProgramManager(): void
+    {
+        $this->runWorkflow(fn () => app(MarkMonthlyReportSeenByProgramManager::class)->handle($this->report), __('monthly_reports.approval.toast_pm_seen'));
+    }
+
+    /**
+     * The program manager's note on an approved report.
+     */
+    public function addNote(): void
+    {
+        if ($this->runWorkflow(fn () => app(AddMonthlyReportNote::class)->handle($this->report, $this->noteBody), __('monthly_reports.approval.toast_note_added'), ['body' => 'noteBody'])) {
+            $this->noteBody = '';
         }
     }
 
@@ -244,6 +317,7 @@ trait RunsMonthlyReportWorkflow
         Flux::toast(variant: 'danger', text: $message);
         $this->showSubmitModal = $this->showValidateModal = $this->showReturnModal = false;
         $this->showReopenModal = $this->showDecisionModal = $this->showDeleteModal = false;
+        $this->showOfficerApproveModal = $this->showReturnToOfficerModal = false;
         $this->forgetMonthlyReport();
         $this->seedFigures();
     }

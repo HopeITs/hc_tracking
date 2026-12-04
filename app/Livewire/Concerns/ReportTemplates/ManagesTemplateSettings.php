@@ -29,8 +29,12 @@ use Livewire\Attributes\Locked;
  * supporting file. Every write goes through the Task 2.1, 2.2 and 2.4 actions,
  * which authorize `manage` themselves; this trait turns their refusals into
  * field errors and toasts and tells the people of the place once per save on a
- * confirmed template. The age groups are never set here: they belong to the
- * program template.
+ * confirmed template. The age groups start from the program template and
+ * may be picked and added to here (Rami's notes, 2026-12-04).
+ *
+ * Every write is private and runs only from the confirm dialog of
+ * EditsTemplateSections (Edit → Save → Confirm); moving a field is the one
+ * write that applies at once, with a toast.
  *
  * Used by report-templates/show only; the page provides `reportTemplate`,
  * `authorizeTemplate()` and `notifyTemplateChanged()` (ManagesTemplateLines).
@@ -39,6 +43,7 @@ use Livewire\Attributes\Locked;
  * @property-read Collection<int, ReportTemplateField> $templateFields  #[Computed] templateFields()
  * @property-read Collection<int, EvidenceType> $templateFileTypeOptions  #[Computed] templateFileTypeOptions()
  * @property-read list<int> $templateChosenFileTypeIds  #[Computed] templateChosenFileTypeIds()
+ * @property-read array<int, array{is_required: bool, instruction: string|null}> $templateFileTypeSettings  #[Computed] templateFileTypeSettings()
  */
 trait ManagesTemplateSettings
 {
@@ -56,14 +61,6 @@ trait ManagesTemplateSettings
     public bool $fieldRequired = false;
 
     public string $fieldChoices = '';
-
-    /**
-     * Bumped when a tick is refused. The file kind checkboxes carry it in
-     * their wire:key, so the refused one is rendered anew: morphing keeps the
-     * `checked` attribute, which never changed, and would leave the box
-     * looking unticked while the kind stays required.
-     */
-    public int $templateFileTypesRevision = 0;
 
     /**
      * The current extra fields in the order MEAL set, monthly before quarter end.
@@ -100,6 +97,18 @@ trait ManagesTemplateSettings
     }
 
     /**
+     * Each chosen kind's setting: required or optional, and the note for the
+     * center, by evidence type id.
+     *
+     * @return array<int, array{is_required: bool, instruction: string|null}>
+     */
+    #[Computed]
+    public function templateFileTypeSettings(): array
+    {
+        return $this->reportTemplate->fileKindSettings();
+    }
+
+    /**
      * What the age groups line says: the groups the program template sets and
      * the name of that template when there is one.
      *
@@ -114,20 +123,6 @@ trait ManagesTemplateSettings
             'isDefault' => ($template->age_groups ?? []) === [],
             'programTemplate' => $template->program_template_id === null ? null : ProgramTemplate::query()->whereKey($template->program_template_id)->value('name'),
         ];
-    }
-
-    public function toggleTemplatePeopleReached(): void
-    {
-        $template = $this->authorizeTemplate('manage');
-
-        $this->saveTemplateBeneficiaries($template, ! $template->tracks_people_reached, $template->splits_by_age);
-    }
-
-    public function toggleTemplateSplitsByAge(): void
-    {
-        $template = $this->authorizeTemplate('manage');
-
-        $this->saveTemplateBeneficiaries($template, $template->tracks_people_reached, ! $template->splits_by_age);
     }
 
     public function editTemplateField(int $fieldId): void
@@ -156,31 +151,24 @@ trait ManagesTemplateSettings
         $this->resetTemplateFieldForm();
     }
 
-    public function saveTemplateField(): void
+    /**
+     * Write the field form (from the confirm dialog).
+     */
+    private function applyTemplateField(ReportTemplate $template): bool
     {
-        $template = $this->authorizeTemplate('manage');
         $this->resetErrorBag(['fieldLabelAr', 'fieldChoices', 'fieldType']);
 
         try {
-            $field = app(SaveReportTemplateField::class)->handle($template, $this->editingTemplateFieldId, [
-                'label_en' => $this->fieldLabelEn,
-                'label_ar' => $this->fieldLabelAr,
-                'type' => $this->fieldType,
-                'frequency' => $this->fieldFrequency,
-                'is_required' => $this->fieldRequired,
-                'options' => preg_split('/\R/u', $this->fieldChoices) ?: [],
-            ]);
+            $field = app(SaveReportTemplateField::class)->handle($template, $this->editingTemplateFieldId, $this->templateFieldInput());
         } catch (ValidationException $exception) {
-            $errors = $exception->errors();
-            $key = isset($errors['options']) ? 'fieldChoices' : (isset($errors['type']) ? 'fieldType' : 'fieldLabelAr');
-            $this->addError($key, (string) collect($errors)->flatten()->first());
+            $this->showTemplateFieldErrors($exception);
 
-            return;
+            return false;
         } catch (ModelNotFoundException) {
             $this->resetTemplateFieldForm();
             $this->templateFieldMissing();
 
-            return;
+            return false;
         }
 
         $this->resetTemplateFieldForm();
@@ -191,7 +179,7 @@ trait ManagesTemplateSettings
 
         $this->forgetTemplateSettings();
 
-        Flux::toast(variant: 'success', text: __('report_templates.settings.field_saved'));
+        return true;
     }
 
     /**
@@ -212,21 +200,23 @@ trait ManagesTemplateSettings
 
         if ($moved) {
             $this->notifyTemplateChanged($template, 'field_moved');
+            Flux::toast(variant: 'success', text: __('report_templates.save.order_saved'));
         }
 
         $this->forgetTemplateSettings();
     }
 
-    public function removeTemplateField(int $fieldId): void
+    /**
+     * Take a field off the template (from the confirm dialog).
+     */
+    private function applyTemplateFieldRemoval(ReportTemplate $template, int $fieldId): bool
     {
-        $template = $this->authorizeTemplate('manage');
-
         try {
             app(RemoveReportTemplateField::class)->handle($template, $fieldId);
         } catch (ModelNotFoundException) {
             $this->templateFieldMissing();
 
-            return;
+            return false;
         }
 
         if ($this->editingTemplateFieldId === $fieldId) {
@@ -236,30 +226,31 @@ trait ManagesTemplateSettings
         $this->notifyTemplateChanged($template, 'field_removed');
         $this->forgetTemplateSettings();
 
-        Flux::toast(variant: 'success', text: __('report_templates.settings.field_removed'));
+        return true;
     }
 
     /**
-     * Tick or untick one kind of supporting file; the last kind stays.
+     * Write the ticked kinds of supporting file (from the confirm dialog);
+     * the last kind stays.
      */
-    public function toggleTemplateFileType(int $evidenceTypeId): void
+    private function applyTemplateFileTypes(ReportTemplate $template): bool
     {
-        $template = $this->authorizeTemplate('manage');
         $this->resetErrorBag('fileTypes');
 
-        $chosen = $this->templateChosenFileTypeIds;
-        $chosen = in_array($evidenceTypeId, $chosen, true)
-            ? array_values(array_diff($chosen, [$evidenceTypeId]))
-            : [...$chosen, $evidenceTypeId];
-
         try {
-            $changed = app(SaveReportTemplateFileTypes::class)->handle($template, $chosen);
+            $ids = array_values(array_unique(array_map(intval(...), $this->draftFileTypeIds)));
+            $settings = [];
+
+            foreach ($ids as $id) {
+                $settings[$id] = ['is_required' => ($this->draftFileRequired[$id] ?? '1') !== '0', 'instruction' => (string) ($this->draftFileInstructions[$id] ?? '')];
+            }
+
+            $changed = app(SaveReportTemplateFileTypes::class)->handle($template, $ids, $settings);
         } catch (ValidationException $exception) {
             $this->addError('fileTypes', (string) collect($exception->errors())->flatten()->first());
-            $this->templateFileTypesRevision++;
             $this->forgetTemplateSettings();
 
-            return;
+            return false;
         }
 
         if ($changed) {
@@ -267,15 +258,57 @@ trait ManagesTemplateSettings
         }
 
         $this->forgetTemplateSettings();
+
+        return true;
     }
 
-    private function saveTemplateBeneficiaries(ReportTemplate $template, bool $tracksPeopleReached, bool $splitsByAge): void
+    /**
+     * Write the beneficiaries table switches (from the confirm dialog).
+     */
+    private function applyTemplateBeneficiaries(ReportTemplate $template): bool
     {
-        if (app(SaveReportTemplateBeneficiarySettings::class)->handle($template, $tracksPeopleReached, $splitsByAge)) {
+        try {
+            $changed = app(SaveReportTemplateBeneficiarySettings::class)->handle($template, $this->draftTracksPeopleReached, $this->draftSplitsByAge, $this->draftAgeGroups);
+        } catch (ValidationException $exception) {
+            $this->addError('ageGroups', (string) collect($exception->errors())->flatten()->first());
+
+            return false;
+        }
+
+        if ($changed) {
             $this->notifyTemplateChanged($template, 'beneficiaries_changed');
         }
 
         $this->forgetTemplateSettings();
+
+        return true;
+    }
+
+    /**
+     * The field form as the actions take it.
+     *
+     * @return array{label_en: string, label_ar: string, type: string, frequency: string, is_required: bool, options: list<string>}
+     */
+    private function templateFieldInput(): array
+    {
+        return [
+            'label_en' => $this->fieldLabelEn,
+            'label_ar' => $this->fieldLabelAr,
+            'type' => $this->fieldType,
+            'frequency' => $this->fieldFrequency,
+            'is_required' => $this->fieldRequired,
+            'options' => preg_split('/\R/u', $this->fieldChoices) ?: [],
+        ];
+    }
+
+    /**
+     * One refusal of the field form, under the input it is about.
+     */
+    private function showTemplateFieldErrors(ValidationException $exception): void
+    {
+        $errors = $exception->errors();
+        $key = isset($errors['options']) ? 'fieldChoices' : (isset($errors['type']) ? 'fieldType' : 'fieldLabelAr');
+        $this->addError($key, (string) collect($errors)->flatten()->first());
     }
 
     private function resetTemplateFieldForm(): void
@@ -299,6 +332,6 @@ trait ManagesTemplateSettings
 
     private function forgetTemplateSettings(): void
     {
-        unset($this->reportTemplate, $this->templateFields, $this->templateFileTypeOptions, $this->templateChosenFileTypeIds, $this->templateCalendar, $this->monthPreview, $this->calendarGrid);
+        unset($this->reportTemplate, $this->templateFields, $this->templateFileTypeOptions, $this->templateChosenFileTypeIds, $this->templateFileTypeSettings, $this->templateCalendar, $this->monthPreview, $this->calendarGrid);
     }
 }

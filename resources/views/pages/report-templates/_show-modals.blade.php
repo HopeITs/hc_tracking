@@ -67,6 +67,61 @@
     @endif
 </x-ui.confirm-modal>
 
+{{-- Save in a builder card (EditsTemplateSections): what changes, which drafts follow it and who is told, before anything is written. --}}
+<x-ui.confirm-modal
+    icon="check-circle"
+    wire:model="showTemplateSaveModal"
+    tone="neutral"
+    :title="__('report_templates.save.title')"
+    :message="__('report_templates.save.body')"
+    confirm="confirmTemplateSave"
+    close="closeTemplateSaveModal"
+    :confirm-label="__('report_templates.save.confirm')"
+    confirm-test="template-save-confirm"
+>
+    @if ($showTemplateSaveModal)
+        @php
+            $draftMonths = $this->templateDraftMonths;
+        @endphp
+        <div class="flex flex-col gap-3 text-sm text-secondary-dark dark:text-ink" data-test="template-save-summary">
+            <div>
+                <p class="font-semibold">{{ __('report_templates.save.what_changes') }}</p>
+                <ul class="mt-1 flex list-disc flex-col gap-0.5 ps-5">
+                    @foreach ($templateSaveChanges as $change)
+                        <li wire:key="template-save-change-{{ $loop->index }}" dir="auto">{{ $change }}</li>
+                    @endforeach
+                </ul>
+            </div>
+
+            @if ($templateSaveTarget === 'fillers')
+                <p class="text-secondary-medium dark:text-ink-muted" data-test="template-save-told">{{ __('report_templates.save.fillers_told') }}</p>
+            @else
+                <p class="text-secondary-medium dark:text-ink-muted" data-test="template-save-drafts">
+                    {{ $draftMonths === [] ? __('report_templates.save.no_drafts') : __('report_templates.save.drafts', ['months' => implode(__('report_templates.tab.list_separator'), $draftMonths)]) }}
+                    @if ($templateSaveTarget === 'beneficiaries' && $draftMonths !== [])
+                        {{ __('report_templates.save.beneficiaries_kept') }}
+                    @endif
+                </p>
+
+                <div data-test="template-save-told">
+                    @if (! $this->templateIsConfirmed())
+                        <p class="text-secondary-medium dark:text-ink-muted">{{ __('report_templates.save.told_pending') }}</p>
+                    @elseif ($this->templateNotifiables === [])
+                        <p class="text-secondary-medium dark:text-ink-muted">{{ __('report_templates.save.told_nobody') }}</p>
+                    @else
+                        <p class="font-semibold">{{ __('report_templates.save.told') }}</p>
+                        <ul class="mt-1 flex flex-col gap-0.5">
+                            @foreach ($this->templateNotifiables as $person)
+                                <li wire:key="template-save-told-{{ $person->id }}" dir="auto">{{ $person->name }}</li>
+                            @endforeach
+                        </ul>
+                    @endif
+                </div>
+            @endif
+        </div>
+    @endif
+</x-ui.confirm-modal>
+
 <x-ui.confirm-modal
     icon="archive-box"
     wire:model="showRetireTemplateLineModal"

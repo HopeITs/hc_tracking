@@ -138,9 +138,7 @@ function mrwSubmit(MonthlyReport $report, MonthlyReportStatus $expected = Monthl
 
 function mrwValidate(MonthlyReport $report): MonthlyReport
 {
-    test()->actingAs(test()->officer);
-
-    return app(ValidateMonthlyReport::class)->handle($report->fresh(), MonthlyReportStatus::Submitted);
+    return approveThroughBothSteps($report, test()->officer);
 }
 
 /**
@@ -358,7 +356,7 @@ test('validation approves the mirrors, so achievement changes', function () {
     $validated = mrwValidate($report);
 
     expect($validated->status)->toBe(MonthlyReportStatus::Validated)
-        ->and($validated->validated_by)->toBe($this->officer->id)
+        ->and($validated->officer_approved_by)->toBe($this->officer->id)
         ->and(Report::query()->sole()->status)->toBe(ReportStatus::Approved)
         ->and($achieved())->toBe(12.0);
 });

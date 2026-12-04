@@ -18,7 +18,7 @@
     $coveredProposals = $templateItems['template']['proposals'];
 @endphp
 
-<details id="questions" class="group rounded-panel border border-panel-border bg-white shadow-card dark:bg-surface-1 dark:shadow-raised" open wire:ignore.self data-section="questions" data-template-questions-panel>
+<details id="questions" class="group rounded-panel border border-panel-border bg-white shadow-card dark:bg-surface-1 dark:shadow-raised" wire:ignore.self data-section="questions" data-template-questions-panel>
     <summary class="flex min-h-12 cursor-pointer list-none items-center gap-2 px-4 py-3 focus-visible:outline-2 focus-visible:outline-secondary-medium [&::-webkit-details-marker]:hidden">
         <flux:icon.chevron-right variant="micro" class="size-4 shrink-0 transition-transform group-open:rotate-90 rtl:-scale-x-100" aria-hidden="true" />
         <span class="text-base font-bold text-secondary-dark dark:text-ink">{{ __('report_templates.tab.questions') }}</span>

@@ -953,6 +953,18 @@ return [
                 'title' => 'Monthly report returned',
                 'body' => ':actor returned the monthly report “:subject”',
             ],
+            'officer_approved' => [
+                'title' => 'Monthly report waits for your approval',
+                'body' => ':actor approved the monthly report “:subject” as MEAL officer. It waits for your final approval.',
+            ],
+            'returned_to_officer' => [
+                'title' => 'Monthly report returned to you',
+                'body' => ':actor returned the monthly report “:subject” to you with a note',
+            ],
+            'note_added' => [
+                'title' => 'Note on a monthly report',
+                'body' => ':actor left a note on the monthly report “:subject”',
+            ],
             'reopen_requested' => [
                 'title' => 'Reopen requested',
                 'body' => ':actor asked to reopen the monthly report “:subject”',

@@ -1,7 +1,6 @@
 <?php
 
 use App\Actions\MonthlyReports\SaveMonthlyReportAnswers;
-use App\Actions\MonthlyReports\ValidateMonthlyReport;
 use App\Enums\MonthlyReportStatus;
 use App\Enums\QuestionResponder;
 use App\Models\Activity;
@@ -112,7 +111,7 @@ it('refuses to validate while a meal answer is empty', function () {
 
     $message = null;
     try {
-        app(ValidateMonthlyReport::class)->handle($report, MonthlyReportStatus::Submitted);
+        approveThroughBothSteps($report, $this->officer);
     } catch (ValidationException $exception) {
         $message = collect($exception->errors())->flatten()->first();
     }
@@ -120,7 +119,7 @@ it('refuses to validate while a meal answer is empty', function () {
     expect($message)->toBe(__('monthly_reports.meal_section_required'))->and($report->fresh()->status)->toBe(MonthlyReportStatus::Submitted);
 
     app(SaveMonthlyReportAnswers::class)->handle($report, MonthlyReportStatus::Submitted, [['question_id' => $this->meal->id, 'answer' => 'Done.']]);
-    app(ValidateMonthlyReport::class)->handle($report, MonthlyReportStatus::Submitted);
+    approveThroughBothSteps($report, $this->officer);
 
     expect($report->fresh()->status)->toBe(MonthlyReportStatus::Validated);
 });

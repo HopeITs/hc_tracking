@@ -8,10 +8,12 @@ use App\Enums\MonthlyReportStatus;
 use App\Enums\ReopenRequestStatus;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportReopenRequest;
+use App\Models\Program;
 use App\Models\ReportTemplate;
 use App\Models\User;
 use App\Support\MealCoverage;
 use App\Support\MonthlyReportPreparers;
+use App\Support\Reporting\TemplateDirectory;
 
 /**
  * Who does what on a monthly report (contracts §13.1 items 6 and 9).
@@ -20,10 +22,15 @@ use App\Support\MonthlyReportPreparers;
  *   a location row of one of the template's proposals at its place, or a
  *   supervisor of one (MonthlyReportPreparers). They open, fill, submit,
  *   delete a never-submitted draft and request a reopen.
- * - Validator: a reports.approve holder who is the responsible MEAL officer
- *   (MealCoverage::responsibleForPlace() of the report template), the MEAL Manager slot holder, or any
- *   MEAL role holder when no one is responsible (D-12a). Never the preparer or
- *   submitter, never the General Manager.
+ * - Two-step approval (Rami's answers, 2026-12-04). A sent report goes to
+ *   the place's MEAL officer (MealCoverage::officerForPlace()): he fills the
+ *   MEAL part, then approves it or returns it to the center. It then waits
+ *   for the MEAL Manager slot holder, who gives the final approval or
+ *   returns it to the officer. Where the officer is the MEAL Manager himself,
+ *   or a report was sent before its governorate had an officer, the MEAL
+ *   Manager (or, with no slot holder, any MEAL role holder) does both in one
+ *   approval. Never the preparer or submitter, never the General Manager.
+ * - Program manager: after the final approval, marks it seen and leaves notes.
  * - Send: only the template's main filler (fillers fill; with no stored
  *   main filler any preparer sends, so old templates never get stuck).
  * - Reopen decider (D-09a): a reports.reopen holder who holds the MEAL
@@ -44,11 +51,14 @@ class MonthlyReportPolicy
     }
 
     /**
-     * Read-only access to any monthly report.
+     * Read-only access to any monthly report, and to the reports of a
+     * template the MEAL Manager added the user to as "Reads only" or
+     * "Comments only".
      */
     public function view(User $user, MonthlyReport $monthlyReport): bool
     {
-        return $user->can('reports.view');
+        return $user->can('reports.view')
+            || TemplateDirectory::watchedBy($user)->whereKey($monthlyReport->report_template_id)->exists();
     }
 
     /**
@@ -77,11 +87,53 @@ class MonthlyReportPolicy
     }
 
     /**
-     * Fill or mark not measured the MEAL lines while the report is submitted (D-48a).
+     * Fill or mark not measured the MEAL lines while the report is with the
+     * MEAL officer (D-48a); once he approved it they are locked.
      */
     public function fillMealLines(User $user, MonthlyReport $monthlyReport): bool
     {
-        return $monthlyReport->status === MonthlyReportStatus::Submitted && $this->isValidator($user, $monthlyReport);
+        return $this->atOfficerStep($monthlyReport) && $this->actsAsOfficer($user, $monthlyReport);
+    }
+
+    /**
+     * The MEAL officer's approval: the report moves on to the MEAL Manager.
+     * Not offered where the MEAL Manager acts as the officer (his approval is
+     * final, `validate`).
+     */
+    public function approveAsOfficer(User $user, MonthlyReport $monthlyReport): bool
+    {
+        return $this->atOfficerStep($monthlyReport)
+            && ! $this->managerIsOfficer($monthlyReport)
+            && $this->isOfficer($user, $monthlyReport);
+    }
+
+    /**
+     * The MEAL Manager sends an officer-approved report back to the officer.
+     */
+    public function returnToOfficer(User $user, MonthlyReport $monthlyReport): bool
+    {
+        return $monthlyReport->status === MonthlyReportStatus::Submitted
+            && $monthlyReport->officer_approved_at !== null
+            && $this->isManager($user, $monthlyReport);
+    }
+
+    /**
+     * The program manager marks an approved report seen.
+     */
+    public function markSeenAsProgramManager(User $user, MonthlyReport $monthlyReport): bool
+    {
+        return $monthlyReport->status === MonthlyReportStatus::Validated
+            && $monthlyReport->program_manager_seen_at === null
+            && $this->isProgramManager($user, $monthlyReport);
+    }
+
+    /**
+     * The program manager leaves a note on an approved report.
+     */
+    public function addNote(User $user, MonthlyReport $monthlyReport): bool
+    {
+        return $monthlyReport->status === MonthlyReportStatus::Validated
+            && $this->isProgramManager($user, $monthlyReport);
     }
 
     /**
@@ -94,14 +146,28 @@ class MonthlyReportPolicy
             && $this->preparers->mayPressSend($user, $this->templateOf($monthlyReport));
     }
 
+    /**
+     * The final approval: the MEAL Manager once the officer approved, or
+     * straight away where he acts as the officer. The figures now count.
+     */
     public function validate(User $user, MonthlyReport $monthlyReport): bool
     {
-        return $monthlyReport->status === MonthlyReportStatus::Submitted && $this->isValidator($user, $monthlyReport);
+        if ($monthlyReport->status !== MonthlyReportStatus::Submitted) {
+            return false;
+        }
+
+        return $monthlyReport->officer_approved_at !== null
+            ? $this->isManager($user, $monthlyReport)
+            : $this->managerIsOfficer($monthlyReport) && $this->actsAsOfficer($user, $monthlyReport);
     }
 
+    /**
+     * Return the report to the center: whoever acts as the officer, while it
+     * is with him.
+     */
     public function return(User $user, MonthlyReport $monthlyReport): bool
     {
-        return $this->validate($user, $monthlyReport);
+        return $this->atOfficerStep($monthlyReport) && $this->actsAsOfficer($user, $monthlyReport);
     }
 
     /**
@@ -172,16 +238,51 @@ class MonthlyReportPolicy
     }
 
     /**
-     * The responsible officer, the MEAL Manager slot holder, or any MEAL role
-     * holder when no one is responsible; never the preparer, the submitter or
-     * the General Manager. A template with no legacy project falls back to the
-     * report's own project_id mirror, as MonthlyReport::validatableBy() does.
+     * Anyone who takes part in approving this report: its officer or the
+     * MEAL Manager (seen marks, reopen decisions and the like).
      */
     private function isValidator(User $user, MonthlyReport $monthlyReport): bool
     {
-        if (! $user->can('reports.approve')
-            || $user->hasRole('General Manager')
-            || in_array($user->id, [$monthlyReport->prepared_by, $monthlyReport->submitted_by], true)) {
+        return $this->isOfficer($user, $monthlyReport) || $this->isManager($user, $monthlyReport);
+    }
+
+    /**
+     * Whether the report is sent and still waits for its officer.
+     */
+    private function atOfficerStep(MonthlyReport $monthlyReport): bool
+    {
+        return $monthlyReport->status === MonthlyReportStatus::Submitted && $monthlyReport->officer_approved_at === null;
+    }
+
+    /**
+     * Whether the person who acts on the officer step is this user: the
+     * officer, or the MEAL Manager where he stands in as the officer.
+     */
+    private function actsAsOfficer(User $user, MonthlyReport $monthlyReport): bool
+    {
+        return $this->managerIsOfficer($monthlyReport)
+            ? $this->isManager($user, $monthlyReport)
+            : $this->isOfficer($user, $monthlyReport);
+    }
+
+    /**
+     * Whether the MEAL Manager is the officer of this report's place: he is
+     * its officer himself, or the place (an old report) has no officer.
+     */
+    private function managerIsOfficer(MonthlyReport $monthlyReport): bool
+    {
+        $officer = MealCoverage::officerForPlace($this->templateOf($monthlyReport)->place());
+
+        return $officer === null || $officer === MealCoverage::mealManagerEmployeeId();
+    }
+
+    /**
+     * The place's MEAL officer (or Super Admin). Never the preparer, the
+     * submitter or the General Manager.
+     */
+    private function isOfficer(User $user, MonthlyReport $monthlyReport): bool
+    {
+        if (! $this->mayApprove($user, $monthlyReport)) {
             return false;
         }
 
@@ -189,16 +290,45 @@ class MonthlyReportPolicy
             return true;
         }
 
-        $template = $monthlyReport->relationLoaded('template')
-            ? $monthlyReport->template
-            : ReportTemplate::query()->findOrFail($monthlyReport->report_template_id);
-        $responsible = MealCoverage::responsibleForPlace($template->place());
+        return $user->employee_id !== null
+            && $user->employee_id === MealCoverage::officerForPlace($this->templateOf($monthlyReport)->place());
+    }
 
-        if ($user->employee_id !== null
-            && ($user->employee_id === $responsible || $user->employee_id === MealCoverage::mealManagerEmployeeId())) {
+    /**
+     * The MEAL Manager slot holder (or Super Admin); with no slot holder, any
+     * MEAL role holder (D-12a). Never the preparer, the submitter or the
+     * General Manager.
+     */
+    private function isManager(User $user, MonthlyReport $monthlyReport): bool
+    {
+        if (! $this->mayApprove($user, $monthlyReport)) {
+            return false;
+        }
+
+        if ($user->hasRole('Super Admin')) {
             return true;
         }
 
-        return $responsible === null && $user->hasRole('MEAL');
+        $manager = MealCoverage::mealManagerEmployeeId();
+
+        return $manager === null
+            ? $user->hasRole('MEAL')
+            : $user->employee_id !== null && $user->employee_id === $manager;
+    }
+
+    private function mayApprove(User $user, MonthlyReport $monthlyReport): bool
+    {
+        return $user->can('reports.approve')
+            && ! $user->hasRole('General Manager')
+            && ! in_array($user->id, [$monthlyReport->prepared_by, $monthlyReport->submitted_by], true);
+    }
+
+    /**
+     * The manager of the report's program.
+     */
+    private function isProgramManager(User $user, MonthlyReport $monthlyReport): bool
+    {
+        return $user->employee_id !== null
+            && Program::query()->whereKey($this->templateOf($monthlyReport)->program_id)->where('manager_id', $user->employee_id)->exists();
     }
 }

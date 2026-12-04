@@ -127,7 +127,7 @@ trait ManagesTemplateLines
                 && $user->can('update', [ActivitySchedule::class, $group['proposal']])
                 && $user->can('view', $group['proposal']);
 
-            return [...$group, 'editUrl' => $mayEdit ? route('proposals.show', ['proposal' => $group['proposal'], 'ptab' => 'logframe']) : null];
+            return [...$group, 'editUrl' => $mayEdit ? route('proposals.show', $group['proposal']).'#activity-calendar' : null];
         }, $calendar['groups']);
 
         return $calendar;

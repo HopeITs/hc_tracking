@@ -275,7 +275,7 @@ test('a disaggregated line takes males and females with persons with disabilitie
         ->and((float) $line->fresh()->breakdowns()->where('gender', 'female')->value('disabled_value'))->toBe(2.0);
 });
 
-test('a MEAL line is read-only for the manager; the validator fills it while submitted and Validate waits for it', function () {
+test('a MEAL line is read-only for the manager; the officer fills it while submitted and his approval waits for it', function () {
     $draft = mrsReport(mrsProject());
     $draftMeal = mrsLine($draft, enteredBy: IndicatorCollector::Meal);
 
@@ -294,13 +294,14 @@ test('a MEAL line is read-only for the manager; the validator fills it while sub
         ->assertSeeText(__('monthly_reports.meal_lines_pending'))
         ->set('figures.'.$meal->id.'.value', '8')
         ->assertDontSeeHtml('data-validate-blocked')
-        ->call('openValidateModal')
-        ->assertSet('showValidateModal', true)
-        ->call('validateReport')
-        ->assertSet('showValidateModal', false);
+        ->call('openOfficerApproveModal')
+        ->assertSet('showOfficerApproveModal', true)
+        ->call('approveAsOfficer')
+        ->assertSet('showOfficerApproveModal', false);
 
     expect((float) $meal->fresh()->value)->toBe(8.0)
-        ->and($submitted->fresh()->status)->toBe(MonthlyReportStatus::Validated);
+        ->and($submitted->fresh()->status)->toBe(MonthlyReportStatus::Submitted)
+        ->and($submitted->fresh()->officer_approved_at)->not->toBeNull();
 });
 
 test('Submit lists the incomplete lines, then locks the report: no inputs and a save shows the locked message', function () {
@@ -346,12 +347,12 @@ test('Submit is disabled with the reason while the earlier month is unsubmitted'
         ->assertSeeText(__('monthly_reports.submit_previous_first', ['month' => 'October 2026']));
 });
 
-test('MEAL sees Validate and Return without manager inputs; Return needs a reason of 10 characters', function () {
+test('the officer sees Approve and Return without manager inputs; Return needs a reason of 10 characters', function () {
     $report = mrsReport(mrsProject(), status: MonthlyReportStatus::Submitted);
     $line = mrsLine($report);
 
     mrsPage($report, $this->officer)
-        ->assertSeeHtml('data-test="validate-button"')
+        ->assertSeeHtml('data-test="officer-approve-button"')
         ->assertSeeHtml('data-test="return-button"')
         ->assertDontSeeHtml('wire:model.live.blur="figures.'.$line->id.'.value"')
         ->call('openReturnModal')
@@ -427,7 +428,7 @@ test('a validator reading a submitted report with no lines sees no save state an
     $report = mrsReport(mrsProject(), status: MonthlyReportStatus::Submitted);
 
     mrsPage($report, $this->officer)
-        ->assertSeeHtml('data-test="validate-button"')
+        ->assertSeeHtml('data-test="officer-approve-button"')
         ->assertSeeText(__('monthly_reports.nothing_this_month'))
         ->assertDontSeeText(__('monthly_reports.nothing_this_month_submit'))
         ->assertDontSeeHtml('data-save-state');

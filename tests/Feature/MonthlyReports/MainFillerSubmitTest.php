@@ -2,6 +2,7 @@
 
 use App\Enums\MonthlyReportStatus;
 use App\Models\Activity;
+use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateFiller;
@@ -21,7 +22,10 @@ use Livewire\Livewire;
 
 beforeEach(function () {
     $this->ownerEmployee = insertHrEmployee(firstNameEn: 'Omar', lastNameEn: 'Owner');
-    $row = placeRowFrom(['city_id' => insertHrCity('Aleppo'), 'user_id' => $this->ownerEmployee], 'active');
+    $cityId = insertHrCity('Aleppo');
+    $row = placeRowFrom(['city_id' => $cityId, 'user_id' => $this->ownerEmployee], 'active');
+    // Every governorate needs a MEAL officer before its reports can be sent (two-step approval).
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($cityId)->create(['employee_id' => insertHrEmployee(firstNameEn: 'Nour', lastNameEn: 'Officer')]));
     $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->forPlace($row->place(), $row->proposal)->create());
     $this->owner = userWithRole('Public Relations', $this->ownerEmployee);
     $this->draft = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create([

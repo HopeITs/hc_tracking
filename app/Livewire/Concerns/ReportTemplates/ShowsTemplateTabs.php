@@ -131,7 +131,7 @@ trait ShowsTemplateTabs
     /**
      * What the center would see for the month, read only.
      *
-     * @return array{month: CarbonImmutable, due: CarbonImmutable, lines: list<array{id: int, name: string}>, pending: list<array{id: int, name: string}>, monthly: list<string>, beneficiaries: list<array{kind: BeneficiaryKind, age_group: string|null, index: int}>, fields: list<ReportTemplateField>, files: list<string>, quarters: list<array{proposal: Proposal, number: int, start: string, questions: list<string>, fields: list<ReportTemplateField>}>}|null
+     * @return array{month: CarbonImmutable, due: CarbonImmutable, lines: list<array{id: int, name: string}>, pending: list<array{id: int, name: string}>, monthly: list<string>, beneficiaries: list<array{kind: BeneficiaryKind, age_group: string|null, index: int}>, fields: list<ReportTemplateField>, files: list<array{name: string, required: bool, instruction: string|null}>, quarters: list<array{proposal: Proposal, number: int, start: string, questions: list<string>, fields: list<ReportTemplateField>}>}|null
      */
     #[Computed]
     public function monthPreview(): ?array
@@ -158,7 +158,15 @@ trait ShowsTemplateTabs
             'monthly' => $this->questionTexts($questions, NarrativeQuestionFrequency::Monthly),
             'beneficiaries' => BeneficiaryLayout::rows(BeneficiaryLayout::forTemplate($template)),
             'fields' => array_values($fields->where('frequency', NarrativeQuestionFrequency::Monthly)->all()),
-            'files' => array_values($template->requiredFileTypes()->ordered()->get()->map(fn ($type): string => $type->localizedName())->all()),
+            'files' => (function () use ($template): array {
+                $settings = $template->fileKindSettings();
+
+                return array_values($template->requiredFileTypes()->ordered()->get()->map(fn ($type): array => [
+                    'name' => $type->localizedName(),
+                    'required' => $settings[$type->id]['is_required'] ?? true,
+                    'instruction' => $settings[$type->id]['instruction'] ?? null,
+                ])->all());
+            })(),
             'quarters' => ! $asksAtQuarterEnd ? [] : array_values(QuarterEnds::proposalsEndingIn($template, $month)->map(function (Proposal $proposal) use ($month, $quarterQuestions, $quarterFields): array {
                 $start = QuarterEnds::startOf($proposal);
 

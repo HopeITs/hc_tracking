@@ -15,6 +15,7 @@ use App\Models\MonthlyReport;
 use App\Models\MonthlyReportFile;
 use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportLineShare;
+use App\Support\MealCoverage;
 use App\Support\MonthlyReportGuard;
 use App\Support\MonthlyReportLineBuilder;
 use App\Support\MonthlyReportMirrors;
@@ -32,7 +33,8 @@ use Illuminate\Validation\ValidationException;
  * not before the month's last working day, not while the nearest earlier
  * month with lines is unsubmitted, and only with every manager line filled
  * (MEAL lines are exempt), every row of the beneficiaries table filled and
- * the required evidence attached. No partial
+ * the required evidence attached, and only where the place has a MEAL
+ * officer to receive it (Rami's answers, 2026-12-04). No partial
  * submit. Mirrors missing a row are
  * created, and every mirror moves to `reviewed`.
  */
@@ -44,11 +46,16 @@ final class SubmitMonthlyReport
     {
         return DB::transaction(function () use ($report, $expectedStatus): MonthlyReport {
             $locked = MonthlyReportGuard::lock($report, $expectedStatus, 'submit');
+            if (MealCoverage::officerForPlace($locked->template->place()) === null) {
+                throw ValidationException::withMessages(['status' => __('monthly_reports.approval.no_officer')]);
+            }
+
             $reason = MonthlyReportPeriods::for($locked->template)->canSubmit($locked);
 
             if ($reason !== null) {
                 throw ValidationException::withMessages(['status' => $reason]);
             }
+
             $attribution = MonthlyReportLineBuilder::attributionOf($locked->template);
             $lines = $locked->lines()->with(['libraryIndicator', 'shares.mirror', 'shares.planIndicator.indicator'])->get();
 
@@ -72,6 +79,8 @@ final class SubmitMonthlyReport
                 'submitted_at' => now(),
                 'submitted_by' => $actorId,
                 'prepared_by' => $locked->prepared_by ?? $actorId,
+                'officer_approved_at' => null,
+                'officer_approved_by' => null,
             ])->save();
 
             $this->mirrors->moveTo($locked, CarbonImmutable::today());

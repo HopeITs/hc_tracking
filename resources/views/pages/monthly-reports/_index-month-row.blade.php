@@ -28,6 +28,10 @@
         <p class="flex flex-wrap items-center gap-2">
             <span class="text-base font-bold">{{ $monthLabel }}</span>
             <x-monthly-reports.state-chip :state="$row['state']" />
+            @if ($row['state'] === 'submitted')
+                {{-- Two-step approval: which of the two the sent report waits on. --}}
+                <span class="text-xs font-semibold text-secondary-medium dark:text-ink-muted" data-approval-step="{{ $row['report']->officer_approved_at !== null ? 'manager' : 'officer' }}">{{ $row['report']->officer_approved_at !== null ? __('monthly_reports.approval.state_with_manager') : __('monthly_reports.approval.state_with_officer') }}</span>
+            @endif
             @if ($row['overdue'])
                 <span class="inline-flex items-center gap-1 rounded-md border border-primary bg-secondary-soft dark:bg-surface-2 px-1.5 py-0.5 text-xs font-semibold text-status-critical" data-overdue="{{ $row['key'] }}">
                     <flux:icon.exclamation-triangle variant="micro" class="size-3.5" aria-hidden="true" />

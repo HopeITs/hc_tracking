@@ -7,6 +7,7 @@ namespace App\Support\Reporting;
 use App\Models\Program;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateFiller;
+use App\Models\ReportTemplateWatcher;
 use App\Models\User;
 use App\Notifications\EmployeeRecipients;
 use App\Support\MealCoverage;
@@ -54,6 +55,7 @@ final class TemplateDirectory
             }
 
             $visible->orWhereIn('report_templates.program_id', Program::query()->where('manager_id', $employeeId)->select('id'));
+            $visible->orWhereIn('report_templates.id', self::watchedIdsOf($user));
             self::orFilledBy($visible, $user, $employeeId);
         });
     }
@@ -74,6 +76,35 @@ final class TemplateDirectory
         }
 
         return $query->where(fn (Builder $filled) => self::orFilledBy($filled, $user, $user->employee_id));
+    }
+
+    /**
+     * The templates the MEAL Manager added the user to as "Reads only" or
+     * "Comments only" (report_template_watchers). They are told about the
+     * template, so they may read it even without report-templates.view.
+     *
+     * @return Builder<ReportTemplate>
+     */
+    public static function watchedBy(User $user): Builder
+    {
+        return ReportTemplate::query()->whereIn('report_templates.id', self::watchedIdsOf($user));
+    }
+
+    /**
+     * Whether the user may write in the template's comments as a "Comments
+     * only" person.
+     */
+    public static function commentsOn(User $user, ReportTemplate $template): bool
+    {
+        return ReportTemplateWatcher::query()->where('report_template_id', $template->id)->where('user_id', $user->id)->where('can_comment', true)->exists();
+    }
+
+    /**
+     * @return Builder<ReportTemplateWatcher>
+     */
+    private static function watchedIdsOf(User $user): Builder
+    {
+        return ReportTemplateWatcher::query()->where('user_id', $user->id)->select('report_template_id');
     }
 
     /**
@@ -114,8 +145,8 @@ final class TemplateDirectory
     /**
      * Who is told when the template is confirmed or changed (Q7): the center
      * manager (main first), every filler, the program manager, the
-     * governorate MEAL officer, public relations and the MEAL Manager. Each
-     * user once.
+     * governorate MEAL officer, public relations, the MEAL Manager and the
+     * people added as "Reads only" or "Comments only". Each user once.
      *
      * The stored fillers come first (the main one leading), then the place's
      * responsibles by lowest employee id.
@@ -134,7 +165,9 @@ final class TemplateDirectory
 
         $users = [];
 
-        foreach ([...self::fillersOf($template), ...self::usersOfEmployees($employeeIds), ...self::publicRelationsUsers()] as $user) {
+        $watchers = User::query()->whereIn('id', ReportTemplateWatcher::query()->where('report_template_id', $template->id)->select('user_id'))->orderBy('users.id')->get();
+
+        foreach ([...self::fillersOf($template), ...self::usersOfEmployees($employeeIds), ...self::publicRelationsUsers(), ...$watchers] as $user) {
             $users[$user->id] ??= $user;
         }
 

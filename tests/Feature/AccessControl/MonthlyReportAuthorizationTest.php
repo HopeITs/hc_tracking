@@ -129,12 +129,13 @@ test('a submitted report is locked for the preparer and a returned one cannot be
         ->and($this->owner->can('delete', $returned))->toBeFalse();
 });
 
-test('the governorate officer validates, returns, fills MEAL lines and marks seen a submitted report', function () {
+test('the governorate officer approves, returns, fills MEAL lines and marks seen a submitted report', function () {
     $officer = governorateOfficer($this->aleppo);
     $submitted = monthlyReportIn($this->template, MonthlyReportStatus::Submitted, $this->owner);
     $draft = Activity::withoutRecording(fn () => MonthlyReport::factory()->create(['report_template_id' => $this->template->id, 'period' => '2026-11-01']));
 
-    expect($officer->can('validate', $submitted))->toBeTrue()
+    expect($officer->can('approveAsOfficer', $submitted))->toBeTrue()
+        ->and($officer->can('validate', $submitted))->toBeFalse()
         ->and($officer->can('return', $submitted))->toBeTrue()
         ->and($officer->can('fillMealLines', $submitted))->toBeTrue()
         ->and($officer->can('markSeen', $submitted))->toBeTrue()
@@ -151,7 +152,7 @@ test('the officer of another governorate cannot validate', function () {
         ->and($otherOfficer->can('return', $submitted))->toBeFalse();
 });
 
-test('an officer from another governorate assigned to the project validates it', function () {
+test('an officer from another governorate assigned to the project approves it', function () {
     $aleppoOfficer = governorateOfficer($this->aleppo);
     $idlibEmployee = insertHrEmployee(firstNameEn: 'Lina', lastNameEn: 'Idlib');
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity(insertHrCity('Idlib'))->create(['employee_id' => $idlibEmployee]));
@@ -159,15 +160,22 @@ test('an officer from another governorate assigned to the project validates it',
     $projectOfficer = userWithRole('MEAL', $idlibEmployee);
     $submitted = monthlyReportIn($this->template, MonthlyReportStatus::Submitted, $this->owner);
 
-    expect($projectOfficer->can('validate', $submitted))->toBeTrue()
-        ->and($aleppoOfficer->can('validate', $submitted))->toBeFalse();
+    expect($projectOfficer->can('approveAsOfficer', $submitted))->toBeTrue()
+        ->and($aleppoOfficer->can('approveAsOfficer', $submitted))->toBeFalse();
 });
 
-test('the MEAL Manager slot holder validates even when an officer is responsible', function () {
+test('where an officer is responsible, the MEAL Manager slot holder validates only after the officer approved', function () {
     governorateOfficer($this->aleppo);
     $submitted = monthlyReportIn($this->template, MonthlyReportStatus::Submitted, $this->owner);
+    $manager = mealManager();
 
-    expect(mealManager()->can('validate', $submitted))->toBeTrue();
+    expect($manager->can('validate', $submitted))->toBeFalse()
+        ->and($manager->can('return', $submitted))->toBeFalse();
+
+    $submitted->forceFill(['officer_approved_at' => now()])->saveQuietly();
+
+    expect($manager->can('validate', $submitted))->toBeTrue()
+        ->and($manager->can('returnToOfficer', $submitted))->toBeTrue();
 });
 
 test('any MEAL role holder validates only when no one is responsible', function () {

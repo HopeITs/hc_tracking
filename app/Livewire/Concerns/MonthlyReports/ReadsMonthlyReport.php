@@ -50,13 +50,13 @@ use Livewire\Attributes\Locked;
  * @property-read MonthlyReport $report  #[Computed] report()
  * @property-read MonthlyReportPeriods $periods  #[Computed] periods()
  * @property-read DonorAttribution $attribution  #[Computed] attribution()
- * @property-read array{update: bool, fillMealLines: bool, submit: bool, validate: bool, return: bool, requestReopen: bool, markSeen: bool, delete: bool} $abilities  #[Computed] abilities()
+ * @property-read array{update: bool, fillMealLines: bool, submit: bool, validate: bool, approveAsOfficer: bool, return: bool, returnToOfficer: bool, requestReopen: bool, markSeen: bool, markSeenAsProgramManager: bool, addNote: bool, delete: bool} $abilities  #[Computed] abilities()
  * @property-read MonthlyReportReopenRequest|null $decidableRequest  #[Computed] decidableRequest()
  * @property-read string|null $submitBlocker  #[Computed] submitBlocker()
  * @property-read list<array<string, mixed>> $rows  #[Computed] rows()
  * @property-read list<array{id: int, code: string, name: string}> $incompleteLines  #[Computed] incompleteLines()
  * @property-read int $pendingMealLines  #[Computed] pendingMealLines()
- * @property-read array{kinds: list<array{id: int, name: string, done: bool, files: list<array{id: int, name: string, type: string, url: string}>}>, others: list<array{id: int, name: string, type: string, url: string}>, hasFile: bool, missing: list<string>, needed: int} $supportingFiles  #[Computed] supportingFiles()
+ * @property-read array{kinds: list<array{id: int, name: string, required: bool, instruction: string|null, done: bool, missing: bool, files: list<array{id: int, name: string, type: string, url: string}>}>, others: list<array{id: int, name: string, type: string, url: string}>, hasFile: bool, missing: list<string>, needed: int} $supportingFiles  #[Computed] supportingFiles()
  * @property-read Collection<int, EvidenceType> $evidenceTypes  #[Computed] evidenceTypes()
  * @property-read list<array<string, mixed>> $activities  #[Computed] activities()
  * @property-read list<array{id: string, key: string|null, text: string, proposal: string|null, quarter_end: bool, responder: QuestionResponder, answer: string|null, editable: bool}> $narrativeBlocks  #[Computed] narrativeBlocks()
@@ -129,7 +129,7 @@ trait ReadsMonthlyReport
     /**
      * What the viewer may do on this report, by MonthlyReportPolicy.
      *
-     * @return array{update: bool, fillMealLines: bool, submit: bool, validate: bool, return: bool, requestReopen: bool, markSeen: bool, delete: bool}
+     * @return array{update: bool, fillMealLines: bool, submit: bool, validate: bool, approveAsOfficer: bool, return: bool, returnToOfficer: bool, requestReopen: bool, markSeen: bool, markSeenAsProgramManager: bool, addNote: bool, delete: bool}
      */
     #[Computed]
     public function abilities(): array
@@ -142,9 +142,13 @@ trait ReadsMonthlyReport
             'fillMealLines' => $user->can('fillMealLines', $report),
             'submit' => $user->can('submit', $report),
             'validate' => $user->can('validate', $report),
+            'approveAsOfficer' => $user->can('approveAsOfficer', $report),
             'return' => $user->can('return', $report),
+            'returnToOfficer' => $user->can('returnToOfficer', $report),
             'requestReopen' => $user->can('requestReopen', $report),
             'markSeen' => $user->can('markSeen', $report),
+            'markSeenAsProgramManager' => $user->can('markSeenAsProgramManager', $report),
+            'addNote' => $user->can('addNote', $report),
             'delete' => $user->can('delete', $report),
         ];
     }
@@ -166,7 +170,15 @@ trait ReadsMonthlyReport
     #[Computed]
     public function submitBlocker(): ?string
     {
-        return $this->report->status === MonthlyReportStatus::Draft ? $this->periods->canSubmit($this->report) : null;
+        if ($this->report->status !== MonthlyReportStatus::Draft) {
+            return null;
+        }
+
+        if (MealCoverage::officerForPlace($this->report->template->place()) === null) {
+            return __('monthly_reports.approval.no_officer');
+        }
+
+        return $this->periods->canSubmit($this->report);
     }
 
     /**
@@ -297,12 +309,13 @@ trait ReadsMonthlyReport
 
     /**
      * The supporting files of the whole report (Task 2.4): each kind the
-     * template requires with the files attached for it, the other report
+     * template asks for (required or optional, with the MEAL Manager's note)
+     * with the files attached for it, the other report
      * files, and what is still needed. The same rule SubmitMonthlyReport
      * enforces (MonthlyReportSupportingFiles); `needed` counts the missing
      * kinds, or 1 when the report has no supporting file at all.
      *
-     * @return array{kinds: list<array{id: int, name: string, done: bool, files: list<array{id: int, name: string, type: string, url: string}>}>, others: list<array{id: int, name: string, type: string, url: string}>, hasFile: bool, missing: list<string>, needed: int}
+     * @return array{kinds: list<array{id: int, name: string, required: bool, instruction: string|null, done: bool, missing: bool, files: list<array{id: int, name: string, type: string, url: string}>}>, others: list<array{id: int, name: string, type: string, url: string}>, hasFile: bool, missing: list<string>, needed: int}
      */
     #[Computed]
     public function supportingFiles(): array
@@ -311,16 +324,19 @@ trait ReadsMonthlyReport
         $status = MonthlyReportSupportingFiles::status($report, $report->files);
         $reportFiles = $report->files->filter(fn (MonthlyReportFile $file): bool => $file->monthly_report_line_id === null && $file->monthly_report_activity_entry_id === null);
         $missingIds = $status['missing']->map(fn (EvidenceType $type): int => $type->id)->all();
-        $requiredIds = $status['required']->map(fn (EvidenceType $type): int => $type->id)->all();
+        $askedIds = $status['asked']->map(fn (EvidenceType $type): int => $type->id)->all();
 
         return [
-            'kinds' => array_values($status['required']->map(fn (EvidenceType $type): array => [
+            'kinds' => array_values($status['asked']->map(fn (EvidenceType $type): array => [
                 'id' => $type->id,
                 'name' => $type->localizedName(),
-                'done' => ! in_array($type->id, $missingIds, true),
+                'required' => $status['settings'][$type->id]['is_required'] ?? true,
+                'instruction' => $status['settings'][$type->id]['instruction'] ?? null,
+                'done' => ! in_array($type->id, $missingIds, true) && $reportFiles->contains('evidence_type_id', $type->id),
+                'missing' => in_array($type->id, $missingIds, true),
                 'files' => $this->reportFileRows($reportFiles->where('evidence_type_id', $type->id)),
             ])->all()),
-            'others' => $this->reportFileRows($reportFiles->reject(fn (MonthlyReportFile $file): bool => in_array($file->evidence_type_id, $requiredIds, true))),
+            'others' => $this->reportFileRows($reportFiles->reject(fn (MonthlyReportFile $file): bool => in_array($file->evidence_type_id, $askedIds, true))),
             'hasFile' => $status['hasFile'],
             'missing' => array_values($status['missing']->map(fn (EvidenceType $type): string => $type->localizedName())->all()),
             'needed' => $status['missing']->isNotEmpty() ? $status['missing']->count() : ($status['hasFile'] ? 0 : 1),

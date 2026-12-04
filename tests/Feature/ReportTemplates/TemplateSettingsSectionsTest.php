@@ -5,12 +5,14 @@ use App\Models\EvidenceType;
 use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\MealCoverageAssignment;
+use App\Models\MonthlyReport;
 use App\Models\PlanIndicator;
 use App\Models\ProgramTemplate;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateField;
 use App\Models\ReportTemplateLine;
 use App\Models\User;
+use App\Support\MonthlyReportSupportingFiles;
 use App\Support\Reporting\QuarterEnds;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -70,29 +72,115 @@ test('the sections appear as Beneficiaries reached, Narrative questions, Extra f
         ->and(strpos($html, 'data-section="fields"'))->toBeLessThan(strpos($html, 'data-section="files"'));
 });
 
-test('the MEAL Manager switches the people reached row and the age split', function () {
+test('the MEAL Manager switches the people reached row and the age split in one confirmed save', function () {
     $template = tssTemplate(confirmed: true);
     $template->forceFill(['tracks_people_reached' => true, 'splits_by_age' => false])->save();
 
-    tssPage(mealManager(), $template)
-        ->call('toggleTemplatePeopleReached')
-        ->call('toggleTemplateSplitsByAge');
+    $page = tssPage(mealManager(), $template)
+        ->assertDontSeeHtml('data-test="template-beneficiaries-form"')
+        ->call('editTemplateSection', 'beneficiaries')
+        ->set('draftTracksPeopleReached', false)
+        ->set('draftSplitsByAge', true)
+        ->assertSee('0–5')
+        ->call('askSaveTemplateSection')
+        ->assertSet('showTemplateSaveModal', true)
+        ->assertSee('The “People reached this month” row is taken off the table.')
+        ->assertSee('Every row of the table is split by age group.');
+
+    expect($template->fresh()->tracks_people_reached)->toBeTrue()
+        ->and(tssChanged())->toBe(0);
+
+    $page->call('confirmTemplateSave')
+        ->assertSet('showTemplateSaveModal', false)
+        ->assertSet('editingTemplateSection', '');
 
     expect($template->fresh()->tracks_people_reached)->toBeFalse()
         ->and($template->fresh()->splits_by_age)->toBeTrue()
-        ->and(tssChanged())->toBe(2);
+        ->and(tssChanged())->toBe(1);
 });
 
-test('the age groups are read only here and name the program template', function () {
+test('Cancel drops the ticks and a save that changes nothing asks nothing', function () {
+    $template = tssTemplate(confirmed: true);
+
+    tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'beneficiaries')
+        ->set('draftSplitsByAge', true)
+        ->call('cancelTemplateSection')
+        ->assertSet('editingTemplateSection', '')
+        ->call('editTemplateSection', 'beneficiaries')
+        ->call('askSaveTemplateSection')
+        ->assertSet('showTemplateSaveModal', false)
+        ->assertSet('editingTemplateSection', '');
+
+    expect($template->fresh()->splits_by_age)->toBeFalse()->and(tssChanged())->toBe(0);
+});
+
+test('the dialog names the months of the reports still in draft', function () {
+    $template = tssTemplate(confirmed: true);
+    Activity::withoutRecording(function () use ($template): void {
+        MonthlyReport::factory()->create(['report_template_id' => $template->id, 'period' => '2026-11-01']);
+        MonthlyReport::factory()->submitted()->create(['report_template_id' => $template->id, 'period' => '2026-10-01']);
+    });
+
+    tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'beneficiaries')
+        ->set('draftSplitsByAge', true)
+        ->call('askSaveTemplateSection')
+        ->assertSee('Reports still in draft follow this change: Nov 2026.')
+        ->assertSee('A draft that already has beneficiary numbers keeps its table.')
+        ->assertDontSee('Oct 2026');
+});
+
+test('the age groups show as chips and name the program template', function () {
     $template = tssTemplate();
     $programTemplate = Activity::withoutRecording(fn (): ProgramTemplate => ProgramTemplate::factory()->create(['name' => 'Standard kids']));
     $template->forceFill(['splits_by_age' => true, 'program_template_id' => $programTemplate->id, 'age_groups' => ['1–4', '5+']])->save();
 
     tssPage(mealManager(), $template)
         ->assertSeeHtml('data-test="template-age-groups"')
-        ->assertSee('1–4 · 5+')
+        ->assertSeeInOrder(['1–4', '5+'])
         ->assertSee('Set in the program template “Standard kids”.')
         ->assertDontSee('The default age groups');
+});
+
+test('the MEAL Manager ticks standard age groups and adds his own, the table following', function () {
+    $template = tssTemplate(confirmed: true);
+    $template->forceFill(['splits_by_age' => true])->save();
+
+    $page = tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'beneficiaries')
+        ->assertSet('draftAgeGroups', ['0–5', '6–12', '13–17', '18–24', '25–35', '36–59', '60+'])
+        ->set('draftAgeGroups', ['6–12', '0–5'])
+        ->set('newAgeGroup', '15–19')
+        ->call('addAgeGroup')
+        ->assertSet('draftAgeGroups', ['6–12', '0–5', '15–19'])
+        ->assertSeeHtml('data-beneficiary-row="completed-2"')
+        ->assertDontSeeHtml('data-beneficiary-row="completed-3"')
+        ->call('askSaveTemplateSection')
+        ->assertSee('Age groups: 0–5 · 6–12 · 15–19')
+        ->call('confirmTemplateSave');
+
+    expect($template->fresh()->age_groups)->toBe(['0–5', '6–12', '15–19'])
+        ->and(tssChanged())->toBe(1);
+
+    $page->call('editTemplateSection', 'beneficiaries')
+        ->set('draftAgeGroups', [])
+        ->call('askSaveTemplateSection')
+        ->assertHasErrors('ageGroups')
+        ->assertSet('showTemplateSaveModal', false);
+});
+
+test('the standard age groups ticked again are stored as the default', function () {
+    $template = tssTemplate();
+    $template->forceFill(['splits_by_age' => true, 'age_groups' => ['0–5', '15–19']])->save();
+
+    tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'beneficiaries')
+        ->set('draftAgeGroups', ['0–5', '6–12', '13–17', '18–24', '25–35', '36–59', '60+'])
+        ->call('askSaveTemplateSection')
+        ->call('confirmTemplateSave');
+
+    expect($template->fresh()->age_groups)->toBeNull();
 });
 
 test('without age groups of its own the template says the default groups apply', function () {
@@ -111,17 +199,24 @@ test('moving a field past the end changes nothing and sends no notice', function
     expect(tssChanged())->toBe(0);
 });
 
-test('the MEAL Manager adds, edits, moves and removes an extra field', function () {
+test('the MEAL Manager adds, edits, moves and removes an extra field, each save confirmed', function () {
     $template = tssTemplate(confirmed: true);
 
     $page = tssPage(mealManager(), $template)
+        ->assertDontSeeHtml('data-test="template-field-form"')
+        ->call('editTemplateSection', 'fields')
         ->set('fieldLabelEn', 'Visits')
         ->set('fieldLabelAr', 'زيارات')
         ->set('fieldType', 'number')
         ->set('fieldFrequency', 'monthly')
         ->set('fieldRequired', true)
-        ->call('saveTemplateField')
-        ->assertHasNoErrors();
+        ->call('askSaveTemplateField')
+        ->assertSet('showTemplateSaveModal', true)
+        ->assertSee('New field: Visits (Number, Monthly)');
+
+    expect($template->fields()->count())->toBe(0);
+
+    $page->call('confirmTemplateSave')->assertHasNoErrors();
 
     $visits = $template->fields()->current()->where('label_en', 'Visits')->sole();
     expect($visits->is_required)->toBeTrue()->and($visits->type->value)->toBe('number');
@@ -135,10 +230,16 @@ test('the MEAL Manager adds, edits, moves and removes an extra field', function 
     $page->call('editTemplateField', $visits->id)
         ->assertSet('fieldLabelEn', 'Visits')
         ->set('fieldLabelEn', 'Home visits')
-        ->call('saveTemplateField');
+        ->call('askSaveTemplateField')
+        ->assertSee('Field changed: Home visits')
+        ->call('confirmTemplateSave');
     expect($visits->fresh()->label_en)->toBe('Home visits');
 
-    $page->call('removeTemplateField', $visits->id);
+    $page->call('askRemoveTemplateField', $visits->id)
+        ->assertSee('Field removed: Home visits.');
+    expect($visits->fresh()->removed_from)->toBeNull();
+
+    $page->call('confirmTemplateSave');
     expect($visits->fresh()->removed_from)->not->toBeNull()
         ->and(tssChanged())->toBe(4);
 });
@@ -148,9 +249,11 @@ test('saving a field without changing anything tells nobody', function () {
     $field = tssField($template, ['label_en' => 'Visits', 'label_ar' => 'زيارات']);
 
     tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'fields')
         ->call('editTemplateField', $field->id)
-        ->call('saveTemplateField')
-        ->assertHasNoErrors();
+        ->call('askSaveTemplateField')
+        ->assertHasNoErrors()
+        ->assertSet('showTemplateSaveModal', false);
 
     expect(tssChanged())->toBe(0);
 });
@@ -159,11 +262,13 @@ test('a choice field needs two choices and a bad field saves nothing', function 
     $template = tssTemplate(confirmed: true);
 
     tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'fields')
         ->set('fieldLabelEn', 'Pick')
         ->set('fieldType', 'choice')
         ->set('fieldChoices', 'Only one')
-        ->call('saveTemplateField')
-        ->assertHasErrors('fieldChoices');
+        ->call('askSaveTemplateField')
+        ->assertHasErrors('fieldChoices')
+        ->assertSet('showTemplateSaveModal', false);
 
     expect($template->fields()->count())->toBe(0)->and(tssChanged())->toBe(0);
 });
@@ -174,35 +279,29 @@ test('the MEAL Manager ticks and unticks required file kinds but never the last 
     $sheet = EvidenceType::factory()->create(['name_en' => 'Attendance sheet']);
     $template->requiredFileTypes()->sync([$photos->id]);
 
-    $page = tssPage(mealManager(), $template)->call('toggleTemplateFileType', $sheet->id);
+    $page = tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'files')
+        ->assertSet('draftFileTypeIds', [(string) $photos->id])
+        ->set('draftFileTypeIds', [(string) $photos->id, (string) $sheet->id])
+        ->call('askSaveTemplateSection')
+        ->assertSee('Required from now on: Attendance sheet')
+        ->call('confirmTemplateSave');
     expect($template->requiredFileTypes()->pluck('evidence_types.id')->all())->toContain($photos->id, $sheet->id);
 
-    $page->call('toggleTemplateFileType', $photos->id);
+    $page->call('editTemplateSection', 'files')
+        ->set('draftFileTypeIds', [(string) $sheet->id])
+        ->call('askSaveTemplateSection')
+        ->assertSee('No longer required: Photos')
+        ->call('confirmTemplateSave');
     expect($template->requiredFileTypes()->pluck('evidence_types.id')->all())->toBe([$sheet->id]);
 
-    $page->call('toggleTemplateFileType', $sheet->id)->assertHasErrors('fileTypes');
+    $page->call('editTemplateSection', 'files')
+        ->set('draftFileTypeIds', [])
+        ->call('askSaveTemplateSection')
+        ->assertHasErrors('fileTypes')
+        ->assertSet('showTemplateSaveModal', false);
     expect($template->requiredFileTypes()->count())->toBe(1)
         ->and(tssChanged())->toBe(2);
-});
-
-test('a refused untick of the last kind renders a new ticked checkbox', function () {
-    $template = tssTemplate();
-    $sheet = EvidenceType::factory()->create(['name_en' => 'Attendance sheet']);
-    $template->requiredFileTypes()->sync([$sheet->id]);
-    $keyOf = function (string $html) use ($sheet): string {
-        preg_match('/wire:key="(template-file-type-'.$sheet->id.'[^"]*)"/', $html, $match);
-
-        return $match[1] ?? '';
-    };
-
-    $page = tssPage(mealManager(), $template);
-    $before = $keyOf($page->html());
-
-    $page->call('toggleTemplateFileType', $sheet->id)->assertHasErrors('fileTypes');
-
-    expect($before)->not->toBe('')
-        ->and($keyOf($page->html()))->not->toBe($before)
-        ->and($template->requiredFileTypes()->pluck('evidence_types.id')->all())->toBe([$sheet->id]);
 });
 
 test('a switched off kind that was chosen is shown and can be unticked', function () {
@@ -211,8 +310,13 @@ test('a switched off kind that was chosen is shown and can be unticked', functio
     $photos = EvidenceType::factory()->create(['name_en' => 'Photos']);
     $template->requiredFileTypes()->sync([$old->id, $photos->id]);
 
-    $page = tssPage(mealManager(), $template)->assertSee('Old register')->assertSeeHtml('data-test="file-type-switched-off"');
-    $page->call('toggleTemplateFileType', $old->id);
+    tssPage(mealManager(), $template)
+        ->assertSee('Old register')
+        ->assertSeeHtml('data-test="file-type-switched-off"')
+        ->call('editTemplateSection', 'files')
+        ->set('draftFileTypeIds', [(string) $photos->id])
+        ->call('askSaveTemplateSection')
+        ->call('confirmTemplateSave');
 
     expect($template->requiredFileTypes()->pluck('evidence_types.id')->all())->toBe([$photos->id]);
 });
@@ -230,15 +334,16 @@ test('a MEAL officer reads all three sections and is refused every action', func
         ->assertSeeHtml('data-section="files"')
         ->assertSee($field->label_en)
         ->assertDontSeeHtml('data-test="template-field-form"')
+        ->assertDontSeeHtml('data-test="template-edit-beneficiaries"')
         ->assertDontSeeHtml('data-test="toggle-template-people-reached"');
 
-    tssPage($officer, $template)->call('toggleTemplatePeopleReached')->assertForbidden();
-    tssPage($officer, $template)->call('toggleTemplateSplitsByAge')->assertForbidden();
-    tssPage($officer, $template)->set('fieldLabelEn', 'Nope')->call('saveTemplateField')->assertForbidden();
+    tssPage($officer, $template)->call('editTemplateSection', 'beneficiaries')->assertForbidden();
+    tssPage($officer, $template)->set('draftSplitsByAge', true)->call('askSaveTemplateSection')->assertForbidden();
+    tssPage($officer, $template)->call('confirmTemplateSave')->assertForbidden();
+    tssPage($officer, $template)->set('fieldLabelEn', 'Nope')->call('askSaveTemplateField')->assertForbidden();
     tssPage($officer, $template)->call('editTemplateField', $field->id)->assertForbidden();
     tssPage($officer, $template)->call('moveTemplateField', $field->id, 'down')->assertForbidden();
-    tssPage($officer, $template)->call('removeTemplateField', $field->id)->assertForbidden();
-    tssPage($officer, $template)->call('toggleTemplateFileType', $kind->id)->assertForbidden();
+    tssPage($officer, $template)->call('askRemoveTemplateField', $field->id)->assertForbidden();
 
     expect($template->fresh()->tracks_people_reached)->toBeTrue()
         ->and($template->fields()->current()->count())->toBe(1)
@@ -246,10 +351,15 @@ test('a MEAL officer reads all three sections and is refused every action', func
         ->and(tssChanged())->toBe(0);
 });
 
-test('a template still pending sends no change notice for these edits', function () {
+test('a template still pending says nobody is told and sends no change notice', function () {
     $template = tssTemplate();
 
-    tssPage(mealManager(), $template)->call('toggleTemplateSplitsByAge');
+    tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'beneficiaries')
+        ->set('draftSplitsByAge', true)
+        ->call('askSaveTemplateSection')
+        ->assertSee('Nobody is told yet: the template is not confirmed.')
+        ->call('confirmTemplateSave');
 
     expect($template->fresh()->splits_by_age)->toBeTrue()->and(tssChanged())->toBe(0);
 });
@@ -340,4 +450,47 @@ test('the new calendar rows use their own marks, labels and legend', function ()
     $row = substr($row, 0, strpos($row, '</tr>'));
 
     expect($row)->not->toContain('data-cal-mark="due"')->and($row)->not->toContain('data-cal-mark="question"');
+});
+
+test('a kind can be made optional with a note, and a new kind is added and ticked', function () {
+    $template = tssTemplate(confirmed: true);
+    $sheet = EvidenceType::factory()->create(['name_en' => 'Attendance sheet']);
+    $template->requiredFileTypes()->sync([$sheet->id]);
+
+    $page = tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'files')
+        ->assertSet('draftFileRequired', [$sheet->id => '1'])
+        ->set('newFileKindAr', 'صور الجلسة')
+        ->set('newFileKindEn', 'Session photos')
+        ->call('addTemplateFileKind')
+        ->assertHasNoErrors();
+
+    $photos = EvidenceType::query()->where('name_en', 'Session photos')->sole();
+
+    $page->assertSet('draftFileTypeIds', [(string) $sheet->id, (string) $photos->id])
+        ->set("draftFileRequired.{$photos->id}", '0')
+        ->set("draftFileInstructions.{$sheet->id}", 'Signed by the trainer')
+        ->call('askSaveTemplateSection')
+        ->assertSee('Required from now on: Session photos')
+        ->assertSee('Optional from now on: Session photos')
+        ->assertSee('New note for the center: Attendance sheet')
+        ->call('confirmTemplateSave');
+
+    $stored = $template->requiredFileTypes()->get()->mapWithKeys(fn (EvidenceType $type): array => [$type->id => [(bool) $type->pivot->is_required, $type->pivot->instruction]])->all();
+
+    expect($stored)->toBe([$sheet->id => [true, 'Signed by the trainer'], $photos->id => [false, null]])
+        ->and(tssChanged())->toBe(1);
+});
+
+test('an optional kind is offered but never owed by the report', function () {
+    $template = tssTemplate(confirmed: true);
+    $sheet = EvidenceType::factory()->create(['name_en' => 'Attendance sheet']);
+    $photos = EvidenceType::factory()->create(['name_en' => 'Photos']);
+    $template->requiredFileTypes()->sync([$sheet->id => ['is_required' => true], $photos->id => ['is_required' => false, 'instruction' => 'Only if there was an event']]);
+    $report = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create(['report_template_id' => $template->id]));
+
+    $status = MonthlyReportSupportingFiles::status($report->fresh(), collect());
+
+    expect($status['asked']->modelKeys())->toBe([$sheet->id, $photos->id])
+        ->and($status['missing']->modelKeys())->toBe([$sheet->id]);
 });

@@ -402,6 +402,21 @@ new class extends Component {
         $user->forceFill(['page_prefs' => $prefs])->saveQuietly();
     }
 
+    /**
+     * A short fingerprint of the framework's activities (ids, statements,
+     * kinds, parents), read from the results already loaded. The activity
+     * calendar is keyed on it, so it re-mounts when an activity is added,
+     * renamed, retyped or removed above it.
+     */
+    #[Computed]
+    public function activitiesFingerprint(): string
+    {
+        return substr(sha1($this->allResults
+            ->filter(fn (Result $result): bool => $result->type === ResultType::Activity)
+            ->map(fn (Result $result): string => $result->id.':'.$result->parent_id.':'.$result->activity_kind?->value.':'.$result->statement)
+            ->implode('|')), 0, 12);
+    }
+
     /* ---------------- The framework task ---------------- */
 
     #[Computed]

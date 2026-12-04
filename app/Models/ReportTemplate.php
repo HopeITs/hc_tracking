@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Facades\DB;
 
 /**
  * A project's monthly report template (contracts.md §12.4, T33): which
@@ -182,13 +183,34 @@ class ReportTemplate extends Model implements TracksActivity
     }
 
     /**
-     * The kinds of supporting file each monthly report must include.
+     * The kinds of supporting file each monthly report asks for; the pivot
+     * says whether the kind is required (`is_required`) and carries a short
+     * note for the center (`instruction`).
      *
      * @return BelongsToMany<EvidenceType, $this>
      */
     public function requiredFileTypes(): BelongsToMany
     {
-        return $this->belongsToMany(EvidenceType::class, 'evidence_type_report_template')->withTimestamps();
+        return $this->belongsToMany(EvidenceType::class, 'evidence_type_report_template')->withPivot(['is_required', 'instruction'])->withTimestamps();
+    }
+
+    /**
+     * Each asked kind's setting from the pivot, by evidence type id: whether
+     * it is required, and the note for the center. Read straight from
+     * evidence_type_report_template, so it is typed and costs one query.
+     *
+     * @return array<int, array{is_required: bool, instruction: string|null}>
+     */
+    public function fileKindSettings(): array
+    {
+        return DB::table('evidence_type_report_template')
+            ->where('report_template_id', $this->id)
+            ->get(['evidence_type_id', 'is_required', 'instruction'])
+            ->mapWithKeys(fn (object $row): array => [(int) $row->evidence_type_id => [
+                'is_required' => (bool) $row->is_required,
+                'instruction' => $row->instruction === null ? null : (string) $row->instruction,
+            ]])
+            ->all();
     }
 
     /**
@@ -220,6 +242,17 @@ class ReportTemplate extends Model implements TracksActivity
     public function fillers(): HasMany
     {
         return $this->hasMany(ReportTemplateFiller::class);
+    }
+
+    /**
+     * The people who read the template and its reports without filling or
+     * reviewing them; `can_comment` ones also comment.
+     *
+     * @return HasMany<ReportTemplateWatcher, $this>
+     */
+    public function watchers(): HasMany
+    {
+        return $this->hasMany(ReportTemplateWatcher::class);
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\PHPStan;
 
+use App\Livewire\Concerns\ReportTemplates\EditsTemplateSections;
 use App\Livewire\Concerns\ReportTemplates\ManagesTemplateFillers;
 use App\Livewire\Concerns\ReportTemplates\ManagesTemplateLines;
 use App\Livewire\Concerns\ReportTemplates\ManagesTemplateQuestions;
@@ -21,6 +22,7 @@ use Livewire\Component;
  */
 abstract class ReportTemplatesShowPageHost extends Component
 {
+    use EditsTemplateSections;
     use ManagesTemplateFillers;
     use ManagesTemplateLines;
     use ManagesTemplateQuestions;
