@@ -112,7 +112,11 @@ document.addEventListener('alpine:init', () => {
          */
         syncCounts(modules) {
             const label = (count) => (count > 99 ? '99+' : String(count));
-            const countOf = (module) => Number(modules[module] ?? 0);
+            // A link may count several modules ("reports,monthly-reports,donor-reports").
+            const countOf = (module) => String(module ?? '')
+                .split(',')
+                .filter(Boolean)
+                .reduce((sum, one) => sum + Number(modules[one] ?? 0), 0);
             const show = (host, count, before = null) => {
                 let badge = host.querySelector(':scope > [data-side-badge]');
 

@@ -72,9 +72,7 @@ final class Panels
         'results.index' => 'targets',
         'reports.monthly-matrix' => 'matrix',
         'active-reports.index' => 'tracker',
-        'monthly-reports.index' => 'validate',
         'report-templates.index' => 'templates',
-        'donor-reports.index' => 'duties',
         'donors.index' => 'donors',
         'proposals.index' => 'pipeline',
         'transfers.index' => 'transfers',
@@ -108,7 +106,6 @@ final class Panels
      */
     private const array QuickActions = [
         ['key' => 'task', 'route' => 'tasks.index', 'ability' => 'tasks.create', 'icon' => 'clipboard-document-check'],
-        ['key' => 'report', 'route' => 'reports.index', 'ability' => 'reports.create', 'icon' => 'document-chart-bar'],
         ['key' => 'proposal', 'route' => 'proposals.index', 'ability' => 'proposals.create', 'icon' => 'document-plus'],
         ['key' => 'donor', 'route' => 'donors.index', 'ability' => 'donors.create', 'icon' => 'gift'],
         ['key' => 'project', 'route' => 'projects.index', 'ability' => 'projects.create', 'icon' => 'folder-plus'],
@@ -202,7 +199,7 @@ final class Panels
         'impact' => ['core' => 'targets', 'rows' => [
             [['targets', 7, 5], ['validate', 5, 5]],
             [['matrix', 12, 4]],
-            [['templates', 4, 3], ['p-indicators', 4, 3], ['p-results', 4, 3]],
+            [['templates', 4, 3], ['p-indicator-library', 4, 3], ['p-results', 4, 3]],
         ]],
         'fundraising' => ['core' => 'pipeline', 'rows' => [
             [['pipeline', 8, 5], ['reviews', 4, 5]],

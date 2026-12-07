@@ -223,7 +223,7 @@ test('a draft can be edited from its own page, and deleting it returns to the di
 
     $component->call('confirmDeleteReport', $report->id)
         ->call('deleteReport')
-        ->assertRedirect(route('reports.index'));
+        ->assertRedirect(route('active-reports.index'));
 
     expect(DB::table('reports')->find($report->id))->toBeNull();
 });
@@ -273,29 +273,25 @@ function monthlyMirror(ReportStatus $status, User $author): Report
     ]));
 }
 
-test('a monthly report mirror links to its report and offers no edit, delete, submit, approve, return or file controls', function () {
+test('a monthly report mirror sends whoever may view the monthly report to it, with no report controls of its own', function () {
     $author = User::factory()->role('Media Team')->create();
     $draft = monthlyMirror(ReportStatus::Draft, $author);
 
-    Livewire::actingAs($author)
+    $this->actingAs($author)->get(route('reports.show', $draft))
+        ->assertRedirect(route('monthly-reports.show', $draft->monthlyReport));
+
+    // Someone who may not view the monthly report still gets the page, read only, linking to it.
+    Livewire::actingAs(User::factory()->create())
         ->test('pages::reports.show', ['report' => $draft])
         ->assertSeeText(__('reports.monthly_report_chip'))
-        ->assertSeeHtml(route('monthly-reports.show', $draft->monthlyReport))
         ->assertDontSeeHtml('data-test="edit-report-button"')
         ->assertDontSeeHtml('data-test="delete-report-button"')
         ->assertDontSeeHtml('data-test="submit-for-review-button"')
         ->assertDontSeeHtml('data-test="create-file-button"');
-
-    $reviewed = monthlyMirror(ReportStatus::Reviewed, $author);
-
-    Livewire::actingAs(User::factory()->role('General Manager')->create())
-        ->test('pages::reports.show', ['report' => $reviewed])
-        ->assertDontSeeHtml('data-test="approve-button"')
-        ->assertDontSeeHtml('data-test="return-to-draft-button"');
 });
 
 test('the report form refuses to open, save or delete a monthly report mirror', function () {
-    $author = User::factory()->role('Media Team')->create();
+    $author = User::factory()->create();
     $mirror = monthlyMirror(ReportStatus::Draft, $author);
     $page = fn () => Livewire::actingAs($author)->test('pages::reports.show', ['report' => $mirror]);
 
@@ -319,4 +315,17 @@ test('report detail names the place its target is committed at and links to it',
         ->assertOk()
         ->assertSeeText('Harbour Programme')
         ->assertSee(route('projects.show', $row));
+});
+
+test('a monthly report copy opens its monthly report instead; a hand-typed report still renders with Back to the Report Tracker', function () {
+    $user = User::factory()->role('Super Admin')->create();
+    $monthly = MonthlyReport::factory()->create();
+    $copy = Report::factory()->create(['monthly_report_id' => $monthly->id]);
+    $typed = Report::factory()->create();
+
+    $this->actingAs($user)->get(route('reports.show', $copy))->assertRedirect(route('monthly-reports.show', $monthly));
+
+    $this->actingAs($user)->get(route('reports.show', $typed))
+        ->assertOk()
+        ->assertSeeHtml('href="'.e(route('active-reports.index')).'"');
 });

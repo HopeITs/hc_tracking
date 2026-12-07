@@ -34,9 +34,11 @@ new class extends Component {
 @php
     $rows = $this->rows;
     $pg = $this->paginate($rows, self::PerPage);
+    /* In full: the Report Tracker's "My reporting duties" view, whose Check group is this queue. */
+    $registerUrl = auth()->user()->can('reports.view') ? route('active-reports.index', ['kind' => 'duties']) : null;
 @endphp
 
-<x-desk.panel :empty="$rows->isEmpty()" :facets="$pg['facets']" id="validate" register="monthly-reports.index" :size="$size" :cols="$gridCols" :height="$gridRows" :index="$index" :total="$total" :count="$rows->count()">
+<x-desk.panel :empty="$rows->isEmpty()" :facets="$pg['facets']" id="validate" :register-url="$registerUrl" :size="$size" :cols="$gridCols" :height="$gridRows" :index="$index" :total="$total" :count="$rows->count()">
     @if ($pg['total'] > 0)
         <ul class="dk-rv" {{ $this->fitAttributes($pg) }}>
             @foreach ($pg['slice'] as $report)

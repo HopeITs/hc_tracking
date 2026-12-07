@@ -37,6 +37,18 @@ new #[Layout('layouts::desk'), Title('titles.results_framework')] class extends 
     #[Url(except: '')]
     public string $program = '';
 
+    /** The proposal logframes section's own search, apart from the top bar's. */
+    #[Url(as: 'psearch', except: '')]
+    public string $proposalSearch = '';
+
+    /** A program id, or '' for every program: proposal logframes only. */
+    #[Url(as: 'pprogram', except: '')]
+    public string $proposalProgram = '';
+
+    /** A donor id, or '' for every donor: proposal logframes only. */
+    #[Url(as: 'pdonor', except: '')]
+    public string $proposalDonor = '';
+
     /**
      * Statements whose folded drawer or branch was opened: only those draw
      * their indicators and children (x-ui.framework-node `lazy`).
@@ -75,6 +87,13 @@ new #[Layout('layouts::desk'), Title('titles.results_framework')] class extends 
     {
         $this->search = '';
         $this->program = '';
+    }
+
+    public function clearProposalFilters(): void
+    {
+        $this->proposalSearch = '';
+        $this->proposalProgram = '';
+        $this->proposalDonor = '';
     }
 
     /**
@@ -137,39 +156,99 @@ new #[Layout('layouts::desk'), Title('titles.results_framework')] class extends 
     }
 
     /**
-     * Proposals that own a framework, narrowed by the same program filter and
-     * by the search on their title; each is a small card that opens the
-     * proposal page on its logframe (user, 2026-12-04: never the project).
-     * Only proposals the user may open are listed (ProposalPolicy::view:
-     * proposals.view, its reviewer or a project owner): the old project
-     * fallback never showed the logframe to someone who cannot view the
-     * proposal, so it led nowhere.
+     * Every proposal that owns a framework and that the user may open, by
+     * name, with the programs its statements belong to and its donors. The
+     * section's own filters narrow it in memory (proposalFrameworks); the
+     * top bar's search and program filter never touch it (user, 2026-12-07).
+     * Each card opens the proposal page on its logframe (user, 2026-12-04:
+     * never the project). Only proposals the user may open are listed
+     * (ProposalPolicy::view: proposals.view, its reviewer or a project
+     * owner), so a card never leads nowhere.
      *
-     * @return Collection<int, array{id: int, name: string, href: string}>
+     * @return Collection<int, array{id: int, name: string, href: string, program_ids: list<int>, donor_ids: list<int>, donors: array<int, string>}>
      */
     #[Computed]
-    public function proposalFrameworks(): Collection
+    public function allProposalFrameworks(): Collection
     {
         $user = auth()->user();
         $mayViewProposals = $user->can('proposals.view');
-        $search = trim($this->search);
 
-        return Proposal::query()
+        $proposals = Proposal::query()
             ->select(['id', 'slug', 'name'])
-            ->whereHas('results', fn (Builder $results): Builder => $results
-                ->when($this->program === 'none', fn (Builder $query): Builder => $query->whereNull('program_id'))
-                ->when($this->program !== '' && $this->program !== 'none', fn (Builder $query): Builder => $query->where('program_id', (int) $this->program)))
-            ->when($search !== '', fn (Builder $query): Builder => $query->where('name', 'like', '%'.addcslashes($search, '%_\\').'%'))
+            ->whereHas('results')
+            ->with('donorNames:donors.id,donors.name')
             ->when(! $mayViewProposals, fn (Builder $query): Builder => $query->with('reviewers:id,proposal_id,employee_id'))
             ->orderBy('name')
             ->get()
-            ->filter(fn (Proposal $proposal): bool => $mayViewProposals || $user->can('view', $proposal))
+            ->filter(fn (Proposal $proposal): bool => $mayViewProposals || $user->can('view', $proposal));
+
+        $programsByProposal = Result::query()
+            ->whereIn('proposal_id', $proposals->modelKeys())
+            ->whereNotNull('program_id')
+            ->distinct()
+            ->get(['proposal_id', 'program_id'])
+            ->groupBy('proposal_id')
+            ->map(fn (Collection $rows): array => array_values(array_map(intval(...), $rows->pluck('program_id')->unique()->all())));
+
+        return $proposals
             ->map(fn (Proposal $proposal): array => [
                 'id' => $proposal->id,
                 'name' => $proposal->name,
                 'href' => route('proposals.show', ['proposal' => $proposal, 'ptab' => 'logframe']),
+                'program_ids' => $programsByProposal->get($proposal->id, []),
+                'donor_ids' => array_values(array_map(intval(...), $proposal->donorNames->modelKeys())),
+                'donors' => $proposal->donorNames->mapWithKeys(fn ($donor): array => [$donor->id => (string) $donor->name])->all(),
             ])
+            ->values()
+            ->toBase();
+    }
+
+    /**
+     * The proposal logframes the section's search, program and donor leave.
+     *
+     * @return Collection<int, array{id: int, name: string, href: string, program_ids: list<int>, donor_ids: list<int>, donors: array<int, string>}>
+     */
+    #[Computed]
+    public function proposalFrameworks(): Collection
+    {
+        $needle = mb_strtolower(trim($this->proposalSearch));
+        $programId = (int) $this->proposalProgram;
+        $donorId = (int) $this->proposalDonor;
+
+        return $this->allProposalFrameworks
+            ->filter(fn (array $row): bool => ($needle === '' || str_contains(mb_strtolower($row['name']), $needle))
+                && ($programId === 0 || in_array($programId, $row['program_ids'], true))
+                && ($donorId === 0 || in_array($donorId, $row['donor_ids'], true)))
             ->values();
+    }
+
+    /**
+     * The programs the proposal logframes belong to, by name.
+     *
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function proposalProgramOptions(): array
+    {
+        $ids = $this->allProposalFrameworks->pluck('program_ids')->flatten()->unique()->all();
+        $names = array_intersect_key(Program::namesById(), array_flip($ids));
+        natcasesort($names);
+
+        return $names;
+    }
+
+    /**
+     * The donors of the proposal logframes, by name. Names only, no money.
+     *
+     * @return array<int, string>
+     */
+    #[Computed]
+    public function proposalDonorOptions(): array
+    {
+        $names = $this->allProposalFrameworks->reduce(fn (array $carry, array $row): array => $carry + $row['donors'], []);
+        natcasesort($names);
+
+        return $names;
     }
 };
 ?>
@@ -208,7 +287,7 @@ new #[Layout('layouts::desk'), Title('titles.results_framework')] class extends 
         </div>
     @endif
 
-    @if ($groups->isEmpty() && $proposalFrameworks->isEmpty())
+    @if ($groups->isEmpty() && $this->allProposalFrameworks->isEmpty())
         <x-ui.panel>
             <x-ui.empty-state
                 icon="chart-bar"
@@ -223,6 +302,9 @@ new #[Layout('layouts::desk'), Title('titles.results_framework')] class extends 
             </x-ui.empty-state>
         </x-ui.panel>
     @else
+        @if ($groups->isEmpty() && $filtersAreActive)
+            <p class="type-meta text-secondary-medium dark:text-ink-muted" data-test="program-logframes-none">{{ __('results_framework.no_matching_results') }}</p>
+        @endif
         @include('pages.results._index-cascade')
         @include('pages.results._index-proposal-cards')
     @endif

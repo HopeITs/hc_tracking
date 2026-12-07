@@ -44,12 +44,33 @@ final class Destinations
     ];
 
     /**
-     * The report registers reached from the Report Tracker rows instead of the
-     * sidebar. Their pages, and the sub-pages of each, light up the Tracker link.
+     * Report pages whose records are reached from the Report Tracker: a target
+     * report (reports.show), a monthly report, a donor report and the Donor
+     * report builder light up the Report Tracker link. None of the three
+     * lists exists any more (2026-12-07).
      *
      * @var list<string>
      */
     private const array ReportTrackerRegisters = ['reports.index', 'monthly-reports.index', 'donor-reports.index'];
+
+    /**
+     * The monthly and donor report lists were removed (user, 2026-12-07): their
+     * routes only redirect into the Report Tracker. They stay destinations so
+     * the desk pieces built on them (the Donor reports card, the To validate
+     * and Donor report duties panels) keep their permission rule, but no list
+     * offers them: not the sidebar, the Ask bar, page buttons or desk tabs.
+     *
+     * @var list<string>
+     */
+    private const array TrackerOnly = ['monthly-reports.index', 'donor-reports.index'];
+
+    /**
+     * A link whose badge also counts other modules' unread notifications:
+     * the Report Tracker answers for the report pages it fronts.
+     *
+     * @var array<string, list<string>>
+     */
+    private const array BadgeModules = ['reports' => ['reports', 'monthly-reports', 'donor-reports']];
 
     /**
      * Sidebar group => its heading's translation key.
@@ -84,7 +105,8 @@ final class Destinations
     ];
 
     /**
-     * Every destination the given user may open, in display order.
+     * Every destination the given user may open, in display order. The
+     * tracker-only report lists are left out (TrackerOnly).
      *
      * @return list<array{route: string, label: string, icon: string, hero: string, group: string, module: string|null}>
      */
@@ -94,6 +116,10 @@ final class Destinations
 
         foreach ($this->all() as $destination) {
             if ($group !== null && $destination['group'] !== $group) {
+                continue;
+            }
+
+            if (in_array($destination['route'], self::TrackerOnly, true)) {
                 continue;
             }
 
@@ -167,6 +193,17 @@ final class Destinations
     }
 
     /**
+     * The notification modules a sidebar link's badge counts: its own, or its
+     * family (the Report Tracker counts the report pages it fronts).
+     *
+     * @return list<string>
+     */
+    public static function badgeModulesOf(?string $module): array
+    {
+        return $module === null ? [] : (self::BadgeModules[$module] ?? [$module]);
+    }
+
+    /**
      * A route as a short, selector-safe slug for Desk item ids: dots become
      * dashes and a register's ".index" is dropped (admin.evidence-types.index
      * is "admin-evidence-types").
@@ -216,8 +253,7 @@ final class Destinations
      * The sidebar link the given route lights up, with its group's heading.
      *
      * A register's own sub-pages (projects.show…) light up their register's
-     * link, unless the page has a link of its own (reports.monthly-matrix is
-     * not reports.index).
+     * link, unless the page has a link of its own.
      *
      * @return array{route: string, label: string, group: string, group_label: string}|null
      */
@@ -283,14 +319,13 @@ final class Destinations
 
             $page('results.index', 'common.results_framework', 'chart', 'nav-network', 'monitoring_evaluation', $can('results.view'), 'results'),
             $page('indicator-library.index', 'navigation.indicator_library', 'chart', 'nav-library-big', 'monitoring_evaluation', $can('indicator-library.view'), 'indicator-library'),
-            $page('active-reports.index', 'navigation.active_reports', 'file', 'nav-file-check', 'monitoring_evaluation', $can('reports.view'), 'active-reports'),
-            $page('reports.index', 'common.reports', 'file', 'nav-file-chart-column', 'monitoring_evaluation', $can('reports.view'), 'reports'),
+            $page('active-reports.index', 'navigation.active_reports', 'file', 'nav-file-check', 'monitoring_evaluation', $can('reports.view'), 'reports'),
             $page('reports.monthly-matrix', 'navigation.monthly_matrix', 'table', 'nav-table', 'monitoring_evaluation', $can('reports.combined')),
             $page('monthly-reports.index', 'navigation.monthly_reports', 'cal', 'nav-calendar-check', 'monitoring_evaluation', $can('reports.view'), 'monthly-reports'),
             $page('report-templates.index', 'navigation.report_templates', 'file', 'nav-clipboard-list', 'monitoring_evaluation', $can('report-templates.view'), 'report-templates'),
             $page('report-templates.library.index', 'navigation.library', 'file', 'nav-book-open', 'monitoring_evaluation', $can('report-templates.library')),
-            $page('donor-reports.index', 'navigation.donor_reports', 'file', 'nav-file-text', 'monitoring_evaluation', fn (User $user): bool => $user->can('viewAny', DonorReport::class)),
-            $page('donor-reports.compose', 'navigation.donor_report_builder', 'file', 'nav-file-plus', 'monitoring_evaluation', $can('reports.aggregate')),
+            // Its address opens the Report Tracker's Donor view, so the Tracker's own rule comes first.
+            $page('donor-reports.index', 'navigation.donor_reports', 'file', 'nav-file-text', 'monitoring_evaluation', fn (User $user): bool => $user->can('reports.view') && $user->can('viewAny', DonorReport::class), 'donor-reports'),
 
             $page('donors.index', 'common.donors', 'users', 'nav-hand-heart', 'funding_finance', $can('donors.view'), 'donors'),
             $page('proposals.index', 'common.proposals', 'file', 'nav-file-pen', 'funding_finance', $can('proposals.view'), 'proposals'),

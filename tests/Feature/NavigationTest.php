@@ -70,16 +70,27 @@ test('the rendered sidebar links only what the role may open', function () {
         ->assertDontSee('data-side-link="admin.accounts.index"', false);
 });
 
-test('the donor report builder goes only to reports.aggregate holders, donor reports also to their responsibles', function () {
+test('the donor reports list is Report Tracker only: never an Ask page, still allowed for those who may open donor reports', function () {
     $employeeId = insertHrEmployee();
     $responsible = User::factory()->role('Team Member')->create(['employee_id' => $employeeId]);
     DonorReport::factory()->create(['responsible_employee_id' => $employeeId]);
+    $destinations = app(Destinations::class);
 
-    expect(deskPageRoutes(User::factory()->role('Team Member')->create()))->not->toContain('donor-reports.compose')->not->toContain('donor-reports.index')
-        ->and(deskPageRoutes($responsible))->toContain('donor-reports.index')->not->toContain('donor-reports.compose')
-        ->and(deskPageRoutes(User::factory()->role('Financial')->create()))->toContain('donor-reports.index')->not->toContain('donor-reports.compose')
-        ->and(deskPageRoutes(User::factory()->role('MEAL')->create()))->toContain('donor-reports.compose', 'donor-reports.index')
-        ->and(deskPageRoutes(User::factory()->role('Financial')->create()))->not->toContain('reporting-duties.index');
+    expect(deskPageRoutes($responsible))->not->toContain('donor-reports.index', 'monthly-reports.index')
+        ->and(deskPageRoutes(User::factory()->role('Financial')->create()))->not->toContain('donor-reports.index', 'reporting-duties.index')
+        ->and(deskPageRoutes(User::factory()->role('MEAL')->create()))->not->toContain('donor-reports.index')
+        ->and($destinations->allows($responsible, 'donor-reports.index'))->toBeTrue()
+        ->and($destinations->allows(User::factory()->role('Financial')->create(), 'donor-reports.index'))->toBeTrue()
+        ->and($destinations->allows(User::factory()->role('MEAL')->create(), 'donor-reports.index'))->toBeTrue()
+        ->and($destinations->allows(User::factory()->role('Team Member')->create(), 'donor-reports.index'))->toBeFalse();
+
+    // Its address opens the Report Tracker: a responsible who may not open the Tracker is not offered it.
+    $withoutTrackerId = insertHrEmployee();
+    $withoutTracker = User::factory()->create(['employee_id' => $withoutTrackerId]);
+    DonorReport::factory()->create(['responsible_employee_id' => $withoutTrackerId]);
+
+    expect($withoutTracker->can('viewAny', DonorReport::class))->toBeTrue()
+        ->and($destinations->allows($withoutTracker, 'donor-reports.index'))->toBeFalse();
 });
 
 test('the old My Reporting Duties address leads to My reporting duties in the Report Tracker', function () {
@@ -95,20 +106,32 @@ test('the retired indicator and target addresses permanently redirect to the fra
         ->assertRedirect(route('results.index'));
 })->with(['indicators.index', 'targets.index']);
 
-test('the Report Tracker replaces the report registers in the sidebar; the builder and the matrix stay', function () {
+test('the Report Tracker fronts the monthly and donor report lists: no sidebar links of their own, the builder is a button', function () {
     $user = User::factory()->role('Super Admin')->create();
     $destinations = app(Destinations::class);
     $groups = collect($destinations->sidebarFor($user))->keyBy('group');
     $items = collect($groups->get('monitoring_evaluation')['items'])->keyBy('route');
 
     expect($items->get('active-reports.index')['label'])->toBe('Report Tracker')
-        ->and($items->get('donor-reports.compose')['label'])->toBe('Donor report builder')
-        ->and($items->keys()->all())->toContain('reports.monthly-matrix')->not->toContain('reports.index', 'monthly-reports.index', 'donor-reports.index')
-        ->and(deskPageRoutes($user))->toContain('reports.index', 'monthly-reports.index', 'donor-reports.index')
+        ->and($items->keys()->all())->toContain('reports.monthly-matrix')->not->toContain('reports.index', 'monthly-reports.index', 'donor-reports.index', 'donor-reports.compose')
+        ->and(deskPageRoutes($user))->toContain('active-reports.index')->not->toContain('monthly-reports.index', 'donor-reports.index', 'reports.index', 'donor-reports.compose')
+        ->and($destinations->allows($user, 'monthly-reports.index'))->toBeTrue()
+        ->and($destinations->allows($user, 'donor-reports.index'))->toBeTrue()
+        ->and($destinations->currentFor($user, 'reports.show')['route'])->toBe('active-reports.index')
         ->and($destinations->currentFor($user, 'monthly-reports.show')['route'])->toBe('active-reports.index')
         ->and($destinations->currentFor($user, 'donor-reports.show')['route'])->toBe('active-reports.index')
-        ->and($destinations->currentFor($user, 'reports.show')['route'])->toBe('active-reports.index')
-        ->and($destinations->currentFor($user, 'donor-reports.compose')['route'])->toBe('donor-reports.compose');
+        ->and($destinations->currentFor($user, 'donor-reports.compose')['route'])->toBe('active-reports.index');
+});
+
+test('the Report Tracker badge counts report, monthly report and donor report notifications', function () {
+    expect(Destinations::badgeModulesOf('reports'))->toBe(['reports', 'monthly-reports', 'donor-reports'])
+        ->and(Destinations::badgeModulesOf('tasks'))->toBe(['tasks'])
+        ->and(Destinations::badgeModulesOf(null))->toBe([]);
+
+    $this->actingAs(User::factory()->role('Super Admin')->create())
+        ->get(route('dashboard'))
+        ->assertOk()
+        ->assertSee('data-side-module="reports,monthly-reports,donor-reports"', false);
 });
 
 test('funding pages follow the module permissions of each role', function () {

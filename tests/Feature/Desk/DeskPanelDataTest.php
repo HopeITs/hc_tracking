@@ -203,6 +203,23 @@ test('donor reporting shows every open report to agreement viewers and only one\
         ->assertSee('Someone else');
 });
 
+test('To validate and Donor report duties open in full on their Report Tracker view, never for someone who may not open it', function () {
+    $openInFull = fn (string $url): array => ['<a href="'.e($url).'"', 'data-panel-register'];
+
+    Livewire::actingAs(userWithRole('MEAL'))->test('desk.panels.validate', ['size' => 'M'])
+        ->assertSeeHtmlInOrder($openInFull(route('active-reports.index', ['kind' => 'duties'])));
+
+    Livewire::actingAs(userWithRole('Financial'))->test('desk.panels.duties', ['size' => 'M'])
+        ->assertSeeHtmlInOrder($openInFull(route('active-reports.index', ['kind' => 'donor'])));
+
+    $employeeId = insertHrEmployee();
+    DonorReport::factory()->create(['title' => 'Mine without the Tracker', 'responsible_employee_id' => $employeeId, 'due_on' => '2026-09-30']);
+
+    Livewire::actingAs(User::factory()->create(['employee_id' => $employeeId]))->test('desk.panels.duties', ['size' => 'M'])
+        ->assertSee('Mine without the Tracker')
+        ->assertDontSeeHtml('data-panel-register');
+});
+
 test('department deliverables show the Media Team media work only and hide finance work from those without money', function () {
     Task::factory()->mediaDeliverable()->forProposal(Proposal::factory()->create())->create(['title' => 'Shoot the opening']);
     Task::factory()->financial()->forProposal(Proposal::factory()->create())->create(['title' => 'Pay the contractor']);

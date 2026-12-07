@@ -274,7 +274,7 @@ new class extends Component {
                 @endphp
                 {{-- A row is a template: its place, then the proposals it covers, so two reports of one place are told apart. --}}
                 <div class="dk-mx2-r" role="row" wire:key="mx-{{ $template->id }}" data-matrix-template="{{ $template->id }}">
-                    <span class="dk-mx2-n" role="rowheader"><a href="{{ route('monthly-reports.index') }}" wire:navigate title="{{ $place }} · {{ $covers }}" dir="auto">{{ $place }}</a><span class="dk-is" title="{{ $covers }} · {{ __('desk.matrix_people', ['owner' => $owner, 'officer' => $officer]) }}"><span dir="auto" data-matrix-proposals>{{ $covers }}</span> · @if ($lateHere > 0)<b class="dk-mx2-late dk-num">{{ trans_choice('desk.matrix_row_late', $lateHere, ['count' => $lateHere]) }}</b>@endif{{ $owner }} → {{ $officer }}</span></span>
+                    <span class="dk-mx2-n" role="rowheader"><a href="{{ route('active-reports.index', ['kind' => 'monthly', 'program' => $template->program_id]) }}" wire:navigate title="{{ $place }} · {{ $covers }}" dir="auto">{{ $place }}</a><span class="dk-is" title="{{ $covers }} · {{ __('desk.matrix_people', ['owner' => $owner, 'officer' => $officer]) }}"><span dir="auto" data-matrix-proposals>{{ $covers }}</span> · @if ($lateHere > 0)<b class="dk-mx2-late dk-num">{{ trans_choice('desk.matrix_row_late', $lateHere, ['count' => $lateHere]) }}</b>@endif{{ $owner }} → {{ $officer }}</span></span>
                     @foreach ($months as $month)
                         @php
                             $report = $byMonth->get($month->format('Y-m'));

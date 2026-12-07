@@ -241,11 +241,6 @@
                                                     @endforeach
                                                 </ul>
                                             @endif
-
-                                            <a href="{{ route('reports.index', ['create' => 1, 'target' => $target['target']->id]) }}" wire:navigate class="mt-2 inline-flex items-center gap-1 type-meta font-semibold text-primary dark:text-brand-text hover:underline" data-test="record-report-for-target-{{ $target['target']->id }}">
-                                                <flux:icon.plus variant="micro" class="size-3.5" aria-hidden="true" />
-                                                {{ __('indicators.record_a_report') }}
-                                            </a>
                                         </div>
                                     </li>
                                 @endforeach

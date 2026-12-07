@@ -97,13 +97,13 @@ test('a recurring holiday counts every year, and a holiday of another center doe
 
 test('the returned report is not overdue on its new deadline and is overdue the day after', function () {
     returnOctoberReport('2026-11-12 10:00:00');
-    $page = fn () => Livewire::actingAs($this->owner)->test('pages::monthly-reports.index');
+    $state = fn (): string => Livewire::actingAs($this->owner)->test('desk.panels.matrix', ['size' => 'XL'])->instance()->stateOf($this->report->fresh());
 
     $this->travelTo('2026-11-13 16:59:00');
-    $page()->assertSeeHtml('data-month="2026-10" data-month-state="returned"')->assertDontSeeHtml('data-overdue="2026-10"');
+    expect($state())->toBe('returned');
 
     $this->travelTo('2026-11-14 08:00:00');
-    $page()->assertSeeHtml('data-overdue="2026-10"');
+    expect($state())->toBe('late');
 });
 
 test('alerts and the desk matrix follow the new deadline', function () {

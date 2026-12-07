@@ -24,7 +24,6 @@ use App\Http\Controllers\TaskFilePreviewController;
 use App\Http\Controllers\ToggleDeskItemController;
 use App\Http\Controllers\ToggleNavPinController;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
-use App\Models\DonorReport;
 use App\Models\ProgramTemplate;
 use App\Models\ReportTemplate;
 use App\Models\RiskLibrary;
@@ -232,8 +231,10 @@ Route::middleware(['auth', EnsureTwoFactorIsEnabled::class])->group(function () 
         ->can('funding-agreements.view')
         ->name('funding-agreements.show');
 
-    Route::livewire('donor-reports', 'pages::donor-reports.index')
-        ->can('viewAny', DonorReport::class)
+    // The Donor reports list is gone (user, 2026-12-07): donor reports live in
+    // the Report Tracker's Donor view. The name stays so stored notification
+    // links, desk cards and old bookmarks land there.
+    Route::permanentRedirect('donor-reports', '/active-reports?kind=donor')
         ->name('donor-reports.index');
 
     Route::livewire('donor-reports/compose', 'pages::donor-reports.compose')
@@ -276,10 +277,6 @@ Route::middleware(['auth', EnsureTwoFactorIsEnabled::class])->group(function () 
         ->can('reports.view')
         ->name('active-reports.index');
 
-    Route::livewire('reports', 'pages::reports.index')
-        ->can('reports.view')
-        ->name('reports.index');
-
     Route::livewire('reports/monthly-matrix', 'pages::reports.monthly-matrix')
         ->can('reports.combined')
         ->name('reports.monthly-matrix');
@@ -288,8 +285,10 @@ Route::middleware(['auth', EnsureTwoFactorIsEnabled::class])->group(function () 
         ->can('reports.view')
         ->name('reports.show');
 
-    Route::livewire('monthly-reports', 'pages::monthly-reports.index')
-        ->can('reports.view')
+    // The Monthly reports list is gone (user, 2026-12-07): monthly reports live
+    // in the Report Tracker's Monthly view. The name stays so stored
+    // notification links, desk panels and old bookmarks land there.
+    Route::permanentRedirect('monthly-reports', '/active-reports?kind=monthly')
         ->name('monthly-reports.index');
 
     // The page authorizes MonthlyReportPolicy::view() in mount().

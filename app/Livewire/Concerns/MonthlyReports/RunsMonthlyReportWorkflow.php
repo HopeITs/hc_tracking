@@ -265,7 +265,7 @@ trait RunsMonthlyReportWorkflow
         );
 
         if ($deleted) {
-            $this->redirectRoute('monthly-reports.index', navigate: true);
+            $this->redirectRoute('active-reports.index', ['kind' => 'monthly'], navigate: true);
         }
     }
 

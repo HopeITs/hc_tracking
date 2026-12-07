@@ -43,6 +43,13 @@
         $sectionOf[\App\Support\Desk\PageCards::Prefix.$slug] = $section;
         $sectionOf[\App\Support\Desk\Shortcuts::PagePrefix.$slug] = $section;
     }
+    /* A card whose page offers no link of its own (the Donor reports card: its list lives in the Report Tracker) still sits in its page's section. */
+    foreach (app(\App\Support\Desk\PageCards::class)->routes() as $cardRoute) {
+        $cardPage = $destinations->find($cardRoute);
+        if ($cardPage !== null) {
+            $sectionOf[\App\Support\Desk\PageCards::idFor($cardRoute)] ??= (string) ($sectionLabels[$cardPage['group']] ?? __('desk.customize_sheet.other_pages'));
+        }
+    }
     $ofKind = fn (string $kind) => collect($library)->filter(fn (array $panel, string $id): bool => $deskPanels->readyKindOf($id) === $kind);
     $bySection = fn (string $kind, string $prefix) => $ofKind($kind)
         ->groupBy(fn (array $panel, string $id): string => $sectionOf[$id] ?? __('desk.customize_sheet.other_pages'), preserveKeys: true)

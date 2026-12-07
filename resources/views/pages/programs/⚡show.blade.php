@@ -14,20 +14,21 @@ use App\Livewire\Concerns\Results\FiltersResultsChain;
 use App\Models\MonthlyReport;
 use App\Models\Program;
 use App\Models\ProposalLocation;
-use App\Support\Locations\MonthlyReportsAtRows;
 use App\Models\Risk;
 use App\Models\Task;
+use App\Support\Locations\MonthlyReportsAtRows;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
-use Livewire\Attributes\Locked;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
-use Carbon\CarbonImmutable;
 use Livewire\Component;
 
-new #[Layout('layouts::desk'), Title('titles.program')] class extends Component {
+new #[Layout('layouts::desk'), Title('titles.program')] class extends Component
+{
     use AddsQuickTask;
     use FiltersResultsChain;
     use LinksProgram;
@@ -87,7 +88,7 @@ new #[Layout('layouts::desk'), Title('titles.program')] class extends Component 
      * Last finished month's monthly reports across this program's projects:
      * how many exist and how many MEAL has validated. Null without report access.
      *
-     * @return array{month: string, total: int, validated: int}|null
+     * @return array{month: string, key: string, total: int, validated: int}|null
      */
     #[Computed]
     public function lastMonthReports(): ?array
@@ -105,6 +106,7 @@ new #[Layout('layouts::desk'), Title('titles.program')] class extends Component 
 
         return [
             'month' => $month->translatedFormat('F'),
+            'key' => $month->format('Y-m'),
             'total' => $reports->count(),
             'validated' => $reports->where('status', MonthlyReportStatus::Validated)->count(),
         ];
@@ -351,7 +353,14 @@ new #[Layout('layouts::desk'), Title('titles.program')] class extends Component 
         @endif
 
         @if ($this->lastMonthReports !== null)
-            <a href="{{ route('monthly-reports.index') }}" wire:navigate class="dk-prog-stat dk-prog-stat-wide" data-program-reports>
+            @php
+                /* Whoever reads every place's months gets the program's matrix; anyone else the Tracker's Monthly view of that month. */
+                $reportsMonth = $this->lastMonthReports['key'];
+                $reportsUrl = auth()->user()->can('reports.combined')
+                    ? route('reports.monthly-matrix', ['program' => $programId])
+                    : route('active-reports.index', ['kind' => 'monthly', 'program' => $programId, 'from' => $reportsMonth, 'to' => $reportsMonth]);
+            @endphp
+            <a href="{{ $reportsUrl }}" wire:navigate class="dk-prog-stat dk-prog-stat-wide" data-program-reports>
                 <span class="dk-prog-stat-k"><x-desk.icon name="file" />{{ __('programs.monthly_reports') }}</span>
                 <span class="dk-prog-stat-n dk-num">{{ $this->lastMonthReports['validated'] }}</span>
                 <span class="dk-prog-stat-s">{{ $this->lastMonthReports['total'] === 0 ? __('programs.card_month_no_reports', ['month' => $this->lastMonthReports['month']]) : __('programs.card_month_reports', ['month' => $this->lastMonthReports['month'], 'validated' => $this->lastMonthReports['validated'], 'total' => $this->lastMonthReports['total']]) }}</span>

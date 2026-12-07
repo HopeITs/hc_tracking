@@ -310,17 +310,27 @@ test('a grant missing its actual end, or both actual dates, is named as such, no
     'no actual dates at all' => [['actual_date_begin' => null, 'actual_date_end' => null]],
 ]);
 
-test('the report page names its donor and proposal and leads back to the donor reports list', function () {
+test('the report page names its donor and proposal and leads back to the Report Tracker, or to the Desk for someone who may not open it', function () {
     $report = drpSaved($this->aggregatorOnly);
-
+    $tracker = 'href="'.e(route('active-reports.index', ['kind' => 'donor'])).'"';
     // The page's own markup, without the side menu (which rightly links to the builder).
-    $page = Livewire::actingAs($this->aggregatorOnly)->test('pages::donor-reports.show', ['donorReport' => $report])->html();
+    $page = fn (User $user): string => Livewire::actingAs($user)->test('pages::donor-reports.show', ['donorReport' => $report])->html();
 
-    expect($page)
+    expect($page($this->moneyHolder))
         ->toContain('data-report-owner')
         ->toContain(e($this->proposal->name))
-        ->toContain('href="'.route('donor-reports.index').'"')
+        ->toContain($tracker)
         ->not->toContain('href="'.route('donor-reports.compose').'"');
+
+    expect($this->aggregatorOnly->can('reports.view'))->toBeFalse()
+        ->and($page($this->aggregatorOnly))->not->toContain($tracker)->toContain('href="'.e(route('dashboard')).'"');
+});
+
+test('the builder leads back to the Report Tracker, or to the Desk for someone who may not open it', function () {
+    $tracker = 'href="'.e(route('active-reports.index', ['kind' => 'donor'])).'"';
+
+    expect(Livewire::actingAs($this->moneyHolder)->test('pages::donor-reports.compose')->html())->toContain($tracker)
+        ->and(Livewire::actingAs($this->aggregatorOnly)->test('pages::donor-reports.compose')->html())->not->toContain($tracker)->toContain('href="'.e(route('dashboard')).'"');
 });
 
 test('a report compiler names who delivers a report, and only an active employee', function () {

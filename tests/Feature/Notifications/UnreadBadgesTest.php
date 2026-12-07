@@ -45,7 +45,6 @@ test('list rows carry a dot only for records with unread notifications', functio
     'tasks' => ['tasks.index', 'task', fn () => Task::factory()->create()],
     // Y-16 (D-93): the register lists places, so the dot is a place's.
     'projects' => ['projects.index', 'proposal_location', fn () => placeRowFrom([])],
-    'reports' => ['reports.index', 'report', fn () => Report::factory()->create()],
     'proposals' => ['proposals.index', 'proposal', fn () => Proposal::factory()->create()],
 ]);
 

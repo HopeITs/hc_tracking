@@ -30,7 +30,7 @@ return [
     'monthly_reports' => 'Monthly Reports',
     'report_templates' => 'Report templates',
     'report_template' => 'Report template',
-    'library' => 'Library',
+    'library' => 'Template Library',
     'program_template' => 'Program template',
     'results_framework' => 'Results Framework',
     'risks' => 'Risks',

@@ -69,6 +69,14 @@ test('"Go to" offers only the pages the viewer may open', function () {
         ->and($goTo(User::factory()->role('Team Member')->create(), 'transfers'))->toBe([]);
 });
 
+test('the Donor report builder\'s words find the Report Tracker, whose Donor view holds its button', function () {
+    $user = User::factory()->role('MEAL')->create();
+    $goTo = fn (string $query): array => array_column(collect(askAs($user, $query)['groups'])->firstWhere('name', __('desk.ask_group_go'))['items'] ?? [], 'href');
+
+    expect($goTo('builder'))->toContain(route('active-reports.index'))
+        ->and($goTo('compose'))->toContain(route('active-reports.index'));
+});
+
 test('a create word opens the matching register form, only with the create permission', function () {
     $actions = fn (User $user, string $query): array => array_values(array_filter(
         array_merge(...array_column(askAs($user, $query)['groups'], 'items')),

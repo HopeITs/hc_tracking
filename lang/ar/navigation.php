@@ -26,7 +26,7 @@ return [
     'active_reports' => 'متابعة التقارير',
     'monthly_reports' => 'التقارير الشهرية',
     'report_templates' => 'قوالب التقارير',
-    'library' => 'المكتبة',
+    'library' => 'مكتبة القوالب',
     'narrative_questions' => 'بنك الأسئلة السردية',
     'platform' => 'المنصة',
     'primary_navigation' => 'التنقل الرئيسي',

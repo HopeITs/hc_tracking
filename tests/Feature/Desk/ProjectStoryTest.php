@@ -55,13 +55,13 @@ test('a running project with last month\'s report still open is off track and as
         ->assertDontSeeHtml('data-test="story-nudge"');
 });
 
-test('the monthly reports card of a running project opens the Monthly Reports page', function () {
+test('the monthly reports card of a running project opens the Report Tracker', function () {
     $owner = userWithRole('Managers', insertHrEmployee(firstNameEn: 'Rana', lastNameEn: 'Darwish'));
     $project = storyProject(ProposalStatus::Active, $owner->employee_id, ProjectStatus::Active);
 
     Livewire::actingAs($owner)
         ->test('pages::projects.show', ['project' => $project->slug])
-        ->assertSeeHtmlInOrder(['data-test="story-reporting"', 'href="'.route('monthly-reports.index').'"', __('story.open.monthly_reports').'</a>']);
+        ->assertSeeHtmlInOrder(['data-test="story-reporting"', 'href="'.route('active-reports.index', ['kind' => 'monthly']).'"', __('story.open.monthly_reports').'</a>']);
 });
 
 test('nudging the holder of the next step reaches them once a day', function () {

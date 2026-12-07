@@ -58,7 +58,9 @@ Before planning or editing, find the row whose globs match the file's path and r
 | resources/views/pages/notifications/** | .ai/rules/notifications.md |
 | app/Observers/** | .ai/rules/observers.md |
 | tests/PHPStan/** | .ai/rules/p-h-p-stan.md |
+| resources/views/pages/donor-reports/** | .ai/rules/pages-donor-reports.md |
 | {database/migrations/**,app/Models/DonorReport.php,resources/views/pages/funding-agreements/**} | .ai/rules/pages-funding-agreements.md |
+| resources/views/pages/reports/** | .ai/rules/pages-reports.md |
 | resources/views/pages/** | .ai/rules/pages.md |
 | {config/access-control.php,app/Policies/UserPolicy.php} | .ai/rules/policies.md |
 | resources/views/pages/programs/** | .ai/rules/programs.md |

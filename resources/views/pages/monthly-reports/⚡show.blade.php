@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\MonthlyReports\OpenMonthlyReport;
 use App\Enums\MonthlyReportStatus;
 use App\Livewire\Concerns\MonthlyReports\EditsMonthlyReportActivities;
 use App\Livewire\Concerns\MonthlyReports\EditsMonthlyReportBeneficiaries;
@@ -11,7 +12,9 @@ use App\Livewire\Concerns\MonthlyReports\ReadsMonthlyReport;
 use App\Livewire\Concerns\MonthlyReports\ReadsMonthlyReportContext;
 use App\Livewire\Concerns\MonthlyReports\RunsMonthlyReportWorkflow;
 use App\Models\MonthlyReport;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -33,6 +36,8 @@ new #[Layout('layouts::desk'), Title('titles.monthly_report')] class extends Com
     {
         Gate::authorize('view', $monthlyReport);
 
+        $this->prepareUnbuiltDraft($monthlyReport);
+
         $this->monthlyReportId = $monthlyReport->id;
         $this->renderedStatus = $monthlyReport->status->value;
         $this->seedFigures();
@@ -40,6 +45,35 @@ new #[Layout('layouts::desk'), Title('titles.monthly_report')] class extends Com
         $this->seedRisks();
         $this->seedBeneficiaries();
         $this->seedFieldValues();
+    }
+
+    /**
+     * Build the lines of a started draft the daily prepare never reached (a
+     * backlog month, a month confirmed after its first working day, a missed
+     * run) when one of its preparers opens it, as the removed list's Fill
+     * did: OpenMonthlyReport authorizes `open` on the template and adds only
+     * what is missing. Anyone else, or a month the action refuses, sees the
+     * report as it is.
+     */
+    private function prepareUnbuiltDraft(MonthlyReport $monthlyReport): void
+    {
+        if ($monthlyReport->status !== MonthlyReportStatus::Draft
+            || $monthlyReport->period->startOfMonth()->greaterThan(CarbonImmutable::today())
+            || $monthlyReport->lines()->exists()) {
+            return;
+        }
+
+        $template = $monthlyReport->template()->firstOrFail();
+
+        if (Gate::denies('open', [MonthlyReport::class, $template])) {
+            return;
+        }
+
+        try {
+            app(OpenMonthlyReport::class)->handle($template, $monthlyReport->period);
+        } catch (ValidationException) {
+            // A month outside its proposals' window keeps the page as it is.
+        }
     }
 
     /**

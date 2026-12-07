@@ -204,6 +204,19 @@ test('the customize sheet offers the To-do panel under Add, with the work panels
         ->assertSee(__('desk.customize_sheet.add_panel', ['panel' => __('desk.panel.todo.title')]));
 });
 
+test('the customize sheet files the Donor reports card under Monitoring & Evaluation, though its list lives in the Report Tracker', function () {
+    $html = Livewire::actingAs(User::factory()->role('MEAL')->create())->test('pages::desk.index')->html();
+
+    $group = function (string $key) use ($html): string {
+        preg_match('/data-customize-group="'.$key.'".*?<\/section>/s', $html, $section);
+
+        return $section[0] ?? '';
+    };
+
+    expect($group('pages-monitoring-evaluation'))->toContain('data-customize-add="p-donor-reports"')
+        ->and($group('pages-other-pages'))->not->toContain('data-customize-add="p-donor-reports"');
+});
+
 test('the customize sheet says there is nothing to add once every allowed panel is placed and every button kept', function () {
     $user = User::factory()->create();
     $library = app(Panels::class)->availableTo($user);

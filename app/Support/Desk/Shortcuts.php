@@ -41,7 +41,6 @@ final class Shortcuts
         'proposal' => ['route' => 'proposals.index', 'ability' => 'proposals.create', 'icon' => 'document-plus', 'label' => 'desk.ask_new.proposal'],
         // Y-16 (D-84, D-87): no "new project". A project does not exist
         // without a proposal, so the proposal above is the way in.
-        'report' => ['route' => 'reports.index', 'ability' => 'reports.create', 'icon' => 'document-chart-bar', 'label' => 'desk.ask_new.report'],
         'donor' => ['route' => 'donors.index', 'ability' => 'donors.create', 'icon' => 'gift', 'label' => 'desk.ask_new.donor'],
         'agreement' => ['route' => 'funding-agreements.index', 'ability' => 'funding-agreements.create', 'icon' => 'document-currency-dollar', 'label' => 'desk.ask_new.agreement'],
         'transfer' => ['route' => 'transfers.index', 'ability' => 'transfers.create', 'icon' => 'banknotes', 'label' => 'desk.ask_new.transfer'],

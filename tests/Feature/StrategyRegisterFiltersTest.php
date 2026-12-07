@@ -2,11 +2,9 @@
 
 use App\Models\DonorProposal;
 use App\Models\Indicator;
-use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\Project;
 use App\Models\Proposal;
-use App\Models\Report;
 use App\Models\Result;
 use App\Models\Risk;
 use App\Models\Strategy;
@@ -38,9 +36,12 @@ function openedFromStrategy(string $page, array $query = []): Testable
 }
 
 test('the risks register keeps only the strategy\'s high risks and shows a removable chip', function () {
-    Risk::factory()->rated(3, 2)->create(['name' => 'Ours high', 'project_id' => $this->ours->id]);
-    Risk::factory()->rated(1, 1)->create(['name' => 'Ours low', 'project_id' => $this->ours->id]);
-    Risk::factory()->rated(3, 3)->create(['name' => 'Theirs high', 'project_id' => $this->theirs->id]);
+    // Since Y-13 (D-93) a register risk belongs to a place row, and the strategy filter reads the row's program.
+    $ourRow = placeRowFrom(['program_id' => $this->ours->program_id]);
+    $theirRow = placeRowFrom(['program_id' => $this->theirs->program_id]);
+    Risk::factory()->rated(3, 2)->onRow($ourRow)->create(['name' => 'Ours high']);
+    Risk::factory()->rated(1, 1)->onRow($ourRow)->create(['name' => 'Ours low']);
+    Risk::factory()->rated(3, 3)->onRow($theirRow)->create(['name' => 'Theirs high']);
 
     openedFromStrategy('pages::risks.index', ['high' => '1'])
         ->assertSeeText('Ours high')
@@ -60,15 +61,6 @@ test('the indicators register keeps only indicators under the strategy\'s progra
     openedFromStrategy('pages::indicators.index')
         ->assertSeeText('Ours indicator')
         ->assertDontSeeText('Theirs indicator');
-});
-
-test('the reports register keeps only the strategy\'s overdue reports', function () {
-    $ours = Report::factory()->create(['plan_indicator_id' => PlanIndicator::factory()->create(['project_id' => $this->ours->id])->id, 'planned_date' => '2026-05-31', 'narrative_report_notes' => 'Ours late']);
-    Report::factory()->create(['plan_indicator_id' => PlanIndicator::factory()->create(['project_id' => $this->theirs->id])->id, 'planned_date' => '2026-05-31', 'narrative_report_notes' => 'Theirs late']);
-
-    $reports = openedFromStrategy('pages::reports.index', ['overdue' => '1'])->instance()->reports;
-
-    expect($reports->pluck('id')->all())->toBe([$ours->id]);
 });
 
 test('the funding agreements register keeps only agreements funding the strategy\'s projects', function () {

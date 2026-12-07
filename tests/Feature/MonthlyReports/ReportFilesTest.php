@@ -231,6 +231,7 @@ it('keeps report level files to the preparer of a draft', function () {
 it('lets the MEAL Manager choose the kinds on a program template, keeps at least one and marks it unapplied', function () {
     $programTemplate = Activity::withoutRecording(fn (): ProgramTemplate => ProgramTemplate::factory()->create());
     $page = Livewire::actingAs(mealManager())->test('pages::report-templates.library.show', ['programTemplate' => $programTemplate])
+        ->call('startEditing')
         ->assertSeeHtml('data-test="program-template-supporting-files"')
         ->call('toggleFileType', $this->attendance->id)
         ->call('toggleFileType', $this->photos->id);
@@ -254,7 +255,7 @@ it('renders a new ticked checkbox when the last kind of a program template canno
         return $match[1] ?? '';
     };
 
-    $page = Livewire::actingAs(mealManager())->test('pages::report-templates.library.show', ['programTemplate' => $programTemplate]);
+    $page = Livewire::actingAs(mealManager())->test('pages::report-templates.library.show', ['programTemplate' => $programTemplate])->call('startEditing');
     $before = $keyOf($page->html());
 
     $page->call('toggleFileType', $this->photos->id);
@@ -325,6 +326,7 @@ it('keeps a switched off kind visible on the library page so it can be unticked'
     $this->photos->forceFill(['is_active' => false])->save();
 
     Livewire::actingAs(mealManager())->test('pages::report-templates.library.show', ['programTemplate' => $programTemplate])
+        ->call('startEditing')
         ->assertSeeHtml('data-test="file-type-switched-off"')
         ->call('toggleFileType', $this->photos->id);
 

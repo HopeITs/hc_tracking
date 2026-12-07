@@ -41,6 +41,21 @@ function callerAuthorizedActions(): array
 }
 
 /**
+ * Actions run only by a queued listener after an event that the person's own,
+ * already authorized action raised (a proposal's status move). There is no
+ * request to refuse at that point, so a Gate check would only fail the job.
+ * The test below keeps each one honest: its listener must be its only caller.
+ *
+ * @return array<string, string> action file => the listener that runs it
+ */
+function eventDrivenActions(): array
+{
+    return [
+        'Proposals/CreateStageTasks.php' => 'Listeners/CreateStageTasksOnStatusChanged.php', // W-12 (D-63): stage templates open department tasks
+    ];
+}
+
+/**
  * Actions that refuse with a value instead of a 403: they check with
  * Gate::denies() and return false, so the caller can quietly undo a gesture.
  * The test below keeps each one honest: it must still call Gate::denies().
@@ -56,7 +71,7 @@ function softRefusalActions(): array
 
 it('authorizes inside every sensitive action', function (string $directory) {
     $files = File::files(app_path("Actions/{$directory}"));
-    $stubs = [...lifecycleActionStubs(), ...array_keys(callerAuthorizedActions()), ...softRefusalActions()];
+    $stubs = [...lifecycleActionStubs(), ...array_keys(callerAuthorizedActions()), ...softRefusalActions(), ...array_keys(eventDrivenActions())];
 
     expect($files)->not->toBeEmpty();
 
@@ -80,6 +95,19 @@ it('exempts a caller-authorized action only while every caller authorizes', func
                 ->toMatch('/Gate::(forUser\([^)]*\)->)?authorize\(/')
                 ->toContain(pathinfo($action, PATHINFO_FILENAME));
         }
+    }
+});
+
+it('exempts an event-driven action only while its listener is its only caller', function () {
+    foreach (eventDrivenActions() as $action => $listener) {
+        $class = pathinfo($action, PATHINFO_FILENAME);
+        $callers = collect([...File::allFiles(app_path()), ...File::allFiles(resource_path('views'))])
+            ->filter(fn ($file): bool => str_contains(File::get($file->getPathname()), $class.'::class'))
+            ->map(fn ($file): string => str_replace(DIRECTORY_SEPARATOR, '/', $file->getRelativePathname()))
+            ->values()
+            ->all();
+
+        expect($callers)->toBe([$listener]);
     }
 });
 
