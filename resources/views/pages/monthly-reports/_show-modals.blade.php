@@ -52,6 +52,31 @@
     </x-slot:actions>
 </x-ui.modal>
 
+<x-ui.modal wire:model="showOfficerApproveModal" size="sm" :title="__('monthly_reports.approval.officer_approve_title')" :description="__('monthly_reports.approval.officer_approve_message')">
+    @if ($showOfficerApproveModal)
+        @error('workflow')
+            <p class="text-sm font-semibold text-status-critical" role="alert">{{ $message }}</p>
+        @enderror
+    @endif
+
+    <x-slot:actions>
+        <x-ui.button type="button" tone="primary" wire:click="approveAsOfficer" wire:loading.attr="disabled" wire:target="approveAsOfficer,figures" data-test="confirm-officer-approve">{{ __('monthly_reports.approval.officer_approve') }}</x-ui.button>
+    </x-slot:actions>
+</x-ui.modal>
+
+<x-ui.modal wire:model="showReturnToOfficerModal" size="sm" :title="__('monthly_reports.approval.return_to_officer_title')" :description="__('monthly_reports.approval.return_to_officer_message')" submit="returnToOfficer" required-note>
+    @if ($showReturnToOfficerModal)
+        <x-ui.form-textarea :label="__('monthly_reports.return_reason')" wire:model="managerReturnReason" required :help="__('monthly_reports.reason_help')" />
+        @error('workflow')
+            <p class="mt-3 text-sm font-semibold text-status-critical" role="alert">{{ $message }}</p>
+        @enderror
+    @endif
+
+    <x-slot:actions>
+        <x-ui.button type="submit" tone="primary" data-test="confirm-return-to-officer">{{ __('monthly_reports.approval.return_to_officer') }}</x-ui.button>
+    </x-slot:actions>
+</x-ui.modal>
+
 <x-ui.modal wire:model="showReopenModal" size="sm" :title="__('monthly_reports.reopen_title')" :description="__('monthly_reports.reopen_message')" submit="requestReopen" required-note>
     @if ($showReopenModal)
         <x-ui.form-textarea :label="__('monthly_reports.reopen_reason')" wire:model="reopenReason" required :help="__('monthly_reports.reason_help')" />

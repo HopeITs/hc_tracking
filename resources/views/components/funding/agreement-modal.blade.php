@@ -11,13 +11,11 @@
     'lockedProposalName' => null,
     'donorName' => null,
     'warning' => null,
-    'installments' => [],
-    'installmentsTotal' => '0.00',
-    'installmentsDiffer' => false,
     'currencyCode' => 'USD',
     'deleteBlocker' => null,
     'confirmingDelete' => false,
     'lockedCurrency' => null,
+    'proposalInfo' => null,
 ])
 
 <x-ui.modal
@@ -55,6 +53,36 @@
                     </x-ui.form-select>
                 @endif
             </div>
+
+            {{-- The proposal's main facts, so installments are planned inside its term. --}}
+            @if ($proposalInfo !== null)
+                <div class="mt-4 grid gap-3 rounded-xl border border-secondary-soft bg-white p-4 dark:border-line dark:bg-surface-2" data-proposal-info>
+                    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                        <p class="type-label text-secondary-medium dark:text-ink-muted">{{ __('funding_agreements.proposal_info') }}</p>
+                        @if (filled($proposalInfo['number']))
+                            <span class="text-xs font-semibold tabular-nums text-secondary-medium dark:text-ink-muted" dir="ltr">{{ $proposalInfo['number'] }}</span>
+                        @endif
+                    </div>
+                    <p class="font-semibold text-secondary-dark dark:text-ink" dir="auto">{{ $proposalInfo['name'] }}</p>
+                    <dl class="grid gap-3 text-sm @lg/modal:grid-cols-3">
+                        <div class="min-w-0">
+                            <dt class="text-xs text-secondary-medium dark:text-ink-muted">{{ __('funding_agreements.proposal_starts') }}</dt>
+                            <dd class="font-semibold tabular-nums text-secondary-dark dark:text-ink" data-proposal-begin>{{ $proposalInfo['begin']?->translatedFormat(__('formats.date')) ?? '—' }}</dd>
+                        </div>
+                        <div class="min-w-0">
+                            <dt class="text-xs text-secondary-medium dark:text-ink-muted">{{ $proposalInfo['extended'] ? __('funding_agreements.proposal_ends_extended') : __('funding_agreements.proposal_ends') }}</dt>
+                            <dd class="font-semibold tabular-nums text-secondary-dark dark:text-ink" data-proposal-end>{{ $proposalInfo['end']?->translatedFormat(__('formats.date')) ?? '—' }}</dd>
+                        </div>
+                        @if ($proposalInfo['budget'] !== null)
+                            <div class="min-w-0">
+                                <dt class="text-xs text-secondary-medium dark:text-ink-muted">{{ __('funding_agreements.proposal_requested') }}</dt>
+                                <dd class="font-semibold tabular-nums text-secondary-dark dark:text-ink">{{ number_format((float) $proposalInfo['budget'], 2) }} {{ $proposalInfo['currency'] }}</dd>
+                            </div>
+                        @endif
+                    </dl>
+                    <p class="text-xs text-secondary-medium dark:text-ink-muted">{{ __('funding_agreements.plan_installments_inside_term') }}</p>
+                </div>
+            @endif
         </x-ui.form-section>
 
         <x-ui.form-section :title="__('funding_agreements.section_amount')" :fields="['budget', 'agreementCurrency', 'externalProjectNumber']">
@@ -81,86 +109,6 @@
             </div>
         </x-ui.form-section>
 
-        <x-ui.form-section :title="__('funding_agreements.section_installments')" :optional="true" :fields="['installments', 'confirmInstallmentSum']" data-installments-editor>
-            <div class="grid gap-3">
-                <p class="form-help">{{ __('funding_agreements.installments_help') }}</p>
-
-                @error('installments')
-                    <p class="form-error"><flux:icon.exclamation-circle variant="micro" class="size-3.5 shrink-0" />{{ $message }}</p>
-                @enderror
-
-                @forelse ($installments as $index => $installment)
-                    @php
-                        $amountError = $errors->first("installments.{$index}.amount");
-                        $dateError = $errors->first("installments.{$index}.scheduled_date");
-                    @endphp
-                    <div wire:key="installment-row-{{ $index }}" class="grid grid-cols-[1.75rem_minmax(0,1fr)_auto] items-start gap-2" data-installment-row>
-                        <span class="pt-2.5 text-sm font-semibold tabular-nums text-secondary-medium dark:text-ink-muted" dir="ltr">{{ $index + 1 }}</span>
-
-                        <div class="grid min-w-0 gap-2 @lg/modal:grid-cols-2">
-                            <div class="min-w-0">
-                                <div class="form-box" @if ($amountError !== '') data-invalid @endif>
-                                    <input type="number" step="0.01" min="0" dir="ltr" class="form-box-input tabular-nums"
-                                        wire:model.live.debounce.400ms="installments.{{ $index }}.amount"
-                                        aria-label="{{ __('funding_agreements.installment_amount_label', ['number' => $index + 1]) }}"
-                                        @if ($amountError !== '') aria-invalid="true" @endif />
-                                    <span class="form-affix">{{ $currencyCode }}</span>
-                                </div>
-                                @if ($amountError !== '')
-                                    <p class="form-error">{{ $amountError }}</p>
-                                @endif
-                            </div>
-
-                            <div class="min-w-0">
-                                <div class="form-box" @if ($dateError !== '') data-invalid @endif>
-                                    <input type="date" dir="ltr" class="form-box-input tabular-nums"
-                                        wire:model="installments.{{ $index }}.scheduled_date"
-                                        aria-label="{{ __('funding_agreements.installment_date_label', ['number' => $index + 1]) }}"
-                                        @if ($dateError !== '') aria-invalid="true" @endif />
-                                </div>
-                                @if ($dateError !== '')
-                                    <p class="form-error">{{ $dateError }}</p>
-                                @endif
-                            </div>
-
-                        </div>
-
-                        <x-ui.button type="button" tone="ghost" icon="trash" class="min-h-10" wire:click="removeInstallment({{ $index }})"
-                            wire:loading.attr="disabled" wire:target="removeInstallment({{ $index }})"
-                            aria-label="{{ __('funding_agreements.remove_installment', ['number' => $index + 1]) }}" />
-                    </div>
-                @empty
-                    <p class="text-sm text-secondary-medium dark:text-ink-muted" data-installments-empty>{{ __('funding_agreements.no_installments_yet') }}</p>
-                @endforelse
-
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <x-ui.button type="button" size="sm" icon="plus" wire:click="addInstallment" wire:loading.attr="disabled" wire:target="addInstallment" data-test="add-installment">
-                        {{ __('funding_agreements.add_installment') }}
-                    </x-ui.button>
-
-                    @if ($installments !== [])
-                        <p class="text-sm tabular-nums" data-installments-total>
-                            {{ __('funding_agreements.installments_total') }}
-                            <x-ui.money :amount="$installmentsTotal" :currency="$currencyCode" />
-                        </p>
-                    @endif
-                </div>
-
-                @if ($installmentsDiffer)
-                    <div class="flex items-start gap-2.5 rounded-lg border border-status-warn/40 bg-status-warn/10 p-3 text-sm text-secondary-dark dark:text-ink" role="alert" data-installments-mismatch>
-                        <flux:icon.exclamation-triangle class="mt-0.5 size-4 shrink-0 text-status-warn" />
-                        <div class="grid gap-2">
-                            <p>{{ __('funding_agreements.installments_sum_mismatch', ['sum' => number_format((float) $installmentsTotal, 2)]) }}</p>
-                            <label class="flex items-center gap-2 font-medium">
-                                <input type="checkbox" wire:model.live="confirmInstallmentSum" class="size-4" data-test="confirm-installment-sum" />
-                                {{ __('funding_agreements.save_anyway') }}
-                            </label>
-                        </div>
-                    </div>
-                @endif
-            </div>
-        </x-ui.form-section>
-
         @if ($warning !== null)
             <div class="mb-3 flex items-start gap-2.5 rounded-lg border border-status-warn/40 bg-status-warn/10 p-3 text-sm text-secondary-dark dark:text-ink" role="status" data-agreement-proposal-warning>
                 <flux:icon.exclamation-triangle class="mt-0.5 size-4 shrink-0 text-status-warn" />
@@ -179,12 +127,12 @@
         @endif
     @endif
 
-    {{-- Every error, whatever step it belongs to: a refusal on Parties used to show only as a red step number while the user stood on Installments (user report 2026-11-12). --}}
-    @if ($errors->hasAny(['agreementProposalId', 'budget', 'agreementCurrency', 'externalProjectNumber', 'installments', 'confirmInstallmentSum']))
+    {{-- Every error, whatever step it belongs to: a refusal on Parties used to show only as a red step number on another step (user report 2026-11-12). --}}
+    @if ($errors->hasAny(['agreementProposalId', 'budget', 'agreementCurrency', 'externalProjectNumber']))
         <div class="mt-4 flex gap-2 rounded-lg border border-status-critical/40 bg-status-critical-soft px-3 py-2 text-sm text-secondary-dark dark:text-ink" role="alert" data-agreement-errors>
             <flux:icon.exclamation-triangle variant="mini" class="mt-0.5 size-4 shrink-0 text-status-critical" aria-hidden="true" />
             <ul class="flex flex-col gap-0.5">
-                @foreach (['agreementProposalId', 'budget', 'agreementCurrency', 'externalProjectNumber', 'installments'] as $field)
+                @foreach (['agreementProposalId', 'budget', 'agreementCurrency', 'externalProjectNumber'] as $field)
                     @error($field)<li>{{ $message }}</li>@enderror
                 @endforeach
             </ul>

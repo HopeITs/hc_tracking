@@ -73,6 +73,22 @@ trait ManagesMonthlyReportFiles
         $this->showFileModal = true;
     }
 
+    /**
+     * The "Supporting files" section: a file for the whole report (no line,
+     * no entry), of the required kind chosen, or of any kind when none is.
+     */
+    public function openReportFileModal(?int $evidenceTypeId = null): void
+    {
+        $this->authorizeFileSide(false);
+
+        $this->resetErrorBag();
+        $this->fileLineId = null;
+        $this->fileEntryId = null;
+        $this->newFileTypeId = $evidenceTypeId === null ? '' : (string) $evidenceTypeId;
+        $this->newFile = null;
+        $this->showFileModal = true;
+    }
+
     public function saveFile(): void
     {
         $this->validate([

@@ -53,9 +53,9 @@
                             <span
                                 @class([
                                     'size-3.5 rounded-[4px]',
-                                    'bg-status-good' => $stripState === 'validated',
-                                    'bg-secondary-dark dark:bg-ink' => $stripState === 'submitted',
-                                    'bg-status-warn' => in_array($stripState, ['returned', 'reopen_pending'], true),
+                                    'bg-secondary-dark dark:bg-ink' => $stripState === 'validated',
+                                    'bg-secondary-medium dark:bg-ink-muted' => $stripState === 'submitted',
+                                    'border-2 border-primary' => in_array($stripState, ['returned', 'reopen_pending'], true),
                                     'bg-primary' => $stripState === 'overdue',
                                     'border-2 border-secondary-light dark:border-line-strong' => in_array($stripState, ['draft', 'upcoming'], true),
                                 ])

@@ -14,7 +14,12 @@
     <div class="min-w-0">
         <p class="type-label text-secondary-medium dark:text-ink-muted">{{ __('cities.meal_officer') }}</p>
 
-        @if ($officer === null)
+        @if ($officer === null && $scope === 'city')
+            {{-- Every governorate needs one: without it its monthly reports cannot be sent (Rami's answers, 2026-12-04). --}}
+            <p class="flex items-center gap-1 text-sm font-semibold text-status-critical" data-city-officer-missing>
+                <flux:icon.exclamation-triangle variant="micro" class="size-3.5 shrink-0" aria-hidden="true" />{{ __('cities.no_meal_officer_blocks') }}
+            </p>
+        @elseif ($officer === null)
             <p class="text-sm text-secondary-light italic dark:text-ink-faint">{{ __('cities.no_meal_officer') }}</p>
         @else
             <p class="truncate text-sm font-semibold text-secondary-dark dark:text-ink">{{ $officer['name'] }}</p>

@@ -26,10 +26,13 @@ use App\Models\KnownDevice;
 use App\Models\Media;
 use App\Models\MonthlyReportActivityEntry;
 use App\Models\MonthlyReportAnswer;
+use App\Models\MonthlyReportBeneficiary;
+use App\Models\MonthlyReportFieldValue;
 use App\Models\MonthlyReportFile;
 use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportLineBreakdown;
 use App\Models\MonthlyReportLineShare;
+use App\Models\MonthlyReportNote;
 use App\Models\MonthlyReportReopenRequest;
 use App\Models\MonthlyReportRisk;
 use App\Models\NotificationMute;
@@ -39,6 +42,7 @@ use App\Models\PlanUpdateFile;
 use App\Models\PlanUpdateNumber;
 use App\Models\PlanUpdateQuestion;
 use App\Models\PlanUpdateWeek;
+use App\Models\ProgramTemplateField;
 use App\Models\ProjectActivityStatus;
 use App\Models\ProposalAttentionDismissal;
 use App\Models\ProposalChangeRequest;
@@ -47,8 +51,13 @@ use App\Models\ProposalLocationCenter;
 use App\Models\ProposalReviewer;
 use App\Models\ProposalStatusNote;
 use App\Models\ReportFile;
+use App\Models\ReportTemplateChangeRequest;
+use App\Models\ReportTemplateComment;
+use App\Models\ReportTemplateField;
+use App\Models\ReportTemplateFiller;
 use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplateQuestion;
+use App\Models\ReportTemplateWatcher;
 use App\Models\Result;
 use App\Models\Role;
 use App\Models\ScheduleBaseline;
@@ -110,6 +119,7 @@ function modelsGuardedWithoutPolicy(): array
         MonthlyReportAnswer::class => ['reports', 'Part of its monthly report (MonthlyReportPolicy::update); written only by SaveMonthlyReportAnswers.'],
         MonthlyReportFile::class => ['reports', 'Part of its monthly report (MonthlyReportPolicy::update, fillMealLines); loaded through the report and downloaded through T17B\'s protected route.'],
         MonthlyReportLine::class => ['reports', 'Part of its monthly report (MonthlyReportPolicy::update, fillMealLines); loaded through the report.'],
+        MonthlyReportNote::class => ['reports', 'A program manager note on an approved monthly report: written only by AddMonthlyReportNote under MonthlyReportPolicy::addNote; read through the report.'],
         MonthlyReportLineBreakdown::class => ['reports', 'Part of its monthly report line (MonthlyReportPolicy::update, fillMealLines); loaded through the line.'],
         MonthlyReportLineShare::class => ['reports', 'Part of its monthly report line (MonthlyReportPolicy::update, fillMealLines); loaded through the line.'],
         MonthlyReportReopenRequest::class => ['reports', 'Raised and decided under MonthlyReportPolicy::requestReopen and decideReopen; never deleted.'],
@@ -127,6 +137,14 @@ function modelsGuardedWithoutPolicy(): array
         ProposalChangeRequestReview::class => ['proposals', 'Part of its change request; written only by RequestProposalChange and ReviewProposalChange under ProposalPolicy::reviewChange (Y-09).'],
         ProposalReviewer::class => ['proposals', 'Written only by the review actions under ProposalPolicy::transition, manageReviewers and markReviewed (T07).'],
         ReportFile::class => ['reports', 'Follows its report (ReportPolicy); the download controllers check it.'],
+        MonthlyReportBeneficiary::class => ['reports', 'Part of its monthly report (MonthlyReportPolicy::update, locked through MonthlyReportGuard); written only by SaveMonthlyReportBeneficiaries.'],
+        MonthlyReportFieldValue::class => ['reports', 'Part of its monthly report (MonthlyReportPolicy::update, locked through MonthlyReportGuard); written only by SaveMonthlyReportFieldValues.'],
+        ProgramTemplateField::class => ['report-templates', 'Part of a program template: written only by the App\Actions\ProgramTemplates actions (SaveProgramTemplateField, ApplyProgramTemplate, DuplicateProgramTemplate) under ProgramTemplatePolicy::manage.'],
+        ReportTemplateChangeRequest::class => ['report-templates', 'Part of a report template: raised by RequestReportTemplateChange under ReportTemplatePolicy::requestChange and decided by DecideReportTemplateChange under ReportTemplatePolicy::manage.'],
+        ReportTemplateComment::class => ['report-templates', 'Part of a report template: written only by CommentOnReportTemplate under ReportTemplatePolicy::comment.'],
+        ReportTemplateField::class => ['report-templates', 'Part of a report template: written only by the report template actions (SaveReportTemplateField, MoveReportTemplateField, RemoveReportTemplateField) under ReportTemplatePolicy::manage.'],
+        ReportTemplateFiller::class => ['report-templates', 'Part of a report template: written only by SaveReportTemplateFillers under ReportTemplatePolicy::manage.'],
+        ReportTemplateWatcher::class => ['report-templates', 'Part of a report template: written only by SaveReportTemplateWatchers under ReportTemplatePolicy::manage.'],
         ReportTemplateLine::class => ['report-templates', 'Part of a report template: written only by the report template actions under ReportTemplatePolicy::manage (T33).'],
         ReportTemplateQuestion::class => ['report-templates', 'Part of a report template: written only by the report template actions under ReportTemplatePolicy::manage (T33).'],
         Result::class => ['results', 'results.* permissions on the results page.'],

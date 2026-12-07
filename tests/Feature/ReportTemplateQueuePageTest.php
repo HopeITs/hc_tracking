@@ -1,6 +1,5 @@
 <?php
 
-use App\Actions\ReportTemplates\CreateReportTemplateForProposal;
 use App\Enums\ProjectStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Models\Activity;
@@ -17,6 +16,7 @@ use App\Support\Reporting\PlaceBridge;
 use App\Support\Reporting\ReportPlace;
 use App\Support\ReportTemplatePrefiller;
 use Illuminate\Support\Facades\DB;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 /*
@@ -57,6 +57,23 @@ function rtqTemplate(string $placeName, bool $confirmed = false, array $lineStat
 }
 
 /**
+ * The text of the queue's cards only: a program name also sits in the
+ * Program filter, so a name on the whole page says nothing about the cards.
+ */
+function rtqRowsText(Testable $page): string
+{
+    $document = new DOMDocument;
+    @$document->loadHTML('<?xml encoding="utf-8"?>'.$page->html());
+    $titles = [];
+
+    foreach ((new DOMXPath($document))->query('//a[@data-queue-open]') as $anchor) {
+        $titles[] = trim((string) preg_replace('/\s+/', ' ', $anchor->textContent));
+    }
+
+    return implode(' | ', $titles);
+}
+
+/**
  * The row a queued template opens (its proposal's row at its place).
  */
 function rtqRow(ReportTemplate $template): ProposalLocation
@@ -64,7 +81,7 @@ function rtqRow(ReportTemplate $template): ProposalLocation
     return app(PlaceBridge::class)->rowFor($template);
 }
 
-test('the queue is refused without report-templates.manage', function () {
+test('the queue is refused without report-templates.view', function () {
     $this->actingAs(User::factory()->role('Team Member')->create())
         ->get(route('report-templates.index'))
         ->assertForbidden();
@@ -97,8 +114,8 @@ test('a responsible MEAL officer sees only the pending templates of the projects
         ->assertSee('data-report-template-queue', false)
         ->assertSee('Aleppo Literacy')
         ->assertDontSee('Homs Nutrition')
-        // Y-16 (D-93): the queue opens the place the template is for.
-        ->assertSee(route('projects.show', [$carrier, 'tab' => 'template']), false);
+        // The queue opens the template's own page, found by id, never a project.
+        ->assertSee(route('report-templates.show', $covered), false);
 });
 
 test('the MEAL Manager slot holder sees every project', function () {
@@ -114,36 +131,36 @@ test('the MEAL Manager slot holder sees every project', function () {
         ->assertSee('Homs Nutrition');
 });
 
-test('a pending template of a closed project is not listed', function () {
+test('a pending template of a closed project is listed but not counted as waiting to be confirmed', function () {
     rtqTemplate('Aleppo Literacy');
     rtqTemplate('Homs Nutrition', rowAttributes: ['status' => ProjectStatus::Closed]);
 
-    $this->actingAs(mealManager())
-        ->get(route('report-templates.index'))
-        ->assertOk()
+    $page = Livewire::actingAs(mealManager())->test('pages::report-templates.index')
         ->assertSee('Aleppo Literacy')
-        ->assertDontSee('Homs Nutrition');
+        ->assertSee('Homs Nutrition');
+
+    expect($page->instance()->focusCounts['pending'])->toBe(1);
 });
 
-test('a confirmed template is listed only while it has pending lines, with their count and proposals', function () {
+test('every visible template is listed, and a confirmed one with pending lines shows its count and the lines-added button', function () {
     $manager = mealManager();
     rtqTemplate('Settled Project', confirmed: true, lineStatuses: [ReportTemplateLineStatus::Confirmed, ReportTemplateLineStatus::Retired]);
     $grown = rtqTemplate('Growing Project', confirmed: true, lineStatuses: [ReportTemplateLineStatus::Confirmed, ReportTemplateLineStatus::Pending, ReportTemplateLineStatus::Pending], proposalName: 'Spring Hygiene');
 
-    Livewire::actingAs($manager)
+    $page = Livewire::actingAs($manager)
         ->test('pages::report-templates.index')
-        ->assertDontSee('Settled Project')
+        ->assertSee('Settled Project')
         ->assertSee('Growing Project')
-        ->assertSee('Spring Hygiene')
-        ->assertSeeHtml('data-pending-lines="2"')
-        ->assertSee('Lines added');
-    expect($grown->fresh()->status->value)->toBe('confirmed');
+        ->assertSeeHtml('data-to-confirm="2"')
+        ->assertSee('Indicators added');
+    expect($grown->fresh()->status->value)->toBe('confirmed')
+        ->and($page->instance()->focusCounts['lines'])->toBe(1);
 });
 
-test('an empty queue says so', function () {
+test('an empty list says so', function () {
     Livewire::actingAs(mealManager())
         ->test('pages::report-templates.index')
-        ->assertSee('No templates to confirm');
+        ->assertSee('No report templates yet');
 });
 
 test('the city filter keeps the projects of that governorate', function () {
@@ -152,11 +169,9 @@ test('the city filter keeps the projects of that governorate', function () {
     rtqTemplate('Aleppo Literacy', rowAttributes: ['city_id' => $aleppo]);
     rtqTemplate('Homs Nutrition', rowAttributes: ['city_id' => insertHrCity('Homs', 'حمص')]);
 
-    Livewire::actingAs($manager)
-        ->withQueryParams(['city' => (string) $aleppo])
-        ->test('pages::report-templates.index')
-        ->assertSee('Aleppo Literacy')
-        ->assertDontSee('Homs Nutrition');
+    $rows = rtqRowsText(Livewire::actingAs($manager)->withQueryParams(['city' => (string) $aleppo])->test('pages::report-templates.index'));
+
+    expect($rows)->toContain('Aleppo Literacy')->not->toContain('Homs Nutrition');
 });
 
 test('the queue runs a fixed number of queries however many templates it lists', function () {
@@ -179,6 +194,7 @@ test('the queue runs a fixed number of queries however many templates it lists',
 
     rtqTemplate('Project Two', proposalName: 'Second proposal');
     rtqTemplate('Project Three', confirmed: true, lineStatuses: [ReportTemplateLineStatus::Confirmed, ReportTemplateLineStatus::Pending], proposalName: 'Third proposal');
+    $countQueries();
     $large = $countQueries();
 
     expect($large)->toBe($small);
@@ -192,18 +208,19 @@ test('the queue renders in Arabic', function () {
     $this->actingAs($manager)
         ->get(route('report-templates.index'))
         ->assertOk()
-        ->assertSee('قوالب بانتظار التأكيد')
-        ->assertSee('الأسطر المعلّقة');
+        ->assertSee('قوالب التقارير')
+        ->assertSee('أُضيفت مؤشرات');
 });
 
-test('the sidebar links to the queue only for report-templates.manage holders', function () {
+test('the sidebar links to the list for report-templates.view holders', function () {
     $link = 'href="'.route('report-templates.index').'"';
 
     $this->actingAs(userWithRole('MEAL'))->get(route('dashboard'))->assertOk()->assertSee($link, false);
+    $this->actingAs(userWithRole('General Manager'))->get(route('dashboard'))->assertOk()->assertSee($link, false);
     $this->actingAs(User::factory()->role('Team Member')->create())->get(route('dashboard'))->assertOk()->assertDontSee($link, false);
 });
 
-test('the two status buttons count what a click shows, and pressing one again clears it', function () {
+test('the tabs count what a click shows, and pressing the open tab again goes back to All', function () {
     $manager = mealManager();
     rtqTemplate('Fresh Project');
     rtqTemplate('Growing Project', confirmed: true, lineStatuses: [ReportTemplateLineStatus::Confirmed, ReportTemplateLineStatus::Pending]);
@@ -211,22 +228,22 @@ test('the two status buttons count what a click shows, and pressing one again cl
 
     $page = Livewire::actingAs($manager)->test('pages::report-templates.index');
 
-    expect($page->instance()->focusCounts)->toBe(['pending' => 1, 'lines' => 2, 'placement' => 0, 'total' => 3]);
+    expect($page->instance()->focusCounts)->toBe(['pending' => 1, 'lines' => 2, 'placement' => 0, 'changes' => 0, 'total' => 3]);
 
     $page->call('setFocus', 'lines')
-        ->assertSeeHtml('data-test="focus-tab-clear-lines"')
-        ->assertSeeText('Showing 2 of 3 templates.')
-        ->assertSeeHtml('wire:click="setFocus(&#039;lines&#039;)" class="cursor-pointer')
-        ->assertSet('focus', 'lines')
-        ->assertSee('Growing Project')
-        ->assertSee('Growing Again')
-        ->assertDontSee('Fresh Project')
-        ->call('setFocus', 'lines')
+        ->assertSeeText('Showing 2 of 2')
+        ->assertSeeHtml('data-test="queue-tab-lines"')
+        ->assertSet('focus', 'lines');
+
+    expect(rtqRowsText($page))->toContain('Growing Project')->toContain('Growing Again')->not->toContain('Fresh Project');
+
+    $page->call('setFocus', 'lines')
         ->assertSet('focus', '')
-        ->assertDontSeeHtml('data-test="focus-showing"')
-        ->assertDontSeeHtml('data-test="focus-tab-clear-lines"')
-        ->assertSee('Fresh Project')
-        ->call('setFocus', 'bogus')
+        ->assertSeeText('Showing 3 of 3');
+
+    expect(rtqRowsText($page))->toContain('Fresh Project');
+
+    $page->call('setFocus', 'bogus')
         ->assertSet('focus', '');
 });
 
@@ -236,18 +253,17 @@ test('search narrows the counts and the list, and Reset filters is the way out o
     rtqTemplate('Homs Nutrition', confirmed: true, proposalName: 'Spring Hygiene');
 
     $page = Livewire::actingAs($manager)->test('pages::report-templates.index')
-        ->set('search', 'hygiene')
-        ->assertSee('Homs Nutrition')
-        ->assertDontSee('Aleppo Literacy');
+        ->set('search', 'homs');
 
-    expect($page->instance()->focusCounts['total'])->toBe(1);
+    expect(rtqRowsText($page))->toContain('Homs Nutrition')->not->toContain('Aleppo Literacy')
+        ->and($page->instance()->focusCounts['total'])->toBe(1);
 
     $page->set('search', 'zzz')
         ->assertSeeHtml('data-test="reset-filters"')
         ->call('clearFilters')
-        ->assertSet('search', '')
-        ->assertSee('Aleppo Literacy')
-        ->assertSee('Homs Nutrition');
+        ->assertSet('search', '');
+
+    expect(rtqRowsText($page))->toContain('Aleppo Literacy')->toContain('Homs Nutrition');
 });
 
 test('the status buttons, search and review links sit inside the component root', function () {
@@ -262,7 +278,7 @@ test('the status buttons, search and review links sit inside the component root'
         expect($xpath->query('//*[@*[name()="wire:id"]]//*[@data-test="'.$hook.'"]')->length)->toBeGreaterThan(0, $hook);
     }
 
-    expect($xpath->query('//*[@*[name()="wire:id"]]//a[@data-queue-open][contains(@href, "'.rtqRow($template)->slug.'")]')->length)->toBe(1);
+    expect($xpath->query('//*[@*[name()="wire:id"]]//a[@data-queue-open][@href="'.route('report-templates.show', $template).'"]')->length)->toBe(1);
 });
 
 test('two templates at one place are listed with their own proposals at a fixed query count', function () {
@@ -302,51 +318,7 @@ test('two templates at one place are listed with their own proposals at a fixed 
     expect($countQueries())->toBe($before);
 });
 
-test('the pending-choice queue joins the selected report and clears the decision', function (string $locale) {
-    app()->setLocale($locale);
-    $fixture = placementFixture();
-    $manager = mealManager();
-    $prefiller = app(ReportTemplatePrefiller::class);
-    $prefiller->prefillForProposal($fixture['proposals'][0]);
-    $prefiller->prefillForProposal($fixture['proposals'][1]);
-    $template = ReportTemplate::query()->sole();
-    $placement = ReportTemplatePlacement::query()->where('proposal_id', $fixture['proposals'][1]->id)->sole();
-
-    $page = Livewire::actingAs($manager)->test('pages::report-templates.index')
-        ->assertSeeHtml('data-test="queue-tab-placement"')
-        ->call('setFocus', 'placement')
-        ->assertSeeHtml('data-placement-row="'.$placement->id.'"')
-        ->call('openPlacement', $placement->id)
-        ->assertSet('showPlacementModal', true)
-        ->set('selectedPlacementTemplateId', (string) $template->id)
-        ->assertSee(__('report_templates.placement_shared'))
-        ->call('askJoinPlacement')->assertSet('showPlacementConfirm', true)
-        ->call('decidePlacement')->assertHasNoErrors()
-        ->assertSet('showPlacementConfirm', false);
-
-    expect($placement->fresh()->status->value)->toBe('joined')
-        ->and($page->instance()->focusCounts['placement'])->toBe(0)
-        ->and(ReportTemplate::query()->count())->toBe(1);
-})->with(['en', 'ar']);
-
-test('the separate-report dialog explains the consequence and creates its own template', function () {
-    $fixture = placementFixture();
-    $prefiller = app(ReportTemplatePrefiller::class);
-    $prefiller->prefillForProposal($fixture['proposals'][0]);
-    $prefiller->prefillForProposal($fixture['proposals'][1]);
-    $placement = ReportTemplatePlacement::query()->where('proposal_id', $fixture['proposals'][1]->id)->sole();
-
-    Livewire::actingAs(mealManager())->test('pages::report-templates.index')
-        ->call('askCreatePlacement', $placement->id)
-        ->assertSee(__('report_templates.placement_create_help'))
-        ->assertSet('showPlacementConfirm', true)
-        ->call('decidePlacement')->assertHasNoErrors();
-
-    expect(ReportTemplate::query()->count())->toBe(2)
-        ->and($placement->fresh()->status->value)->toBe('created');
-});
-
-test('a covered officer sees and decides only their place choices', function () {
+test('a covered officer sees no placement choice and cannot decide one, only the MEAL Manager does', function () {
     $fixture = placementFixture();
     $officer = userWithRole('MEAL', insertHrEmployee());
     $prefiller = app(ReportTemplatePrefiller::class);
@@ -365,36 +337,16 @@ test('a covered officer sees and decides only their place choices', function () 
     ]);
 
     Livewire::actingAs($officer)->test('pages::report-templates.index')
-        ->assertSeeHtml('data-placement-row="'.$placement->id.'"')
-        ->call('openPlacement', $placement->id)->assertHasNoErrors();
-
-    Livewire::actingAs(userWithRole('MEAL', insertHrEmployee()))->test('pages::report-templates.index')
         ->assertDontSeeHtml('data-placement-row="'.$placement->id.'"')
-        ->call('openPlacement', $placement->id)->assertForbidden();
-});
+        ->assertDontSeeHtml('data-new-template');
+    $this->actingAs($officer)->get(route('report-templates.create', ['proposal' => $placement->proposal_id, 'place' => $place->key()]))->assertForbidden();
 
-test('MEAL selects among multiple templates at the same place', function () {
-    $fixture = placementFixture();
-    $manager = mealManager();
-    $this->actingAs($manager);
-    $prefiller = app(ReportTemplatePrefiller::class);
-    $prefiller->prefillForProposal($fixture['proposals'][0]);
-    $prefiller->prefillForProposal($fixture['proposals'][1]);
-    $first = ReportTemplate::query()->sole();
-    $second = app(CreateReportTemplateForProposal::class)->handle($fixture['proposals'][1], $first->place());
-    $third = Proposal::factory()->create([
-        'name' => 'Third grant', 'status' => 'approved', 'actual_date_begin' => '2026-01-01', 'actual_date_end' => '2026-12-31',
-    ]);
-    donorReportTarget($third, $fixture['row'], $fixture['library']);
-    $prefiller->prefillForProposal($third);
-    $placement = ReportTemplatePlacement::query()->where('proposal_id', $third->id)->sole();
-
-    $page = Livewire::actingAs($manager)->test('pages::report-templates.index')->call('openPlacement', $placement->id);
-    expect($page->instance()->placementTemplates)->toHaveCount(2);
-    $page->set('selectedPlacementTemplateId', (string) $second->id)->call('askJoinPlacement')->call('decidePlacement')->assertHasNoErrors();
-
-    expect($first->proposals()->count())->toBe(1)
-        ->and($second->proposals()->count())->toBe(2);
+    Livewire::actingAs($manager = mealManager())->test('pages::report-templates.index')
+        ->assertSeeHtml('data-test="placement-notice"')
+        ->assertDontSeeHtml('data-placement-row="'.$placement->id.'"')
+        ->assertSeeHtml('data-new-template')
+        ->call('setFocus', 'placement')
+        ->assertSeeHtml('data-placement-row="'.$placement->id.'"');
 });
 
 test('templates without a center explain that it must be set first', function (string $locale) {
@@ -407,3 +359,34 @@ test('templates without a center explain that it must be set first', function (s
         ->assertSeeHtml('data-center-unset')
         ->assertSee(__('report_templates.placement_center_missing'));
 })->with(['en', 'ar']);
+
+test('the cards come 12 at a time, Load more adds the next ones and a new search starts again', function () {
+    $manager = mealManager();
+
+    foreach (range(1, 14) as $number) {
+        rtqTemplate('Project '.$number);
+    }
+
+    $page = Livewire::actingAs($manager)->test('pages::report-templates.index')
+        ->assertSeeText('Showing 12 of 14')
+        ->assertSeeHtml('data-test="load-more"')
+        ->assertSeeText('Load 2 more');
+
+    expect(substr_count($page->html(), 'data-template-card='))->toBe(12);
+
+    $page->call('loadMore')
+        ->assertSeeText('Showing 14 of 14')
+        ->assertDontSeeHtml('data-test="load-more"');
+
+    expect(substr_count($page->html(), 'data-template-card='))->toBe(14);
+
+    $page->set('search', 'Project')->assertSet('shown', 12);
+});
+
+test('someone who only reads sees no tabs', function () {
+    rtqTemplate('Read Project');
+    $officer = userWithRole('MEAL', insertHrEmployee());
+
+    Livewire::actingAs($officer)->test('pages::report-templates.index')
+        ->assertDontSeeHtml('data-test="queue-focus-tabs"');
+});

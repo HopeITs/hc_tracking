@@ -5,7 +5,14 @@ use App\Models\Activity;
 use App\Models\Program;
 use App\Models\UserNotification;
 use App\Notifications\Alerts\EscalationScanner;
+use App\Notifications\Alerts\NotificationSettings;
 use App\Notifications\Alerts\OverdueScanner;
+
+/*
+| These tests count days on a Monday-to-Friday week with a 5 working day
+| report deadline; the site default is now Sunday to Thursday and 3 days.
+*/
+beforeEach(fn () => app(NotificationSettings::class)->save(['working_days' => [1, 2, 3, 4, 5], 'monthly_report_due_working_days' => 5]));
 
 test('overdue fires on day one then every three working days', function () {
     $assignee = userWithRole('Managers', insertHrEmployee());

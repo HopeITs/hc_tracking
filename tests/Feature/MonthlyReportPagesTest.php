@@ -963,3 +963,48 @@ test('Y-05: "To validate" takes a fixed number of queries whatever the number of
 
     expect($render())->toBe($one);
 });
+
+test('a Team Member sees no matrix link, who cannot open the matrix, while MEAL still does', function () {
+    mrpPreparerMonths(mrpProject($this->aleppo));
+
+    Livewire::actingAs(userWithRole('Team Member', $this->ownerEmployee))->test('pages::monthly-reports.index')
+        ->assertSeeHtml('data-month="2026-11"')
+        ->assertDontSeeHtml('data-matrix-link');
+
+    Livewire::actingAs(mealManager())->test('pages::monthly-reports.index')
+        ->assertSeeHtml('data-matrix-link');
+});
+
+test('Record report on the Reports page picks a program, a month and a template, then opens that month to fill', function () {
+    $this->travelTo('2026-11-20 10:00:00');
+    $november = mrpMonth(mrpProject($this->aleppo), '2026-11-01');
+    $template = $november->template;
+
+    $picker = Livewire::actingAs($this->owner)->test('pages::reports.index')
+        ->call('openFillModal')
+        ->assertSet('showFillModal', true)
+        ->assertSet('fillProgram', (string) $template->program_id)
+        ->assertSet('fillMonth', '2026-11')
+        ->assertSet('fillTemplate', (string) $template->id)
+        ->assertSeeHtml('data-test="fill-report-form"')
+        ->assertDontSeeHtml('<option value="2026-12"');
+
+    $picker->set('fillMonth', '2026-01')
+        ->call('openReportToFill')
+        ->assertHasErrors('fillMonth');
+
+    $picker->set('fillMonth', '2026-10')
+        ->call('openReportToFill')
+        ->assertHasNoErrors();
+
+    $october = $template->monthlyReports()->whereDate('period', '2026-10-01')->firstOrFail();
+    $picker->assertRedirect(route('monthly-reports.show', $october));
+});
+
+test('Record report tells a user who fills no monthly report where reports come from', function () {
+    Livewire::actingAs(userWithRole('Public Relations', insertHrEmployee(firstNameEn: 'Nour', lastNameEn: 'Nobody')))
+        ->test('pages::reports.index')
+        ->call('openFillModal')
+        ->assertSeeHtml('data-test="fill-report-none"')
+        ->assertDontSeeHtml('data-test="fill-report-open"');
+});

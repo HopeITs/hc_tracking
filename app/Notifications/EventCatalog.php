@@ -230,6 +230,9 @@ final class EventCatalog
                 'monthly_report.submitted' => self::entry('monthly-reports', $now, 'module_map', $all, activity: 'monthly_report.submitted'),
                 'monthly_report.validated' => self::entry('monthly-reports', $now, 'module_map', $all, activity: 'monthly_report.validated'),
                 'monthly_report.returned' => self::entry('monthly-reports', $now, 'module_map', $all, critical: true, activity: 'monthly_report.returned'),
+                'monthly_report.officer_approved' => self::entry('monthly-reports', $now, 'module_map', $all, activity: 'monthly_report.officer_approved'),
+                'monthly_report.returned_to_officer' => self::entry('monthly-reports', $now, 'module_map', $all, critical: true, activity: 'monthly_report.returned_to_officer'),
+                'monthly_report.note_added' => self::entry('monthly-reports', $now, 'module_map', $all, activity: 'monthly_report.note_added'),
                 'monthly_report.reopen_requested' => self::entry('monthly-reports', $now, 'module_map', $all, activity: 'monthly_report.reopen_requested'),
                 'monthly_report.reopen_decided' => self::entry('monthly-reports', $now, 'module_map', $all, critical: true, activity: 'monthly_report.reopen_decided'),
                 'monthly_report.reopen_escalated' => self::entry('monthly-reports', $now, 'module_map', $all, critical: true, activity: 'monthly_report.reopen_escalated'),
@@ -240,6 +243,13 @@ final class EventCatalog
                 'report_template.pending' => self::entry('report-templates', $now, 'listener', $all),
                 'report_template.confirmed' => self::entry('report-templates', $now, 'module_map', $all, activity: 'report_template.confirmed'),
                 'report_template.lines_added' => self::entry('report-templates', $now, 'module_map', $all, activity: 'report_template.lines_added'),
+                // Report Template Builder (Q7): these reach only the template's own list
+                // (ReportTemplateRecipients / TemplateDirectory), never every MEAL officer or the GM.
+                'report_template.changed' => self::entry('report-templates', $now, 'module_map', OversightMode::None, activity: 'report_template.changed'),
+                'report_template.program_template_applied' => self::entry('report-templates', $now, 'module_map', OversightMode::None, activity: 'report_template.program_template_applied'),
+                'report_template.change_requested' => self::entry('report-templates', $now, 'module_map', OversightMode::None, activity: 'report_template.change_requested'),
+                'report_template.change_decided' => self::entry('report-templates', $now, 'module_map', OversightMode::None, activity: 'report_template.change_decided'),
+                'report_template.commented' => self::entry('report-templates', $now, 'module_map', OversightMode::None, activity: 'report_template.commented'),
             ],
             // donors (W-04, D-57)
             [

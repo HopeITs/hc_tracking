@@ -400,7 +400,7 @@ test('report templates status lists running places missing a template first, the
     ReportTemplate::factory()->forPlace($approved->place(), $approved->proposal)->create(['status' => ReportTemplateStatus::Confirmed]);
     $place('Closed Long Ago', ProjectStatus::Closed);
 
-    $card = Livewire::actingAs(User::factory()->role('MEAL')->create())->test('desk.panels.templates', ['size' => 'M']);
+    $card = Livewire::actingAs(mealManager())->test('desk.panels.templates', ['size' => 'M']);
 
     expect($card->instance()->rows->map(fn (array $row): array => [$row['project']->headline(), $row['state']])->all())->toBe([
         ['No Template Yet', 'missing'], ['Pending One', 'pending'], ['Approved One', 'approved'],
@@ -420,11 +420,11 @@ test('Create on a project with no template pre-fills it and opens its Report tem
     $indicator = Indicator::factory()->create(['result_id' => $output->id, 'library_indicator_id' => LibraryIndicator::factory()->create()->id]);
     PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'proposal_location_id' => $row->id]);
 
-    Livewire::actingAs(User::factory()->role('MEAL')->create())->test('desk.panels.templates', ['size' => 'L'])
+    Livewire::actingAs(mealManager())->test('desk.panels.templates', ['size' => 'L'])
         ->assertSeeHtml('data-template-create="'.$row->id.'"')
-        ->assertSeeHtml(e(route('projects.show', ['project' => $pendingRow, 'tab' => 'template'])))
+        ->assertSeeHtml(e(route('report-templates.show', ReportTemplate::query()->where('project_id', $pending->id)->sole())))
         ->call('createTemplate', $row->id)
-        ->assertRedirect(route('projects.show', ['project' => $row, 'tab' => 'template']));
+        ->assertRedirect(route('report-templates.show', ReportTemplate::query()->whereKey(app(PlaceBridge::class)->templateIdsOfProject($project->id))->sole()));
 
     expect(templatesOfRow($row)->value('status'))->toBe(ReportTemplateStatus::Pending);
 });
@@ -433,7 +433,7 @@ test('Create on a place with nothing to plan makes no template and stays on the 
     $this->seed(RolesAndPermissionsSeeder::class);
     $row = placeRowFrom(['name' => 'No Targets Yet', 'status' => ProjectStatus::Active]);
 
-    Livewire::actingAs(User::factory()->role('MEAL')->create())->test('desk.panels.templates', ['size' => 'L'])
+    Livewire::actingAs(mealManager())->test('desk.panels.templates', ['size' => 'L'])
         ->call('createTemplate', $row->id)
         ->assertNoRedirect();
 

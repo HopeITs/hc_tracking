@@ -427,6 +427,16 @@ test('the activity calendar starts closed behind a toggle', function () {
 
     Livewire::actingAs($meal)
         ->test('proposals.activity-calendar', ['proposalId' => $this->proposal->id])
-        ->assertSeeHtml('calendarOpen: false')
+        ->assertSeeHtml("calendarOpen: window.location.hash === '#activity-calendar'")
         ->assertSeeHtml('data-test="calendar-toggle"');
+});
+
+test('the framework box shows the activity calendar under the framework', function () {
+    $meal = mealManager();
+    $impact = logframeNode($this->proposal, ResultType::Impact, programId: $this->program->id);
+    $output = logframeNode($this->proposal, ResultType::Output, logframeNode($this->proposal, ResultType::Outcome, $impact));
+    logframeNode($this->proposal, ResultType::Activity, $output);
+
+    logframeTab($meal, $this->proposal)
+        ->assertSeeHtmlInOrder(['data-test="framework-body"', 'id="activity-calendar"', 'data-test="activity-calendar"']);
 });

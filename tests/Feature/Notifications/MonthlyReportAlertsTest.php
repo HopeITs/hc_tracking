@@ -24,6 +24,12 @@ use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 /*
+| These tests count days on a Monday-to-Friday week with a 5 working day
+| report deadline; the site default is now Sunday to Thursday and 3 days.
+*/
+beforeEach(fn () => app(NotificationSettings::class)->save(['working_days' => [1, 2, 3, 4, 5], 'monthly_report_due_working_days' => 5]));
+
+/*
 | Monthly report deadlines (contracts §13, §13.1 item 2, §15.2): one item per
 | started, required, unsubmitted month, due the configured working days
 | after the month's end (default 5). 2026-11-16 is a Monday.

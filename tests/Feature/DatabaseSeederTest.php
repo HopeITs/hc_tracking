@@ -16,6 +16,7 @@ use App\Models\MonthlyReportAnswer;
 use App\Models\NarrativeQuestion;
 use App\Models\PlanIndicator;
 use App\Models\Program;
+use App\Models\ProgramTemplate;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ProposalReviewer;
@@ -71,6 +72,7 @@ test('the seeders populate every table in the schema', function () {
         Sector::class,
         EvidenceType::class,
         NarrativeQuestion::class,
+        ProgramTemplate::class,
     ];
 
     foreach ($models as $model) {

@@ -55,6 +55,23 @@ return [
         'monthly' => 'Monthly',
         'quarter_end' => 'Quarter end',
     ],
+    'extra_field_type' => [
+        'number' => 'Number',
+        'short_text' => 'Short text',
+        'long_text' => 'Long text',
+        'date' => 'Date',
+        'yes_no' => 'Yes / No',
+        'choice' => 'Choice',
+    ],
+    'question_responder' => [
+        'center' => 'The center',
+        'meal' => 'The MEAL officer',
+    ],
+    'template_change_request_status' => [
+        'open' => 'Open',
+        'done' => 'Done',
+        'declined' => 'Declined',
+    ],
     'report_template_status' => [
         'pending' => 'Pending',
         'confirmed' => 'Confirmed',

@@ -124,6 +124,11 @@
         @if ($layout !== 'board' && ($layers['risks'] ?? false))
             @include('components.proposals._framework-risks')
         @endif
+
+        {{-- The months each activity runs, which the monthly report asks about. Re-mounted when an activity changes above. --}}
+        <div id="activity-calendar" class="mt-6 scroll-mt-24" data-test="framework-activity-calendar">
+            <livewire:proposals.activity-calendar :proposal-id="$this->proposalId" wire:key="activity-calendar-{{ $this->activitiesFingerprint }}" />
+        </div>
     </div>
 
     @include('components.proposals._framework-modals')

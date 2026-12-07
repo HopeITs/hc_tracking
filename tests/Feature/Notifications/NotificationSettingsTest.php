@@ -5,7 +5,7 @@ use App\Notifications\Alerts\NotificationSettings;
 test('settings fall back to the shipped defaults', function () {
     $settings = app(NotificationSettings::class);
 
-    expect($settings->get('working_days'))->toBe([1, 2, 3, 4, 5])
+    expect($settings->get('working_days'))->toBe([7, 1, 2, 3, 4])
         ->and($settings->get('due_soon_days'))->toBe([7, 3, 1])
         ->and($settings->get('overdue_repeat_days'))->toBe(3)
         ->and($settings->get('escalate_manager_after_days'))->toBe(5)

@@ -222,7 +222,7 @@ final class MonthlyDigestScanner implements Scanner
     private function indicatorFacts(CarbonImmutable $month): array
     {
         $asOf = $month->endOfMonth()->min(CarbonImmutable::now());
-        $indicators = Indicator::query()->with('progress')->get();
+        $indicators = Indicator::query()->with(['progress', 'approvedMonthlyMeasurements'])->get();
         $resultPrograms = Result::query()->whereIn('id', $indicators->pluck('result_id')->filter()->unique()->all())->pluck('program_id', 'id');
         // An instance scoped to a place rolls up to that place's program.
         $locationPrograms = ProposalLocation::query()

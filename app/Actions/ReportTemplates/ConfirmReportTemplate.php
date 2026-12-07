@@ -11,7 +11,9 @@ use App\Enums\ProjectStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Enums\ReportTemplateStatus;
 use App\Events\ReportTemplateConfirmed;
+use App\Models\HrEmployee;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Support\Reporting\PlaceBridge;
@@ -69,6 +71,10 @@ final class ConfirmReportTemplate
 
             Gate::authorize('manage', $locked);
 
+            if ($locked->city_wide && ! $locked->fillers()->where('is_main', true)->exists()) {
+                throw ValidationException::withMessages(['fillers' => __('template_talk.fillers.main_required_to_confirm')]);
+            }
+
             $lines = $this->lockLines($locked, $lineIds);
             $this->ensureConfirmable($lines);
             $proposalIds = array_values($lines->pluck('planIndicator')->filter(fn ($target): bool => $target->source_type === 'proposal')
@@ -79,7 +85,7 @@ final class ConfirmReportTemplate
             $rows = $this->places->rowsForConfirmation($locked, $proposalIds);
             foreach ($rows as $row) {
                 if (! in_array($row->status, [ProjectStatus::Approved, ProjectStatus::Active], true)) {
-                    throw ValidationException::withMessages(['template' => __('projects.activate_not_approved')]);
+                    throw ValidationException::withMessages(['template' => $this->notApprovedReason($row)]);
                 }
             }
 
@@ -133,6 +139,75 @@ final class ConfirmReportTemplate
         $template->refresh();
 
         return $confirmed;
+    }
+
+    /**
+     * The places of the template's proposals that would refuse a
+     * confirmation now, each with why and the proposal where it is fixed:
+     * read before anyone clicks, so the page can say it up front.
+     *
+     * `awaitingEmployeeId` is the responsible who has not answered yet (the
+     * page offers to remind them); null when nobody can be reminded.
+     *
+     * @return list<array{reason: string, proposal: Proposal, row: ProposalLocation, awaitingEmployeeId: int|null}>
+     */
+    public function blockingPlaces(ReportTemplate $template): array
+    {
+        $proposals = $template->proposals()->get()->keyBy('id');
+        $proposalIds = array_values(array_map(intval(...), $proposals->keys()->all()));
+
+        return array_values($this->places->rowsAtPlace($template, $proposalIds)
+            ->reject(fn (ProposalLocation $row): bool => in_array($row->status, [ProjectStatus::Approved, ProjectStatus::Active], true))
+            ->map(fn (ProposalLocation $row): array => [
+                'reason' => $this->notApprovedReason($row),
+                'proposal' => $proposals->get($row->proposal_id),
+                'row' => $row,
+                'awaitingEmployeeId' => $this->awaitingResponsible($row),
+            ])
+            ->all());
+    }
+
+    /**
+     * The responsible a draft place still waits on to accept, or null (no
+     * responsible, a refusal, or an answer already given).
+     */
+    private function awaitingResponsible(ProposalLocation $row): ?int
+    {
+        $row->loadMissing('ownerAssignment');
+
+        return $row->status === ProjectStatus::Draft
+            && $row->responsible_employee_id !== null
+            && ! $row->isOwnerRejected()
+            && ! $row->isAssignmentAcknowledged('responsible_employee_id')
+                ? (int) $row->responsible_employee_id
+                : null;
+    }
+
+    /**
+     * Why a place of the template holds the confirmation back, named so the
+     * MEAL Manager knows what to fix: a draft place waits for its responsible
+     * to accept (or for another one after a refusal), even on an approved
+     * proposal (ApproveLocationFromProposal).
+     */
+    private function notApprovedReason(ProposalLocation $row): string
+    {
+        $place = $row->loadMissing(['city', 'program', 'centers', 'ownerAssignment'])->label();
+        $isWaitingForResponsible = $row->status === ProjectStatus::Draft
+            && ($row->isOwnerRejected() || ! $row->isAssignmentAcknowledged('responsible_employee_id'));
+
+        if (! $isWaitingForResponsible) {
+            return __('report_templates.confirm_blocked.status', ['place' => $place, 'status' => $row->status->label()]);
+        }
+
+        if ($row->responsible_employee_id === null) {
+            return __('report_templates.confirm_blocked.no_responsible', ['place' => $place]);
+        }
+
+        $name = HrEmployee::query()->find($row->responsible_employee_id, HrEmployee::NameColumns)->name ?? '#'.$row->responsible_employee_id;
+
+        return $row->isOwnerRejected()
+            ? __('report_templates.confirm_blocked.declined', ['place' => $place, 'name' => $name])
+            : __('report_templates.confirm_blocked.not_accepted', ['place' => $place, 'name' => $name]);
     }
 
     /**

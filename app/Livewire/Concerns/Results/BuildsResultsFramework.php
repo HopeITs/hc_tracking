@@ -69,7 +69,7 @@ trait BuildsResultsFramework
                         'progress:id,indicator_id,date,value',
                         'approvedMonthlyMeasurements',
                         'planIndicators' => fn ($query) => $query
-                            ->select(['id', 'indicator_id', 'source_type', 'source_id', 'target', 'city_id', 'program_id', 'center_id', 'city_wide', 'all_centers', 'period'])
+                            ->select(['id', 'indicator_id', 'source_type', 'source_id', 'target', 'proposal_location_id', 'city_id', 'program_id', 'center_id', 'city_wide', 'all_centers', 'period'])
                             ->with([
                                 // Rows, not counts: achievement is measured from the
                                 // approved values themselves (PlanIndicator::achievedValue()).

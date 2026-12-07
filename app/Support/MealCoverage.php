@@ -19,6 +19,33 @@ use Illuminate\Database\Query\Builder as QueryBuilder;
  */
 final class MealCoverage
 {
+    /**
+     * The MEAL officer of a place: its own officer, else its governorate's,
+     * whichever is active; never the MEAL Manager standing in. Every
+     * governorate must have one before a report of it can be sent (Rami's
+     * answers, 2026-12-04).
+     */
+    public static function officerForPlace(ReportPlace $place): ?int
+    {
+        $placeOfficer = $place->isUnset() ? null : MealCoverageAssignment::query()
+            ->where('scope_key', 'place:'.$place->key())
+            ->value('employee_id');
+        $candidates = array_values(array_filter([
+            $placeOfficer === null ? null : (int) $placeOfficer,
+            self::officerOfCity($place->cityId),
+        ], fn (?int $id): bool => $id !== null));
+
+        $active = self::activeEmployeeIds($candidates);
+
+        foreach ($candidates as $id) {
+            if (in_array($id, $active, true)) {
+                return $id;
+            }
+        }
+
+        return null;
+    }
+
     public static function responsibleForPlace(ReportPlace $place): ?int
     {
         $placeOfficer = $place->isUnset() ? null : MealCoverageAssignment::query()

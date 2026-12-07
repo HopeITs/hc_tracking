@@ -42,6 +42,14 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $revised_due_on the deadline set when the report was returned after its own one passed
  * @property CarbonImmutable|null $seen_by_meal_at
  * @property bool $updates_risks whether the report carries the optional "Update risks" line
+ * @property array{people_reached: bool, age_groups: list<string>|null}|null $beneficiary_layout the beneficiaries table's rows, snapshotted at its first save
+ * @property CarbonImmutable|null $officer_approved_at when the MEAL officer approved it: it now waits for the MEAL Manager
+ * @property int|null $officer_approved_by
+ * @property CarbonImmutable|null $manager_returned_at when the MEAL Manager last sent it back to the MEAL officer
+ * @property int|null $manager_returned_by
+ * @property string|null $manager_return_reason
+ * @property CarbonImmutable|null $program_manager_seen_at
+ * @property int|null $program_manager_seen_by
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
@@ -60,6 +68,13 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'revised_due_on',
     'seen_by_meal_at',
     'updates_risks',
+    'officer_approved_at',
+    'officer_approved_by',
+    'manager_returned_at',
+    'manager_returned_by',
+    'manager_return_reason',
+    'program_manager_seen_at',
+    'program_manager_seen_by',
 ])]
 class MonthlyReport extends Model implements TracksActivity
 {
@@ -120,11 +135,29 @@ class MonthlyReport extends Model implements TracksActivity
     }
 
     /**
+     * @return HasMany<MonthlyReportFieldValue, $this>
+     */
+    public function fieldValues(): HasMany
+    {
+        return $this->hasMany(MonthlyReportFieldValue::class);
+    }
+
+    /**
      * @return HasMany<MonthlyReportAnswer, $this>
      */
     public function answers(): HasMany
     {
         return $this->hasMany(MonthlyReportAnswer::class);
+    }
+
+    /**
+     * The rows of the beneficiaries table that were filled.
+     *
+     * @return HasMany<MonthlyReportBeneficiary, $this>
+     */
+    public function beneficiaries(): HasMany
+    {
+        return $this->hasMany(MonthlyReportBeneficiary::class);
     }
 
     /**
@@ -190,6 +223,30 @@ class MonthlyReport extends Model implements TracksActivity
     }
 
     /**
+     * The program manager's notes on the approved report, oldest first.
+     *
+     * @return HasMany<MonthlyReportNote, $this>
+     */
+    public function notes(): HasMany
+    {
+        return $this->hasMany(MonthlyReportNote::class)->orderBy('id');
+    }
+
+    /**
+     * Which step of the two-step approval a report is at: with the center
+     * (draft), with the MEAL officer, with the MEAL Manager, or approved.
+     */
+    public function approvalStep(): string
+    {
+        return match (true) {
+            $this->status === MonthlyReportStatus::Draft => 'center',
+            $this->status === MonthlyReportStatus::Validated => 'approved',
+            $this->officer_approved_at !== null => 'manager',
+            default => 'officer',
+        };
+    }
+
+    /**
      * Reports this user may validate based on the template place. Excludes
      * reports they prepared or submitted. The MEAL Manager sees every place,
      * and the MEAL role can also validate places without a responsible officer.
@@ -252,6 +309,13 @@ class MonthlyReport extends Model implements TracksActivity
             'revised_due_on' => 'date',
             'seen_by_meal_at' => 'datetime',
             'updates_risks' => 'boolean',
+            'officer_approved_at' => 'datetime',
+            'officer_approved_by' => 'integer',
+            'manager_returned_at' => 'datetime',
+            'manager_returned_by' => 'integer',
+            'program_manager_seen_at' => 'datetime',
+            'program_manager_seen_by' => 'integer',
+            'beneficiary_layout' => 'array',
         ];
     }
 

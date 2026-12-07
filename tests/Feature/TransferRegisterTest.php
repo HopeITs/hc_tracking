@@ -87,7 +87,7 @@ test('the overview view shows the ledger and the ladder instead of the table', f
 
     transferRegister()
         ->set('view', 'overview')
-        ->assertSeeHtml('data-ledger-currency="USD"')
+        ->assertDontSeeHtml('data-ledger-currency')
         ->assertDontSeeHtml('data-register');
 });
 
@@ -319,8 +319,7 @@ test('table totals never add currencies together and never net an overage agains
         ->and($totals['USD']['overage'])->toBe(30000.0)
         ->and($totals['EUR']['expected'])->toBe(7000.0);
 
-    $page->assertDontSeeHtml('data-register-total=')->assertSeeHtml('data-totals-currency="USD"')
-        ->assertSeeHtml('data-totals-currency="EUR"')
+    $page->assertDontSeeHtml('data-register-total=')->assertDontSeeHtml('data-totals-currency')
         ->assertSee('−10,000.00')
         ->assertSee('+30,000.00')
         ->assertDontSee('157,000.00');
@@ -371,9 +370,9 @@ test('a group subtotal covers the whole group even when the group runs onto the 
         'ar_status' => ArStatus::Pending,
     ]);
 
-    $page = transferRegister()->set('group', 'donor');
+    $page = transferRegister()->set('perPage', '25')->set('group', 'donor');
 
-    // A page now holds 25, so 26 tranches still split across two pages and the
+    // A page of 25, so 26 tranches still split across two pages and the
     // subtotal must cover both.
     expect($page->instance()->rows)->toHaveCount(25)
         ->and((float) $page->instance()->groupTotals->get((string) $donor->id)->first()->sent)->toBe(2600.0);
@@ -399,8 +398,8 @@ test('the page size can be changed and an unknown size is ignored', function () 
 
     $page = transferRegister();
 
-    // A ledger opens 25 rows deep, not 5.
-    expect($page->instance()->rows)->toHaveCount(25);
+    // The ledger opens five rows deep, like the agreements register.
+    expect($page->instance()->rows)->toHaveCount(5);
 
     $page->set('perPage', '50');
     expect($page->instance()->rows)->toHaveCount(30);
@@ -537,12 +536,8 @@ test('the shortfall names its parts instead of printing the fees twice', functio
         ->and($line['fees'])->toBe(10.0)
         ->and($line['exchangeGap'])->toBe(5.0);
 
-    // One figure for what was lost; fees are no longer a sibling of it, so a
-    // reader cannot add the two and conclude 25 is gone.
-    transferRegister()
-        ->assertSeeHtml('data-total="shortfall"')
-        ->assertDontSeeHtml('data-total="fees"')
-        ->assertSeeText('fees 10.00 · unexplained 5.00');
+    // The per-currency totals line is gone from the register; the figures above stay computed.
+    transferRegister()->assertDontSeeHtml('data-total=');
 });
 
 test('a tranche whose whole loss is its recorded fees is not counted as short', function () {

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Actions\Targets;
 
+use App\Actions\Indicators\AddIndicatorToLibrary;
 use App\Enums\IndicatorMeasure;
 use App\Enums\Period;
 use App\Models\Activity;
@@ -35,8 +36,10 @@ use Illuminate\Validation\ValidationException;
  *   changes reach it through syncPlaceFromRow().
  * - Cells: an empty value is no target, `0` a real zero target; a value
  *   needs a period; percentages are 0–100, averages uncapped. An indicator
- *   not linked to the library takes no target. A cleared cell is deleted
- *   only when no report was filed against it.
+ *   not linked to the library is linked first (AddIndicatorToLibrary: the
+ *   entry with its name and measure, else a new one) in the same
+ *   transaction, when the user may create indicators; otherwise it takes no
+ *   target. A cleared cell is deleted only when no report was filed against it.
  * - Concurrency: one transaction with the proposal row locked; each cell
  *   carries the version (versionOf()) it was loaded at, null for an empty
  *   cell. Any stale cell rejects the whole batch.
@@ -137,6 +140,16 @@ final class SaveProposalTargetsGrid
                     $errors["cells.{$index}"] = __('targets.cell_stale');
 
                     continue;
+                }
+
+                if ($cell['value'] !== null && $indicator->library_indicator_id === null && Gate::allows('indicators.create')) {
+                    try {
+                        app(AddIndicatorToLibrary::class)->handle($indicator);
+                    } catch (ValidationException $exception) {
+                        $errors["cells.{$index}"] = collect($exception->errors())->flatten()->first() ?? __('targets.cell_indicator_not_linked');
+
+                        continue;
+                    }
                 }
 
                 $refusal = $this->refusalFor($indicator, $row, $target, $cell['value']);

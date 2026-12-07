@@ -28,6 +28,7 @@ use Livewire\Attributes\Computed;
  * the logframe risk count (risks sit on the whole framework, not a result). Nothing here queries per row.
  *
  * @property-read Collection<int, Result> $allResults  #[Computed] allResults()
+ * @property-read list<array{locationId: int, label: string}> $centreTargetRows  #[Computed] centreTargetRows() (EditsCentreTargets)
  * @property-read array{results: array<int, array<string, mixed>>, activities: array<int, array<string, mixed>>, roots: list<int>, children: array<int, list<int>>, counts: array<string, int>} $framework  #[Computed] framework()
  */
 trait ReadsProposalFramework
@@ -120,11 +121,26 @@ trait ReadsProposalFramework
                 'deletable' => $target->reports->isEmpty(),
             ])->values()->all(),
             'centres' => $proposalTargets
-                ->filter(fn (PlanIndicator $target): bool => $target->center_id !== null)
-                ->map(fn (PlanIndicator $target): array => ['name' => HrCenter::remembered($target->center_id)?->name ?? '#'.$target->center_id, 'target' => (float) $target->target])
+                ->map(fn (PlanIndicator $target): array => ['name' => $this->targetPlaceName($target), 'target' => (float) $target->target])
                 ->values()->all(),
             'unreported' => $proposalTargets->isNotEmpty() && $proposalTargets->every(fn (PlanIndicator $target): bool => $target->reports->isEmpty()),
         ];
+    }
+
+    /**
+     * Where a proposal target reports: its location row as the Centre
+     * targets dialog names it (field work and shared centres included),
+     * else its own centre for a target with no row.
+     */
+    private function targetPlaceName(PlanIndicator $target): string
+    {
+        $row = collect($this->centreTargetRows)->firstWhere('locationId', $target->proposal_location_id);
+
+        if ($row !== null) {
+            return $row['label'];
+        }
+
+        return $target->center_id === null ? __('targets.column_center_not_set') : (HrCenter::remembered($target->center_id)?->name ?? '#'.$target->center_id);
     }
 
     /**

@@ -1,11 +1,10 @@
 {{--
-    The Overview view of the accounts page: the summary tiles, the state
-    donut, the funds received per currency and the account cards. Included
+    The Overview view of the accounts page: the summary tiles and the
+    account cards. Included
     by ⚡accounts.blade.php; reads $this, $search, $state and $currencyFilter.
 --}}
 @php
     $summary = $this->summary;
-    $fundsByCurrency = $this->fundsByCurrency;
     $moneyStats = $this->accountMoneyStats;
 
     // Same rotation cities/⚡index.blade.php uses so the grid reads as lively
@@ -17,61 +16,13 @@
         'bg-status-good-soft text-status-good',
         'bg-status-warn-soft text-status-warn',
     ];
-
-    $stateChart = [
-        'series' => [$summary['active'], $summary['closed']],
-        'categories' => [__('accounts.open'), __('accounts.closed')],
-        'tones' => ['good', 'muted'],
-    ];
 @endphp
 
-            <div class="grid grid-cols-1 gap-4 @2xl/directory:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-                <div class="grid grid-cols-2 gap-3 @sm/directory:grid-cols-4 @2xl/directory:grid-cols-2">
+            <div class="grid grid-cols-2 gap-3 @sm/directory:grid-cols-4">
                     <x-ui.stat-tile :label="__('common.accounts')" :value="$summary['total']" icon="building-library" />
                     <x-ui.stat-tile :label="__('accounts.open_accounts')" :value="$summary['active']" tone="good" icon="lock-open" />
                     <x-ui.stat-tile :label="__('accounts.closed_accounts')" :value="$summary['closed']" icon="lock-closed" />
                     <x-ui.stat-tile :label="__('accounts.total_transfers')" :value="$summary['transfers']" tone="funding" icon="arrows-right-left" />
-                </div>
-
-                <x-ui.panel :title="__('accounts.funds_received')" :subtitle="__('accounts.funds_received_hint')" class="min-w-0">
-                    <div class="flex flex-col gap-4 p-4 @xl/directory:flex-row @xl/directory:items-center">
-                        <x-ui.chart
-                            type="donut"
-                            :label="__('accounts.accounts_by_state')"
-                            :series="$stateChart['series']"
-                            :categories="$stateChart['categories']"
-                            :tones="$stateChart['tones']"
-                            :total-label="__('common.accounts')"
-                            :height="140"
-                            class="mx-auto shrink-0 @xl/directory:mx-0"
-                            style="width: 140px"
-                        />
-
-                        <div class="min-w-0 flex-1 space-y-2">
-                            @if ($fundsByCurrency->isEmpty())
-                                <p class="type-meta text-secondary-medium dark:text-ink-muted">{{ __('accounts.no_funds_received_yet') }}</p>
-                            @else
-                                @foreach ($fundsByCurrency as $currency => $total)
-                                    <div class="flex items-center justify-between gap-3 rounded-lg bg-funding-soft px-3 py-2" wire:key="currency-total-{{ $currency }}">
-                                        <span class="type-meta font-semibold text-funding">{{ __('ui.received') }}</span>
-                                        <x-ui.money :amount="$total" :currency="$currency" class="text-funding [&>span:first-child]:text-base" />
-                                    </div>
-                                @endforeach
-                            @endif
-
-                            <div class="flex items-center gap-4 pt-1">
-                                <span class="flex items-center gap-1.5 type-meta text-secondary-medium dark:text-ink-muted">
-                                    <span class="size-2 shrink-0 rounded-full bg-status-good" aria-hidden="true"></span>
-                                    {{ __('accounts.open') }} ({{ $summary['active'] }})
-                                </span>
-                                <span class="flex items-center gap-1.5 type-meta text-secondary-medium dark:text-ink-muted">
-                                    <span class="size-2 shrink-0 rounded-full bg-secondary-light dark:bg-ink-faint" aria-hidden="true"></span>
-                                    {{ __('accounts.closed') }} ({{ $summary['closed'] }})
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                </x-ui.panel>
             </div>
 
     @if ($this->accounts->isEmpty())

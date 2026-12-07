@@ -10,7 +10,8 @@ return [
     'measure_locked' => 'The measure cannot change because this indicator has targets.',
     'in_use' => 'This indicator is in use. Switch it off instead.',
     'follow_up_months_required' => 'Enter after how many months the follow-up is measured.',
-    'program_code_duplicated' => "This program's code is used by another program as well. Fix it on the Programs page first.",
+    'program_code_duplicated' => 'The program ":name" shares its code with another program. Fix it on the Programs page first.',
+    'program_has_no_code' => 'The program ":name" has no code yet. Give it a code on the Programs page, then try again.',
     'code_frozen' => 'The program and level cannot change because this indicator is in use.',
     'stale' => 'Someone else changed this indicator. Reload the page and try again.',
 

@@ -286,7 +286,7 @@ test('a disaggregated line takes males and females with persons with disabilitie
         ->and((float) $line->fresh()->breakdowns()->where('gender', 'female')->value('disabled_value'))->toBe(2.0);
 });
 
-test('a MEAL line is read-only for the manager; the validator fills it while submitted and Validate waits for it', function () {
+test('a MEAL line is read-only for the manager; the officer fills it while submitted and his approval waits for it', function () {
     $draft = mrsReport(mrsRow());
     $draftMeal = mrsLine($draft, enteredBy: IndicatorCollector::Meal);
 
@@ -305,18 +305,20 @@ test('a MEAL line is read-only for the manager; the validator fills it while sub
         ->assertSeeText(__('monthly_reports.meal_lines_pending'))
         ->set('figures.'.$meal->id.'.value', '8')
         ->assertDontSeeHtml('data-validate-blocked')
-        ->call('openValidateModal')
-        ->assertSet('showValidateModal', true)
-        ->call('validateReport')
-        ->assertSet('showValidateModal', false);
+        ->call('openOfficerApproveModal')
+        ->assertSet('showOfficerApproveModal', true)
+        ->call('approveAsOfficer')
+        ->assertSet('showOfficerApproveModal', false);
 
     expect((float) $meal->fresh()->value)->toBe(8.0)
-        ->and($submitted->fresh()->status)->toBe(MonthlyReportStatus::Validated);
+        ->and($submitted->fresh()->status)->toBe(MonthlyReportStatus::Submitted)
+        ->and($submitted->fresh()->officer_approved_at)->not->toBeNull();
 });
 
 test('Submit lists the incomplete lines, then locks the report: no inputs and a save shows the locked message', function () {
     $report = mrsReport(mrsRow());
     $line = mrsLine($report, ['name_en' => 'Sessions held']);
+    fillBeneficiaries($report);
 
     $page = mrsPage($report)
         ->call('openSubmitModal')
@@ -356,12 +358,12 @@ test('Submit is disabled with the reason while the earlier month is unsubmitted'
         ->assertSeeText(__('monthly_reports.submit_previous_first', ['month' => 'October 2026']));
 });
 
-test('MEAL sees Validate and Return without manager inputs; Return needs a reason of 10 characters', function () {
+test('the officer sees Approve and Return without manager inputs; Return needs a reason of 10 characters', function () {
     $report = mrsReport(mrsRow(), status: MonthlyReportStatus::Submitted);
     $line = mrsLine($report);
 
     mrsPage($report, $this->officer)
-        ->assertSeeHtml('data-test="validate-button"')
+        ->assertSeeHtml('data-test="officer-approve-button"')
         ->assertSeeHtml('data-test="return-button"')
         ->assertDontSeeHtml('wire:model.live.blur="figures.'.$line->id.'.value"')
         ->call('openReturnModal')
@@ -437,7 +439,7 @@ test('a validator reading a submitted report with no lines sees no save state an
     $report = mrsReport(mrsRow(), status: MonthlyReportStatus::Submitted);
 
     mrsPage($report, $this->officer)
-        ->assertSeeHtml('data-test="validate-button"')
+        ->assertSeeHtml('data-test="officer-approve-button"')
         ->assertSeeText(__('monthly_reports.nothing_this_month'))
         ->assertDontSeeText(__('monthly_reports.nothing_this_month_submit'))
         ->assertDontSeeHtml('data-save-state');
@@ -765,25 +767,19 @@ test('answers sent as one whole array save the answer', function () {
     expect(MonthlyReportAnswer::query()->sole()->answer)->toBe('Two groups started.');
 });
 
-test('evidence uploads to a line, downloads through its report only, lists missing required types and deletes', function () {
+test('evidence uploads to a line, downloads through its report only and deletes', function () {
     mrsFakeStorage();
     $row = mrsRow();
     $report = mrsReport($row);
     $line = mrsLine($report);
     $type = EvidenceType::factory()->create(['name_en' => 'Attendance sheet']);
-    $template = $report->template;
-    $templateLine = Activity::withoutRecording(fn (): ReportTemplateLine => ReportTemplateLine::factory()->confirmed()->create(['report_template_id' => $template->id, 'plan_indicator_id' => $line->shares->first()->plan_indicator_id]));
-    $templateLine->evidenceTypes()->attach($type->id);
 
     $page = mrsPage($report)
-        ->assertSeeHtml('data-missing-evidence="'.$line->id.'"')
-        ->assertSeeText('Attendance sheet')
         ->call('openFileModal', $line->id, null)
         ->set('newFileTypeId', (string) $type->id)
         ->set('newFile', validUpload('evidence.pdf'))
         ->call('saveFile')
-        ->assertHasNoErrors()
-        ->assertDontSeeHtml('data-missing-evidence="'.$line->id.'"');
+        ->assertHasNoErrors();
 
     $file = MonthlyReportFile::query()->sole();
     expect($file->monthly_report_line_id)->toBe($line->id)
@@ -843,15 +839,21 @@ test('the progress line counts what the preparer filled and lists what is still 
     mrsLine($report, enteredBy: IndicatorCollector::Meal);
     $activity = mrsActivity($row);
     mrsSchedule($activity, '2026-10-01');
+    Activity::withoutRecording(fn () => MonthlyReportFile::factory()->create(['monthly_report_id' => $report->id, 'uploaded_by' => $this->owner->id]));
 
     mrsPage($report)
         ->set('figures.'.$filled->id.'.value', '4')
-        ->assertSeeText(__('monthly_reports.progress_done', ['done' => 1, 'total' => 3]))
+        ->assertSeeText(__('monthly_reports.progress_done', ['done' => 1, 'total' => 5]))
         ->assertSeeHtml('data-still-needed')
         ->assertSeeText(trans_choice('monthly_reports.meal_lines_group', 1, ['count' => 1]))
         ->set('figures.'.$empty->id.'.value', '0')
         ->set('activityEntries.'.$activity->id.'.status', 'ongoing')
-        ->assertSeeText(__('monthly_reports.progress_done', ['done' => 3, 'total' => 3]))
+        ->assertSeeText(__('monthly_reports.progress_done', ['done' => 3, 'total' => 5]))
+        ->set('beneficiaries.completed.0.male', '1')
+        ->set('beneficiaries.completed.0.female', '1')
+        ->set('beneficiaries.reached.0.male', '2')
+        ->set('beneficiaries.reached.0.female', '2')
+        ->assertSeeText(__('monthly_reports.progress_done', ['done' => 5, 'total' => 5]))
         ->assertSeeText(__('monthly_reports.all_done'))
         ->assertDontSeeHtml('data-still-needed');
 });

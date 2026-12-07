@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Actions\ReportTemplates\SaveReportTemplateFillers;
 use App\Enums\DenominatorBasis;
 use App\Enums\NotificationKind;
 use App\Enums\NotificationPriority;
@@ -15,9 +16,11 @@ use App\Models\LibraryIndicator;
 use App\Models\NarrativeQuestion;
 use App\Models\PlanIndicator;
 use App\Models\Program;
+use App\Models\ProgramTemplate;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
+use App\Models\ReportTemplateField;
 use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplatePlacement;
 use App\Models\User;
@@ -156,7 +159,7 @@ final class ReportTemplatePrefiller
                     || ($placement === null && $this->needsPlacementChoice($proposal, $place, $template))) {
                     continue;
                 }
-                if ($placement?->status === TemplatePlacementStatus::Joined) {
+                if ($this->keepsSelection($placement)) {
                     $lines = array_intersect_key($lines, $existing->all());
                 }
                 $new = [];
@@ -237,7 +240,7 @@ final class ReportTemplatePrefiller
                 return [new PrefillResult, null];
             }
 
-            if ($placement?->status === TemplatePlacementStatus::Joined) {
+            if ($this->keepsSelection($placement)) {
                 $selectedIds = ReportTemplateLine::query()->where('report_template_id', $placement->report_template_id)
                     ->pluck('plan_indicator_id')->all();
                 $lines = array_intersect_key($lines, array_flip($selectedIds));
@@ -346,7 +349,6 @@ final class ReportTemplatePrefiller
 
         $proposalTargets = PlanIndicator::query()
             ->with('indicator.libraryIndicator')
-            ->whereNotNull('proposal_location_id')
             ->where('source_type', 'proposal')
             ->where('source_id', $proposal->id)
             ->orderBy('id')
@@ -509,21 +511,64 @@ final class ReportTemplatePrefiller
     /**
      * Create the explicitly requested template, reusing all prefill defaults.
      * The caller holds the placement and program locks and authorizes MEAL.
+     * A program template seeds the questions and `entered_by` and is kept as
+     * `program_template_id`; `$planIndicatorIds` narrows the lines (all the
+     * place's lines when null).
+     *
+     * @param  list<int>|null  $planIndicatorIds
      */
-    public function createForPlacement(Proposal $proposal, ReportPlace $place): ReportTemplate
+    public function createForPlacement(Proposal $proposal, ReportPlace $place, ?ProgramTemplate $from = null, ?array $planIndicatorIds = null): ReportTemplate
     {
-        [$template, $created] = $this->lockedTemplate($proposal, $place);
+        [$template, $created] = $this->lockedTemplate($proposal, $place, $from);
         if ($created) {
-            $this->copyQuestions($template);
+            $this->copyQuestions($template, $from);
+            $this->copyFields($template, $from);
+            if ($from !== null) {
+                $template->requiredFileTypes()->sync($from->requiredFileTypes()->pluck('evidence_types.id')->all());
+            }
         }
 
         $planned = $this->plannedLines($proposal, $place)['lines'];
+        if ($planIndicatorIds !== null) {
+            if (array_diff($planIndicatorIds, array_keys($planned)) !== []) {
+                throw ValidationException::withMessages(['selectedPlacementTargets' => __('report_templates.placement_invalid_target')]);
+            }
+            $planned = array_intersect_key($planned, array_flip($planIndicatorIds));
+        }
         if ($planned === []) {
             throw ValidationException::withMessages(['placement' => __('report_templates.join_needs_one_line')]);
         }
-        $this->addPlacementLines($template, $planned);
+        $this->addPlacementLines($template, $this->withEnteredBy($planned, $from));
 
         return $template;
+    }
+
+    /**
+     * The planned lines with `entered_by` set to what the program template
+     * chose for their library indicator; a line it does not choose keeps the
+     * library default.
+     *
+     * @param  array<int, array{values: array<string, mixed>, fixed: bool}>  $planned
+     * @return array<int, array{values: array<string, mixed>, fixed: bool}>
+     */
+    public function withEnteredBy(array $planned, ?ProgramTemplate $from): array
+    {
+        if ($from === null || $planned === []) {
+            return $planned;
+        }
+
+        $chosen = $from->enteredByIndicator();
+        $libraryByTarget = PlanIndicator::query()->with('indicator:id,library_indicator_id')->whereKey(array_keys($planned))->get()
+            ->mapWithKeys(fn (PlanIndicator $target): array => [$target->id => $target->indicator->library_indicator_id])->all();
+
+        foreach ($planned as $targetId => $attributes) {
+            $enteredBy = $chosen[$libraryByTarget[$targetId] ?? 0] ?? null;
+            if ($enteredBy !== null) {
+                $planned[$targetId]['values']['entered_by'] = $enteredBy;
+            }
+        }
+
+        return $planned;
     }
 
     /**
@@ -536,6 +581,36 @@ final class ReportTemplatePrefiller
         }
 
         DB::afterCommit(fn () => $this->notifyPending($template));
+    }
+
+    /**
+     * Whether the proposal's placement keeps the MEAL Manager's selection: a
+     * joined one, or a created one MEAL decided (Start or separate report),
+     * so a later run never re-adds a line left unticked. A placement the
+     * prefiller recorded itself still takes new targets.
+     */
+    private function keepsSelection(?ReportTemplatePlacement $placement): bool
+    {
+        return $placement?->status === TemplatePlacementStatus::Joined
+            || ($placement?->status === TemplatePlacementStatus::Created && $placement->decided_by !== null);
+    }
+
+    /**
+     * The proposal's placement at the place for a Join or separate-report
+     * decision, locked. A place that other proposals fill and the proposal
+     * has no row for yet (never prefilled) gets its pending row here, inside
+     * the caller's transaction. Null when the place is not the proposal's.
+     */
+    public function lockedPlacementForDecision(Proposal $proposal, ReportPlace $place): ?ReportTemplatePlacement
+    {
+        $placement = ReportTemplatePlacement::query()->where('proposal_id', $proposal->id)->atPlace($place)->lockForUpdate()->first();
+
+        if ($placement !== null || $place->isUnset() || ! $proposal->status->isApprovedByDonor()
+            || ! collect($this->places->placesOfProposal($proposal))->contains(fn (ReportPlace $candidate): bool => $place->equals($candidate))) {
+            return $placement;
+        }
+
+        return $this->recordPlacement($proposal, $place, TemplatePlacementStatus::Pending);
     }
 
     private function recordPlacement(Proposal $proposal, ReportPlace $place, TemplatePlacementStatus $status, ?ReportTemplate $template = null): ReportTemplatePlacement
@@ -581,7 +656,7 @@ final class ReportTemplatePrefiller
      *
      * @return array{0: ReportTemplate, 1: bool}
      */
-    private function lockedTemplate(Proposal $proposal, ReportPlace $place): array
+    private function lockedTemplate(Proposal $proposal, ReportPlace $place, ?ProgramTemplate $from = null): array
     {
         Proposal::query()->whereKey($proposal->id)->lockForUpdate()->firstOrFail();
 
@@ -597,6 +672,12 @@ final class ReportTemplatePrefiller
             'program_id' => $place->programId,
             'center_id' => $place->centerId,
             'city_wide' => $place->cityWide,
+            'program_template_id' => $from?->id,
+            ...($from === null ? [] : [
+                'tracks_people_reached' => $from->tracks_people_reached,
+                'splits_by_age' => $from->splits_by_age,
+                'age_groups' => $from->age_groups === null ? null : json_encode($from->age_groups, JSON_UNESCAPED_UNICODE),
+            ]),
             'status' => 'pending',
             'created_at' => $now,
             'updated_at' => $now,
@@ -611,23 +692,42 @@ final class ReportTemplatePrefiller
 
         $template = ReportTemplate::query()->whereKey($id)->lockForUpdate()->firstOrFail();
         $this->activities->record($template, 'report_template.created', notify: false);
+        app(SaveReportTemplateFillers::class)->seedDefault($template);
 
         return [$template, true];
     }
 
     /**
-     * Copy the active bank questions into a new template, in bank order.
+     * Copy the extra fields of the program template a new template starts from.
      */
-    private function copyQuestions(ReportTemplate $template): void
+    private function copyFields(ReportTemplate $template, ?ProgramTemplate $from): void
     {
-        $questions = NarrativeQuestion::query()->active()->ordered()->get(['id', 'text_ar', 'text_en', 'frequency', 'sort_order']);
+        foreach ($from?->fields()->get() ?? [] as $source) {
+            ReportTemplateField::copiedFrom($source, $template)->save();
+        }
+    }
 
-        $template->questions()->createMany($questions->map(fn (NarrativeQuestion $question): array => [
-            'narrative_question_id' => $question->id,
-            'text_ar' => $question->text_ar,
-            'text_en' => $question->text_en,
-            'frequency' => $question->frequency,
-            'sort_order' => $question->sort_order,
+    /**
+     * Copy the questions into a new template: the active bank in bank order,
+     * or, when it starts from a program template, the active ones it chose in
+     * its own order.
+     */
+    private function copyQuestions(ReportTemplate $template, ?ProgramTemplate $from = null): void
+    {
+        $positions = $from?->questionPositions() ?? [];
+        $rows = $from === null
+            ? NarrativeQuestion::query()->active()->ordered()->get(['id', 'text_ar', 'text_en', 'frequency', 'answered_by', 'sort_order'])
+                ->map(fn (NarrativeQuestion $question): array => ['question' => $question, 'sort_order' => $question->sort_order])
+            : $from->questions()->active()->get()
+                ->map(fn (NarrativeQuestion $question): array => ['question' => $question, 'sort_order' => $positions[$question->id] ?? 0]);
+
+        $template->questions()->createMany($rows->map(fn (array $row): array => [
+            'narrative_question_id' => $row['question']->id,
+            'text_ar' => $row['question']->text_ar,
+            'text_en' => $row['question']->text_en,
+            'frequency' => $row['question']->frequency,
+            'answered_by' => $row['question']->answered_by,
+            'sort_order' => $row['sort_order'],
         ])->all());
     }
 

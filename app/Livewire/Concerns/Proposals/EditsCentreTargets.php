@@ -20,8 +20,9 @@ use Livewire\Attributes\Computed;
 
 /**
  * The framework box's "Centre targets" dialog (proposal page redesign): one
- * number per funded project, shown by its centre, under one period for the
- * whole dialog (Y-18: one number per location row of the proposal). Saved through SaveProposalTargetsGrid, the one routine that
+ * number per location row of the proposal (Y-10, D-91), shown by its city,
+ * program and centres (or field work), under one period for the whole
+ * dialog. A row still waiting for its program takes no target and is left out. Saved through SaveProposalTargetsGrid, the one routine that
  * writes proposal targets, so its rules (targets.update / targets.delete,
  * percent 0–100, a period with every number, stale versions) all hold.
  * A cleared number removes that centre's target. Used by components/proposals/⚡logframe.
@@ -47,6 +48,13 @@ trait EditsCentreTargets
     /** @var array<int|string, string|null> location row id => saved target population, kept as it is */
     public array $centreTargetPopulations = [];
 
+    /** Whether saving may link an indicator to the library first (SaveProposalTargetsGrid). */
+    #[Computed]
+    public function canLinkCentreTargetIndicator(): bool
+    {
+        return Gate::allows('indicators.create');
+    }
+
     /** MEAL enters targets (D-23); a closed proposal is read-only. */
     #[Computed]
     public function canEditCentreTargets(): bool
@@ -65,6 +73,7 @@ trait EditsCentreTargets
             ->where('source_type', SaveProposalTargetsGrid::SourceType)
             ->where('source_id', $this->proposalId)
             ->where('indicator_id', $indicator->id)
+            ->whereNotNull('proposal_location_id')
             ->get()
             ->keyBy('proposal_location_id');
 
@@ -165,25 +174,28 @@ trait EditsCentreTargets
     }
 
     /**
-     * One row per location row of the proposal (D-93), named by its centre,
-     * else by its place. A row still waiting for its program takes no target.
+     * One row per location of the proposal that has its program, named
+     * "city · program — centres", "— Field work" or "— Center not set".
+     * A row with several centres takes one shared target (D-90).
      *
      * @return list<array{locationId: int, label: string}>
      */
     #[Computed]
     public function centreTargetRows(): array
     {
-        $rows = $this->proposal->locations()->with(['centers', 'program:id'])->whereNotNull('program_id')->get();
-        $places = ProposalLocation::placeLabels($rows);
+        $rows = $this->proposal->locations()->whereNotNull('program_id')->with(['program', 'centers'])->orderBy('sort')->orderBy('id')->get();
+        $labels = ProposalLocation::placeLabels($rows);
 
-        return $rows
-            ->map(fn (ProposalLocation $row): array => [
-                'locationId' => (int) $row->id,
-                'label' => (count($row->centerIds()) === 1 ? HrCenter::remembered($row->centerIds()[0])?->name : null) ?? $places[$row->id],
-            ])
-            ->sortBy('label', SORT_NATURAL | SORT_FLAG_CASE)
-            ->values()
-            ->all();
+        return array_values($rows->map(function (ProposalLocation $row) use ($labels): array {
+            $centres = array_map(fn (int $id): string => HrCenter::remembered($id)?->name ?? '#'.$id, $row->centerIds());
+            $detail = match (true) {
+                $row->city_wide => __('targets.column_field_work'),
+                $centres === [] => __('targets.column_center_not_set'),
+                default => implode(', ', $centres),
+            };
+
+            return ['locationId' => (int) $row->id, 'label' => $labels[$row->id].' — '.$detail];
+        })->all());
     }
 
     /**

@@ -74,12 +74,18 @@ it('refuses to hand out a code outside a transaction', function () {
     }
 });
 
-it('refuses a program whose code another program carries too', function () {
+it('refuses a program whose code another program carries too, naming it', function () {
     Program::factory()->create(['code' => '003']);
-    $programId = Program::factory()->create(['code' => '003'])->id;
+    $programId = Program::factory()->create(['code' => '003', 'name_en' => 'Family to Family'])->id;
 
     nextIndicatorCode($programId, 'OP1');
-})->throws(ValidationException::class, "This program's code is used by another program as well. Fix it on the Programs page first.");
+})->throws(ValidationException::class, 'The program "Family to Family" shares its code with another program. Fix it on the Programs page first.');
+
+it('refuses a program with no code, naming it instead of asking to choose a program', function () {
+    $programId = Program::factory()->create(['code' => '', 'name_en' => 'Micro Projects'])->id;
+
+    nextIndicatorCode($programId, 'OP1');
+})->throws(ValidationException::class, 'The program "Micro Projects" has no code yet. Give it a code on the Programs page, then try again.');
 
 it('writes nothing when the program code is duplicated', function () {
     $this->actingAs(mealManager());

@@ -8,6 +8,8 @@ use App\Enums\ActivityStatus;
 use App\Enums\MatrixCellState;
 use App\Models\HrCity;
 use App\Support\CsvExport;
+use App\Support\Reporting\MatrixExcelExport;
+use App\Support\Reporting\MatrixPdfExport;
 use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
@@ -28,21 +30,82 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 trait ExportsMonthlyMatrix
 {
     /**
-     * Ten exports a minute per user: a refusal shows a toast and writes
-     * nothing.
+     * Ten exports a minute per user, the three formats sharing the count: a
+     * refusal shows a toast and writes nothing.
      */
     public function exportCsv(): ?StreamedResponse
     {
-        Gate::authorize('reports.view');
+        if (! $this->mayExport()) {
+            return null;
+        }
 
-        if (! RateLimiter::attempt('monthly-matrix-export:'.Auth::id(), 10, fn (): bool => true, 60)) {
-            Flux::toast(variant: 'danger', text: __('reports.matrix.export_throttled'));
+        $table = $this->exportTable();
+
+        $rows = $table['rows'];
+
+        if ($table['beneficiaries'] !== null) {
+            array_push($rows, [], [$table['beneficiaries']['title']], $table['beneficiaries']['headings'], ...$table['beneficiaries']['rows']);
+        }
+
+        return CsvExport::download($table['name'].'.csv', $table['headings'], $rows, $table['preamble']);
+    }
+
+    public function exportExcel(): ?StreamedResponse
+    {
+        if (! $this->mayExport()) {
+            return null;
+        }
+
+        return MatrixExcelExport::download($this->exportTable());
+    }
+
+    public function exportPdf(): ?StreamedResponse
+    {
+        Gate::authorize('reports.combined');
+
+        $table = $this->exportTable();
+
+        $rowCount = count($table['rows']) + count($table['beneficiaries']['rows'] ?? []);
+
+        if ($rowCount > MatrixPdfExport::maxRows()) {
+            Flux::toast(variant: 'danger', text: __('reports.matrix.export_pdf_too_big', ['count' => $rowCount]));
 
             return null;
         }
 
+        if (! $this->mayExport()) {
+            return null;
+        }
+
+        return MatrixPdfExport::download($table);
+    }
+
+    /**
+     * Whether this click may export: the combined-reports gate, then the limit.
+     */
+    protected function mayExport(): bool
+    {
+        Gate::authorize('reports.combined');
+
+        if (! RateLimiter::attempt('monthly-matrix-export:'.Auth::id(), 10, fn (): bool => true, 60)) {
+            Flux::toast(variant: 'danger', text: __('reports.matrix.export_throttled'));
+
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * The one table all three formats are written from: the file name without
+     * its extension, the filter block, the headings and every row.
+     *
+     * @return array{name: string, headings: list<string>, rows: list<list<string>>, preamble: list<list<string>>, figureFrom: int, beneficiaries: array{title: string, headings: list<string>, rows: list<list<string>>}|null}
+     */
+    protected function exportTable(): array
+    {
         if ($this->resolvedTab === 'activities') {
-            return $this->exportActivities();
+            return $this->activitiesTable();
         }
 
         $matrix = $this->matrix;
@@ -63,29 +126,91 @@ trait ExportsMonthlyMatrix
             __('reports.matrix.achieved'),
         ];
 
-        $rows = (function () use ($matrix, $months) {
-            foreach ($matrix['rows'] as $row) {
-                yield [
-                    $row['code'],
-                    $this->exportIndicatorName($row),
-                    $row['is_group'] ? __('reports.matrix.centers_count', ['count' => $row['centers_count']]) : $row['center'],
-                    $row['city'],
-                    collect($row['sources'])
-                        ->map(fn (array $source): string => trim(($source['proposal'] ?? '').' — '.($source['donor'] ?? ''), ' —'))
-                        ->implode('; '),
-                    $row['measure']->label(),
-                    '',
-                    $this->matrixNumber($row['target']),
-                    ...array_map(fn (CarbonImmutable $month): string => $this->csvCell($row['cells'][$month->format('Y-m')]), $months),
-                    $this->matrixNumber($row['total']),
-                    $this->matrixNumber($row['achieved']),
-                ];
+        $rows = [];
 
-                yield from $this->breakdownCsvRows($row, $months);
+        foreach ($matrix['rows'] as $row) {
+            $rows[] = [
+                $row['code'],
+                $this->exportIndicatorName($row),
+                $row['is_group'] ? __('reports.matrix.centers_count', ['count' => $row['centers_count']]) : $row['center'],
+                $row['city'],
+                implode('; ', array_map(
+                    fn (array $source): string => trim(($source['proposal'] ?? '').' — '.($source['donor'] ?? ''), ' —'),
+                    is_array($row['sources']) ? $row['sources'] : [],
+                )),
+                $row['measure']->label(),
+                '',
+                $this->matrixNumber($row['target']),
+                ...array_map(fn (CarbonImmutable $month): string => $this->csvCell($row['cells'][$month->format('Y-m')]), $months),
+                $this->matrixNumber($row['total']),
+                $this->matrixNumber($row['achieved']),
+            ];
+
+            array_push($rows, ...$this->breakdownCsvRows($row, $months));
+        }
+
+        return [
+            'name' => 'monthly-matrix-'.CarbonImmutable::today()->toDateString(),
+            'headings' => $headings,
+            'rows' => $rows,
+            'preamble' => $this->exportHeaderBlock(),
+            'figureFrom' => count($headings) - count($months) - 3,
+            'beneficiaries' => $this->exportBeneficiarySection(),
+        ];
+    }
+
+    /**
+     * The "Beneficiaries reached" block of the page as a table: one row for
+     * all groups, then one per group, read from the page's own
+     * beneficiaryGroups (never a second extraction). Empty rows when nothing
+     * tracks beneficiaries in scope.
+     *
+     * @return array{headings: list<string>, rows: list<list<string>>}
+     */
+    protected function exportBeneficiaries(): array
+    {
+        $block = $this->beneficiaryGroups;
+        $figures = fn (array $totals): array => [(string) $totals['male'], (string) $totals['female'], (string) $totals['total'], (string) $totals['with_disability']];
+        $line = fn (string $label, array $completed, array $reached): array => [$label, ...$figures($completed), ...$figures($reached)];
+
+        $hasFigures = $block['groups'] !== [] || collect($block['overall'])->contains(fn (array $totals): bool => array_sum($totals) > 0);
+
+        if (! $hasFigures) {
+            return ['headings' => [], 'rows' => []];
+        }
+
+        $headings = [__('reports.matrix.beneficiaries_group')];
+
+        foreach (['beneficiaries_total', 'people_reached_total'] as $key) {
+            foreach (['male' => __('reports.matrix.sex.male'), 'female' => __('reports.matrix.sex.female'), 'total' => __('reports.matrix.sex.total'), 'pwd' => __('reports.matrix.beneficiaries_pwd')] as $label) {
+                $headings[] = __('reports.matrix.'.$key).' — '.$label;
             }
-        })();
+        }
 
-        return CsvExport::download('monthly-matrix-'.CarbonImmutable::today()->toDateString().'.csv', $headings, $rows, $this->exportHeaderBlock());
+        $rows = [$line(__('reports.matrix.beneficiaries_all_groups'), $block['overall']['completed'], $block['overall']['reached'])];
+
+        foreach ($block['groups'] as $group) {
+            $rows[] = $line($group['label'], $group['completed'], $group['reached']);
+        }
+
+        return ['headings' => $headings, 'rows' => $rows];
+    }
+
+    /**
+     * The beneficiaries table with its title, or null to leave the section out
+     * (nothing tracked, or an empty matrix, where the page hides the block too).
+     *
+     * @return array{title: string, headings: list<string>, rows: list<list<string>>}|null
+     */
+    protected function exportBeneficiarySection(): ?array
+    {
+        if ($this->matrix['rows'] === []) {
+            return null;
+        }
+
+        $section = $this->exportBeneficiaries();
+
+        return $section['rows'] === [] ? null : ['title' => __('reports.matrix.export.beneficiaries_title'), ...$section];
     }
 
     /**
@@ -241,10 +366,12 @@ trait ExportsMonthlyMatrix
     }
 
     /**
-     * The Activities board as a CSV: one row per activity and center, each
+     * The Activities board as a table: one row per activity and center, each
      * month's validated status, carried status or planned weeks.
+     *
+     * @return array{name: string, headings: list<string>, rows: list<list<string>>, preamble: list<list<string>>, figureFrom: int, beneficiaries: null}
      */
-    protected function exportActivities(): StreamedResponse
+    protected function activitiesTable(): array
     {
         $board = $this->activityBoard;
         $monthFormat = __('formats.month_year');
@@ -257,21 +384,28 @@ trait ExportsMonthlyMatrix
             ...array_map(fn (CarbonImmutable $month): string => $month->translatedFormat($monthFormat), $board['months']),
         ];
 
-        $rows = (function () use ($board) {
-            foreach ($board['outputs'] as $group) {
-                foreach ($group['activities'] as $row) {
-                    yield [
-                        $group['statement'],
-                        $row['statement'],
-                        $row['center'],
-                        $row['kind']->label(),
-                        ...array_map(fn (array $cell): string => $this->activityCsvCell($cell), array_values($row['cells'])),
-                    ];
-                }
-            }
-        })();
+        $rows = [];
 
-        return CsvExport::download('monthly-matrix-activities-'.CarbonImmutable::today()->toDateString().'.csv', $headings, $rows, $this->exportHeaderBlock());
+        foreach ($board['outputs'] as $group) {
+            foreach ($group['activities'] as $row) {
+                $rows[] = [
+                    $group['statement'],
+                    $row['statement'],
+                    $row['center'],
+                    $row['kind']->label(),
+                    ...array_map(fn (array $cell): string => $this->activityCsvCell($cell), array_values($row['cells'])),
+                ];
+            }
+        }
+
+        return [
+            'name' => 'monthly-matrix-activities-'.CarbonImmutable::today()->toDateString(),
+            'headings' => $headings,
+            'rows' => $rows,
+            'preamble' => $this->exportHeaderBlock(),
+            'figureFrom' => count($headings),
+            'beneficiaries' => null,
+        ];
     }
 
     /**

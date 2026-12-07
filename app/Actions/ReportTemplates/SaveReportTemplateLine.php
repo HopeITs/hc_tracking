@@ -21,9 +21,11 @@ use Throwable;
 
 /**
  * MEAL edits one line of a project's report template (contracts.md §12.4):
- * its schedule, who enters it, the required evidence types and the fixed
- * denominator. Works on `pending` and `confirmed` lines; a `retired` line is
- * stale. Status, dates and the target never change here.
+ * its schedule, who enters it and the fixed denominator, and, only when
+ * `evidence_type_ids` is passed, the required evidence types (the template
+ * page no longer passes it, so a save there keeps them). Works on `pending`
+ * and `confirmed` lines; a `retired` line is stale. Status, dates and the
+ * target never change here.
  *
  * A change to a confirmed line saves immediately and applies only to monthly
  * reports still in `draft` (T17's Refresh Lines); submitted and validated
@@ -74,7 +76,9 @@ final class SaveReportTemplateLine
                 'fixed_denominator' => $validated['fixed_denominator'] === null ? null : (int) $validated['fixed_denominator'],
             ])->save();
 
-            $line->evidenceTypes()->sync(array_values(array_unique(array_map(intval(...), $validated['evidence_type_ids']))));
+            if (array_key_exists('evidence_type_ids', $input)) {
+                $line->evidenceTypes()->sync(array_values(array_unique(array_map(intval(...), $validated['evidence_type_ids']))));
+            }
 
             return $line;
         });

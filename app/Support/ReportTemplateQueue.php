@@ -15,6 +15,7 @@ use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplatePlacement;
 use App\Models\User;
+use App\Policies\ReportTemplatePolicy;
 use App\Support\Reporting\PlaceBridge;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
@@ -43,7 +44,7 @@ final class ReportTemplateQueue
                     'name' => $placement->proposal->name,
                     'status' => ReportTemplateStatus::Pending, 'pendingLineCount' => 0, 'annualPlanLineCount' => 0,
                     'templateProposals' => [], 'proposals' => [['id' => $placement->proposal_id, 'name' => $placement->proposal->name, 'number' => $placement->proposal->internal_project_number]],
-                    'cityId' => $placement->city_id, 'cityName' => $placement->city?->name,
+                    'cityId' => $placement->city_id, 'cityName' => $placement->city?->name, 'programId' => $placement->program_id,
                     'centerName' => $placement->city_wide ? __('report_templates.queue.field_work')
                         : HrCenter::remembered($placement->center_id)?->name,
                     'programName' => $placement->program->name,
@@ -71,13 +72,14 @@ final class ReportTemplateQueue
     public static function rowsFor(User $user): array
     {
         $employeeId = $user->employee_id;
+        $buildsTemplates = ReportTemplatePolicy::buildsTemplates($user);
 
-        if ($employeeId === null) {
+        if ($employeeId === null && ! $buildsTemplates) {
             return [];
         }
 
         $query = ReportTemplate::query();
-        if ($employeeId !== Slots::holderOf('meal_manager')) {
+        if (! $buildsTemplates) {
             MealCoverage::scopeCoveredBy($query, $employeeId);
         }
 

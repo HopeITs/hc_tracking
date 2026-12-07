@@ -29,21 +29,33 @@ final class PlaceBridge
      */
     public function rowsForConfirmation(ReportTemplate $template, array $proposalIds): \Illuminate\Database\Eloquent\Collection
     {
-        $place = $template->place();
-
-        $ids = ProposalLocation::query()->whereIn('proposal_id', $proposalIds)
-            ->where('city_id', $place->cityId)->where('program_id', $place->programId)
-            ->with('centers')->get()
-            ->filter(fn (ProposalLocation $row): bool => $place->isUnset()
-                || ($place->cityWide ? $row->city_wide : $row->centers->contains('center_id', $place->centerId)))
-            ->modelKeys();
+        $ids = $this->rowsAtPlace($template, $proposalIds)->modelKeys();
 
         return ProposalLocation::query()->whereKey($ids)->orderBy('id')->lockForUpdate()->get();
     }
 
     /**
-     * The confirmed templates that cover one location row (Y-17), for the
-     * months a widened row needs.
+     * The same rows, unlocked, for a page that only reads them (the template
+     * page says which place holds the confirmation back).
+     *
+     * @param  list<int>  $proposalIds
+     * @return \Illuminate\Database\Eloquent\Collection<int, ProposalLocation>
+     */
+    public function rowsAtPlace(ReportTemplate $template, array $proposalIds): \Illuminate\Database\Eloquent\Collection
+    {
+        $place = $template->place();
+
+        return ProposalLocation::query()->whereIn('proposal_id', $proposalIds)
+            ->where('city_id', $place->cityId)->where('program_id', $place->programId)
+            ->with('centers')->orderBy('id')->get()
+            ->filter(fn (ProposalLocation $row): bool => $place->isUnset()
+                || ($place->cityWide ? $row->city_wide : $row->centers->contains('center_id', $place->centerId)))
+            ->values();
+    }
+
+    /**
+     * The confirmed templates that cover one location row (Y-17): the row
+     * twin of templateIdsOfProject(), for the months a widened row needs.
      *
      * @return list<int>
      */

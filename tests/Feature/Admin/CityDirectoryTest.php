@@ -362,6 +362,9 @@ test('meal coverage adds a flat number of queries however many cities and projec
         $cover();
     }
 
+    // The new programs drop the remembered program names (Program::namesById), one reload that is not per city.
+    $render();
+
     expect($render())->toBe($few);
 });
 
@@ -438,4 +441,37 @@ test('the card badge is one word with the full HR meaning as its tooltip, so the
         ->assertSeeHtml('title="'.__('cities.hr_closed').'"')
         ->assertSeeText(__('cities.hr_closed_short'))
         ->assertSeeHtml('class="text-base font-bold break-words');
+});
+
+test('a Super Admin assigns officers, and others are told who can', function () {
+    $aleppo = insertHrCity('Aleppo');
+    holdMealManagerSlot(insertHrEmployee(firstNameEn: 'Rami', lastNameEn: 'Osman'));
+    placeRowFrom(['city_id' => $aleppo], 'active');
+    $admin = userWithRole('Super Admin', insertHrEmployee());
+
+    Livewire::actingAs($admin)->test('pages::admin.cities')->set('view', 'grid')
+        ->assertSeeHtml('data-test="assign-meal-officer-city-'.$aleppo.'"')
+        ->call('openMealModal', 'city', $aleppo)
+        ->set('mealEmployeeId', (string) insertHrEmployee())
+        ->call('saveMealCoverage')
+        ->assertHasNoErrors();
+
+    expect(DB::table('meal_coverages')->where('city_id', $aleppo)->count())->toBe(1);
+
+    Livewire::actingAs(userWithRole('MEAL', insertHrEmployee()))->test('pages::admin.cities')
+        ->assertSeeHtml('data-meal-manager-only')
+        ->assertSee(__('cities.meal_manager_only', ['name' => 'Rami Osman']))
+        ->assertDontSeeHtml('data-test="assign-meal-officer-');
+});
+
+test('while the MEAL Manager seat is vacant any MEAL user assigns officers and the page says so', function () {
+    $aleppo = insertHrCity('Aleppo');
+    placeRowFrom(['city_id' => $aleppo], 'active');
+
+    Livewire::actingAs(userWithRole('MEAL', insertHrEmployee()))->test('pages::admin.cities')->set('view', 'grid')
+        ->assertSeeHtml('data-meal-manager-vacant')
+        ->assertSeeHtml('data-test="assign-meal-officer-city-'.$aleppo.'"');
+
+    Livewire::actingAs(userWithRole('Team Member', insertHrEmployee()))->test('pages::admin.cities')->set('view', 'grid')
+        ->assertDontSeeHtml('data-test="assign-meal-officer-');
 });

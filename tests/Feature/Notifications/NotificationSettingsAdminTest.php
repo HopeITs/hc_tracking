@@ -30,9 +30,9 @@ test('a general manager who is given the permission directly opens notification 
 
 test('an administrator changes thresholds and working days and they take effect', function () {
     Livewire::actingAs(userWithRole('Super Admin'))->test('pages::admin.notification-settings')
-        ->assertSet('workingDays', [1, 2, 3, 4, 5])
+        ->assertSet('workingDays', [7, 1, 2, 3, 4])
         ->assertSet('dueSoonDays', '7, 3, 1')
-        ->set('workingDays', [7, 1, 2, 3, 4])
+        ->set('workingDays', [1, 2, 3, 4, 5])
         ->set('dueSoonDays', '10, 5, 2')
         ->set('overdueRepeat', 2)
         ->set('monthlyReportDue', 7)
@@ -46,7 +46,8 @@ test('an administrator changes thresholds and working days and they take effect'
         ->and($settings->get('overdue_repeat_days'))->toBe(2)
         ->and($settings->get('monthly_report_due_working_days'))->toBe(7)
         ->and($settings->get('daily_brief_time'))->toBe('07:00')
-        ->and(app(WorkingCalendar::class)->isWorkingDay(CarbonImmutable::parse('2026-09-27')))->toBeTrue();
+        ->and(app(WorkingCalendar::class)->isWorkingDay(CarbonImmutable::parse('2026-09-25')))->toBeTrue()
+        ->and(app(WorkingCalendar::class)->isWorkingDay(CarbonImmutable::parse('2026-09-27')))->toBeFalse();
 });
 
 test('settings are validated', function (string $property, mixed $value) {
@@ -124,11 +125,11 @@ test('the reset-to-defaults values are the shipped defaults, not the stored rule
 
     expect($component->get('stalledProposal'))->toBe(45)
         ->and(invade($component->instance())->clientConfig()['defaults'])->toBe([
-            'workingDays' => [1, 2, 3, 4, 5],
+            'workingDays' => [7, 1, 2, 3, 4],
             'dueSoonDays' => '7, 3, 1',
             'overdueRepeat' => 3,
             'departmentTaskDue' => 5,
-            'monthlyReportDue' => 5,
+            'monthlyReportDue' => 3,
             'escalateManagerAfter' => 5,
             'escalateTopAfter' => 10,
             'escalationCatchUp' => 3,

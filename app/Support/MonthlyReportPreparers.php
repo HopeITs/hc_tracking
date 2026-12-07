@@ -6,7 +6,9 @@ namespace App\Support;
 
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
+use App\Models\ReportTemplateFiller;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,9 +23,31 @@ use Illuminate\Support\Facades\DB;
  * This deliberately does not use ReportPlace::equals(), which equals nothing
  * for an unset place. A joined template may have several responsibles; any
  * of them (and any of their supervisors) prepares.
+ *
+ * The template's stored fillers (report_template_fillers, main and others)
+ * prepare too, and fill while the report is a draft. Only the main filler
+ * sends it (Task 2.5); a template with no stored main filler keeps the old
+ * rule, so any preparer may send it and existing templates never get stuck.
+ * A filler must hold every FillerPermissions entry; a stored main filler who
+ * lacks one counts as none, so the fallback applies again.
  */
 final class MonthlyReportPreparers
 {
+    /**
+     * What a filler needs to fill and send the monthly report.
+     *
+     * @var list<string>
+     */
+    public const array FillerPermissions = ['reports.create', 'reports.update'];
+
+    /**
+     * The resolved main filler per template id for this request (the service
+     * is scoped), so the policy and the action bar share one lookup.
+     *
+     * @var array<int, User|null>
+     */
+    private array $mainFillers = [];
+
     /**
      * The responsible employees of the template's rows at its place.
      *
@@ -92,23 +116,23 @@ final class MonthlyReportPreparers
      */
     public function templateIdsFor(User $user): array
     {
-        if ($user->employee_id === null) {
-            return [];
-        }
-
-        $employees = [$user->employee_id, ...SupervisionMap::superviseesOf($user->employee_id)];
-        $proposalIds = ProposalLocation::query()
+        $employees = $user->employee_id === null ? [] : [$user->employee_id, ...SupervisionMap::superviseesOf($user->employee_id)];
+        $proposalIds = $employees === [] ? [] : ProposalLocation::query()
             ->whereIn('responsible_employee_id', $employees)
             ->distinct()
             ->pluck('proposal_id')
             ->all();
 
-        if ($proposalIds === []) {
+        $fillerTemplateIds = ReportTemplateFiller::query()->where('user_id', $user->id)->pluck('report_template_id')->all();
+
+        if ($proposalIds === [] && $fillerTemplateIds === []) {
             return [];
         }
 
         $templates = ReportTemplate::query()
-            ->whereIn('id', DB::table('proposal_report_template')->whereIn('proposal_id', $proposalIds)->select('report_template_id'))
+            ->where(fn ($query) => $query
+                ->whereIn('id', DB::table('proposal_report_template')->whereIn('proposal_id', $proposalIds)->select('report_template_id'))
+                ->orWhereIn('id', $fillerTemplateIds))
             ->orderBy('id')
             ->get(['id', 'city_id', 'program_id', 'center_id', 'city_wide']);
 
@@ -116,7 +140,8 @@ final class MonthlyReportPreparers
 
         return array_values(array_map(
             fn (ReportTemplate $template): int => $template->id,
-            array_filter($templates->all(), fn (ReportTemplate $template): bool => array_intersect($responsibles[$template->id] ?? [], $employees) !== []),
+            array_filter($templates->all(), fn (ReportTemplate $template): bool => in_array($template->id, $fillerTemplateIds, true)
+                || array_intersect($responsibles[$template->id] ?? [], $employees) !== []),
         ));
     }
 
@@ -127,7 +152,93 @@ final class MonthlyReportPreparers
      */
     public function isPreparer(User $user, ReportTemplate $template): bool
     {
-        return $this->isPreparerAmong($user, $this->responsibleEmployeeIds($template));
+        return $this->isFiller($user, $template)
+            || $this->isPreparerAmong($user, $this->responsibleEmployeeIds($template));
+    }
+
+    /**
+     * Whether the user is one of the template's stored fillers (main or not).
+     */
+    public function isFiller(User $user, ReportTemplate $template): bool
+    {
+        return ReportTemplateFiller::query()
+            ->where('report_template_id', $template->id)
+            ->where('user_id', $user->id)
+            ->exists();
+    }
+
+    /**
+     * Whether the user may press Send on the template's report: its main
+     * filler. Without a stored main filler any preparer may (fallback).
+     */
+    public function mayPressSend(User $user, ReportTemplate $template): bool
+    {
+        $mainFillerId = $this->mainFillerId($template);
+
+        return $mainFillerId === null || $mainFillerId === $user->id;
+    }
+
+    /**
+     * The template's stored main filler while they still have an active HR
+     * account and may write reports (the checks that limit who can be picked
+     * as a filler); null when none is stored, or theirs is inactive, deleted
+     * or lacks a FillerPermissions entry, so the fallback applies and the
+     * template never gets stuck.
+     */
+    public function mainFiller(ReportTemplate $template, bool $fresh = false): ?User
+    {
+        if (! $fresh && array_key_exists($template->id, $this->mainFillers)) {
+            return $this->mainFillers[$template->id];
+        }
+
+        return $this->mainFillers[$template->id] = self::whereMayFill(User::query())
+            ->withActiveHrAccount()
+            ->whereNotNull('employee_id')
+            ->whereIn('users.id', ReportTemplateFiller::query()
+                ->select('user_id')
+                ->where('report_template_id', $template->id)
+                ->where('is_main', true))
+            ->first();
+    }
+
+    /**
+     * Narrow a user query to the people who may fill a monthly report: they
+     * hold every FillerPermissions entry, through a role or directly.
+     *
+     * @param  Builder<User>  $users
+     * @return Builder<User>
+     */
+    public static function whereMayFill(Builder $users): Builder
+    {
+        foreach (self::FillerPermissions as $permission) {
+            $users->where(fn (Builder $holder) => $holder
+                ->whereHas('permissions', fn (Builder $direct) => $direct->where('name', $permission))
+                ->orWhereHas('roles.permissions', fn (Builder $throughRole) => $throughRole->where('name', $permission)));
+        }
+
+        return $users;
+    }
+
+    /**
+     * Whether the user may fill a monthly report (every FillerPermissions entry).
+     */
+    public static function mayFill(User $user): bool
+    {
+        foreach (self::FillerPermissions as $permission) {
+            if (! $user->can($permission)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * The user id of the template's active stored main filler, or null.
+     */
+    public function mainFillerId(ReportTemplate $template): ?int
+    {
+        return $this->mainFiller($template)?->id;
     }
 
     /**

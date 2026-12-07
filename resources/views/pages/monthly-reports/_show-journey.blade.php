@@ -1,6 +1,7 @@
 {{--
-    Where the report is, as three steps: prepared, submitted (or returned),
-    validated, each with who and when. The step the report waits on is
+    Where the report is, as four steps (two-step approval, Rami's answers
+    2026-12-04): prepared, sent (or returned), approved by the MEAL officer,
+    final approval by the MEAL Manager, each with who and when. The step the report waits on is
     outlined; a reached step is filled. Included by ⚡show.blade.php.
 --}}
 @use('App\Enums\MonthlyReportStatus')
@@ -8,6 +9,7 @@
 @php
     $journeyDate = fn (?\Carbon\CarbonInterface $moment): ?string => $moment?->translatedFormat(__('formats.date'));
     $isReturned = $report->status === MonthlyReportStatus::Draft && $report->returned_at !== null;
+    $officerApprover = $report->officer_approved_by === null ? null : \App\Models\User::query()->find($report->officer_approved_by);
     $journey = [
         [
             'key' => 'prepared',
@@ -25,16 +27,28 @@
                 default => __('monthly_reports.step_not_yet'),
             },
             'reached' => $report->status !== MonthlyReportStatus::Draft,
-            'current' => $report->status === MonthlyReportStatus::Submitted || $isReturned,
+            'current' => $isReturned,
+        ],
+        [
+            'key' => 'officer',
+            'title' => __('monthly_reports.approval.step_officer'),
+            'sub' => match (true) {
+                $report->officer_approved_at !== null => trim(($officerApprover?->name ?? '').' · '.$journeyDate($report->officer_approved_at), ' ·'),
+                $report->status === MonthlyReportStatus::Validated => __('monthly_reports.approval.step_officer_in_final'),
+                $report->status === MonthlyReportStatus::Submitted => __('monthly_reports.approval.step_waiting'),
+                default => __('monthly_reports.step_not_yet'),
+            },
+            'reached' => $report->officer_approved_at !== null || $report->status === MonthlyReportStatus::Validated,
+            'current' => $report->status === MonthlyReportStatus::Submitted && $report->officer_approved_at === null,
         ],
         [
             'key' => 'validated',
-            'title' => __('monthly_reports.step_validated'),
+            'title' => __('monthly_reports.approval.step_manager'),
             'sub' => $report->validated_at !== null
                 ? trim(($report->validator?->name ?? '').' · '.$journeyDate($report->validated_at), ' ·')
                 : __('monthly_reports.step_counts_once_validated'),
             'reached' => $report->status === MonthlyReportStatus::Validated,
-            'current' => $report->status === MonthlyReportStatus::Validated,
+            'current' => $report->status === MonthlyReportStatus::Validated || ($report->status === MonthlyReportStatus::Submitted && $report->officer_approved_at !== null),
         ],
     ];
 @endphp

@@ -14,6 +14,7 @@ use App\Enums\ReportTemplateStatus;
 use App\Events\LocationActivated;
 use App\Models\Activity;
 use App\Models\EvidenceType;
+use App\Models\HrEmployee;
 use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\MealCoverageAssignment;
@@ -21,8 +22,10 @@ use App\Models\PlanIndicator;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
+use App\Models\ReportTemplateFiller;
 use App\Models\ReportTemplateLine;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Support\Reporting\ReportPlace;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -327,11 +330,12 @@ test('the General Manager cannot confirm a report template', function () {
         ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
 });
 
-test('the officer assigned to the project is allowed though based in another governorate', function () {
+test('the officer assigned to the place is forbidden, the MEAL Manager is allowed and the row activates', function () {
     holdMealManagerSlot();
     $officer = userWithRole('MEAL', insertHrEmployee(insertHrCity('Homs', 'حمص'), 'Nour', 'Ali'));
     ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
     $template->forceFill(['center_id' => null, 'city_wide' => true])->save();
+    ReportTemplateFiller::factory()->main()->create(['report_template_id' => $template->id]);
     // The row is the place now (Y-17), so it moves with the template.
     Activity::withoutRecording(function () use ($row): void {
         $row->centers()->delete();
@@ -348,7 +352,11 @@ test('the officer assigned to the project is allowed though based in another gov
     ]);
     Event::fake([LocationActivated::class]);
 
-    rtConfirm($officer, $template, [$line->id]);
+    $this->actingAs($officer);
+    expect(fn () => app(ConfirmReportTemplate::class)->handle($template, [$line->id]))->toThrow(AuthorizationException::class)
+        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
+
+    rtConfirm(mealManager(), $template, [$line->id]);
 
     expect($row->fresh()->status)->toBe(ProjectStatus::Active);
 });
@@ -518,4 +526,55 @@ test('retiring is refused to a non-responsible user and for another template\'s 
     expect(fn () => app(RetireReportTemplateLine::class)->handle($template, $line->id))->toThrow(AuthorizationException::class);
 
     expect($line->fresh()->status)->toBe(ReportTemplateLineStatus::Confirmed);
+});
+
+test('a draft place on an approved proposal says whose acceptance it waits for, or that it was declined', function () {
+    ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture(ProjectStatus::Draft);
+    $assignment = $row->currentAssignment('responsible_employee_id');
+    $name = HrEmployee::query()->find($row->responsible_employee_id, HrEmployee::NameColumns)->name;
+
+    $assignment->forceFill(['status' => AssignmentStatus::Pending])->save();
+    expect(rtRefusal(fn () => rtConfirm(mealManager(), $template, [$line->id])))
+        ->toBe(__('report_templates.confirm_blocked.not_accepted', ['place' => $row->fresh()->label(), 'name' => $name]));
+
+    $assignment->forceFill(['status' => AssignmentStatus::Rejected])->save();
+    expect(rtRefusal(fn () => rtConfirm(mealManager(), $template, [$line->id])))
+        ->toBe(__('report_templates.confirm_blocked.declined', ['place' => $row->fresh()->label(), 'name' => $name]))
+        ->and($line->fresh()->status)->toBe(ReportTemplateLineStatus::Pending);
+});
+
+test('the template page says which place holds the confirmation back before anyone clicks', function () {
+    ['row' => $row, 'template' => $template] = rtFixture(ProjectStatus::Draft);
+    $row->currentAssignment('responsible_employee_id')->forceFill(['status' => AssignmentStatus::Rejected])->save();
+    $template->proposals()->syncWithoutDetaching([$row->proposal_id => ['joined_at' => now()]]);
+    $manager = mealManager();
+
+    $name = HrEmployee::query()->find($row->responsible_employee_id, HrEmployee::NameColumns)->name;
+    $declined = __('report_templates.confirm_blocked.declined', ['place' => $row->fresh()->label(), 'name' => $name]);
+    $reasons = collect(app(ConfirmReportTemplate::class)->blockingPlaces($template));
+
+    expect($reasons->pluck('reason'))->toContain($declined)
+        ->and($reasons->firstWhere('reason', $declined)['proposal']->id)->toBe($row->proposal_id);
+
+    Livewire::actingAs($manager)->test('pages::report-templates.show', ['reportTemplate' => $template])
+        ->assertSeeHtml('data-test="template-confirm-blockers"')
+        ->assertSee($declined);
+});
+
+test('the MEAL Manager reminds a responsible who has not accepted the place yet, once a day', function () {
+    ['row' => $row, 'template' => $template] = rtFixture(ProjectStatus::Draft);
+    $row->currentAssignment('responsible_employee_id')->forceFill(['status' => AssignmentStatus::Pending])->save();
+    $template->proposals()->syncWithoutDetaching([$row->proposal_id => ['joined_at' => now()]]);
+    $responsible = userWithRole('Team Member', $row->responsible_employee_id);
+    $manager = mealManager();
+
+    $page = Livewire::actingAs($manager)->test('pages::report-templates.show', ['reportTemplate' => $template])
+        ->assertSeeHtml('data-test="remind-place-responsible-'.$row->id.'"')
+        ->call('remindPlaceResponsible', $row->id);
+
+    expect(UserNotification::query()->forUser($responsible)->count())->toBe(1);
+
+    $page->call('remindPlaceResponsible', $row->id);
+
+    expect(UserNotification::query()->forUser($responsible)->count())->toBe(1);
 });

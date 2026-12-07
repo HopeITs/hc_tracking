@@ -1,5 +1,7 @@
 <?php
 
+use App\Actions\MonthlyReports\ApproveMonthlyReportAsOfficer;
+use App\Actions\MonthlyReports\ValidateMonthlyReport;
 use App\Actions\Proposals\SaveProposal;
 use App\Enums\AssignmentStatus;
 use App\Enums\Currency;
@@ -13,11 +15,14 @@ use App\Models\Activity;
 use App\Models\Assignment;
 use App\Models\Donor;
 use App\Models\DonorProposal;
+use App\Models\FundingAgreementInstallment;
 use App\Models\Indicator;
 use App\Models\IndicatorProgress;
 use App\Models\LibraryIndicator;
 use App\Models\Media;
 use App\Models\MonthlyReport;
+use App\Models\MonthlyReportBeneficiary;
+use App\Models\MonthlyReportFile;
 use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportLineShare;
 use App\Models\Permission;
@@ -34,12 +39,15 @@ use App\Models\Sector;
 use App\Models\Strategy;
 use App\Models\Task;
 use App\Models\TaskAssignee;
+use App\Models\TransfersTracking;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Notifications\Alerts\NotificationSettings;
 use App\Notifications\NotificationPresenter;
 use App\Support\EmployeeProfile;
 use App\Support\FileKeyring;
+use App\Support\Reporting\BeneficiaryLayout;
+use App\Support\Slots;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\Eloquent\Builder;
@@ -1465,4 +1473,81 @@ function placementFixture(bool $cityWide = false): array
 
     return ['program' => $program, 'row' => $rows[0], 'rows' => $rows, 'proposals' => $proposals, 'targets' => $targets,
         'library' => $library, 'cityId' => $cityId, 'centerId' => $centerId, 'responsibleId' => $responsibleId];
+}
+
+/**
+ * Add a matching installment to each unlinked transfer fixture.
+ */
+function scheduleInstallmentsForTransfers(DonorProposal ...$agreements): void
+{
+    foreach ($agreements as $agreement) {
+        $sequence = (int) FundingAgreementInstallment::query()->where('funding_agreement_id', $agreement->id)->max('sequence');
+
+        TransfersTracking::query()
+            ->where('donor_proposal_id', $agreement->id)
+            ->whereNull('installment_id')
+            ->orderBy('id')
+            ->get()
+            ->each(function (TransfersTracking $transfer) use ($agreement, &$sequence): void {
+                $installment = FundingAgreementInstallment::factory()->create([
+                    'funding_agreement_id' => $agreement->id,
+                    'sequence' => ++$sequence,
+                    'amount' => $transfer->payment_amount,
+                    'currency' => $transfer->amount_transfered_currency,
+                    'scheduled_date' => ($transfer->scheduled_date ?? $transfer->transfer_date ?? now())->toDateString(),
+                ]);
+
+                $transfer->forceFill(['installment_id' => $installment->id])->saveQuietly();
+            });
+    }
+}
+
+/**
+ * Fill every row of a monthly report's beneficiaries table with zeros and, so
+ * a test of another part of the workflow can submit the report, give it the
+ * one supporting file every report needs (`withFile: false` leaves it out).
+ */
+function fillBeneficiaries(MonthlyReport $report, bool $withFile = true): MonthlyReport
+{
+    if ($withFile && ! $report->files()->whereNull('monthly_report_activity_entry_id')->exists()) {
+        Activity::withoutRecording(fn () => MonthlyReportFile::factory()->create(['monthly_report_id' => $report->id, 'uploaded_by' => auth()->id() ?? User::factory()]));
+    }
+
+    foreach (BeneficiaryLayout::rows(BeneficiaryLayout::forReport($report->fresh())) as $row) {
+        MonthlyReportBeneficiary::query()->updateOrCreate(
+            ['monthly_report_id' => $report->id, 'kind' => $row['kind'], 'age_group' => (string) $row['age_group']],
+            ['male' => 0, 'female' => 0, 'with_disability' => 0],
+        );
+    }
+
+    return $report;
+}
+
+/**
+ * Validate a sent monthly report through both steps of the approval (Rami's
+ * answers, 2026-12-04): the given MEAL officer approves it, then the MEAL
+ * Manager slot holder gives the final approval; with the slot vacant, another
+ * MEAL role holder does. Where the officer is the slot holder himself, his one
+ * approval is final.
+ */
+function approveThroughBothSteps(MonthlyReport $report, User $officer): MonthlyReport
+{
+    test()->actingAs($officer);
+
+    $managerEmployee = Slots::holderOf('meal_manager');
+
+    if ($managerEmployee !== null && $officer->employee_id === $managerEmployee) {
+        return app(ValidateMonthlyReport::class)->handle($report->fresh(), MonthlyReportStatus::Submitted);
+    }
+
+    app(ApproveMonthlyReportAsOfficer::class)->handle($report->fresh(), MonthlyReportStatus::Submitted);
+
+    // With the slot vacant any MEAL role holder gives the final approval (D-12a); the slot stays vacant.
+    $manager = $managerEmployee === null
+        ? userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Mia', lastNameEn: 'Meal'))
+        : (User::query()->where('employee_id', $managerEmployee)->first() ?? userWithRole('MEAL', $managerEmployee));
+
+    test()->actingAs($manager);
+
+    return app(ValidateMonthlyReport::class)->handle($report->fresh(), MonthlyReportStatus::Submitted);
 }

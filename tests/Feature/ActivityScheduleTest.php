@@ -310,6 +310,7 @@ test('the grid toggles months, sets weeks and removes a month', function () {
     $event = Result::factory()->activity($this->output)->create(['activity_kind' => ActivityKind::Event]);
 
     activityCalendar($this->meal, $this->proposal)
+        ->call('startEditing')
         ->call('toggleMonth', $event->id, '2026-03', ActivitySchedule::versionOf([]))
         ->assertHasNoErrors()
         ->call('saveWeeks', $event->id, '2026-03', [2, 3], ActivitySchedule::versionOf(['2026-03' => null]))
@@ -319,6 +320,28 @@ test('the grid toggles months, sets weeks and removes a month', function () {
         ->assertHasNoErrors();
 
     expect(storedSchedule($event))->toBe(['2026-05' => null]);
+});
+
+test('the grid is read only until an editor presses Edit, and Done locks it again', function () {
+    $version = ActivitySchedule::versionOf([]);
+
+    $calendar = activityCalendar($this->meal, $this->proposal)
+        ->assertSeeHtml('data-test="calendar-edit"')
+        ->assertDontSeeHtml('wire:click="toggleMonth(')
+        ->call('toggleMonth', $this->activity->id, '2026-03', $version);
+
+    expect(storedSchedule($this->activity))->toBe([]);
+
+    $calendar->call('startEditing')
+        ->assertSet('editing', true)
+        ->assertSeeHtml('data-test="calendar-done"')
+        ->assertSeeHtml('wire:click="toggleMonth(')
+        ->assertSee(__('results_framework.calendar_edit_hint'))
+        ->call('stopEditing')
+        ->assertSet('editing', false)
+        ->call('toggleMonth', $this->activity->id, '2026-03', $version);
+
+    expect(storedSchedule($this->activity))->toBe([]);
 });
 
 test('the grid shows the no-calendar badge and disables months outside the period', function () {
@@ -340,7 +363,8 @@ test('the grid is read-only for the proposal editor after approval', function ()
         ->assertSee(__('results_framework.calendar_read_only_approved'));
 
     activityCalendar($editor, $this->proposal)
-        ->call('toggleMonth', $this->activity->id, '2026-03', ActivitySchedule::versionOf([]))
+        ->assertDontSeeHtml('data-test="calendar-edit"')
+        ->call('startEditing')
         ->assertForbidden();
 
     expect(storedSchedule($this->activity))->toBe([]);
@@ -362,6 +386,7 @@ test('the grid resets a center calendar, and the proposal editor cannot after ap
 
     activityCalendar($this->meal, $this->proposal)
         ->set('scope', (string) $this->row->id)
+        ->call('startEditing')
         ->call('confirmReset', $this->activity->id, $centerVersion)
         ->call('resetCenter')
         ->assertHasNoErrors()

@@ -276,7 +276,7 @@ test('the notification deep link opens the agreement form once, pre-filled, and 
         ->assertSet('showAgreementModal', false);
 });
 
-test('a proposal moved away from approved after its agreement was recorded warns on both pages', function () {
+test('a proposal moved away from approved after its agreement was recorded warns on the proposal page only', function () {
     $user = User::factory()->role('Financial')->create();
     $agreement = DonorProposal::factory()->create();
 
@@ -285,8 +285,9 @@ test('a proposal moved away from approved after its agreement was recorded warns
         ->set('attentionOpen', true)
         ->assertSee(__('funding_agreements.proposal_status_inconsistent_with_agreement'));
 
+    // The agreement page's attention list is installments and transfers only.
     Livewire::actingAs($user)->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
-        ->assertSee(__('funding_agreements.proposal_status_inconsistent_with_agreement'));
+        ->assertDontSee(__('funding_agreements.proposal_status_inconsistent_with_agreement'));
 });
 
 test('the Public Relations Manager is refused a second agreement and an agreement on a proposal no donor approved', function () {

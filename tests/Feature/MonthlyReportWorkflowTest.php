@@ -27,11 +27,18 @@ use App\Models\Program;
 use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\User;
+use App\Notifications\Alerts\NotificationSettings;
 use Carbon\CarbonImmutable;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Validation\ValidationException;
+
+/*
+| These tests count days on a Monday-to-Friday week with a 5 working day
+| report deadline; the site default is now Sunday to Thursday and 3 days.
+*/
+beforeEach(fn () => app(NotificationSettings::class)->save(['working_days' => [1, 2, 3, 4, 5], 'monthly_report_due_working_days' => 5]));
 
 /*
 | The monthly report workflow (contracts §13 Entry and Workflow, §13.1 items
@@ -125,15 +132,14 @@ function mrwSave(MonthlyReport $report, array $lines, ?User $as = null, MonthlyR
 function mrwSubmit(MonthlyReport $report, MonthlyReportStatus $expected = MonthlyReportStatus::Draft): MonthlyReport
 {
     test()->actingAs(test()->owner);
+    fillBeneficiaries($report);
 
     return app(SubmitMonthlyReport::class)->handle($report->fresh(), $expected);
 }
 
 function mrwValidate(MonthlyReport $report): MonthlyReport
 {
-    test()->actingAs(test()->officer);
-
-    return app(ValidateMonthlyReport::class)->handle($report->fresh(), MonthlyReportStatus::Submitted);
+    return approveThroughBothSteps($report, test()->officer);
 }
 
 /**
@@ -351,7 +357,7 @@ test('validation approves the mirrors, so achievement changes', function () {
     $validated = mrwValidate($report);
 
     expect($validated->status)->toBe(MonthlyReportStatus::Validated)
-        ->and($validated->validated_by)->toBe($this->officer->id)
+        ->and($validated->officer_approved_by)->toBe($this->officer->id)
         ->and(Report::query()->sole()->status)->toBe(ReportStatus::Approved)
         ->and($achieved())->toBe(12.0);
 });
@@ -561,7 +567,7 @@ test('a report writer outside the project is refused every move', function (Clos
 })->with([
     'open' => [fn (MonthlyReport $report) => app(OpenMonthlyReport::class)->handle($report->template, CarbonImmutable::parse('2026-10-01'))],
     'save' => [fn (MonthlyReport $report) => app(SaveMonthlyReportLines::class)->handle($report, MonthlyReportStatus::Draft, [])],
-    'submit' => [fn (MonthlyReport $report) => app(SubmitMonthlyReport::class)->handle($report, MonthlyReportStatus::Draft)],
+    'submit' => [fn (MonthlyReport $report) => fillBeneficiaries($report) && app(SubmitMonthlyReport::class)->handle($report, MonthlyReportStatus::Draft)],
     'refresh' => [fn (MonthlyReport $report) => app(RefreshMonthlyReportLines::class)->handle($report, MonthlyReportStatus::Draft)],
     'delete' => [fn (MonthlyReport $report) => app(DeleteMonthlyReport::class)->handle($report, MonthlyReportStatus::Draft)],
     'mark seen' => [fn (MonthlyReport $report) => app(MarkMonthlyReportSeen::class)->handle($report)],

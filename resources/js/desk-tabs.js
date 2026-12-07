@@ -950,6 +950,10 @@ document.addEventListener('alpine:init', () => {
                 case 'desk-changed':
                     window.dispatchEvent(new CustomEvent('dk-desk-changed'));
                     break;
+                case 'press':
+                    // A click on the frame, as the Desk sees it: every x-on:click.outside menu up here closes.
+                    (entry?.[1] ?? document.body).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                    break;
                 default:
                     break;
             }

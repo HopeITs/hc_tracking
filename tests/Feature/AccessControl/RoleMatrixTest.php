@@ -21,7 +21,7 @@ function everyViewPermission(): array
         ->filter(fn (array $actions): bool => in_array('view', $actions, true))
         ->keys()
         ->map(fn (string $module): string => "{$module}.view")
-        ->reject(fn (string $permission): bool => in_array($permission, ['activity-log.view', ...FINANCE_VIEWS, ...FUNDRAISING_VIEWS], true))
+        ->reject(fn (string $permission): bool => in_array($permission, ['activity-log.view', 'report-templates.view', ...FINANCE_VIEWS, ...FUNDRAISING_VIEWS], true))
         ->values()
         ->all();
 }
@@ -63,12 +63,15 @@ test('holders of each lifecycle permission are exactly the contract roles', func
     'proposals.approve' => ['proposals.approve', ['Public Relations Manager']],
     'reports.reopen' => ['reports.reopen', ['MEAL', 'Public Relations Manager']],
     'reports.aggregate' => ['reports.aggregate', ['Public Relations Manager', 'General Manager', 'MEAL']],
+    'reports.combined' => ['reports.combined', ['Public Relations Manager', 'Public Relations', 'General Manager', 'MEAL', 'Managers']],
     'meal-coverage.manage' => ['meal-coverage.manage', ['MEAL']],
     'supervisions.manage' => ['supervisions.manage', ['General Manager']],
     'sectors.view' => ['sectors.view', BUSINESS_ROLES],
     'sectors.manage' => ['sectors.manage', ['MEAL', 'General Manager']],
     'risk-library.manage' => ['risk-library.manage', ['MEAL', 'General Manager']],
     'report-templates.manage' => ['report-templates.manage', ['MEAL']],
+    'report-templates.view' => ['report-templates.view', ['MEAL', 'General Manager', 'Public Relations Manager', 'Public Relations', 'Managers']],
+    'report-templates.library' => ['report-templates.library', ['MEAL', 'General Manager', 'Public Relations Manager', 'Public Relations']],
     'evidence-types.manage' => ['evidence-types.manage', ['MEAL']],
     'narrative-questions.manage' => ['narrative-questions.manage', ['MEAL']],
     'targets.create' => ['targets.create', ['MEAL']],
@@ -105,15 +108,16 @@ test('each role holds every view permission plus exactly its approved write perm
 })->with([
     'Team Member' => ['Team Member', []],
     'Media Team' => ['Media Team', ['tasks.create', 'tasks.update', 'reports.create', 'reports.update', 'proposals.edit-details']],
-    'Public Relations' => ['Public Relations', [...FUNDRAISING_VIEWS, 'tasks.create', 'tasks.update', 'reports.create', 'reports.update', 'proposals.create', 'proposals.update', 'proposals.manage-partners', 'ai.draft']],
+    'Public Relations' => ['Public Relations', [...FUNDRAISING_VIEWS, 'report-templates.view', 'report-templates.library', 'tasks.create', 'tasks.update', 'reports.create', 'reports.update', 'proposals.create', 'proposals.update', 'proposals.manage-partners', 'reports.combined', 'ai.draft']],
     'Public Relations Manager' => ['Public Relations Manager', [
         ...FUNDRAISING_VIEWS,
+        'report-templates.view', 'report-templates.library',
         'tasks.create', 'tasks.update', 'reports.create', 'reports.update',
         'donors.create', 'donors.update', 'proposals.create', 'proposals.update',
         'projects.create', 'programs.create',
         'funding-agreements.view', 'funding-agreements.create', 'funding-agreements.update',
         'proposals.manage-reviewers', 'proposals.correct-status', 'proposals.approve', 'proposals.manage-partners',
-        'reports.reopen', 'reports.aggregate',
+        'reports.reopen', 'reports.aggregate', 'reports.combined',
         'ai.draft', 'stage-task-templates.manage',
     ]],
     'MEAL' => ['MEAL', [
@@ -122,8 +126,9 @@ test('each role holds every view permission plus exactly its approved write perm
         'results.create', 'results.update', 'results.delete',
         'targets.create', 'targets.update', 'targets.delete',
         'indicator-library.create', 'indicator-library.update', 'indicator-library.delete',
-        'reports.reopen', 'reports.aggregate',
+        'reports.reopen', 'reports.aggregate', 'reports.combined',
         'meal-coverage.manage', 'sectors.manage', 'risk-library.manage',
+        'report-templates.view', 'report-templates.library',
         'report-templates.manage', 'evidence-types.manage', 'narrative-questions.manage',
         'proposals.edit-details',
         'ai.draft',
@@ -139,6 +144,7 @@ test('each role holds every view permission plus exactly its approved write perm
     ]],
     'Managers' => ['Managers', [
         'tasks.create', 'tasks.update', 'tasks.delete', 'reports.create', 'reports.update',
+        'report-templates.view',
         'strategies.create', 'strategies.update', 'strategies.delete',
         'programs.update',
         'annual-plans.create', 'annual-plans.update', 'annual-plans.delete',
@@ -146,6 +152,7 @@ test('each role holds every view permission plus exactly its approved write perm
         'risks.create', 'risks.update', 'risks.delete',
         'indicators.record',
         'proposals.edit-details',
+        'reports.combined',
         'ai.draft',
     ]],
 ]);
@@ -184,8 +191,8 @@ test('Super Admin holds every permission in the catalog', function () {
     expect(Role::findByName('Super Admin', 'web')->permissions()->count())->toBe(Permission::query()->count());
 });
 
-test('reports gain approve, mark-seen, reopen and aggregate permissions', function () {
-    expect(config('access-control.groups.reports'))->toBe(['view', 'create', 'update', 'delete', 'approve', 'mark-seen', 'reopen', 'aggregate']);
+test('reports gain approve, mark-seen, reopen, aggregate and combined permissions', function () {
+    expect(config('access-control.groups.reports'))->toBe(['view', 'create', 'update', 'delete', 'approve', 'mark-seen', 'reopen', 'aggregate', 'combined']);
 });
 
 test('Team Member is the default role and is department-scoped for tasks', function () {

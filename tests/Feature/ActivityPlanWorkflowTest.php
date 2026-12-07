@@ -11,6 +11,7 @@ use App\Actions\AnnualPlans\SubmitActivityPlan;
 use App\Enums\ActivityPlanStatus;
 use App\Enums\ResultType;
 use App\Models\ActivityPlan;
+use App\Models\MealCoverageAssignment;
 use App\Models\Program;
 use App\Models\Proposal;
 use App\Models\Result;
@@ -728,4 +729,37 @@ test('a send-back reason written over several lines keeps its shape wherever it 
         ->assertSee($reason);
 
     expect(file_get_contents(resource_path('css/annual-plan.css')))->toContain('.ap-lines { white-space: pre-line; }');
+});
+
+test('the review lists the MEAL officer of each governorate, and the MEAL Manager assigns a missing one there', function () {
+    $plan = sentPlan();
+    holdMealManagerSlot($this->meal->employee_id);
+    $officer = insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Officer');
+
+    $page = Livewire::actingAs($this->meal)->test('pages::annual-plans.plan', ['activityPlan' => $plan])
+        ->assertSeeHtml('data-plan-officer-missing="'.$this->aleppo.'"')
+        ->assertSeeHtml('data-plan-officer-missing="'.$this->homs.'"')
+        ->call('pickPlanOfficer', $this->aleppo)
+        ->assertSeeHtml('data-plan-officer-form')
+        ->call('savePlanOfficer')
+        ->assertHasErrors('officerEmployeeId')
+        ->set('officerEmployeeId', (string) $officer)
+        ->call('savePlanOfficer')
+        ->assertHasNoErrors()
+        ->assertDontSeeHtml('data-plan-officer-missing="'.$this->aleppo.'"')
+        ->assertSeeHtml('data-plan-officer-missing="'.$this->homs.'"')
+        ->assertSee('Huda Officer');
+
+    expect(MealCoverageAssignment::query()->where('scope_type', 'city')->where('city_id', $this->aleppo)->value('employee_id'))->toBe($officer);
+});
+
+test('a MEAL user who is not the MEAL Manager sees the officers but cannot assign them', function () {
+    $plan = sentPlan();
+    holdMealManagerSlot();
+
+    Livewire::actingAs($this->meal)->test('pages::annual-plans.plan', ['activityPlan' => $plan])
+        ->assertSeeHtml('data-plan-officer-missing="'.$this->aleppo.'"')
+        ->assertDontSeeHtml('data-test="pick-plan-officer-'.$this->aleppo.'"')
+        ->call('pickPlanOfficer', $this->aleppo)
+        ->assertForbidden();
 });

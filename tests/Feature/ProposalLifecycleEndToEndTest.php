@@ -47,7 +47,7 @@ beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
 });
 
-test('a proposal goes from a draft place to an approved, active grant with an agreement and expected transfers', function () {
+test('a proposal goes from a draft place to an approved, active grant with an agreement and its installments', function () {
     $prManager = userWithRole('Public Relations Manager');
     $meal = userWithRole('MEAL');
     $generalManager = userWithRole('General Manager');
@@ -121,7 +121,7 @@ test('a proposal goes from a draft place to an approved, active grant with an ag
     expect($project->fresh()->status)->toBe(ProjectStatus::Active)
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Active);
 
-    // 5. The agreement and its installments: three expected transfers, one agreement only.
+    // 5. The agreement and its installments: three installments, no transfers yet, one agreement only.
     $this->actingAs($finance);
     $agreement = app(SaveFundingAgreement::class)->handle(null, [
         'agreementProposalId' => (string) $proposal->id,
@@ -139,11 +139,9 @@ test('a proposal goes from a draft place to an approved, active grant with an ag
         'scheduled_date' => ['2026-11-15', '2027-02-15', '2027-05-15'][$sequence - 1],
     ])->all());
 
-    $transfers = TransfersTracking::query()->where('donor_proposal_id', $agreement->id)->orderBy('scheduled_date')->get();
-
-    expect($transfers)->toHaveCount(3)
-        ->and($transfers->pluck('source')->unique()->all())->toBe(['auto'])
-        ->and($transfers->pluck('payment_amount')->all())->toBe(['10000.00', '10000.00', '10000.00']);
+    // The schedule is the installments; no transfer exists until Finance records one.
+    expect($agreement->installments()->orderBy('sequence')->pluck('amount')->all())->toBe(['10000.00', '10000.00', '10000.00'])
+        ->and(TransfersTracking::query()->where('donor_proposal_id', $agreement->id)->count())->toBe(0);
 
     try {
         app(SaveFundingAgreement::class)->handle(null, [

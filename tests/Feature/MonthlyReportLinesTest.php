@@ -20,12 +20,19 @@ use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
+use App\Notifications\Alerts\NotificationSettings;
 use App\Support\MonthlyReportLineBuilder;
 use App\Support\MonthlyReportPeriods;
 use App\Support\MonthlyReportPreparers;
 use App\Support\ReportTemplatePrefiller;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
+
+/*
+| These tests count days on a Monday-to-Friday week with a 5 working day
+| report deadline; the site default is now Sunday to Thursday and 3 days.
+*/
+beforeEach(fn () => app(NotificationSettings::class)->save(['working_days' => [1, 2, 3, 4, 5], 'monthly_report_due_working_days' => 5]));
 
 /*
 | The lines of a monthly report (contracts §13 "Lines of month M", §13.1

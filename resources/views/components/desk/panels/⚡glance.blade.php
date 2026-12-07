@@ -18,6 +18,7 @@ use App\Models\TransfersTracking;
 use App\Support\Desk\Money;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 
@@ -65,7 +66,7 @@ new class extends Component {
             $validated = fn (CarbonImmutable $month): int => MonthlyReport::query()->whereDate('period', $month)->where('status', MonthlyReportStatus::Validated)->count();
             $total = MonthlyReport::query()->whereDate('period', $lastMonth)->count();
             $figures[] = [
-                ...$this->figure('reports', $validated($lastMonth).'/'.$total, $validated($lastMonth) - $validated($lastMonth->subMonth()), upIsGood: true, href: 'reports.monthly-matrix'),
+                ...$this->figure('reports', $validated($lastMonth).'/'.$total, $validated($lastMonth) - $validated($lastMonth->subMonth()), upIsGood: true, href: Gate::allows('reports.combined') ? 'reports.monthly-matrix' : 'monthly-reports.index'),
                 'label' => __('desk.glance.reports', ['month' => $lastMonth->translatedFormat('F')]),
             ];
         }

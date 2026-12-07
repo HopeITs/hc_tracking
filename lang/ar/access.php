@@ -55,6 +55,8 @@ return [
         'mark-seen' => 'تعليم كمطّلع عليه',
         'reopen' => 'إعادة فتح',
         'aggregate' => 'تجميع',
+        'combined' => 'التقارير المجمعة',
+        'library' => 'المكتبة',
         'manage-reviewers' => 'إدارة المراجعين',
         'correct-status' => 'تصحيح الحالة',
         'manage-partners' => 'إدارة الشريك الرئيسي والشركاء',

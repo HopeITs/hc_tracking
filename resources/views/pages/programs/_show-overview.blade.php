@@ -241,7 +241,7 @@
                     <label for="program-donor-attribution" class="dk-prog-setting-l">{{ __('programs.donor_attribution') }}</label>
                     <p class="dk-small dk-muted">{{ __('programs.donor_attribution_help') }}</p>
                 </div>
-                @can('report-templates.manage')
+                @if (\App\Policies\ReportTemplatePolicy::buildsTemplates(auth()->user()))
                     <div class="w-full max-w-72">
                         <flux:select id="program-donor-attribution" size="sm" wire:change="setDonorAttribution($event.target.value)" wire:loading.attr="disabled" wire:target="setDonorAttribution">
                             @foreach (\App\Enums\DonorAttribution::cases() as $attribution)
@@ -249,7 +249,7 @@
                             @endforeach
                         </flux:select>
                     </div>
-                @endcan
+                @endif
             </div>
         </div>
     </section>

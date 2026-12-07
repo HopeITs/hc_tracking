@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\DonorProposal;
 use App\Models\LibraryIndicator;
 use App\Models\Proposal;
 use App\Models\User;
@@ -67,6 +68,21 @@ test('the tour on funding pages includes finance table filter and totals steps',
         ->assertOk()
         ->assertSee('Filter the table')
         ->assertSee('Narrow the table: pick a year, a status, a currency or a flag');
+});
+
+test('the agreement tour points to scheduled installments and recorded transfers', function () {
+    $agreement = DonorProposal::factory()->create();
+    $user = User::factory()->role('Financial')->create(['locale' => 'en']);
+
+    $this->actingAs($user)
+        ->get(route('funding-agreements.show', $agreement))
+        ->assertOk()
+        ->assertSee('See the due date, scheduled amount and amount paid for each installment.')
+        ->assertSee('See each transfer and the installment it pays.')
+        ->assertSee('[data-installments]', false)
+        ->assertSee('[data-transfers]', false)
+        ->assertSee('id="installments-heading"', false)
+        ->assertSee('id="transfers-heading"', false);
 });
 
 /**

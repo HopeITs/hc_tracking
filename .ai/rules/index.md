@@ -49,6 +49,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | {app/Models/User.php,app/Console/Commands/**,app/Http/Middleware/**,app/Actions/Fortify/**} | .ai/rules/middleware-actions-fortify.md |
 | {config/database.php,.env.example,database/migrations/**} | .ai/rules/migrations.md |
 | {app/Models/Hr*.php,app/Support/EmployeeProfile.php,app/Models/Concerns/RemembersHrLookup.php} | .ai/rules/models-concerns.md |
+| {app/Support/AgreementMoney.php,app/Models/DonorProposal.php,app/Livewire/Concerns/**} | .ai/rules/models-livewire-concerns.md |
 | app/Models/**, app/Models/Account.php, app/Models/Hr*.php, app/Models/Program.php, app/Models/User.php, app/Models/Task.php, app/Models/Risk.php | .ai/rules/models.md |
 | resources/views/pages/monthly-reports/** | .ai/rules/monthly-reports.md |
 | resources/views/pages/admin/*narrative-questions* | .ai/rules/narrative-questions.md |

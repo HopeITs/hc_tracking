@@ -423,7 +423,7 @@ new #[Layout('layouts::desk'), Title('titles.monthly_reports')] class extends Co
             ->withCount('lines')
             ->withExists(['reopenRequests as reopen_pending' => fn (Builder $query) => $query->where('status', ReopenRequestStatus::Pending)])
             ->orderBy('period')
-            ->get(['id', 'slug', 'report_template_id', 'period', 'status', 'returned_at', 'revised_due_on'])
+            ->get(['id', 'slug', 'report_template_id', 'period', 'status', 'returned_at', 'revised_due_on', 'officer_approved_at'])
             ->groupBy('report_template_id');
 
         if ($reports->isEmpty()) {
@@ -650,7 +650,7 @@ new #[Layout('layouts::desk'), Title('titles.monthly_reports')] class extends Co
             ->with(['template:id,city_id,program_id,center_id,city_wide', 'submitter:id,hr_user_id'])
             ->orderBy('period')
             ->orderBy('id')
-            ->get(['id', 'slug', 'report_template_id', 'period', 'status', 'submitted_at', 'submitted_by', 'seen_by_meal_at']);
+            ->get(['id', 'slug', 'report_template_id', 'period', 'status', 'submitted_at', 'submitted_by', 'seen_by_meal_at', 'officer_approved_at']);
     }
 
     /**

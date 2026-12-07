@@ -8,17 +8,17 @@ use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Support\Locations\MonthlyReportsAtRows;
 use App\Models\ReportTemplate;
+use App\Policies\ReportTemplatePolicy;
 use App\Support\MealCoverage;
 use App\Support\Reporting\PlaceBridge;
 use App\Support\ReportTemplatePrefiller;
 use Flux\Flux;
 use Illuminate\Support\Collection;
-use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 /**
- * Report templates status, for MEAL and managers (report-templates.manage):
+ * Report templates status, for the MEAL Manager (ReportTemplatePolicy::buildsTemplates):
  * every running project with where its monthly-report template stands —
  * missing (needs creating), pending (waiting for MEAL to confirm) or
  * approved — its responsible MEAL officer and a link to the project, where
@@ -34,12 +34,12 @@ new class extends Component {
     public const array States = ['missing', 'pending', 'approved'];
 
     /**
-     * @return Collection<int, array{project: Project, state: string, lines: int}>
+     * @return Collection<int, array{project: ProposalLocation, state: string, lines: int, templateId: int|null}>
      */
     #[Computed]
     public function rows(): Collection
     {
-        if (! auth()->user()->can('report-templates.manage')) {
+        if (! ReportTemplatePolicy::buildsTemplates(auth()->user())) {
             return new Collection;
         }
 
@@ -72,6 +72,7 @@ new class extends Component {
                         default => 'approved',
                     },
                     'lines' => (int) ($template?->lines_count ?? 0),
+                    'templateId' => $template?->id,
                 ];
             })
             ->sortBy(fn (array $row): int => array_search($row['state'], self::States, true))
@@ -99,7 +100,7 @@ new class extends Component {
      * "Create" on a place with no template: pre-fill it now from the
      * place's donor-approved proposal targets and its HC.* annual-plan
      * targets (ReportTemplatePrefiller, the same writer the donor approval
-     * runs), then open the place's Report template tab. A place with no
+     * runs), then open the template page. A place with no
      * target to plan gets no template, and the toast says so.
      *
      * The row is of one proposal (D-93), so the pre-fill runs for that
@@ -107,7 +108,7 @@ new class extends Component {
      */
     public function createTemplate(int $locationId, ReportTemplatePrefiller $prefiller, PlaceBridge $places): void
     {
-        Gate::authorize('report-templates.manage');
+        abort_unless(ReportTemplatePolicy::buildsTemplates(auth()->user()), 403);
 
         $row = $this->rows->first(fn (array $row): bool => $row['project']->id === $locationId);
 
@@ -118,14 +119,16 @@ new class extends Component {
         $project = $row['project'];
         $prefiller->prefillForProposal(Proposal::query()->findOrFail($project->proposal_id));
 
-        if ($places->templateIdsOfRow($project) === []) {
+        $templateIds = $places->templateIdsOfRow($project);
+
+        if ($templateIds === []) {
             Flux::toast(variant: 'warning', text: __('desk.template_nothing_to_plan', ['project' => $project->headline()]));
 
             return;
         }
 
         unset($this->rows);
-        $this->redirectRoute('projects.show', ['project' => $project, 'tab' => 'template'], navigate: true);
+        $this->redirectRoute('report-templates.show', ['reportTemplate' => $templateIds[0]], navigate: true);
     }
 
     /**
@@ -161,7 +164,7 @@ new class extends Component {
                     @if ($row['state'] === 'missing')
                         <button type="button" class="dk-btn dk-sm dk-primary dk-tp-a" wire:click="createTemplate({{ $row['project']->id }})" wire:loading.attr="disabled" wire:target="createTemplate({{ $row['project']->id }})" data-template-create="{{ $row['project']->id }}">{{ __('desk.template_action.missing') }}</button>
                     @else
-                        <a href="{{ route('projects.show', ['project' => $row['project'], 'tab' => 'template']) }}" wire:navigate @class(['dk-btn dk-sm dk-tp-a', 'dk-primary' => $row['state'] !== 'approved'])>{{ __('desk.template_action.'.$row['state']) }}</a>
+                        <a href="{{ route('report-templates.show', $row['templateId']) }}" wire:navigate @class(['dk-btn dk-sm dk-tp-a', 'dk-primary' => $row['state'] !== 'approved'])>{{ __('desk.template_action.'.$row['state']) }}</a>
                     @endif
                 </li>
             @endforeach

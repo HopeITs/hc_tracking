@@ -70,13 +70,18 @@ final class IndicatorCode
     private static function programCode(int $programId): string
     {
         $code = Program::codeOf($programId);
+        $name = Program::nameOf($programId);
 
-        if ($code === '') {
+        if ($name === '') {
             throw ValidationException::withMessages(['program_id' => __('indicator_library.program_required')]);
         }
 
+        if ($code === '') {
+            throw ValidationException::withMessages(['program_id' => __('indicator_library.program_has_no_code', ['name' => $name])]);
+        }
+
         if (Program::query()->where('code', $code)->count() > 1) {
-            throw ValidationException::withMessages(['program_id' => __('indicator_library.program_code_duplicated')]);
+            throw ValidationException::withMessages(['program_id' => __('indicator_library.program_code_duplicated', ['name' => $name])]);
         }
 
         return $code;

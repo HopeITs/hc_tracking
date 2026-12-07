@@ -5,6 +5,7 @@
 
     @var \Illuminate\Support\Collection $placeOfficers
     @var bool $canManage
+    @var string|null $mealManagerName  null while the MEAL Manager slot is vacant
 --}}
 
 <x-ui.panel :title="__('cities.meal_place_officers')" :subtitle="__('cities.meal_place_hint')">
@@ -20,6 +21,24 @@
             />
         </div>
     </x-slot:toolbar>
+
+    {{-- Who may assign, said where the buttons would be (user, 2026-12-04). --}}
+    @if ($mealManagerName === null)
+        <p class="mx-4 mt-3 flex items-start gap-2 rounded-lg bg-status-warn-soft px-3 py-2 text-sm text-status-warn" role="status" data-meal-manager-vacant>
+            <flux:icon.exclamation-triangle variant="mini" class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>
+                {{ __('cities.meal_manager_vacant') }}
+                @can('notification-settings.manage')
+                    <a href="{{ route('admin.notification-settings.edit') }}" wire:navigate class="font-semibold underline underline-offset-4">{{ __('cities.meal_manager_set_seat') }}</a>
+                @endcan
+            </span>
+        </p>
+    @elseif (! $canManage)
+        <p class="mx-4 mt-3 flex items-start gap-2 text-sm text-secondary-medium dark:text-ink-muted" data-meal-manager-only>
+            <flux:icon.lock-closed variant="micro" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+            <span>{{ __('cities.meal_manager_only', ['name' => $mealManagerName]) }}</span>
+        </p>
+    @endif
 
     @if ($placeOfficers->isEmpty())
         <p class="px-4 py-6 text-sm text-secondary-medium dark:text-ink-muted">{{ __('cities.meal_no_places') }}</p>

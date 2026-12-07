@@ -13,6 +13,7 @@ use App\Models\MealCoverageAssignment;
 use App\Models\Program;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
+use App\Support\MealCoverage;
 use App\Support\Reporting\ReportPlace;
 use Flux\Flux;
 use Illuminate\Support\Collection;
@@ -32,6 +33,7 @@ use Livewire\Attributes\Computed;
  * @property-read Collection<int, HrCity> $allCities  #[Computed] allCities()
  * @property-read array<int, array<string, mixed>> $mapCities  #[Computed] mapCities()
  * @property-read bool $canManageMealCoverage  #[Computed] canManageMealCoverage()
+ * @property-read string|null $mealManagerName  #[Computed] mealManagerName()
  * @property-read Collection<int, MealCoverageAssignment> $mealCoverages  #[Computed] mealCoverages()
  * @property-read Collection<int, HrEmployee> $mealOfficers  #[Computed] mealOfficers()
  * @property-read array<int, array{name: string, inactive: bool}> $cityOfficers  #[Computed] cityOfficers()
@@ -68,6 +70,18 @@ trait ManagesMealCoverage
     public function canManageMealCoverage(): bool
     {
         return Gate::allows('manage', MealCoverageAssignment::class);
+    }
+
+    /**
+     * The MEAL Manager slot holder's name, or null while the slot is vacant
+     * (any MEAL role holder then assigns officers).
+     */
+    #[Computed]
+    public function mealManagerName(): ?string
+    {
+        $employeeId = MealCoverage::mealManagerEmployeeId();
+
+        return $employeeId === null ? null : (HrEmployee::query()->find($employeeId, HrEmployee::NameColumns)->name ?? '#'.$employeeId);
     }
 
     /**

@@ -49,7 +49,7 @@ final class RecipientResolver
 
         $candidates = [
             ...$direct,
-            ...$this->programManagerUserIds($activity->program_id),
+            ...($map->includesProgramManager($activity) ? $this->programManagerUserIds($activity->program_id) : []),
             ...$this->usersWithRoles($map->watcherRoles($activity)),
             ...($map->isKeyEvent($activity) ? $this->usersWithRoles(config('notifications.top_roles')) : []),
             ...($eventKey !== null && $event !== null && $event['importance'] === EventImportance::Immediate

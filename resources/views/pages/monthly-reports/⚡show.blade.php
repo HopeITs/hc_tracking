@@ -2,6 +2,8 @@
 
 use App\Enums\MonthlyReportStatus;
 use App\Livewire\Concerns\MonthlyReports\EditsMonthlyReportActivities;
+use App\Livewire\Concerns\MonthlyReports\EditsMonthlyReportBeneficiaries;
+use App\Livewire\Concerns\MonthlyReports\EditsMonthlyReportFields;
 use App\Livewire\Concerns\MonthlyReports\EditsMonthlyReportLines;
 use App\Livewire\Concerns\MonthlyReports\EditsMonthlyReportRisks;
 use App\Livewire\Concerns\MonthlyReports\ManagesMonthlyReportFiles;
@@ -18,6 +20,8 @@ use Livewire\Component;
 new #[Layout('layouts::desk'), Title('titles.monthly_report')] class extends Component
 {
     use EditsMonthlyReportActivities;
+    use EditsMonthlyReportBeneficiaries;
+    use EditsMonthlyReportFields;
     use EditsMonthlyReportLines;
     use EditsMonthlyReportRisks;
     use ManagesMonthlyReportFiles;
@@ -34,6 +38,8 @@ new #[Layout('layouts::desk'), Title('titles.monthly_report')] class extends Com
         $this->seedFigures();
         $this->seedNarrative();
         $this->seedRisks();
+        $this->seedBeneficiaries();
+        $this->seedFieldValues();
     }
 
     /**
@@ -76,7 +82,7 @@ new #[Layout('layouts::desk'), Title('titles.monthly_report')] class extends Com
     $report = $this->report;
     $abilities = $this->abilities;
     $isEditable = collect($this->rows)->contains(fn (array $row): bool => $row['editable']);
-    $monthIsEmpty = $this->rows === [] && $this->activities === [] && $this->questions->isEmpty() && $this->answeredQuestions->isEmpty();
+    $monthIsEmpty = $this->rows === [] && $this->activities === [] && $this->narrativeBlocks === [] && $this->fieldBlocks === [];
 @endphp
 
 <section class="@container/detail mrp-page flex w-full flex-1 flex-col gap-6 text-secondary-dark dark:text-ink">
@@ -85,6 +91,7 @@ new #[Layout('layouts::desk'), Title('titles.monthly_report')] class extends Com
     @include('pages.monthly-reports._show-journey')
 
     @include('pages.monthly-reports._show-workflow')
+    @include('pages.monthly-reports._show-notes')
 
     <div class="mrp-cols">
         <div class="mrp-main">
@@ -103,6 +110,8 @@ new #[Layout('layouts::desk'), Title('titles.monthly_report')] class extends Com
                         @endif
                     </div>
                 </section>
+
+                @include('pages.monthly-reports._show-beneficiaries')
             @else
                 <section aria-labelledby="monthly-report-lines-heading" class="flex flex-col gap-3" data-monthly-report-grid>
                     <div class="mrp-section-head">
@@ -127,10 +136,16 @@ new #[Layout('layouts::desk'), Title('titles.monthly_report')] class extends Com
                     @endif
                 </section>
 
+                @include('pages.monthly-reports._show-beneficiaries')
+
                 @include('pages.monthly-reports._show-activities')
 
                 @include('pages.monthly-reports._show-answers')
+
+                @include('pages.monthly-reports._show-fields')
             @endif
+
+            @include('pages.monthly-reports._show-supporting-files')
 
             @include('pages.monthly-reports._show-risks')
         </div>
