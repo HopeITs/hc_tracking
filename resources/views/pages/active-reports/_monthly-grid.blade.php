@@ -133,7 +133,7 @@
 
         <div class="rt-foot">
             <div class="rt-legend" aria-hidden="true">
-                <span><i class="rt-cell" data-state="late">5d</i> {{ __('active_reports.legend_late') }}</span>
+                <span><i class="rt-cell" data-state="late">{{ __('active_reports.legend_late_sample') }}</i> {{ __('active_reports.legend_late') }}</span>
                 <span><i class="rt-cell" data-state="returned">{{ __('active_reports.cell_returned') }}</i> {{ __('active_reports.legend_returned') }}</span>
                 <span><i class="rt-cell" data-state="wait">{{ __('active_reports.cell_wait_short') }}</i> {{ __('active_reports.legend_wait') }}</span>
                 <span><i class="rt-cell" data-state="draft">{{ __('active_reports.cell_draft') }}</i> {{ __('active_reports.legend_draft') }}</span>

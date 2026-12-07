@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Livewire\Concerns\ReportTemplates;
 
+use App\Actions\Desk\SendNudge;
 use App\Actions\ReportTemplates\ConfirmReportTemplate;
 use App\Actions\ReportTemplates\RetireReportTemplateLine;
 use App\Actions\ReportTemplates\SaveReportTemplateLine;
@@ -13,7 +14,9 @@ use App\Enums\NarrativeQuestionFrequency;
 use App\Enums\ReportTemplateLineStatus;
 use App\Enums\ReportTemplateStatus;
 use App\Models\ActivitySchedule;
+use App\Models\HrEmployee;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\User;
 use App\Support\Reporting\TemplateDirectory;
@@ -50,7 +53,7 @@ use Livewire\Attributes\Locked;
  * @property int $reportTemplateId
  * @property-read ReportTemplate $reportTemplate  #[Computed] reportTemplate()
  * @property-read bool $canManageReportTemplate  #[Computed] canManageReportTemplate()
- * @property-read list<array{reason: string, proposal: Proposal}> $templateConfirmBlockers  #[Computed] templateConfirmBlockers()
+ * @property-read list<array{reason: string, proposal: Proposal, row: ProposalLocation, awaitingEmployeeId: int|null}> $templateConfirmBlockers  #[Computed] templateConfirmBlockers()
  * @property-read TemplateTabItems|array{} $reportTemplateItems  #[Computed] reportTemplateItems() (ReportTemplateReader::tabItems())
  * @property-read list<User> $templateNotifiables  #[Computed] templateNotifiables()
  */
@@ -102,12 +105,36 @@ trait ManagesTemplateLines
      * Confirm lines bar (user, 2026-12-04: the refusal only came as a toast
      * after the click).
      *
-     * @return list<array{reason: string, proposal: Proposal}>
+     * @return list<array{reason: string, proposal: Proposal, row: ProposalLocation, awaitingEmployeeId: int|null}>
      */
     #[Computed]
     public function templateConfirmBlockers(): array
     {
         return app(ConfirmReportTemplate::class)->blockingPlaces($this->reportTemplate);
+    }
+
+    /**
+     * Remind the responsible a blocked place waits on to accept it (the
+     * Desk poke: in-app, once a day per sender and person). Offered only
+     * next to a place that waits on its responsible.
+     */
+    public function remindPlaceResponsible(int $rowId): void
+    {
+        $this->authorizeTemplate('manage');
+
+        $blocker = collect($this->templateConfirmBlockers)->first(fn (array $blocker): bool => $blocker['row']->id === $rowId && $blocker['awaitingEmployeeId'] !== null);
+
+        if ($blocker === null) {
+            return;
+        }
+
+        $sent = app(SendNudge::class)->handle(Auth::user(), $blocker['row'], $blocker['awaitingEmployeeId'], __('report_templates.confirm_blocked.remind_note'));
+        $name = HrEmployee::query()->find($blocker['awaitingEmployeeId'], HrEmployee::NameColumns)->name ?? '';
+
+        Flux::toast(
+            variant: $sent ? 'success' : 'warning',
+            text: $sent ? __('report_templates.confirm_blocked.reminded', ['name' => $name]) : __('report_templates.confirm_blocked.not_reminded', ['name' => $name]),
+        );
     }
 
     /**

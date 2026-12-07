@@ -362,6 +362,9 @@ test('meal coverage adds a flat number of queries however many cities and projec
         $cover();
     }
 
+    // The new programs drop the remembered program names (Program::namesById), one reload that is not per city.
+    $render();
+
     expect($render())->toBe($few);
 });
 

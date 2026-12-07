@@ -297,7 +297,7 @@
                 </div>
                 <p class="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-secondary-medium dark:text-ink-muted">
                     <span class="inline-flex items-center gap-1.5"><span class="block size-3 rounded-full bg-primary" aria-hidden="true"></span>{{ __('report_templates.calendar.legend_runs') }}</span>
-                    <span class="inline-flex items-center gap-1.5"><span class="tabular-nums" dir="ltr">W1–2</span>{{ __('report_templates.calendar.legend_weeks') }}</span>
+                    <span class="inline-flex items-center gap-1.5"><span class="tabular-nums" dir="ltr">{{ __('report_templates.calendar.legend_weeks_sample') }}</span>{{ __('report_templates.calendar.legend_weeks') }}</span>
                     <span class="inline-flex items-center gap-1.5"><span class="block size-3 rounded-sm bg-secondary-soft dark:bg-surface-2" aria-hidden="true"></span>{{ __('report_templates.calendar.legend_now') }}</span>
                 </p>
             @endif
@@ -312,6 +312,9 @@
             <p class="flex flex-wrap items-start gap-x-2 gap-y-1">
                 <flux:icon.exclamation-triangle variant="micro" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <span class="min-w-0 flex-1" dir="auto">{{ $blocker['reason'] }}</span>
+                @if ($blocker['awaitingEmployeeId'] !== null)
+                    <button type="button" class="font-semibold underline underline-offset-4" wire:click="remindPlaceResponsible({{ $blocker['row']->id }})" wire:loading.attr="disabled" wire:target="remindPlaceResponsible" data-test="remind-place-responsible-{{ $blocker['row']->id }}">{{ __('report_templates.confirm_blocked.remind') }}</button>
+                @endif
                 @can('view', $blocker['proposal'])
                     <a href="{{ route('proposals.show', $blocker['proposal']) }}" wire:navigate class="font-semibold underline underline-offset-4">{{ __('report_templates.confirm_blocked.open_proposal') }}</a>
                 @endcan

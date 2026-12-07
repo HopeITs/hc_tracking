@@ -133,7 +133,7 @@ trait PicksMonthlyReportToFill
             $place = match (true) {
                 $template->city_wide => __('reports.matrix.place_field_work', ['city' => $city]),
                 $template->center_id !== null => __('reports.matrix.place_center', ['center' => HrCenter::remembered($template->center_id)->name ?? '#'.$template->center_id, 'city' => $city]),
-                default => __('reports.matrix.place_not_set', ['city' => $city]),
+                default => __('reports.matrix.place_not_set').' · '.$city,
             };
             $proposals = $template->proposals->sortBy('name')->pluck('name')->implode(', ');
 

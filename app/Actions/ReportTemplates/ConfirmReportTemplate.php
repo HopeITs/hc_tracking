@@ -145,7 +145,10 @@ final class ConfirmReportTemplate
      * confirmation now, each with why and the proposal where it is fixed:
      * read before anyone clicks, so the page can say it up front.
      *
-     * @return list<array{reason: string, proposal: Proposal}>
+     * `awaitingEmployeeId` is the responsible who has not answered yet (the
+     * page offers to remind them); null when nobody can be reminded.
+     *
+     * @return list<array{reason: string, proposal: Proposal, row: ProposalLocation, awaitingEmployeeId: int|null}>
      */
     public function blockingPlaces(ReportTemplate $template): array
     {
@@ -154,8 +157,29 @@ final class ConfirmReportTemplate
 
         return array_values($this->places->rowsAtPlace($template, $proposalIds)
             ->reject(fn (ProposalLocation $row): bool => in_array($row->status, [ProjectStatus::Approved, ProjectStatus::Active], true))
-            ->map(fn (ProposalLocation $row): array => ['reason' => $this->notApprovedReason($row), 'proposal' => $proposals->get($row->proposal_id)])
+            ->map(fn (ProposalLocation $row): array => [
+                'reason' => $this->notApprovedReason($row),
+                'proposal' => $proposals->get($row->proposal_id),
+                'row' => $row,
+                'awaitingEmployeeId' => $this->awaitingResponsible($row),
+            ])
             ->all());
+    }
+
+    /**
+     * The responsible a draft place still waits on to accept, or null (no
+     * responsible, a refusal, or an answer already given).
+     */
+    private function awaitingResponsible(ProposalLocation $row): ?int
+    {
+        $row->loadMissing('ownerAssignment');
+
+        return $row->status === ProjectStatus::Draft
+            && $row->responsible_employee_id !== null
+            && ! $row->isOwnerRejected()
+            && ! $row->isAssignmentAcknowledged('responsible_employee_id')
+                ? (int) $row->responsible_employee_id
+                : null;
     }
 
     /**

@@ -414,7 +414,7 @@ test('reports can be narrowed to overdue drafts, a location row and a single tar
 
 test('the search finds a report by the program or proposal of its place', function () {
     $user = User::factory()->role('Media Team')->create();
-    $row = ProposalLocation::factory()->create(['program_id' => Program::factory()->create(['name' => 'Lighthouse Programme'])->id]);
+    $row = ProposalLocation::factory()->create(['program_id' => Program::factory()->create(['name_en' => 'Lighthouse Programme'])->id]);
     $inRow = Report::factory()->for(PlanIndicator::factory()->create(['proposal_location_id' => $row->id]))->create();
     $elsewhere = Report::factory()->create();
 

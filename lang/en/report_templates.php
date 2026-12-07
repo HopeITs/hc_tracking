@@ -115,6 +115,7 @@ return [
         'adjusted_field' => 'Adjusted for field work',
         'legend_runs' => 'The activity runs that month',
         'legend_weeks' => 'Weeks of the month, when set',
+        'legend_weeks_sample' => 'W1–2',
         'legend_now' => 'This month',
     ],
     'tab' => [
@@ -364,6 +365,10 @@ return [
         'legend_outside' => 'Outside the reporting period: no report that month.',
     ],
     'confirm_blocked' => [
+        'remind' => 'Remind them',
+        'remind_note' => 'Please accept being responsible for this place, so its monthly reports can start.',
+        'reminded' => 'Reminder sent to :name.',
+        'not_reminded' => ':name was not reminded: they were already reminded today, or reminders are switched off.',
         'heading' => 'Lines cannot be confirmed yet:',
         'open_proposal' => 'Open the proposal',
         'not_accepted' => ':place is not approved yet: :name has not accepted being its responsible. It is approved as soon as they accept.',

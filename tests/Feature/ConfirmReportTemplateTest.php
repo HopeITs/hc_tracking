@@ -26,6 +26,7 @@ use App\Models\ReportTemplate;
 use App\Models\ReportTemplateFiller;
 use App\Models\ReportTemplateLine;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Support\Reporting\ReportPlace;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -570,4 +571,22 @@ test('the template page says which place holds the confirmation back before anyo
     Livewire::actingAs($manager)->test('pages::report-templates.show', ['reportTemplate' => $template])
         ->assertSeeHtml('data-test="template-confirm-blockers"')
         ->assertSee($declined);
+});
+
+test('the MEAL Manager reminds a responsible who has not accepted the place yet, once a day', function () {
+    ['row' => $row, 'template' => $template] = rtFixture(ProjectStatus::Draft);
+    $row->currentAssignment('responsible_employee_id')->forceFill(['status' => AssignmentStatus::Pending])->save();
+    $template->proposals()->syncWithoutDetaching([$row->proposal_id => ['joined_at' => now()]]);
+    $responsible = userWithRole('Team Member', $row->responsible_employee_id);
+    $manager = mealManager();
+
+    $page = Livewire::actingAs($manager)->test('pages::report-templates.show', ['reportTemplate' => $template])
+        ->assertSeeHtml('data-test="remind-place-responsible-'.$row->id.'"')
+        ->call('remindPlaceResponsible', $row->id);
+
+    expect(UserNotification::query()->forUser($responsible)->count())->toBe(1);
+
+    $page->call('remindPlaceResponsible', $row->id);
+
+    expect(UserNotification::query()->forUser($responsible)->count())->toBe(1);
 });

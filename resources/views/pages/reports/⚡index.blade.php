@@ -172,7 +172,7 @@ new #[Layout('layouts::desk'), Title('titles.reports')] class extends Component 
                     ->where(Like::word('narrative_report_notes', $word))
                     ->orWhereHas('planIndicator.indicator', Like::word('name', $word))
                     ->orWhereHas('planIndicator.location.proposal', Like::word('name', $word))
-                    ->orWhereHas('planIndicator.location', fn ($places) => $places->whereIn('program_id', \App\Models\HrProgram::idsMatchingName($word)))));
+                    ->orWhereHas('planIndicator.location', fn ($places) => $places->whereIn('program_id', \App\Models\Program::idsMatchingName($word)))));
             })
             ->when($this->author !== '', fn ($query) => $query->where('user_id', (int) $this->author))
             ->when($this->location === 'none', fn ($query) => $query->whereHas('planIndicator', fn ($query) => $query->whereNull('proposal_location_id')))
