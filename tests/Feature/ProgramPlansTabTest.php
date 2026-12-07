@@ -4,7 +4,6 @@ use App\Models\AnnualPlan;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Report;
 use App\Models\User;
 use Livewire\Livewire;
@@ -23,11 +22,11 @@ beforeEach(function () {
 function programWithPlanTargets(): array
 {
     $program = Program::factory()->create();
-    $project = Project::factory()->create(['program_id' => $program->id, 'name' => 'Clean Water Daraa']);
+    $row = placeRowFrom(['program_id' => $program->id, 'name' => 'Clean Water Daraa']);
     $plan = AnnualPlan::factory()->create(['program_id' => $program->id, 'year' => 2026]);
     $target = fn (string $name, float $goal): PlanIndicator => PlanIndicator::factory()->create([
         'source_id' => $plan->id,
-        'project_id' => $project->id,
+        ...PlanIndicator::placeColumnsForRow($row),
         'indicator_id' => Indicator::factory()->create(['name' => $name])->id,
         'target' => $goal,
     ]);
@@ -82,10 +81,10 @@ test('the plans tab opens on the current year and counts its targets by state', 
 
 test('each group card opens its own targets in a modal', function () {
     ['program' => $program, 'late' => $late] = programWithPlanTargets();
-    $otherProject = Project::factory()->create(['program_id' => $program->id]);
+    $otherRow = placeRowFrom(['program_id' => $program->id]);
     $elsewhere = PlanIndicator::factory()->create([
         'source_id' => $late->source_id,
-        'project_id' => $otherProject->id,
+        ...PlanIndicator::placeColumnsForRow($otherRow),
         'indicator_id' => Indicator::factory()->create(['name' => 'Latrines built'])->id,
     ]);
 

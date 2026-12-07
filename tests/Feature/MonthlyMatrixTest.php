@@ -19,15 +19,14 @@ use App\Models\MonthlyReportLineBreakdown;
 use App\Models\MonthlyReportLineShare;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
+use App\Models\ReportTemplate;
 use App\Models\Result;
 use App\Models\StrategicPillar;
 use App\Models\User;
 use App\Support\Reporting\ReportExtraction;
-use App\Support\Reporting\ReportPlace;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
@@ -44,30 +43,34 @@ use Livewire\Livewire;
 beforeEach(fn () => $this->travelTo('2026-11-13 10:00:00'));
 
 /**
- * An active project in a program of the given attribution mode.
+ * An active place in a program of the given attribution mode: the anchor
+ * row of its own proposal (Y-18). Its center is not set unless one is
+ * passed (D-82).
  *
  * @param  array<string, mixed>  $attributes
  */
-function mmProject(DonorAttribution $attribution = DonorAttribution::Shared, array $attributes = []): Project
+function mmPlace(DonorAttribution $attribution = DonorAttribution::Shared, array $attributes = []): ProposalLocation
 {
-    return Activity::withoutRecording(function () use ($attribution, $attributes): Project {
+    return Activity::withoutRecording(function () use ($attribution, $attributes): ProposalLocation {
         $program = Program::factory()->create(['donor_attribution' => $attribution]);
 
-        return Project::factory()->active()->create([
+        return placeRowFrom([
             'program_id' => $program->id,
             'start_date' => '2026-01-01',
             'end_date' => '2027-12-31',
+            'center_id' => null,
             ...$attributes,
-        ]);
+        ], 'active');
     });
 }
 
 /**
- * A donor-approved proposal funding the project over the given dates.
+ * A donor-approved proposal funding the place over the given dates, with a
+ * row of its own at that place.
  */
-function mmProposal(Project $project, string $begin = '2026-01-01', string $end = '2026-12-31', ?Donor $donor = null, string $name = 'Study Zone'): Proposal
+function mmProposal(ProposalLocation $location, string $begin = '2026-01-01', string $end = '2026-12-31', ?Donor $donor = null, string $name = 'Study Zone'): Proposal
 {
-    return Activity::withoutRecording(function () use ($project, $begin, $end, $donor, $name): Proposal {
+    return Activity::withoutRecording(function () use ($location, $begin, $end, $donor, $name): Proposal {
         $proposal = Proposal::factory()->create([
             'name' => $name,
             'donor_id' => ($donor ?? Donor::factory()->create())->id,
@@ -75,38 +78,57 @@ function mmProposal(Project $project, string $begin = '2026-01-01', string $end 
             'actual_date_begin' => $begin,
             'actual_date_end' => $end,
         ]);
-        $proposal->projects()->attach($project->id, ['target_beneficiaries' => 100]);
 
-        $row = ProposalLocation::query()->where('proposal_id', $proposal->id)->where('project_id', $project->id)->first()
-            ?? ProposalLocation::factory()->forProject($project)->create(['proposal_id' => $proposal->id]);
-
-        if ($project->center_id !== null && ! $row->centers()->exists()) {
-            $row->centers()->create(['center_id' => $project->center_id]);
-        }
+        placeRowFrom([
+            'program_id' => $location->program_id,
+            'city_id' => $location->city_id,
+            'center_id' => $location->centerIds()[0] ?? null,
+            'user_id' => $location->responsible_employee_id,
+            'start_date' => $location->start_date,
+            'end_date' => $location->end_date,
+        ], 'active', $proposal);
 
         return $proposal;
     });
 }
 
 /**
- * A target of the proposal on a library entry, at the project's center.
+ * A target of the proposal on a library entry, on its row at the place.
  */
-function mmTarget(Proposal $proposal, Project $project, LibraryIndicator $library, string $target = '100'): PlanIndicator
+function mmTarget(Proposal $proposal, ProposalLocation $location, LibraryIndicator $library, string $target = '100'): PlanIndicator
 {
-    return Activity::withoutRecording(function () use ($proposal, $project, $library, $target): PlanIndicator {
+    return Activity::withoutRecording(function () use ($proposal, $location, $library, $target): PlanIndicator {
         $indicator = Indicator::factory()->create(['library_indicator_id' => $library->id, 'measure' => $library->measure]);
 
         return PlanIndicator::factory()->forProposal($proposal)->create([
             'indicator_id' => $indicator->id,
-            'project_id' => $project->id,
+            'proposal_location_id' => mmRow($proposal, $location)->id,
             'target' => $target,
         ]);
     });
 }
 
-function mmReport(Project $project, string $month, MonthlyReportStatus $status = MonthlyReportStatus::Validated): MonthlyReport
+/**
+ * The report template at the place, carried by the anchor's proposal and
+ * every proposal with a row there.
+ */
+function mmTemplate(ProposalLocation $location): ReportTemplate
 {
-    return Activity::withoutRecording(function () use ($project, $month, $status): MonthlyReport {
+    return Activity::withoutRecording(function () use ($location): ReportTemplate {
+        $template = ReportTemplate::query()->whereHas('proposals', fn ($query) => $query->whereKey($location->proposal_id))->orderBy('id')->first()
+            ?? ReportTemplate::factory()->confirmed()->forPlace($location->place(), $location->proposal)->create();
+
+        $proposalIds = ProposalLocation::query()->where('city_id', $location->city_id)->where('program_id', $location->program_id)->with('centers')->get()
+            ->filter(fn (ProposalLocation $row): bool => $row->place() == $location->place())->pluck('proposal_id');
+        $template->proposals()->syncWithoutDetaching($proposalIds->mapWithKeys(fn ($id): array => [(int) $id => ['joined_at' => now()]])->all());
+
+        return $template;
+    });
+}
+
+function mmReport(ProposalLocation $location, string $month, MonthlyReportStatus $status = MonthlyReportStatus::Validated): MonthlyReport
+{
+    return Activity::withoutRecording(function () use ($location, $month, $status): MonthlyReport {
         $factory = MonthlyReport::factory();
         $factory = match ($status) {
             MonthlyReportStatus::Draft => $factory,
@@ -114,7 +136,7 @@ function mmReport(Project $project, string $month, MonthlyReportStatus $status =
             MonthlyReportStatus::Validated => $factory->validated(),
         };
 
-        return $factory->create(['project_id' => $project->id, 'period' => CarbonImmutable::parse($month)->startOfMonth()->toDateString()]);
+        return $factory->create(['report_template_id' => mmTemplate($location)->id, 'period' => CarbonImmutable::parse($month)->startOfMonth()->toDateString()]);
     });
 }
 
@@ -164,12 +186,13 @@ function mmLine(MonthlyReport $report, LibraryIndicator $library, array $targets
 }
 
 /**
- * The key of a legacy project's place: its report template follows the
- * project's city, program and center (Y-02 backfill).
+ * The key of a place: its city, program and center.
  */
-function mmPlaceKey(Project $project): string
+function mmPlaceKey(ProposalLocation $location): string
 {
-    return ReportExtraction::placeKey((int) $project->city_id, (int) $project->program_id, $project->center_id === null ? null : (int) $project->center_id, false);
+    $place = $location->place();
+
+    return ReportExtraction::placeKey($place->cityId, $place->programId, $place->centerId, $place->cityWide);
 }
 
 /**
@@ -215,17 +238,17 @@ test('MEAL and Financial can open the matrix, and a report slug still opens the 
 });
 
 test('a month lands in its column and every state has its own cell', function () {
-    $project = mmProject();
-    $proposal = mmProposal($project);
+    $location = mmPlace();
+    $proposal = mmProposal($location);
     $library = LibraryIndicator::factory()->create();
-    $target = mmTarget($proposal, $project, $library, '100');
+    $target = mmTarget($proposal, $location, $library, '100');
     $other = LibraryIndicator::factory()->create();
-    $otherTarget = mmTarget($proposal, $project, $other, '50');
+    $otherTarget = mmTarget($proposal, $location, $other, '50');
 
-    mmLine(mmReport($project, '2026-01-01'), $library, [$target], 12);
-    mmLine(mmReport($project, '2026-02-01', MonthlyReportStatus::Submitted), $library, [$target], 7);
-    mmLine(mmReport($project, '2026-03-01', MonthlyReportStatus::Draft), $library, [$target], 5);
-    mmLine(mmReport($project, '2026-04-01'), $other, [$otherTarget], 1);
+    mmLine(mmReport($location, '2026-01-01'), $library, [$target], 12);
+    mmLine(mmReport($location, '2026-02-01', MonthlyReportStatus::Submitted), $library, [$target], 7);
+    mmLine(mmReport($location, '2026-03-01', MonthlyReportStatus::Draft), $library, [$target], 5);
+    mmLine(mmReport($location, '2026-04-01'), $other, [$otherTarget], 1);
 
     $rows = mmRows(Livewire::actingAs(mmViewer())->withQueryParams(['to' => '2026-12'])->test('pages::reports.monthly-matrix'));
     $cells = $rows[$library->code]['cells'];
@@ -243,12 +266,12 @@ test('a month lands in its column and every state has its own cell', function ()
 test('a row is a place: center · city, or Center not set, never a project', function () {
     $cityId = insertHrCity('Aleppo', 'حلب');
     $centerId = insertHrCenter($cityId, 'Hope Center Aleppo', 'مركز الأمل حلب');
-    $withCenter = mmProject(attributes: ['center_id' => $centerId, 'city_id' => $cityId, 'name' => 'Named Project']);
-    $without = mmProject(attributes: ['name' => 'No Center Project', 'city_id' => insertHrCity('Homs', 'حمص')]);
+    $withCenter = mmPlace(attributes: ['center_id' => $centerId, 'city_id' => $cityId, 'name' => 'Named Proposal']);
+    $without = mmPlace(attributes: ['name' => 'No Center Proposal', 'city_id' => insertHrCity('Homs', 'حمص')]);
     $library = LibraryIndicator::factory()->create();
 
-    foreach ([$withCenter, $without] as $project) {
-        mmTarget(mmProposal($project), $project, $library);
+    foreach ([$withCenter, $without] as $location) {
+        mmTarget(mmProposal($location), $location, $library);
     }
 
     $rows = Livewire::actingAs(mmViewer())->test('pages::reports.monthly-matrix')->instance()->matrix['rows'];
@@ -265,15 +288,15 @@ test('a row is a place: center · city, or Center not set, never a project', fun
 });
 
 test('counts total the validated months and a cumulative indicator takes the latest one', function () {
-    $project = mmProject();
-    $proposal = mmProposal($project);
+    $location = mmPlace();
+    $proposal = mmProposal($location);
     $counts = LibraryIndicator::factory()->create();
     $cumulative = LibraryIndicator::factory()->create(['is_cumulative' => true]);
-    $countTarget = mmTarget($proposal, $project, $counts, '100');
-    $cumulativeTarget = mmTarget($proposal, $project, $cumulative, '100');
+    $countTarget = mmTarget($proposal, $location, $counts, '100');
+    $cumulativeTarget = mmTarget($proposal, $location, $cumulative, '100');
 
     foreach (['2026-01-01' => [10, 10], '2026-02-01' => [20, 25]] as $month => [$count, $running]) {
-        $report = mmReport($project, $month);
+        $report = mmReport($location, $month);
         mmLine($report, $counts, [$countTarget], $count);
         mmLine($report, $cumulative, [$cumulativeTarget], $running);
     }
@@ -286,15 +309,15 @@ test('counts total the validated months and a cumulative indicator takes the lat
 });
 
 test('a percentage row shows the pooled level and a target of zero gives no achieved percent', function () {
-    $project = mmProject();
-    $proposal = mmProposal($project);
+    $location = mmPlace();
+    $proposal = mmProposal($location);
     $percentage = LibraryIndicator::factory()->percentage()->create();
-    $target = mmTarget($proposal, $project, $percentage, '80');
+    $target = mmTarget($proposal, $location, $percentage, '80');
     $zero = LibraryIndicator::factory()->create();
-    $zeroTarget = mmTarget($proposal, $project, $zero, '0');
+    $zeroTarget = mmTarget($proposal, $location, $zero, '0');
 
     foreach (['2026-01-01' => 20, '2026-02-01' => 30] as $month => $count) {
-        $report = mmReport($project, $month);
+        $report = mmReport($location, $month);
         mmLine($report, $percentage, [$target], $count, ['numerator' => $count, 'denominator' => 100, 'fixed_denominator' => 100]);
         mmLine($report, $zero, [$zeroTarget], 4);
     }
@@ -314,15 +337,15 @@ test('a percentage row shows the pooled level and a target of zero gives no achi
 });
 
 test('ratio lines without a denominator are excluded and counted', function () {
-    $project = mmProject(DonorAttribution::Split);
-    $proposal = mmProposal($project);
+    $location = mmPlace(DonorAttribution::Split);
+    $proposal = mmProposal($location);
     $average = LibraryIndicator::factory()->average()->create();
-    $measured = mmTarget($proposal, $project, $average, '10');
-    $unmeasured = mmTarget(mmProposal($project, name: 'Second'), $project, $average, '10');
+    $measured = mmTarget($proposal, $location, $average, '10');
+    $unmeasured = mmTarget(mmProposal($location, name: 'Second'), $location, $average, '10');
 
-    $report = mmReport($project, '2026-01-01');
+    $report = mmReport($location, '2026-01-01');
     mmLine($report, $average, [$measured], 6, ['numerator' => 12, 'denominator' => 2]);
-    mmLine(mmReport($project, '2026-02-01'), $average, [$unmeasured], null, ['not_measured' => true]);
+    mmLine(mmReport($location, '2026-02-01'), $average, [$unmeasured], null, ['not_measured' => true]);
 
     $rows = mmRows(Livewire::actingAs(mmViewer())->test('pages::reports.monthly-matrix'));
 
@@ -331,40 +354,40 @@ test('ratio lines without a denominator are excluded and counted', function () {
 });
 
 test('split sums the donors on a center and a donor filter shows only that donor, shared counts once', function () {
-    $splitProject = mmProject(DonorAttribution::Split);
-    $sharedProject = mmProject(DonorAttribution::Shared);
+    $splitPlace = mmPlace(DonorAttribution::Split);
+    $sharedPlace = mmPlace(DonorAttribution::Shared);
     $firstDonor = Donor::factory()->create(['name' => 'First Donor']);
     $secondDonor = Donor::factory()->create(['name' => 'Second Donor']);
     $library = LibraryIndicator::factory()->create();
 
-    $splitFirst = mmTarget(mmProposal($splitProject, donor: $firstDonor, name: 'Split A'), $splitProject, $library, '6');
-    $splitSecond = mmTarget(mmProposal($splitProject, donor: $secondDonor, name: 'Split B'), $splitProject, $library, '4');
-    $sharedFirst = mmTarget(mmProposal($sharedProject, donor: $firstDonor, name: 'Shared A'), $sharedProject, $library, '30');
-    $sharedSecond = mmTarget(mmProposal($sharedProject, donor: $secondDonor, name: 'Shared B'), $sharedProject, $library, '30');
+    $splitFirst = mmTarget(mmProposal($splitPlace, donor: $firstDonor, name: 'Split A'), $splitPlace, $library, '6');
+    $splitSecond = mmTarget(mmProposal($splitPlace, donor: $secondDonor, name: 'Split B'), $splitPlace, $library, '4');
+    $sharedFirst = mmTarget(mmProposal($sharedPlace, donor: $firstDonor, name: 'Shared A'), $sharedPlace, $library, '30');
+    $sharedSecond = mmTarget(mmProposal($sharedPlace, donor: $secondDonor, name: 'Shared B'), $sharedPlace, $library, '30');
 
-    mmLine(mmReport($splitProject, '2026-01-01'), $library, [$splitFirst, $splitSecond], 10, shareValues: [6, 4]);
-    mmLine(mmReport($sharedProject, '2026-01-01'), $library, [$sharedFirst, $sharedSecond], 30);
+    mmLine(mmReport($splitPlace, '2026-01-01'), $library, [$splitFirst, $splitSecond], 10, shareValues: [6, 4]);
+    mmLine(mmReport($sharedPlace, '2026-01-01'), $library, [$sharedFirst, $sharedSecond], 30);
 
     $page = Livewire::actingAs(mmViewer())->test('pages::reports.monthly-matrix');
     $byPlace = collect($page->instance()->matrix['rows'])->keyBy('place_key');
 
-    expect($byPlace[mmPlaceKey($splitProject)]['total'])->toBe(10.0)
-        ->and($byPlace[mmPlaceKey($splitProject)]['target'])->toBe(10.0)
-        ->and($byPlace[mmPlaceKey($sharedProject)]['total'])->toBe(30.0)
-        ->and($byPlace[mmPlaceKey($sharedProject)]['target'])->toBe(30.0);
+    expect($byPlace[mmPlaceKey($splitPlace)]['total'])->toBe(10.0)
+        ->and($byPlace[mmPlaceKey($splitPlace)]['target'])->toBe(10.0)
+        ->and($byPlace[mmPlaceKey($sharedPlace)]['total'])->toBe(30.0)
+        ->and($byPlace[mmPlaceKey($sharedPlace)]['target'])->toBe(30.0);
 
     $donorRows = collect($page->set('donor', (string) $firstDonor->id)->instance()->matrix['rows'])->keyBy('place_key');
 
     expect($donorRows)->toHaveCount(2)
-        ->and($donorRows[mmPlaceKey($splitProject)]['total'])->toBe(6.0)
-        ->and($donorRows[mmPlaceKey($splitProject)]['target'])->toBe(6.0)
-        ->and($donorRows[mmPlaceKey($sharedProject)]['total'])->toBe(30.0);
+        ->and($donorRows[mmPlaceKey($splitPlace)]['total'])->toBe(6.0)
+        ->and($donorRows[mmPlaceKey($splitPlace)]['target'])->toBe(6.0)
+        ->and($donorRows[mmPlaceKey($sharedPlace)]['total'])->toBe(30.0);
 });
 
 test('Whole grant runs a proposal starting in November from November to October', function () {
-    $project = mmProject();
-    $proposal = mmProposal($project, '2026-11-01', '2027-10-31');
-    mmTarget($proposal, $project, LibraryIndicator::factory()->create());
+    $location = mmPlace();
+    $proposal = mmProposal($location, '2026-11-01', '2027-10-31');
+    mmTarget($proposal, $location, LibraryIndicator::factory()->create());
 
     $page = Livewire::actingAs(mmViewer())->test('pages::reports.monthly-matrix')->set('proposal', (string) $proposal->id);
 
@@ -383,8 +406,8 @@ test('each filter narrows the rows and an unknown id is ignored', function () {
     $centerId = insertHrCenter($cityId, 'Idlib Center');
     $pillar = StrategicPillar::factory()->create();
     $pillarProgram = Program::factory()->create(['strategic_pillar_id' => $pillar->id]);
-    $first = mmProject(attributes: ['program_id' => $pillarProgram->id, 'city_id' => $cityId, 'center_id' => $centerId]);
-    $second = mmProject();
+    $first = mmPlace(attributes: ['program_id' => $pillarProgram->id, 'city_id' => $cityId, 'center_id' => $centerId]);
+    $second = mmPlace();
     $firstLibrary = LibraryIndicator::factory()->create();
     $secondLibrary = LibraryIndicator::factory()->create();
     $firstProposal = mmProposal($first);
@@ -394,7 +417,7 @@ test('each filter narrows the rows and an unknown id is ignored', function () {
     mmTarget(mmProposal($second, '2025-01-01', '2025-12-31', name: 'Old'), $second, LibraryIndicator::factory()->create());
 
     $employeeId = insertHrEmployee();
-    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forPlace(new ReportPlace((int) $second->city_id, (int) $second->program_id, $second->center_id === null ? null : (int) $second->center_id, false))->create(['employee_id' => $employeeId]));
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forPlace($second->place())->create(['employee_id' => $employeeId]));
     $viewer = userWithRole('MEAL', $employeeId);
 
     $codes = fn (array $filters): array => collect(Livewire::actingAs($viewer)->withQueryParams($filters)->test('pages::reports.monthly-matrix')->instance()->matrix['rows'])->pluck('code')->sort()->values()->all();
@@ -423,8 +446,8 @@ test('a stray legacy year falls back to this year, January to December', functio
 });
 
 test('my projects without coverage is an empty result with a hint', function () {
-    $project = mmProject();
-    mmTarget(mmProposal($project), $project, LibraryIndicator::factory()->create());
+    $location = mmPlace();
+    mmTarget(mmProposal($location), $location, LibraryIndicator::factory()->create());
 
     Livewire::actingAs(mmViewer())
         ->withQueryParams(['mine' => '1'])
@@ -433,9 +456,9 @@ test('my projects without coverage is an empty result with a hint', function () 
 });
 
 test('MEAL sees the donor name without a link and no amount, Financial gets the link', function () {
-    $project = mmProject();
+    $location = mmPlace();
     $donor = Donor::factory()->create(['name' => 'Gulf Donor']);
-    mmTarget(mmProposal($project, donor: $donor), $project, LibraryIndicator::factory()->create());
+    mmTarget(mmProposal($location, donor: $donor), $location, LibraryIndicator::factory()->create());
     insertDonorProposal($donor->id, Proposal::query()->latest('id')->value('id'), '987654.00');
 
     $meal = Livewire::actingAs(userWithRole('MEAL'))->test('pages::reports.monthly-matrix')->assertSee('Gulf Donor');
@@ -447,13 +470,13 @@ test('MEAL sees the donor name without a link and no amount, Financial gets the 
 });
 
 test('the CSV carries the screen rows without money and a filtered-out target is absent', function () {
-    $project = mmProject();
-    $proposal = mmProposal($project);
+    $location = mmPlace();
+    $proposal = mmProposal($location);
     $shown = LibraryIndicator::factory()->create();
     $hidden = LibraryIndicator::factory()->create();
-    $target = mmTarget($proposal, $project, $shown, '100');
-    mmTarget($proposal, $project, $hidden, '100');
-    mmLine(mmReport($project, '2026-01-01'), $shown, [$target], 12);
+    $target = mmTarget($proposal, $location, $shown, '100');
+    mmTarget($proposal, $location, $hidden, '100');
+    mmLine(mmReport($location, '2026-01-01'), $shown, [$target], 12);
 
     $page = Livewire::actingAs(mmViewer())->test('pages::reports.monthly-matrix')->set('indicator', (string) $shown->id)->call('exportCsv');
     $page->assertFileDownloaded('monthly-matrix-2026-11-13.csv');
@@ -484,14 +507,14 @@ test('exporting needs reports.view', function () {
 
 test('the query count does not grow with the number of rows', function () {
     $count = function (int $rows): int {
-        $project = mmProject();
-        $proposal = mmProposal($project);
-        $report = mmReport($project, '2026-01-01');
+        $location = mmPlace();
+        $proposal = mmProposal($location);
+        $report = mmReport($location, '2026-01-01');
 
         foreach (range(1, $rows) as $index) {
             $isRatio = $index % 2 === 0;
             $library = $isRatio ? LibraryIndicator::factory()->percentage()->create() : LibraryIndicator::factory()->create();
-            $target = mmTarget($proposal, $project, $library);
+            $target = mmTarget($proposal, $location, $library);
             mmLine($report, $library, [$target], $index, $isRatio ? ['numerator' => $index, 'denominator' => 100] : []);
         }
 
@@ -512,10 +535,10 @@ test('the query count does not grow with the number of rows', function () {
 });
 
 test('Arabic shows Arabic month names in chronological order with numbers kept left to right', function () {
-    $project = mmProject();
+    $location = mmPlace();
     $library = LibraryIndicator::factory()->create();
-    $target = mmTarget(mmProposal($project), $project, $library);
-    mmLine(mmReport($project, '2026-01-01'), $library, [$target], 12);
+    $target = mmTarget(mmProposal($location), $location, $library);
+    mmLine(mmReport($location, '2026-01-01'), $library, [$target], 12);
 
     $user = mmViewer();
     $user->forceFill(['locale' => 'ar'])->save();
@@ -551,10 +574,10 @@ function mmBreakdown(MonthlyReportLine $line, string $gender, array $figures, ?M
  *
  * @return array{output: Result, activities: list<Result>}
  */
-function mmActivities(Proposal $proposal, Project $project, int $count = 1, string $statement = 'Output A'): array
+function mmActivities(Proposal $proposal, ProposalLocation $location, int $count = 1, string $statement = 'Output A'): array
 {
-    return Activity::withoutRecording(function () use ($proposal, $project, $count, $statement): array {
-        $output = Result::factory()->type(ResultType::Output)->create(['statement' => $statement, 'proposal_id' => $proposal->id, 'program_id' => $project->program_id]);
+    return Activity::withoutRecording(function () use ($proposal, $location, $count, $statement): array {
+        $output = Result::factory()->type(ResultType::Output)->create(['statement' => $statement, 'proposal_id' => $proposal->id, 'program_id' => $location->program_id]);
         $activities = [];
 
         foreach (range(1, $count) as $index) {
@@ -589,20 +612,21 @@ function mmSchedule(Result $activity, string $month, ?array $weeks = null, ?Prop
 }
 
 /**
- * The location row of the proposal carrying the project.
+ * The location row of the proposal at the place.
  */
-function mmRow(Proposal $proposal, Project $project): ProposalLocation
+function mmRow(Proposal $proposal, ProposalLocation $location): ProposalLocation
 {
     return ProposalLocation::query()
         ->where('proposal_id', $proposal->id)
-        ->where('project_id', $project->id)
+        ->where('city_id', $location->city_id)
+        ->where('program_id', $location->program_id)
         ->sole();
 }
 
 test('grouped mode sums counts across centers: target, cells and total', function () {
     $library = LibraryIndicator::factory()->create();
-    $first = mmProject();
-    $second = mmProject();
+    $first = mmPlace();
+    $second = mmPlace();
     $firstTarget = mmTarget(mmProposal($first), $first, $library, '60');
     $secondTarget = mmTarget(mmProposal($second), $second, $library, '40');
 
@@ -627,16 +651,16 @@ test('a grouped percentage pools numerators over denominators and counts what it
     $library = LibraryIndicator::factory()->percentage()->create();
     $firstCity = insertHrCity('Hama');
     $firstCenter = insertHrCenter($firstCity, 'Hama Center');
-    $projects = [mmProject(attributes: ['city_id' => $firstCity, 'center_id' => $firstCenter]), mmProject(), mmProject()];
+    $locations = [mmPlace(attributes: ['city_id' => $firstCity, 'center_id' => $firstCenter]), mmPlace(), mmPlace()];
     $targets = [];
 
-    foreach ([[$projects[0], '80'], [$projects[1], '60'], [$projects[2], '60']] as $index => [$project, $target]) {
-        $targets[$index] = mmTarget(mmProposal($project), $project, $library, $target);
+    foreach ([[$locations[0], '80'], [$locations[1], '60'], [$locations[2], '60']] as $index => [$location, $target]) {
+        $targets[$index] = mmTarget(mmProposal($location), $location, $library, $target);
     }
 
-    mmLine(mmReport($projects[0], '2026-01-01'), $library, [$targets[0]], 30, ['numerator' => 30, 'denominator' => 100, 'fixed_denominator' => 100]);
-    mmLine(mmReport($projects[1], '2026-01-01'), $library, [$targets[1]], 20, ['numerator' => 10, 'denominator' => 50, 'fixed_denominator' => 50]);
-    mmLine(mmReport($projects[2], '2026-01-01'), $library, [$targets[2]], null, ['not_measured' => true]);
+    mmLine(mmReport($locations[0], '2026-01-01'), $library, [$targets[0]], 30, ['numerator' => 30, 'denominator' => 100, 'fixed_denominator' => 100]);
+    mmLine(mmReport($locations[1], '2026-01-01'), $library, [$targets[1]], 20, ['numerator' => 10, 'denominator' => 50, 'fixed_denominator' => 50]);
+    mmLine(mmReport($locations[2], '2026-01-01'), $library, [$targets[2]], null, ['not_measured' => true]);
 
     $page = Livewire::actingAs(mmViewer())->withQueryParams(['view' => 'grouped'])->test('pages::reports.monthly-matrix');
     $row = $page->instance()->matrix['rows'][0];
@@ -656,10 +680,10 @@ test('a grouped percentage pools numerators over denominators and counts what it
 
 test('a shared program counts one target per center in a group and a cumulative group is flagged', function () {
     $library = LibraryIndicator::factory()->create(['is_cumulative' => true]);
-    $project = mmProject(DonorAttribution::Shared);
-    $first = mmTarget(mmProposal($project, name: 'Shared A'), $project, $library, '30');
-    $second = mmTarget(mmProposal($project, name: 'Shared B'), $project, $library, '30');
-    mmLine(mmReport($project, '2026-01-01'), $library, [$first, $second], 30);
+    $location = mmPlace(DonorAttribution::Shared);
+    $first = mmTarget(mmProposal($location, name: 'Shared A'), $location, $library, '30');
+    $second = mmTarget(mmProposal($location, name: 'Shared B'), $location, $library, '30');
+    mmLine(mmReport($location, '2026-01-01'), $library, [$first, $second], 30);
 
     $page = Livewire::actingAs(mmViewer())->withQueryParams(['view' => 'grouped'])->test('pages::reports.monthly-matrix');
     $row = $page->instance()->matrix['rows'][0];
@@ -671,16 +695,16 @@ test('a shared program counts one target per center in a group and a cumulative 
 
 test('a disaggregated count row breaks down by sex and persons with disability, validated months only', function () {
     $library = LibraryIndicator::factory()->create(['is_disaggregated' => true]);
-    $project = mmProject();
-    $target = mmTarget(mmProposal($project), $project, $library, '100');
+    $location = mmPlace();
+    $target = mmTarget(mmProposal($location), $location, $library, '100');
 
-    $january = mmLine(mmReport($project, '2026-01-01'), $library, [$target], 10);
+    $january = mmLine(mmReport($location, '2026-01-01'), $library, [$target], 10);
     mmBreakdown($january, 'male', ['value' => 6, 'disabled_value' => 1]);
     mmBreakdown($january, 'female', ['value' => 4, 'disabled_value' => 2]);
-    $february = mmLine(mmReport($project, '2026-02-01'), $library, [$target], 7);
+    $february = mmLine(mmReport($location, '2026-02-01'), $library, [$target], 7);
     mmBreakdown($february, 'male', ['value' => 3, 'disabled_value' => 0]);
     mmBreakdown($february, 'female', ['value' => 4, 'disabled_value' => 1]);
-    $pending = mmLine(mmReport($project, '2026-03-01', MonthlyReportStatus::Submitted), $library, [$target], 9);
+    $pending = mmLine(mmReport($location, '2026-03-01', MonthlyReportStatus::Submitted), $library, [$target], 9);
     mmBreakdown($pending, 'male', ['value' => 9, 'disabled_value' => 9]);
 
     $row = Livewire::actingAs(mmViewer())->test('pages::reports.monthly-matrix')->instance()->matrix['rows'][0];
@@ -700,7 +724,7 @@ test('a disaggregated count row breaks down by sex and persons with disability, 
 
 test('a split row sums its share breakdowns while a donor filter reads one share', function () {
     $library = LibraryIndicator::factory()->create(['is_disaggregated' => true]);
-    $split = mmProject(DonorAttribution::Split);
+    $split = mmPlace(DonorAttribution::Split);
     $firstProposal = mmProposal($split, name: 'Split A');
     $first = mmTarget($firstProposal, $split, $library, '6');
     $second = mmTarget(mmProposal($split, name: 'Split B'), $split, $library, '4');
@@ -725,12 +749,12 @@ test('a split row sums its share breakdowns while a donor filter reads one share
 
 test('a ratio category is the sum of numerators over the sum of denominators', function () {
     $library = LibraryIndicator::factory()->average()->create(['is_disaggregated' => true]);
-    $project = mmProject();
-    $target = mmTarget(mmProposal($project), $project, $library, '4');
+    $location = mmPlace();
+    $target = mmTarget(mmProposal($location), $location, $library, '4');
 
-    $january = mmLine(mmReport($project, '2026-01-01'), $library, [$target], 5, ['numerator' => 10, 'denominator' => 2]);
+    $january = mmLine(mmReport($location, '2026-01-01'), $library, [$target], 5, ['numerator' => 10, 'denominator' => 2]);
     mmBreakdown($january, 'male', ['numerator' => 10, 'denominator' => 2]);
-    $february = mmLine(mmReport($project, '2026-02-01'), $library, [$target], 3, ['numerator' => 30, 'denominator' => 10]);
+    $february = mmLine(mmReport($location, '2026-02-01'), $library, [$target], 3, ['numerator' => 30, 'denominator' => 10]);
     mmBreakdown($february, 'male', ['numerator' => 30, 'denominator' => 10]);
 
     $male = Livewire::actingAs(mmViewer())->test('pages::reports.monthly-matrix')->instance()->matrix['rows'][0]['breakdown']['male'];
@@ -742,9 +766,9 @@ test('a ratio category is the sum of numerators over the sum of denominators', f
 
 test('a fixed-denominator row breaks down into counts only', function () {
     $library = LibraryIndicator::factory()->percentage()->create(['is_disaggregated' => true]);
-    $project = mmProject();
-    $target = mmTarget(mmProposal($project), $project, $library, '80');
-    $line = mmLine(mmReport($project, '2026-01-01'), $library, [$target], 20, ['numerator' => 20, 'denominator' => 100, 'fixed_denominator' => 100]);
+    $location = mmPlace();
+    $target = mmTarget(mmProposal($location), $location, $library, '80');
+    $line = mmLine(mmReport($location, '2026-01-01'), $library, [$target], 20, ['numerator' => 20, 'denominator' => 100, 'fixed_denominator' => 100]);
     mmBreakdown($line, 'male', ['numerator' => 12, 'disabled_numerator' => 1]);
     mmBreakdown($line, 'female', ['numerator' => 8, 'disabled_numerator' => 0]);
 
@@ -758,12 +782,12 @@ test('a fixed-denominator row breaks down into counts only', function () {
 test('the pwd filter reveals the disability rows and a row without disaggregation has no breakdown', function () {
     $library = LibraryIndicator::factory()->create(['is_disaggregated' => true]);
     $plain = LibraryIndicator::factory()->create();
-    $project = mmProject();
-    $proposal = mmProposal($project);
-    $target = mmTarget($proposal, $project, $library);
-    $line = mmLine(mmReport($project, '2026-01-01'), $library, [$target], 10);
+    $location = mmPlace();
+    $proposal = mmProposal($location);
+    $target = mmTarget($proposal, $location, $library);
+    $line = mmLine(mmReport($location, '2026-01-01'), $library, [$target], 10);
     mmBreakdown($line, 'male', ['value' => 10, 'disabled_value' => 3]);
-    mmTarget($proposal, $project, $plain);
+    mmTarget($proposal, $location, $plain);
 
     $page = Livewire::actingAs(mmViewer())->test('pages::reports.monthly-matrix');
 
@@ -775,12 +799,12 @@ test('the pwd filter reveals the disability rows and a row without disaggregatio
 
 test('grouped mode adds the breakdowns of its rows', function () {
     $library = LibraryIndicator::factory()->create(['is_disaggregated' => true]);
-    $first = mmProject();
-    $second = mmProject();
+    $first = mmPlace();
+    $second = mmPlace();
 
-    foreach ([[$first, 6], [$second, 4]] as [$project, $male]) {
-        $target = mmTarget(mmProposal($project), $project, $library);
-        $line = mmLine(mmReport($project, '2026-01-01'), $library, [$target], $male + 1);
+    foreach ([[$first, 6], [$second, 4]] as [$location, $male]) {
+        $target = mmTarget(mmProposal($location), $location, $library);
+        $line = mmLine(mmReport($location, '2026-01-01'), $library, [$target], $male + 1);
         mmBreakdown($line, 'male', ['value' => $male, 'disabled_value' => 1]);
         mmBreakdown($line, 'female', ['value' => 1]);
     }
@@ -794,8 +818,8 @@ test('grouped mode adds the breakdowns of its rows', function () {
 
 test('the CSV carries the breakdown rows after their indicator, the pwd ones only when asked', function () {
     $library = LibraryIndicator::factory()->create(['is_disaggregated' => true]);
-    $project = mmProject();
-    $line = mmLine(mmReport($project, '2026-01-01'), $library, [mmTarget(mmProposal($project), $project, $library)], 10);
+    $location = mmPlace();
+    $line = mmLine(mmReport($location, '2026-01-01'), $library, [mmTarget(mmProposal($location), $location, $library)], 10);
     mmBreakdown($line, 'male', ['value' => 6, 'disabled_value' => 1]);
     mmBreakdown($line, 'female', ['value' => 4, 'disabled_value' => 2]);
 
@@ -818,8 +842,8 @@ test('the CSV carries the breakdown rows after their indicator, the pwd ones onl
 test('the grouped CSV has one row per indicator', function () {
     $library = LibraryIndicator::factory()->create();
 
-    foreach ([mmProject(), mmProject()] as $project) {
-        mmTarget(mmProposal($project), $project, $library, '10');
+    foreach ([mmPlace(), mmPlace()] as $location) {
+        mmTarget(mmProposal($location), $location, $library, '10');
     }
 
     $page = Livewire::actingAs(mmViewer())->withQueryParams(['view' => 'grouped'])->test('pages::reports.monthly-matrix')->call('exportCsv');
@@ -829,16 +853,16 @@ test('the grouped CSV has one row per indicator', function () {
 });
 
 test('the Activities tab shows validated statuses, carries them forward and plans the rest', function () {
-    $project = mmProject();
-    $proposal = mmProposal($project);
-    ['output' => $output, 'activities' => [$activity, $scheduled]] = mmActivities($proposal, $project, 2);
+    $location = mmPlace();
+    $proposal = mmProposal($location);
+    ['output' => $output, 'activities' => [$activity, $scheduled]] = mmActivities($proposal, $location, 2);
 
-    mmEntry(mmReport($project, '2026-01-01'), $activity, ActivityStatus::Started);
-    mmEntry(mmReport($project, '2026-02-01'), $activity, ActivityStatus::Ongoing);
-    mmEntry(mmReport($project, '2026-04-01', MonthlyReportStatus::Submitted), $activity, ActivityStatus::Completed); // pending: ignored
+    mmEntry(mmReport($location, '2026-01-01'), $activity, ActivityStatus::Started);
+    mmEntry(mmReport($location, '2026-02-01'), $activity, ActivityStatus::Ongoing);
+    mmEntry(mmReport($location, '2026-04-01', MonthlyReportStatus::Submitted), $activity, ActivityStatus::Completed); // pending: ignored
     mmSchedule($activity, '2026-05-01', [1, 2]);
     mmSchedule($scheduled, '2026-06-01');
-    mmSchedule($scheduled, '2026-07-01', [4], mmRow($proposal, $project)); // the row's override replaces the proposal calendar
+    mmSchedule($scheduled, '2026-07-01', [4], mmRow($proposal, $location)); // the row's override replaces the proposal calendar
 
     $page = Livewire::actingAs(mmViewer())->withQueryParams(['tab' => 'activities'])->test('pages::reports.monthly-matrix');
     $board = $page->instance()->activityBoard;
@@ -860,11 +884,11 @@ test('the Activities tab shows validated statuses, carries them forward and plan
 });
 
 test('an activity linked to no statement gets its own group after the outputs', function () {
-    $project = mmProject();
-    $proposal = mmProposal($project);
-    ['output' => $output] = mmActivities($proposal, $project);
+    $location = mmPlace();
+    $proposal = mmProposal($location);
+    ['output' => $output] = mmActivities($proposal, $location);
     $free = Activity::withoutRecording(fn (): Result => Result::factory()->type(ResultType::Activity)->create([
-        'statement' => 'Run a launch event.', 'proposal_id' => $proposal->id, 'program_id' => $project->program_id, 'parent_id' => null,
+        'statement' => 'Run a launch event.', 'proposal_id' => $proposal->id, 'program_id' => $location->program_id, 'parent_id' => null,
     ]));
 
     $board = Livewire::actingAs(mmViewer())->withQueryParams(['tab' => 'activities'])->test('pages::reports.monthly-matrix')->instance()->activityBoard;
@@ -875,10 +899,10 @@ test('an activity linked to no statement gets its own group after the outputs', 
 });
 
 test('the Activities tab honours the same filters and the window', function () {
-    $first = mmProject();
+    $first = mmPlace();
     $secondCity = insertHrCity('Raqqa');
     $secondCenter = insertHrCenter($secondCity, 'Raqqa Center');
-    $second = mmProject(attributes: ['city_id' => $secondCity, 'center_id' => $secondCenter]);
+    $second = mmPlace(attributes: ['city_id' => $secondCity, 'center_id' => $secondCenter]);
     $firstProposal = mmProposal($first);
     $secondProposal = mmProposal($second, '2027-01-01', '2027-12-31', name: 'Next year');
     ['activities' => [$firstActivity]] = mmActivities($firstProposal, $first, 1, 'First output');
@@ -899,10 +923,10 @@ test('the Activities tab honours the same filters and the window', function () {
 });
 
 test('the Activities export has the same permission, rate limit and no money', function () {
-    $project = mmProject();
-    $proposal = mmProposal($project);
-    ['activities' => [$activity]] = mmActivities($proposal, $project);
-    mmEntry(mmReport($project, '2026-01-01'), $activity, ActivityStatus::Completed);
+    $location = mmPlace();
+    $proposal = mmProposal($location);
+    ['activities' => [$activity]] = mmActivities($proposal, $location);
+    mmEntry(mmReport($location, '2026-01-01'), $activity, ActivityStatus::Completed);
     mmSchedule($activity, '2026-05-01', [2, 3]);
 
     $user = mmViewer();
@@ -925,14 +949,14 @@ test('the Activities export has the same permission, rate limit and no money', f
 
 test('the query count stays flat in grouped mode, with breakdowns, and on the Activities tab', function () {
     $count = function (int $rows, array $query): int {
-        $project = mmProject();
-        $proposal = mmProposal($project);
-        $report = mmReport($project, '2026-01-01');
-        ['activities' => $activities] = mmActivities($proposal, $project, $rows);
+        $location = mmPlace();
+        $proposal = mmProposal($location);
+        $report = mmReport($location, '2026-01-01');
+        ['activities' => $activities] = mmActivities($proposal, $location, $rows);
 
         foreach (range(1, $rows) as $index) {
             $library = LibraryIndicator::factory()->create(['is_disaggregated' => true]);
-            $line = mmLine($report, $library, [mmTarget($proposal, $project, $library)], $index);
+            $line = mmLine($report, $library, [mmTarget($proposal, $location, $library)], $index);
             mmBreakdown($line, 'male', ['value' => $index, 'disabled_value' => 0]);
             mmEntry($report, $activities[$index - 1], ActivityStatus::Started);
             mmSchedule($activities[$index - 1], '2026-02-01', [1]);
@@ -957,10 +981,10 @@ test('the query count stays flat in grouped mode, with breakdowns, and on the Ac
 });
 
 test('Arabic renders the Activities tab with Arabic status labels and the grouped view in order', function () {
-    $project = mmProject();
-    $proposal = mmProposal($project);
-    ['activities' => [$activity]] = mmActivities($proposal, $project);
-    mmEntry(mmReport($project, '2026-01-01'), $activity, ActivityStatus::Started);
+    $location = mmPlace();
+    $proposal = mmProposal($location);
+    ['activities' => [$activity]] = mmActivities($proposal, $location);
+    mmEntry(mmReport($location, '2026-01-01'), $activity, ActivityStatus::Started);
     $user = mmViewer();
     $user->forceFill(['locale' => 'ar'])->save();
 
@@ -979,10 +1003,10 @@ test('an unknown view or tab falls back to the rows of the matrix', function () 
 });
 
 test('months outside the indicator source do not count as missing reports', function () {
-    $project = mmProject(attributes: ['start_date' => '2026-01-01', 'end_date' => '2026-11-30']);
-    $proposal = mmProposal($project, '2026-02-01', '2026-09-18');
+    $location = mmPlace(attributes: ['start_date' => '2026-01-01', 'end_date' => '2026-11-30']);
+    $proposal = mmProposal($location, '2026-02-01', '2026-09-18');
     $library = LibraryIndicator::factory()->create();
-    mmTarget($proposal, $project, $library);
+    mmTarget($proposal, $location, $library);
 
     $page = Livewire::actingAs(mmViewer())->test('pages::reports.monthly-matrix');
     $cells = mmRows($page)[$library->code]['cells'];
@@ -1002,34 +1026,34 @@ test('months outside the indicator source do not count as missing reports', func
  * Three places (two centers of one city and program, one elsewhere) with a
  * count and a percentage indicator reported in March and July 2026.
  *
- * @return array{city: int, centers: list<int>, projects: list<Project>}
+ * @return array{city: int, centers: list<int>, rows: list<ProposalLocation>}
  */
 function mmPlaces(): array
 {
     $city = insertHrCity('Latakia');
     $centers = [insertHrCenter($city, 'Port Center'), insertHrCenter($city, 'Hill Center')];
     $program = Activity::withoutRecording(fn (): Program => Program::factory()->create(['donor_attribution' => DonorAttribution::Split]));
-    $projects = [
-        mmProject(attributes: ['city_id' => $city, 'program_id' => $program->id, 'center_id' => $centers[0]]),
-        mmProject(attributes: ['city_id' => $city, 'program_id' => $program->id, 'center_id' => $centers[1]]),
-        mmProject(),
+    $locations = [
+        mmPlace(attributes: ['city_id' => $city, 'program_id' => $program->id, 'center_id' => $centers[0]]),
+        mmPlace(attributes: ['city_id' => $city, 'program_id' => $program->id, 'center_id' => $centers[1]]),
+        mmPlace(),
     ];
     $count = LibraryIndicator::factory()->create();
     $percentage = LibraryIndicator::factory()->percentage()->create();
 
-    foreach ($projects as $index => $project) {
-        $proposal = mmProposal($project);
-        $countTarget = mmTarget($proposal, $project, $count, (string) (100 + $index));
-        $ratioTarget = mmTarget($proposal, $project, $percentage, '60');
+    foreach ($locations as $index => $location) {
+        $proposal = mmProposal($location);
+        $countTarget = mmTarget($proposal, $location, $count, (string) (100 + $index));
+        $ratioTarget = mmTarget($proposal, $location, $percentage, '60');
 
         foreach (['2026-03-01' => MonthlyReportStatus::Validated, '2026-07-01' => MonthlyReportStatus::Validated, '2026-08-01' => MonthlyReportStatus::Submitted] as $month => $status) {
-            $report = mmReport($project, $month, $status);
+            $report = mmReport($location, $month, $status);
             mmLine($report, $count, [$countTarget], 10 + $index);
             mmLine($report, $percentage, [$ratioTarget], null, ['numerator' => 3 + $index, 'denominator' => 10, 'fixed_denominator' => 10]);
         }
     }
 
-    return ['city' => $city, 'centers' => $centers, 'projects' => $projects];
+    return ['city' => $city, 'centers' => $centers, 'rows' => $locations];
 }
 
 test('the page shows the same targets and totals as ReportExtraction', function (callable $filters) {
@@ -1049,19 +1073,20 @@ test('the page shows the same targets and totals as ReportExtraction', function 
 
 test('the legacy ?center=<project id> and ?year= links resolve to the place and the window, then clear', function () {
     $places = mmPlaces();
-    $project = $places['projects'][1];
+    $location = $places['rows'][1];
+    DB::table('project_redirects')->insert(['slug' => 'legacy-place', 'project_id' => 424242, 'proposal_location_id' => $location->id, 'created_at' => now(), 'updated_at' => now()]);
 
     Livewire::actingAs(mmViewer())
-        ->withQueryParams(['center' => (string) $project->id, 'year' => '2025'])
+        ->withQueryParams(['center' => '424242', 'year' => '2025'])
         ->test('pages::reports.monthly-matrix')
         ->assertSet('center', 'c'.$places['centers'][1])
         ->assertSet('city', (string) $places['city'])
-        ->assertSet('program', (string) $project->program_id)
+        ->assertSet('program', (string) $location->program_id)
         ->assertSet('from', '2025-01')
         ->assertSet('to', '2025-12')
         ->assertSet('year', '');
 
-    $proposal = mmProposal($project, '2026-11-01', '2028-10-31', name: 'Two years');
+    $proposal = mmProposal($location, '2026-11-01', '2028-10-31', name: 'Two years');
 
     Livewire::actingAs(mmViewer())
         ->withQueryParams(['proposal' => (string) $proposal->id, 'year' => '2'])
@@ -1118,12 +1143,12 @@ test('the query count is flat with three places, twelve months and five indicato
         ];
 
         foreach (range(1, $places) as $place) {
-            $project = mmProject(attributes: ['center_id' => insertHrCenter(insertHrCity('City '.$place.'-'.uniqid()), 'Center '.$place)]);
-            $proposal = mmProposal($project);
-            $targets = array_map(fn (LibraryIndicator $library): PlanIndicator => mmTarget($proposal, $project, $library), $libraries);
+            $location = mmPlace(attributes: ['center_id' => insertHrCenter(insertHrCity('City '.$place.'-'.uniqid()), 'Center '.$place)]);
+            $proposal = mmProposal($location);
+            $targets = array_map(fn (LibraryIndicator $library): PlanIndicator => mmTarget($proposal, $location, $library), $libraries);
 
             foreach (range(1, 12) as $month) {
-                $report = mmReport($project, sprintf('2026-%02d-01', $month));
+                $report = mmReport($location, sprintf('2026-%02d-01', $month));
 
                 foreach ($libraries as $index => $library) {
                     $isRatio = $index >= 3;
@@ -1157,14 +1182,14 @@ test('the default window runs January to December, the last month still to come'
 });
 
 test('a count row is behind pace against its target spread over the grant, and a missed month is told from this month', function () {
-    $project = mmProject();
+    $location = mmPlace();
     $library = LibraryIndicator::factory()->create();
-    $target = mmTarget(mmProposal($project), $project, $library, '120');
+    $target = mmTarget(mmProposal($location), $location, $library, '120');
 
-    mmLine(mmReport($project, '2026-01-01'), $library, [$target], 10);
-    mmLine(mmReport($project, '2026-02-01'), $library, [$target], 5);
-    mmLine(mmReport($project, '2026-03-01', MonthlyReportStatus::Draft), $library, [$target], 4);
-    mmLine(mmReport($project, '2026-10-01', MonthlyReportStatus::Submitted), $library, [$target], 9);
+    mmLine(mmReport($location, '2026-01-01'), $library, [$target], 10);
+    mmLine(mmReport($location, '2026-02-01'), $library, [$target], 5);
+    mmLine(mmReport($location, '2026-03-01', MonthlyReportStatus::Draft), $library, [$target], 4);
+    mmLine(mmReport($location, '2026-10-01', MonthlyReportStatus::Submitted), $library, [$target], 9);
 
     $page = Livewire::actingAs(mmViewer())->test('pages::reports.monthly-matrix');
     $row = mmRows($page)[$library->code];
@@ -1183,15 +1208,15 @@ test('a count row is behind pace against its target spread over the grant, and a
 });
 
 test('a summary card keeps only its rows, and pressing it again shows them all', function () {
-    $project = mmProject();
-    $proposal = mmProposal($project, '2026-01-01', '2026-02-28');
+    $location = mmPlace();
+    $proposal = mmProposal($location, '2026-01-01', '2026-02-28');
     $onPace = LibraryIndicator::factory()->create();
     $behind = LibraryIndicator::factory()->create();
-    $onPaceTarget = mmTarget($proposal, $project, $onPace, '20');
-    $behindTarget = mmTarget($proposal, $project, $behind, '20');
+    $onPaceTarget = mmTarget($proposal, $location, $onPace, '20');
+    $behindTarget = mmTarget($proposal, $location, $behind, '20');
 
     foreach (['2026-01-01', '2026-02-01'] as $month) {
-        $report = mmReport($project, $month);
+        $report = mmReport($location, $month);
         mmLine($report, $onPace, [$onPaceTarget], 10);
         mmLine($report, $behind, [$behindTarget], 2);
     }
@@ -1209,12 +1234,12 @@ test('a summary card keeps only its rows, and pressing it again shows them all',
 });
 
 test('rows group by proposal, by center or by indicator, and the search finds a code', function () {
-    $project = mmProject();
-    $proposal = mmProposal($project, name: 'Family to Family');
+    $location = mmPlace();
+    $proposal = mmProposal($location, name: 'Family to Family');
     $first = LibraryIndicator::factory()->create();
     $second = LibraryIndicator::factory()->create();
-    mmTarget($proposal, $project, $first);
-    mmTarget($proposal, $project, $second);
+    mmTarget($proposal, $location, $first);
+    mmTarget($proposal, $location, $second);
 
     $page = Livewire::actingAs(mmViewer())->test('pages::reports.monthly-matrix');
     $cards = fn (): array => $page->instance()->matrixCards;

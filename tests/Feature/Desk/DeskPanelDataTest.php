@@ -15,7 +15,6 @@ use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\MonthlyReport;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
@@ -25,7 +24,6 @@ use App\Models\TransfersTracking;
 use App\Models\User;
 use App\Notifications\SubjectLinks;
 use App\Support\MonthlyReportNames;
-use App\Support\Reporting\PlaceBridge;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Livewire\Livewire;
 
@@ -174,9 +172,8 @@ test('waiting on others lists my monthly reports at MEAL and my late tasks held 
     $me = userWithRole('Managers', insertHrEmployee());
     $colleague = insertHrEmployee(firstNameEn: 'Rana');
     // The panel names a report by its template's place (Y-18).
-    $project = Project::factory()->create(['name' => 'Aleppo Wells', 'user_id' => $me->employee_id]);
-    $row = rowFor($project);
-    $report = MonthlyReport::factory()->submitted()->create(['project_id' => $project->id, 'period' => '2026-08-01', 'submitted_by' => $me->id]);
+    $row = placeRowFrom(['name' => 'Aleppo Wells', 'user_id' => $me->employee_id]);
+    $report = MonthlyReport::factory()->submitted()->create(['report_template_id' => templateAtRow($row)->id, 'period' => '2026-08-01', 'submitted_by' => $me->id]);
     Activity::withoutRecording(function () use ($me, $colleague): void {
         $task = Task::factory()->create(['title' => 'Book the venue', 'due_date' => '2026-09-01', 'created_by' => $me->id]);
         $task->taskAssignees()->delete();
@@ -399,8 +396,8 @@ test('report templates status lists running places missing a template first, the
     $missing = $place('No Template Yet', ProjectStatus::Active);
     $pending = $place('Pending One', ProjectStatus::Active);
     $approved = $place('Approved One', ProjectStatus::Active);
-    ReportTemplate::factory()->create(['project_id' => $pending->project_id, 'city_id' => $pending->city_id, 'program_id' => $pending->program_id, 'center_id' => $pending->centerIds()[0], 'status' => ReportTemplateStatus::Pending]);
-    ReportTemplate::factory()->create(['project_id' => $approved->project_id, 'city_id' => $approved->city_id, 'program_id' => $approved->program_id, 'center_id' => $approved->centerIds()[0], 'status' => ReportTemplateStatus::Confirmed]);
+    ReportTemplate::factory()->forPlace($pending->place(), $pending->proposal)->create(['status' => ReportTemplateStatus::Pending]);
+    ReportTemplate::factory()->forPlace($approved->place(), $approved->proposal)->create(['status' => ReportTemplateStatus::Confirmed]);
     $place('Closed Long Ago', ProjectStatus::Closed);
 
     $card = Livewire::actingAs(User::factory()->role('MEAL')->create())->test('desk.panels.templates', ['size' => 'M']);
@@ -413,20 +410,15 @@ test('report templates status lists running places missing a template first, the
 
 test('Create on a project with no template pre-fills it and opens its Report template tab; Review and Open link to that tab', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
-    $project = Project::factory()->approved()->create(['name' => 'Ready To Plan', 'start_date' => '2026-11-01', 'end_date' => '2027-10-31']);
     $pendingCity = insertHrCity('Pending City');
-    $pending = Project::factory()->create(['name' => 'Pending One', 'status' => ProjectStatus::Active, 'city_id' => $pendingCity, 'center_id' => insertHrCenter($pendingCity, 'Pending Center')]);
-    $pendingRow = rowFor($pending);
-    ReportTemplate::factory()->create(['project_id' => $pending->id, 'city_id' => $pendingRow->city_id, 'program_id' => $pendingRow->program_id, 'center_id' => $pendingRow->centerIds()[0], 'status' => ReportTemplateStatus::Pending]);
-    $proposal = Proposal::factory()->create(['status' => ProposalStatus::Approved, 'actual_date_begin' => '2026-11-15', 'actual_date_end' => '2027-10-20']);
-    $proposal->projects()->attach($project->id, ['target_beneficiaries' => 120]);
-    $row = proposalRowForProject($proposal, $project);
-    // The panel lists places still being delivered, so the row carries the
-    // project's own status (the mirror does this in the application).
-    $row->update(['status' => $project->status, 'start_date' => $project->start_date, 'end_date' => $project->end_date]);
-    $output = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $project->program_id, 'proposal_id' => $proposal->id]);
+    $pendingRow = placeRowFrom(['name' => 'Pending One', 'status' => ProjectStatus::Active, 'city_id' => $pendingCity, 'center_id' => insertHrCenter($pendingCity, 'Pending Center')]);
+    ReportTemplate::factory()->forPlace($pendingRow->place(), $pendingRow->proposal)->create(['status' => ReportTemplateStatus::Pending]);
+    $proposal = Proposal::factory()->create(['name' => 'Ready To Plan', 'status' => ProposalStatus::Approved, 'actual_date_begin' => '2026-11-15', 'actual_date_end' => '2027-10-20']);
+    // The panel lists places still being delivered (an approved place counts).
+    $row = placeRowFrom(['start_date' => '2026-11-01', 'end_date' => '2027-10-31', 'target_beneficiaries' => 120], 'approved', $proposal);
+    $output = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $row->program_id, 'proposal_id' => $proposal->id]);
     $indicator = Indicator::factory()->create(['result_id' => $output->id, 'library_indicator_id' => LibraryIndicator::factory()->create()->id]);
-    PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'project_id' => $project->id]);
+    PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'proposal_location_id' => $row->id]);
 
     Livewire::actingAs(User::factory()->role('MEAL')->create())->test('desk.panels.templates', ['size' => 'L'])
         ->assertSeeHtml('data-template-create="'.$row->id.'"')
@@ -434,7 +426,7 @@ test('Create on a project with no template pre-fills it and opens its Report tem
         ->call('createTemplate', $row->id)
         ->assertRedirect(route('projects.show', ['project' => $row, 'tab' => 'template']));
 
-    expect(ReportTemplate::query()->whereKey(app(PlaceBridge::class)->templateIdsOfProject($project->id))->value('status'))->toBe(ReportTemplateStatus::Pending);
+    expect(templatesOfRow($row)->value('status'))->toBe(ReportTemplateStatus::Pending);
 });
 
 test('Create on a place with nothing to plan makes no template and stays on the desk', function () {

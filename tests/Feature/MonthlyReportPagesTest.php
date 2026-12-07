@@ -7,7 +7,6 @@ use App\Models\MonthlyReport;
 use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportReopenRequest;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
@@ -32,33 +31,46 @@ beforeEach(function () {
     $this->owner = userWithRole('Public Relations', $this->ownerEmployee);
 });
 
-function mrpProject(int $cityId, ?int $ownerEmployee = null, string $start = '2026-07-01', string $end = '2027-01-31', string $name = 'Hope Center Aleppo'): Project
+/**
+ * An active location row of its own proposal (named $name) whose centre is
+ * not set (D-82).
+ */
+function mrpRow(int $cityId, ?int $ownerEmployee = null, string $start = '2026-07-01', string $end = '2027-01-31', string $name = 'Hope Center Aleppo'): ProposalLocation
 {
-    return Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
+    return placeRowFrom([
         'name' => $name,
         'city_id' => $cityId,
         'center_id' => null,
         'user_id' => $ownerEmployee ?? test()->ownerEmployee,
         'start_date' => $start,
         'end_date' => $end,
-    ]));
+    ], 'active');
 }
 
 /**
- * A month of the project in the given status, with one line so it is a
+ * The one template of the row's proposal, made at the row's place on first ask.
+ */
+function mrpTemplate(ProposalLocation $row): ReportTemplate
+{
+    return ReportTemplate::query()->whereHas('proposals', fn ($query) => $query->whereKey($row->proposal_id))->orderBy('id')->first()
+        ?? Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->forPlace($row->place(), $row->proposal)->create());
+}
+
+/**
+ * A month of the row in the given status, with one line so it is a
  * required month (§13.1 item 2).
  *
  * @param  array<string, mixed>  $attributes
  */
-function mrpMonth(Project $project, string $period, MonthlyReportStatus $status = MonthlyReportStatus::Draft, array $attributes = []): MonthlyReport
+function mrpMonth(ProposalLocation $row, string $period, MonthlyReportStatus $status = MonthlyReportStatus::Draft, array $attributes = []): MonthlyReport
 {
-    return Activity::withoutRecording(function () use ($project, $period, $status, $attributes): MonthlyReport {
+    return Activity::withoutRecording(function () use ($row, $period, $status, $attributes): MonthlyReport {
         $factory = match ($status) {
             MonthlyReportStatus::Draft => MonthlyReport::factory(),
             MonthlyReportStatus::Submitted => MonthlyReport::factory()->submitted(),
             MonthlyReportStatus::Validated => MonthlyReport::factory()->validated(),
         };
-        $report = $factory->create(['project_id' => $project->id, 'period' => $period, ...$attributes]);
+        $report = $factory->create(['report_template_id' => mrpTemplate($row)->id, 'period' => $period, ...$attributes]);
         MonthlyReportLine::factory()->create(['monthly_report_id' => $report->id]);
 
         return $report;
@@ -74,14 +86,14 @@ test('guests are redirected and every reports.view holder opens the list', funct
 
 test('a center manager sees every generated month with its state, and only a started late draft is overdue', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $project = mrpProject($this->aleppo);
-    mrpMonth($project, '2026-07-01', MonthlyReportStatus::Validated);
-    $august = mrpMonth($project, '2026-08-01', MonthlyReportStatus::Validated);
+    $row = mrpRow($this->aleppo);
+    mrpMonth($row, '2026-07-01', MonthlyReportStatus::Validated);
+    $august = mrpMonth($row, '2026-08-01', MonthlyReportStatus::Validated);
     Activity::withoutRecording(fn () => MonthlyReportReopenRequest::factory()->create(['monthly_report_id' => $august->id, 'requested_by' => $this->owner->id]));
-    mrpMonth($project, '2026-09-01', MonthlyReportStatus::Submitted);
-    mrpMonth($project, '2026-10-01', attributes: ['returned_at' => '2026-11-05 09:00:00', 'returned_by' => User::factory(), 'return_reason' => 'Figures do not match the attendance sheets.']);
-    $november = mrpMonth($project, '2026-11-01');
-    mrpMonth($project, '2026-12-01');
+    mrpMonth($row, '2026-09-01', MonthlyReportStatus::Submitted);
+    mrpMonth($row, '2026-10-01', attributes: ['returned_at' => '2026-11-05 09:00:00', 'returned_by' => User::factory(), 'return_reason' => 'Figures do not match the attendance sheets.']);
+    $november = mrpMonth($row, '2026-11-01');
+    mrpMonth($row, '2026-12-01');
 
     $component = Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
         ->assertSet('tab', 'mine')
@@ -104,7 +116,7 @@ test('a center manager sees every generated month with its state, and only a sta
 
 test('an upcoming month has no Fill button, only its view link', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $december = mrpMonth(mrpProject($this->aleppo), '2026-12-01');
+    $december = mrpMonth(mrpRow($this->aleppo), '2026-12-01');
 
     Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
         ->assertDontSeeHtml('data-fill="'.$december->id.'"')
@@ -113,9 +125,9 @@ test('an upcoming month has no Fill button, only its view link', function () {
 
 test('a month blocked by an unsubmitted earlier month can still be filled and shows why it cannot be submitted', function () {
     $this->travelTo('2026-12-01 10:00:00');
-    $project = mrpProject($this->aleppo, start: '2026-10-01', end: '2026-12-31');
-    mrpMonth($project, '2026-10-01');
-    $november = mrpMonth($project, '2026-11-01');
+    $row = mrpRow($this->aleppo, start: '2026-10-01', end: '2026-12-31');
+    mrpMonth($row, '2026-10-01');
+    $november = mrpMonth($row, '2026-11-01');
 
     Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
         ->assertSeeText(__('monthly_reports.submit_previous_first', ['month' => 'October 2026']))
@@ -133,11 +145,11 @@ test('MEAL lands on its queue and sees only the submitted reports of the project
     $officerEmployee = insertHrEmployee(firstNameEn: 'Nour', lastNameEn: 'Officer');
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($this->aleppo)->create(['employee_id' => $officerEmployee]));
     $officer = userWithRole('MEAL', $officerEmployee);
-    $covered = mrpProject($this->aleppo);
+    $covered = mrpRow($this->aleppo);
     $homsEmployee = insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Homs');
     $homs = insertHrCity('Homs');
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($homs)->create(['employee_id' => $homsEmployee]));
-    $elsewhere = mrpProject($homs, name: 'Homs Center');
+    $elsewhere = mrpRow($homs, name: 'Homs Center');
     $submitted = mrpMonth($covered, '2026-09-01', MonthlyReportStatus::Submitted);
     $draft = mrpMonth($covered, '2026-10-01');
     $foreign = mrpMonth($elsewhere, '2026-09-01', MonthlyReportStatus::Submitted);
@@ -153,9 +165,9 @@ test('a project officer from another governorate sees the project while the gove
     $governorateEmployee = insertHrEmployee(firstNameEn: 'Nour', lastNameEn: 'Officer');
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($this->aleppo)->create(['employee_id' => $governorateEmployee]));
     $idlibEmployee = insertHrEmployee(firstNameEn: 'Ziad', lastNameEn: 'Idlib');
-    $project = mrpProject($this->aleppo);
+    $row = mrpRow($this->aleppo);
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity(insertHrCity('Idlib'))->create(['employee_id' => $idlibEmployee]));
-    $report = mrpMonth($project, '2026-09-01', MonthlyReportStatus::Submitted);
+    $report = mrpMonth($row, '2026-09-01', MonthlyReportStatus::Submitted);
     $report->template->forceFill(['city_wide' => true])->save();
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forPlace($report->template->place())->create(['employee_id' => $idlibEmployee]));
 
@@ -168,7 +180,7 @@ test('a project officer from another governorate sees the project while the gove
 });
 
 test('with nobody responsible for the project any MEAL user sees it to validate', function () {
-    $report = mrpMonth(mrpProject($this->aleppo), '2026-09-01', MonthlyReportStatus::Submitted);
+    $report = mrpMonth(mrpRow($this->aleppo), '2026-09-01', MonthlyReportStatus::Submitted);
 
     Livewire::actingAs(userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Meal')))
         ->test('pages::monthly-reports.index')
@@ -176,10 +188,10 @@ test('with nobody responsible for the project any MEAL user sees it to validate'
 });
 
 test('the queue filters by city, proposal and window', function () {
-    $project = mrpProject($this->aleppo);
-    $other = mrpProject($homs = insertHrCity('Homs'), name: 'Homs Center');
-    $september = mrpMonth($project, '2026-09-01', MonthlyReportStatus::Submitted);
-    $october = mrpMonth($project, '2026-10-01', MonthlyReportStatus::Submitted);
+    $row = mrpRow($this->aleppo);
+    $other = mrpRow($homs = insertHrCity('Homs'), name: 'Homs Center');
+    $september = mrpMonth($row, '2026-09-01', MonthlyReportStatus::Submitted);
+    $october = mrpMonth($row, '2026-10-01', MonthlyReportStatus::Submitted);
     $homsReport = mrpMonth($other, '2026-09-01', MonthlyReportStatus::Submitted);
     $meal = userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Meal'));
 
@@ -198,7 +210,7 @@ test('the queue filters by city, proposal and window', function () {
 
 test('a Team Member sees the months of a project they own without Fill and is refused the call', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $november = mrpMonth(mrpProject($this->aleppo), '2026-11-01');
+    $november = mrpMonth(mrpRow($this->aleppo), '2026-11-01');
     $viewer = userWithRole('Team Member', $this->ownerEmployee);
 
     Livewire::actingAs($viewer)->test('pages::monthly-reports.index')
@@ -216,9 +228,9 @@ test('a Team Member sees the months of a project they own without Fill and is re
 */
 
 test('a proposal kept while the status changes still names itself on its filter', function () {
-    $project = mrpProject($this->aleppo);
-    mrpMonth($project, '2026-09-01', MonthlyReportStatus::Validated);
-    $october = mrpMonth($project, '2026-10-01', MonthlyReportStatus::Submitted);
+    $row = mrpRow($this->aleppo);
+    mrpMonth($row, '2026-09-01', MonthlyReportStatus::Validated);
+    $october = mrpMonth($row, '2026-10-01', MonthlyReportStatus::Submitted);
     $meal = userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Meal'));
     $proposalTrigger = fn (string $choice): string => 'aria-label="'.e(__('common.filter_choice', ['label' => __('reports.matrix.proposal'), 'choice' => $choice])).'"';
     $proposal = $october->template->proposals()->first(['proposals.id', 'proposals.name']);
@@ -231,10 +243,10 @@ test('a proposal kept while the status changes still names itself on its filter'
 });
 
 test('the queue never lists a draft, even for every status', function () {
-    $project = mrpProject($this->aleppo);
-    $draft = mrpMonth($project, '2026-11-01');
-    $submitted = mrpMonth($project, '2026-10-01', MonthlyReportStatus::Submitted);
-    $validated = mrpMonth($project, '2026-09-01', MonthlyReportStatus::Validated);
+    $row = mrpRow($this->aleppo);
+    $draft = mrpMonth($row, '2026-11-01');
+    $submitted = mrpMonth($row, '2026-10-01', MonthlyReportStatus::Submitted);
+    $validated = mrpMonth($row, '2026-09-01', MonthlyReportStatus::Validated);
 
     Livewire::actingAs(userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Meal')))
         ->test('pages::monthly-reports.index')
@@ -245,9 +257,9 @@ test('the queue never lists a draft, even for every status', function () {
 });
 
 test('"Not seen yet" marks only a submitted report still waiting for its first look', function () {
-    $project = mrpProject($this->aleppo);
-    mrpMonth($project, '2026-09-01', MonthlyReportStatus::Validated, ['seen_by_meal_at' => null]);
-    mrpMonth($project, '2026-10-01', MonthlyReportStatus::Submitted, ['seen_by_meal_at' => null]);
+    $row = mrpRow($this->aleppo);
+    mrpMonth($row, '2026-09-01', MonthlyReportStatus::Validated, ['seen_by_meal_at' => null]);
+    mrpMonth($row, '2026-10-01', MonthlyReportStatus::Submitted, ['seen_by_meal_at' => null]);
 
     Livewire::actingAs(userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Meal')))
         ->test('pages::monthly-reports.index')
@@ -257,7 +269,7 @@ test('"Not seen yet" marks only a submitted report still waiting for its first l
 });
 
 test('active filters offer one way back, and an empty result does not mention a search', function () {
-    mrpMonth(mrpProject($this->aleppo), '2026-09-01', MonthlyReportStatus::Submitted);
+    mrpMonth(mrpRow($this->aleppo), '2026-09-01', MonthlyReportStatus::Submitted);
 
     Livewire::actingAs(userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Meal')))
         ->test('pages::monthly-reports.index')
@@ -272,8 +284,8 @@ test('active filters offer one way back, and an empty result does not mention a 
 
 test('each month\'s view link on "My reports" names its proposals and place', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $hope = mrpMonth(mrpProject($this->aleppo, name: 'Hope Center Aleppo'), '2026-09-01');
-    $micro = mrpMonth(mrpProject($this->aleppo, name: 'Micro Aleppo'), '2026-09-01');
+    $hope = mrpMonth(mrpRow($this->aleppo, name: 'Hope Center Aleppo'), '2026-09-01');
+    $micro = mrpMonth(mrpRow($this->aleppo, name: 'Micro Aleppo'), '2026-09-01');
     $place = fn (MonthlyReport $report): string => app(MonthlyReportNames::class)->place($report->template);
 
     Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
@@ -283,7 +295,7 @@ test('each month\'s view link on "My reports" names its proposals and place', fu
 
 test('someone who cannot validate is not offered an empty "To validate" tab', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    mrpMonth(mrpProject($this->aleppo), '2026-09-01');
+    mrpMonth(mrpRow($this->aleppo), '2026-09-01');
 
     Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
         ->assertDontSeeHtml('data-desk-register-view="validate"')
@@ -309,20 +321,20 @@ test('someone who cannot validate is not offered an empty "To validate" tab', fu
  *
  * @return array{october: MonthlyReport, november: MonthlyReport}
  */
-function mrpPreparerMonths(Project $project): array
+function mrpPreparerMonths(ProposalLocation $row): array
 {
     test()->travelTo('2026-11-20 10:00:00');
-    mrpMonth($project, '2026-08-01', MonthlyReportStatus::Validated);
-    mrpMonth($project, '2026-09-01', MonthlyReportStatus::Submitted);
-    $october = mrpMonth($project, '2026-10-01', attributes: ['returned_at' => '2026-11-05 09:00:00', 'returned_by' => User::factory(), 'return_reason' => 'Figures do not match the attendance sheets.']);
-    $november = mrpMonth($project, '2026-11-01');
-    mrpMonth($project, '2026-12-01');
+    mrpMonth($row, '2026-08-01', MonthlyReportStatus::Validated);
+    mrpMonth($row, '2026-09-01', MonthlyReportStatus::Submitted);
+    $october = mrpMonth($row, '2026-10-01', attributes: ['returned_at' => '2026-11-05 09:00:00', 'returned_by' => User::factory(), 'return_reason' => 'Figures do not match the attendance sheets.']);
+    $november = mrpMonth($row, '2026-11-01');
+    mrpMonth($row, '2026-12-01');
 
     return ['october' => $october, 'november' => $november];
 }
 
 test('"Needs you" lists the months the preparer can fill, overdue first, above the project threads', function () {
-    $templateId = mrpPreparerMonths(mrpProject($this->aleppo))['november']->report_template_id;
+    $templateId = mrpPreparerMonths(mrpRow($this->aleppo))['november']->report_template_id;
 
     $html = Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
         ->call('openFold', $templateId)
@@ -341,7 +353,7 @@ test('"Needs you" lists the months the preparer can fill, overdue first, above t
 });
 
 test('someone who reads the months but cannot fill them has no "Needs you" list', function () {
-    mrpPreparerMonths(mrpProject($this->aleppo));
+    mrpPreparerMonths(mrpRow($this->aleppo));
 
     Livewire::actingAs(userWithRole('Team Member', $this->ownerEmployee))->test('pages::monthly-reports.index')
         ->assertSeeHtml('data-month="2026-11"')
@@ -349,7 +361,7 @@ test('someone who reads the months but cannot fill them has no "Needs you" list'
 });
 
 test('the figures line sums up "My reports"', function () {
-    mrpPreparerMonths(mrpProject($this->aleppo));
+    mrpPreparerMonths(mrpRow($this->aleppo));
 
     Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
         ->assertSeeHtml('data-figure="to_fill" data-value="2"')
@@ -360,10 +372,10 @@ test('the figures line sums up "My reports"', function () {
 
 test('the figures line sums up the validation queue, and follows every filter but the figure itself', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $project = mrpProject($this->aleppo);
-    mrpMonth($project, '2026-09-01', MonthlyReportStatus::Validated, ['seen_by_meal_at' => '2026-10-03 09:00:00']);
-    mrpMonth($project, '2026-10-01', MonthlyReportStatus::Submitted, ['seen_by_meal_at' => null]);
-    mrpMonth($project, '2026-11-01');
+    $row = mrpRow($this->aleppo);
+    mrpMonth($row, '2026-09-01', MonthlyReportStatus::Validated, ['seen_by_meal_at' => '2026-10-03 09:00:00']);
+    mrpMonth($row, '2026-10-01', MonthlyReportStatus::Submitted, ['seen_by_meal_at' => null]);
+    mrpMonth($row, '2026-11-01');
 
     Livewire::actingAs(userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Meal')))
         ->test('pages::monthly-reports.index')
@@ -380,9 +392,9 @@ test('the figures line sums up the validation queue, and follows every filter bu
 
 test('a submitted report in the queue says how long it has waited', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $project = mrpProject($this->aleppo);
-    $waiting = mrpMonth($project, '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => '2026-11-17 09:00:00']);
-    $validated = mrpMonth($project, '2026-09-01', MonthlyReportStatus::Validated);
+    $row = mrpRow($this->aleppo);
+    $waiting = mrpMonth($row, '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => '2026-11-17 09:00:00']);
+    $validated = mrpMonth($row, '2026-09-01', MonthlyReportStatus::Validated);
 
     Livewire::actingAs(userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Meal')))
         ->test('pages::monthly-reports.index')
@@ -400,8 +412,8 @@ test('a submitted report in the queue says how long it has waited', function () 
 
 test('a Fill the server refuses says why instead of doing nothing', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $project = mrpProject($this->aleppo);
-    $november = mrpMonth($project, '2026-11-01');
+    $row = mrpRow($this->aleppo);
+    $november = mrpMonth($row, '2026-11-01');
     $page = Livewire::actingAs($this->owner)->test('pages::monthly-reports.index');
     // Y-03: the period is the template's proposals' window; it now ends before the month.
     DB::table('proposals')->whereIn('id', $november->template->proposals()->pluck('proposals.id'))
@@ -420,7 +432,7 @@ test('a Fill the server refuses says why instead of doing nothing', function () 
 */
 
 test('the big figures filter "My reports" to the months they count, and a second click clears it', function () {
-    mrpPreparerMonths(mrpProject($this->aleppo));
+    mrpPreparerMonths(mrpRow($this->aleppo));
 
     Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
         ->call('showOnly', 'overdue')
@@ -436,8 +448,8 @@ test('the big figures filter "My reports" to the months they count, and a second
 });
 
 test('a template shows its months as a strip and folds the validated ones away', function () {
-    $project = mrpProject($this->aleppo);
-    $templateId = mrpPreparerMonths($project)['november']->report_template_id;
+    $row = mrpRow($this->aleppo);
+    $templateId = mrpPreparerMonths($row)['november']->report_template_id;
 
     Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
         ->assertSeeHtml('data-month-strip="'.$templateId.'"')
@@ -450,7 +462,7 @@ test('a template shows its months as a strip and folds the validated ones away',
 });
 
 test('"Needs you" draws a page of months and "Show more" adds the rest', function () {
-    mrpPreparerMonths(mrpProject($this->aleppo));
+    mrpPreparerMonths(mrpRow($this->aleppo));
 
     Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
         ->set('needsYouLimit', 1)
@@ -463,7 +475,7 @@ test('"Needs you" draws a page of months and "Show more" adds the rest', functio
 });
 
 test('folded validated months are drawn only once their fold is opened', function () {
-    $templateId = mrpPreparerMonths(mrpProject($this->aleppo))['november']->report_template_id;
+    $templateId = mrpPreparerMonths(mrpRow($this->aleppo))['november']->report_template_id;
 
     Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
         ->assertSeeHtml('data-validated-fold="'.$templateId.'"')
@@ -474,7 +486,7 @@ test('folded validated months are drawn only once their fold is opened', functio
 
 test('a template that lost its proposals has no preparer, so it leaves "My reports"', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $november = mrpMonth(mrpProject($this->aleppo), '2026-11-01');
+    $november = mrpMonth(mrpRow($this->aleppo), '2026-11-01');
     $november->template->proposals()->detach();
 
     Livewire::actingAs($this->owner)->test('pages::monthly-reports.index')
@@ -484,9 +496,9 @@ test('a template that lost its proposals has no preparer, so it leaves "My repor
 
 test('the validation queue is one table, the longest-waiting first, and its headings re-sort it', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $first = mrpProject($this->aleppo, name: 'Aleppo Center');
-    $second = mrpProject($this->aleppo, name: 'Micro Aleppo');
-    DB::table('projects')->where('id', $second->id)->update(['program_id' => $first->program_id]);
+    $first = mrpRow($this->aleppo, name: 'Aleppo Center');
+    $second = mrpRow($this->aleppo, name: 'Micro Aleppo');
+    DB::table('proposal_locations')->where('id', $second->id)->update(['program_id' => $first->program_id]);
     $recent = mrpMonth($first, '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => '2026-11-15 09:00:00']);
     $oldest = mrpMonth($second->fresh(), '2026-09-01', MonthlyReportStatus::Submitted, ['submitted_at' => '2026-10-20 09:00:00']);
     $validated = mrpMonth($first, '2026-08-01', MonthlyReportStatus::Validated);
@@ -514,8 +526,8 @@ test('the validation queue is one table, the longest-waiting first, and its head
 
 test('"Start reviewing" opens the longest-waiting report, and the search narrows the queue', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $first = mrpProject($this->aleppo, name: 'Aleppo Center');
-    $homs = mrpProject(insertHrCity('Homs'), name: 'Homs Center');
+    $first = mrpRow($this->aleppo, name: 'Aleppo Center');
+    $homs = mrpRow(insertHrCity('Homs'), name: 'Homs Center');
     $recent = mrpMonth($first, '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => '2026-11-15 09:00:00']);
     $oldest = mrpMonth($homs, '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => '2026-10-20 09:00:00']);
 
@@ -538,13 +550,12 @@ test('"Start reviewing" opens the longest-waiting report, and the search narrows
 
 test('the validation queue draws 25 rows and "Show more" adds the rest', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $project = mrpProject($this->aleppo);
-    $template = mrpMonth($project, '2026-01-01', MonthlyReportStatus::Submitted)->template;
+    $row = mrpRow($this->aleppo);
+    $template = mrpMonth($row, '2026-01-01', MonthlyReportStatus::Submitted)->template;
 
     foreach (range(1, 26) as $offset) {
         Activity::withoutRecording(fn () => MonthlyReport::factory()->submitted()->create([
             'report_template_id' => $template->id,
-            'project_id' => $project->id,
             'period' => CarbonImmutable::parse('2026-01-01')->addMonths($offset)->toDateString(),
         ]));
     }
@@ -563,9 +574,9 @@ test('"Next report" walks the queue forward and wraps, so skipping never bounces
     $this->travelTo('2026-11-20 10:00:00');
     $meal = userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Meal'));
     $sameMoment = '2026-11-03 09:00:00';
-    $a = mrpMonth(mrpProject($this->aleppo, name: 'A Center'), '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => $sameMoment]);
-    $b = mrpMonth(mrpProject($this->aleppo, name: 'B Center'), '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => $sameMoment]);
-    $c = mrpMonth(mrpProject($this->aleppo, name: 'C Center'), '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => '2026-11-10 09:00:00']);
+    $a = mrpMonth(mrpRow($this->aleppo, name: 'A Center'), '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => $sameMoment]);
+    $b = mrpMonth(mrpRow($this->aleppo, name: 'B Center'), '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => $sameMoment]);
+    $c = mrpMonth(mrpRow($this->aleppo, name: 'C Center'), '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => '2026-11-10 09:00:00']);
 
     $next = fn (MonthlyReport $from): int => (int) Livewire::actingAs($meal)->test('pages::monthly-reports.show', ['monthlyReport' => $from])->instance()->nextToValidate?->id;
 
@@ -577,8 +588,8 @@ test('"Next report" walks the queue forward and wraps, so skipping never bounces
 
 test('the report page offers the next report waiting on the validator, never itself', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $first = mrpProject($this->aleppo, name: 'Aleppo Center');
-    $second = mrpProject($this->aleppo, name: 'Micro Aleppo');
+    $first = mrpRow($this->aleppo, name: 'Aleppo Center');
+    $second = mrpRow($this->aleppo, name: 'Micro Aleppo');
     $current = mrpMonth($first, '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => '2026-11-15 09:00:00']);
     $next = mrpMonth($second, '2026-10-01', MonthlyReportStatus::Submitted, ['submitted_at' => '2026-10-20 09:00:00']);
     $meal = userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Meal'));
@@ -620,7 +631,7 @@ function mrpPlacedTemplate(ReportPlace $place, string $proposalName, int $respon
         $months = [];
 
         foreach (['october' => '2026-10-01', 'november' => '2026-11-01'] as $key => $period) {
-            $months[$key] = MonthlyReport::factory()->create(['project_id' => null, 'report_template_id' => $template->id, 'period' => $period]);
+            $months[$key] = MonthlyReport::factory()->create(['report_template_id' => $template->id, 'period' => $period]);
             MonthlyReportLine::factory()->create(['monthly_report_id' => $months[$key]->id]);
         }
 
@@ -744,7 +755,7 @@ function mrpExtractTemplate(ReportPlace $place, string $proposalName, array $mon
                 MonthlyReportStatus::Submitted => MonthlyReport::factory()->submitted(),
                 MonthlyReportStatus::Validated => MonthlyReport::factory()->validated(),
             };
-            $reports[$period] = $factory->create(['project_id' => null, 'report_template_id' => $template->id, 'period' => $period]);
+            $reports[$period] = $factory->create(['report_template_id' => $template->id, 'period' => $period]);
             MonthlyReportLine::factory()->create(['monthly_report_id' => $reports[$period]->id]);
         }
 
@@ -907,10 +918,11 @@ test('Y-05: a matrix cell opens this list on its month, and a row links back to 
 });
 
 test('Y-05: the old ?month= and ?project= links still open, as From / To and the project\'s place', function () {
-    $project = mrpProject($this->aleppo);
-    $report = mrpMonth($project, '2026-10-01', MonthlyReportStatus::Submitted);
+    $row = mrpRow($this->aleppo);
+    $report = mrpMonth($row, '2026-10-01', MonthlyReportStatus::Submitted);
+    DB::table('project_redirects')->insert(['slug' => 'old-aleppo-project', 'project_id' => 424242, 'proposal_location_id' => $row->id, 'created_at' => now(), 'updated_at' => now()]);
 
-    Livewire::withQueryParams(['month' => '2026-10', 'project' => (string) $project->id])
+    Livewire::withQueryParams(['month' => '2026-10', 'project' => '424242'])
         ->actingAs(userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Meal')))
         ->test('pages::monthly-reports.index')
         ->assertSet('month', '')

@@ -80,7 +80,7 @@ test('one item per started, required, unsubmitted month, due five working days a
         ->and($items[$october->id]->eventKey)->toBe('monthly_report')
         ->and($items[$october->id]->module)->toBe('monthly-reports')
         ->and($items[$october->id]->directUserIds)->toBe([$this->owner->id])
-        ->and($items[$october->id]->projectId)->toBeNull()
+        ->and($items[$october->id]->locationId)->toBe($this->project->id)
         ->and($items->has($lineless->id))->toBeFalse();
 });
 
@@ -140,7 +140,7 @@ function mraPlacedReport(ReportPlace $place, string $proposalName, int $responsi
         $row = ProposalLocation::factory()->create(['proposal_id' => $proposal->id, 'city_id' => $place->cityId, 'program_id' => $place->programId, 'responsible_employee_id' => $responsibleEmployeeId]);
         $row->centers()->create(['center_id' => $place->centerId]);
         $template = ReportTemplate::factory()->confirmed()->forPlace($place, $proposal)->create();
-        $report = MonthlyReport::factory()->create(['project_id' => null, 'report_template_id' => $template->id, 'period' => '2026-10-01']);
+        $report = MonthlyReport::factory()->create(['report_template_id' => $template->id, 'period' => '2026-10-01']);
         MonthlyReportLine::factory()->create(['monthly_report_id' => $report->id]);
 
         return ['template' => $template, 'report' => $report, 'proposal' => $proposal];
@@ -159,7 +159,7 @@ test('a month\'s alert goes to the row responsible and the preparer, not to the 
 
     expect($item->directUserIds)->toEqualCanonicalizing([$responsible->id, $preparer->id])
         ->and($item->directUserIds)->not->toContain($this->owner->id)
-        ->and($item->projectId)->toBeNull();
+        ->and($item->locationId)->toBe(ProposalLocation::query()->where('proposal_id', $report->template->proposals()->value('proposals.id'))->value('id'));
 });
 
 test('two templates of one place give two alerts told apart by their proposals', function () {

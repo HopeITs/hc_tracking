@@ -190,7 +190,7 @@ test('an approved NULL value (Not measured) adds nothing and never becomes the l
  */
 function placedTarget(array $columns, ?Proposal $proposal = null): PlanIndicator
 {
-    return PlanIndicator::factory()->forProposal($proposal)->create(['project_id' => null, ...$columns]);
+    return PlanIndicator::factory()->forProposal($proposal)->create($columns);
 }
 
 test('a target without a city has no place', function () {
@@ -385,7 +385,6 @@ test('previousYearReference matches last year by place, so a new row at the same
     $newTarget = PlanIndicator::factory()->forProposal($renewal)->create([
         'indicator_id' => Indicator::factory()->create(['library_indicator_id' => $library])->id,
         'proposal_location_id' => ProposalLocation::factory()->create(['proposal_id' => $renewal->id])->id,
-        'project_id' => null,
         'target' => 200,
         ...$place,
     ]);
@@ -407,7 +406,6 @@ test('previousYearReference ignores last year a target at another place', functi
     $renewal = Proposal::factory()->create(['previous_proposal_id' => $previous->id]);
     $newTarget = PlanIndicator::factory()->forProposal($renewal)->create([
         'indicator_id' => Indicator::factory()->create(['library_indicator_id' => $library])->id,
-        'project_id' => null,
         'city_id' => 7, 'program_id' => $program->id, 'center_id' => 11, 'city_wide' => false,
     ]);
 
@@ -429,7 +427,6 @@ test('previousYearReference matches a shared target with a shared target', funct
     $renewal = Proposal::factory()->create(['previous_proposal_id' => $previous->id]);
     $newTarget = PlanIndicator::factory()->forProposal($renewal)->create([
         'indicator_id' => Indicator::factory()->create(['library_indicator_id' => $library])->id,
-        'project_id' => null,
         ...$shared,
     ]);
 

@@ -202,7 +202,7 @@ test('an activity entry belongs to its report, one per activity, and keeps its a
 test('a project activity status is one per location row and activity', function () {
     $status = Activity::withoutRecording(fn () => ProjectActivityStatus::factory()->create(['status' => ActivityStatus::Ongoing]));
 
-    $fresh = ProjectActivityStatus::query()->with('project', 'location', 'activity', 'monthlyReport')->findOrFail($status->id);
+    $fresh = ProjectActivityStatus::query()->with('location', 'activity', 'monthlyReport')->findOrFail($status->id);
 
     expect($fresh->status)->toBe(ActivityStatus::Ongoing)
         ->and($fresh->monthlyReport)->toBeInstanceOf(MonthlyReport::class)

@@ -7,7 +7,6 @@ use App\Models\Donor;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
@@ -125,7 +124,6 @@ test('a target with no project reads as organisation wide', function () {
         'source_type' => 'annual_plan',
         'source_id' => AnnualPlan::factory()->create()->id,
         'indicator_id' => Indicator::factory()->create()->id,
-        'project_id' => null,
     ]);
 
     Livewire::actingAs($user)->test('pages::targets.index')->assertSee('Organisation-wide');
@@ -390,7 +388,6 @@ test('targets can be filtered by donor, program and year', function () {
         'source_type' => $type,
         'source_id' => $sourceId,
         'indicator_id' => Indicator::factory()->create(['name' => $name])->id,
-        'project_id' => null,
     ]);
 
     $make('Programme plan indicator', 'annual_plan', $plan2026->id);
@@ -513,9 +510,8 @@ test('a target that does not fit its chain is refused', function () {
 test('a proposal target picks a location row and takes its place and project (Y-10)', function () {
     $user = mealManager();
     $proposal = Proposal::factory()->create();
-    $project = Project::factory()->create();
-    $row = proposalRowForProject($proposal, $project);
-    $second = insertHrCenter((int) $project->city_id, 'Second '.Str::random(5));
+    $row = placeRow(['proposal_id' => $proposal->id]);
+    $second = insertHrCenter((int) $row->city_id, 'Second '.Str::random(5));
     $row->centers()->create(['center_id' => $second]);
     $indicator = Indicator::factory()->create();
 

@@ -8,7 +8,6 @@ use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
@@ -28,18 +27,10 @@ beforeEach(function () {
     $this->proposal = Proposal::factory()->create();
 
     $cityId = insertHrCity('Idlib', 'إدلب');
-    $this->centerA = Project::factory()->create([
-        'program_id' => $this->program->id,
-        'center_id' => insertHrCenter($cityId, 'Hope Center Sarmada', 'مركز الأمل سرمدا'),
-        'city_id' => $cityId,
-    ]);
-    $this->centerB = Project::factory()->create(['program_id' => $this->program->id, 'name' => 'Unmapped Water Project']);
-    DB::table('project_proposal')->insert([
-        ['project_id' => $this->centerA->id, 'proposal_id' => $this->proposal->id, 'target_beneficiaries' => 180],
-        ['project_id' => $this->centerB->id, 'proposal_id' => $this->proposal->id, 'target_beneficiaries' => null],
-    ]);
-    $this->rowA = proposalRowForProject($this->proposal, $this->centerA, (int) $this->centerA->center_id);
-    $this->rowB = proposalRowForProject($this->proposal, $this->centerB, false);
+    $this->centerId = insertHrCenter($cityId, 'Hope Center Sarmada', 'مركز الأمل سرمدا');
+    $this->rowA = ProposalLocation::factory()->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id, 'city_id' => $cityId, 'city_wide' => false, 'target_beneficiaries' => 180]);
+    $this->rowA->centers()->create(['center_id' => $this->centerId]);
+    $this->rowB = ProposalLocation::factory()->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id, 'city_wide' => true, 'target_beneficiaries' => null]);
 
     $this->output = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $this->proposal->id]);
     $this->indicator = tabIndicator($this->output);
@@ -76,7 +67,7 @@ test('the embedded proposal renders the targets component on the targets tab', f
 });
 
 test('the grid has one column per location row, labelled by its city, never one per center (Y-10)', function () {
-    $this->rowA->centers()->create(['center_id' => insertHrCenter((int) $this->centerA->city_id, 'Hope Center Dana', 'مركز الأمل الدانا')]);
+    $this->rowA->centers()->create(['center_id' => insertHrCenter((int) $this->rowA->city_id, 'Hope Center Dana', 'مركز الأمل الدانا')]);
 
     $html = targetsTab($this->meal, $this->proposal)
         ->assertSee('Idlib')
@@ -267,12 +258,12 @@ test('a reported target keeps its value editable and shows it is locked to its i
 test('a renewal suggests last year achievement and saves it only once accepted', function () {
     $previous = Proposal::factory()->create();
     DB::table('proposals')->where('id', $this->proposal->id)->update(['previous_proposal_id' => $previous->id]);
-    DB::table('project_proposal')->insert(['project_id' => $this->centerA->id, 'proposal_id' => $previous->id]);
     // A renewal's targets sit on the previous proposal's own row at the same place (D-93).
-    proposalRowForProject($previous, $this->centerA, (int) $this->centerA->center_id);
+    $previousRow = ProposalLocation::factory()->create(['proposal_id' => $previous->id, 'program_id' => $this->program->id, 'city_id' => $this->rowA->city_id, 'city_wide' => false]);
+    $previousRow->centers()->create(['center_id' => $this->centerId]);
     $oldNode = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $previous->id]);
     $oldInstance = Indicator::factory()->create(['result_id' => $oldNode->id, 'library_indicator_id' => $this->indicator->library_indicator_id]);
-    $oldTarget = PlanIndicator::factory()->create(['source_type' => 'proposal', 'source_id' => $previous->id, 'indicator_id' => $oldInstance->id, 'project_id' => $this->centerA->id, 'target' => 100]);
+    $oldTarget = PlanIndicator::factory()->create(['source_type' => 'proposal', 'source_id' => $previous->id, 'indicator_id' => $oldInstance->id, 'proposal_location_id' => $previousRow->id, 'target' => 100]);
     Report::factory()->approved()->create(['plan_indicator_id' => $oldTarget->id, 'value' => 90]);
 
     $key = cellKey($this->indicator, $this->rowA);
@@ -352,7 +343,7 @@ test('each column names its centers, field work or a missing center, and never s
 });
 
 test('a row with several centers says once that its centers reach one target together (D-90)', function () {
-    $this->rowA->centers()->create(['center_id' => insertHrCenter((int) $this->centerA->city_id, 'Hope Center Dana', 'مركز الأمل الدانا')]);
+    $this->rowA->centers()->create(['center_id' => insertHrCenter((int) $this->rowA->city_id, 'Hope Center Dana', 'مركز الأمل الدانا')]);
 
     $html = targetsTab($this->meal, $this->proposal)->html();
 
@@ -404,9 +395,8 @@ test('the tab reads a flat number of queries for 2 or 6 rows with centers', func
     $small = $countQueries();
 
     foreach (range(1, 4) as $index) {
-        $project = Project::factory()->create(['program_id' => $this->program->id]);
-        $row = proposalRowForProject($this->proposal, $project);
-        $row->centers()->create(['center_id' => insertHrCenter((int) $project->city_id, 'Extra '.$index)]);
+        $row = ProposalLocation::factory()->withCenters()->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id]);
+        $row->centers()->create(['center_id' => insertHrCenter((int) $row->city_id, 'Extra '.$index)]);
     }
 
     targetsTab($this->meal, $this->proposal);

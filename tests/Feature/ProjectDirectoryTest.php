@@ -548,7 +548,7 @@ test('archiving a project that vanished mid-confirmation closes cleanly instead 
 
     $component = Livewire::actingAs($user)->test('pages::projects.index')->call('confirmArchive', $row->id);
 
-    ProposalLocation::query()->whereKey($row->id)->update(['project_id' => null]);
+    ProposalLocation::query()->whereKey($row->id)->delete();
 
     $component->call('archiveProject')
         ->assertSet('archivingProjectId', null)

@@ -24,7 +24,6 @@ use App\Models\Media;
 use App\Models\MonthlyReport;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
@@ -34,7 +33,6 @@ use App\Models\UserNotification;
 use App\Support\Reporting\ReportPlace;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\ValidationException;
 
@@ -81,7 +79,7 @@ test('a proposal goes from a draft place to an approved, active grant with an ag
     expect($project->status)->toBe(ProjectStatus::Draft)
         ->and($project->start_date)->toBeNull()
         ->and($project->end_date)->toBeNull()
-        ->and(Project::query()->count())->toBe(0);
+        ->and(Schema::hasTable('projects'))->toBeFalse();
 
     // 2. Concept note → review → submitted to the donor → proposal draft → review → submitted.
     $this->actingAs($prManager);
@@ -203,7 +201,7 @@ test('the whole walk, with no projects row at any point: concept note to approve
 
     expect($proposal->status)->toBe(ProposalStatus::ConceptNote)
         ->and($row->status)->toBe(ProjectStatus::Draft)
-        ->and(Project::query()->count())->toBe(0);
+        ->and(Schema::hasTable('projects'))->toBeFalse();
 
     // 2. Through the stages to submitted. `proposal draft → proposal review`
     // wants a beneficiary figure on every place, and a place takes it on the
@@ -242,7 +240,7 @@ test('the whole walk, with no projects row at any point: concept note to approve
     expect($proposal->fresh()->status)->toBe(ProposalStatus::Approved)
         ->and($row->fresh()->status)->toBe(ProjectStatus::Draft)
         ->and($row->fresh()->start_date->toDateString())->toBe('2026-11-01')
-        ->and(Project::query()->count())->toBe(0);
+        ->and(Schema::hasTable('projects'))->toBeFalse();
 
     // 4. The responsible acknowledges being in charge: the place is approved.
     $assignment = $row->fresh()->currentAssignment('responsible_employee_id');
@@ -280,7 +278,7 @@ test('the whole walk, with no projects row at any point: concept note to approve
 
     expect($row->fresh()->status)->toBe(ProjectStatus::Active)
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Active)
-        ->and(Project::query()->count())->toBe(0);
+        ->and(Schema::hasTable('projects'))->toBeFalse();
 
     // 6. A monthly report exists for the template's own months.
     $reports = MonthlyReport::query()->where('report_template_id', $template->id)->get();
@@ -297,8 +295,7 @@ test('the whole walk, with no projects row at any point: concept note to approve
         ->start_date->not->toBeNull()
         ->end_date->not->toBeNull();
 
-    expect(Project::query()->count())->toBe(0)
-        ->and(DB::table('project_proposal')->count())->toBe(0);
+    expect(Schema::hasTable('projects'))->toBeFalse();
 });
 
 test('a payroll proposal goes from draft to completed with the final report only (W-32)', function () {
@@ -333,7 +330,7 @@ test('a payroll proposal goes from draft to completed with the final report only
 
     expect($result->approvedLocationIds)->toBe([])
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Active)
-        ->and(Project::query()->count())->toBe(0);
+        ->and(Schema::hasTable('projects'))->toBeFalse();
 
     // 3. The final report is filed and accepted: the proposal closes, with no milestone.
     Media::query()->findOrFail(insertMedia('proposal', $proposal->id, $finance->id))->update(['collection' => MediaCollection::FinalReport]);

@@ -142,14 +142,11 @@ test('an approval creates no project at all and approves every complete row', fu
 
     $result = approveWithRows($this->approver, $proposal);
 
-    expect(DB::table('projects')->count())->toBe(0)
-        ->and(DB::table('project_proposal')->count())->toBe(0)
-        ->and($proposal->fresh()->status)->toBe(ProposalStatus::Approved)
+    expect($proposal->fresh()->status)->toBe(ProposalStatus::Approved)
         ->and($result->approvedLocationIds)->toHaveCount(2);
 
     foreach (rowsOf($proposal) as $row) {
         expect($row->status)->toBe(ProjectStatus::Approved->value)
-            ->and($row->project_id)->toBeNull()
             ->and($row->start_date)->toBe('2026-11-01')
             ->and($row->end_date)->toBe('2027-10-31');
     }
@@ -177,8 +174,7 @@ test('a row already approved is skipped, so a second run writes nothing', functi
 
     // The proposal has no grant dates yet, so the first run only reports.
     expect($second->approvedLocationIds)->toBe([])
-        ->and($second->waitingForOwnerLocationIds)->toBe($first->waitingForOwnerLocationIds)
-        ->and(DB::table('projects')->count())->toBe(0);
+        ->and($second->waitingForOwnerLocationIds)->toBe($first->waitingForOwnerLocationIds);
 });
 
 // ── Completeness ────────────────────────────────────────────────────────
@@ -190,7 +186,6 @@ test('a row with no program blocks the approval and writes nothing', function ()
     $errors = refusedRowsApproval(fn () => approveWithRows($this->approver, $proposal));
 
     expect($errors['locations_complete'])->toBe([__('proposals.locations_incomplete')])
-        ->and(DB::table('projects')->count())->toBe(0)
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Submitted)
         ->and($proposal->statusNotes()->count())->toBe(0);
 
@@ -239,8 +234,7 @@ test('a double submit approves once: one note, one event, no project', function 
     $errors = refusedRowsApproval(fn () => approveWithRows($this->approver, $proposal->fresh(), expectedFrom: ProposalStatus::Submitted));
 
     expect($errors['status'][0])->toBe(__('proposals.already_approved'))
-        ->and($proposal->statusNotes()->count())->toBe(1)
-        ->and(DB::table('projects')->count())->toBe(0);
+        ->and($proposal->statusNotes()->count())->toBe(1);
 
     Event::assertDispatchedTimes(ProposalStatusChanged::class, 1);
 });
@@ -314,6 +308,5 @@ test('the preview counts the places that would be approved, those waiting and th
         ->and($preview->waitingForOwnerLocationIds)->toBe([(int) $rows[1]->id])
         ->and($preview->waitingForProgramLocationIds)->toBe([(int) $rows[2]->id])
         ->and($preview->warnings)->toBe([])
-        ->and(DB::table('projects')->count())->toBe(0)
         ->and(rowsOf($proposal)[0]->status)->toBe(ProjectStatus::Draft->value);
 });

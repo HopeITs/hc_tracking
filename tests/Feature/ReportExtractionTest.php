@@ -159,7 +159,7 @@ function rxLine(ReportTemplate $template, string $month, LibraryIndicator $libra
                 MonthlyReportStatus::Submitted => MonthlyReport::factory()->submitted(),
                 MonthlyReportStatus::Validated => MonthlyReport::factory()->validated(),
             };
-            $report = $factory->create(['project_id' => null, 'report_template_id' => $template->id, 'period' => $period->toDateString()]);
+            $report = $factory->create(['report_template_id' => $template->id, 'period' => $period->toDateString()]);
         }
 
         $line = MonthlyReportLine::factory()->create(['monthly_report_id' => $report->id, 'library_indicator_id' => $library->id, 'value' => $value, ...$extra]);

@@ -153,7 +153,7 @@ test('an empty result names the filter that emptied it and Reset filters clears 
 function mxfReport(ReportTemplate $template, LibraryIndicator $library): void
 {
     Activity::withoutRecording(function () use ($template, $library): void {
-        $report = MonthlyReport::factory()->validated()->create(['project_id' => null, 'report_template_id' => $template->id, 'period' => '2026-10-01']);
+        $report = MonthlyReport::factory()->validated()->create(['report_template_id' => $template->id, 'period' => '2026-10-01']);
         MonthlyReportLine::factory()->create(['monthly_report_id' => $report->id, 'library_indicator_id' => $library->id, 'value' => 7]);
     });
 }

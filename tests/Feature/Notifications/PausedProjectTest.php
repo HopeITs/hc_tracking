@@ -104,7 +104,7 @@ test('the deadline catalog drops the tasks and end dates of a paused project but
             Task::factory()->create(['title' => "Task {$name}", 'due_date' => '2026-11-18', 'source_type' => 'proposal_location', 'source_id' => $project->id]);
         }
 
-        $planIndicator = PlanIndicator::factory()->create(['project_id' => $this->paused->project_id, 'proposal_location_id' => $this->paused->id]);
+        $planIndicator = PlanIndicator::factory()->create(['proposal_location_id' => $this->paused->id]);
         Report::factory()->create(['plan_indicator_id' => $planIndicator->id, 'planned_date' => '2026-11-18', 'user_id' => userWithRole('Team Member')->id]);
 
         $monthly = reportAtRow($this->paused, ['period' => '2026-10-01']);
@@ -119,7 +119,7 @@ test('the deadline catalog drops the tasks and end dates of a paused project but
     expect($labels)->toContain('Task live', 'Task hosted', 'Live Wells', 'Hosted Wells')
         ->not->toContain('Task paused', 'Paused Wells')
         ->and($items->where('subjectType', 'report')->count())->toBe(1)
-        ->and($items->where('subjectType', 'monthly_report')->pluck('projectId')->all())->toContain($this->paused->project_id)
+        ->and($items->where('subjectType', 'monthly_report')->pluck('locationId')->all())->toContain($this->paused->id)
         ->and($labels)->toContain('Interim donor report');
 });
 

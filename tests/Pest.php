@@ -864,7 +864,7 @@ function reportsOfRow(ProposalLocation $row): Builder
 /**
  * One place of its own proposal, with no project behind it (Y-18).
  *
- * The row-first replacement for `projectWithRow()`: what a fixture needs when
+ * What a fixture needs when
  * it wants "a place on the Projects screen" and nothing about a project. The
  * row is complete — a program and a responsible employee — and delivers at one
  * HR center of its city, unless `city_wide` is passed, because a row is either

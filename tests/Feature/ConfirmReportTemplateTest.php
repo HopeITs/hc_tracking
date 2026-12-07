@@ -18,7 +18,6 @@ use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\MealCoverageAssignment;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
@@ -46,48 +45,38 @@ beforeEach(fn () => $this->travelTo('2026-10-14 10:00:00'));
  * dated place with an acknowledged responsible and one proposal.
  *
  * Y-17: the place is the proposal's **location row** at the template's place,
- * and that row is what confirmation activates. The project is kept until
- * Y-18 for the template's legacy `project_id` and the targets' own column.
+ * and that row is what confirmation activates (Y-18: no project behind it).
  *
- * @return array{project: Project, proposal: Proposal, row: ProposalLocation, template: ReportTemplate, line: ReportTemplateLine}
+ * @return array{proposal: Proposal, row: ProposalLocation, template: ReportTemplate, line: ReportTemplateLine}
  */
 function rtFixture(ProjectStatus $status = ProjectStatus::Approved, CollectionFrequency $frequency = CollectionFrequency::Monthly): array
 {
-    $project = Project::factory()->approved()->create(['status' => $status, 'start_date' => '2026-11-01', 'end_date' => '2027-10-31']);
-    $project->currentAssignment('user_id')?->forceFill(['status' => AssignmentStatus::Acknowledged])->save();
-
-    ['proposal' => $proposal, 'template' => $template, 'line' => $line] = Activity::withoutRecording(function () use ($project, $status, $frequency): array {
-        $proposal = Proposal::factory()->create([
-            'name' => 'Winter WASH',
-            'status' => $status === ProjectStatus::Active ? ProposalStatus::Active : ProposalStatus::Approved,
-            'actual_date_begin' => '2026-11-01',
-            'actual_date_end' => '2027-10-31',
-        ]);
-        $proposal->projects()->attach($project->id, ['target_beneficiaries' => 100]);
-
-        $template = ReportTemplate::factory()->create(['project_id' => $project->id]);
-
-        return ['proposal' => $proposal, 'template' => $template, 'line' => rtLine($template, $proposal, $frequency)];
-    });
+    $proposal = Activity::withoutRecording(fn (): Proposal => Proposal::factory()->create([
+        'name' => 'Winter WASH',
+        'status' => $status === ProjectStatus::Active ? ProposalStatus::Active : ProposalStatus::Approved,
+        'actual_date_begin' => '2026-11-01',
+        'actual_date_end' => '2027-10-31',
+    ]));
 
     // Created while recording: the assignment that the responsible
     // acknowledges comes from the row's own hooks (Y-17).
-    $row = ProposalLocation::factory()->forProject($project)->create([
+    $row = ProposalLocation::factory()->complete()->approved()->withCenters()->create([
         'proposal_id' => $proposal->id,
-        'city_id' => $template->city_id,
-        'program_id' => $template->program_id,
-        'city_wide' => $template->city_wide,
         'status' => $status,
         'start_date' => '2026-11-01',
         'end_date' => '2027-10-31',
+        'target_beneficiaries' => 100,
     ]);
     $row->currentAssignment('responsible_employee_id')?->forceFill(['status' => AssignmentStatus::Acknowledged])->save();
+    $row = $row->fresh();
 
-    if ($template->center_id !== null) {
-        Activity::withoutRecording(fn () => $row->centers()->create(['center_id' => $template->center_id]));
-    }
+    ['template' => $template, 'line' => $line] = Activity::withoutRecording(function () use ($row, $proposal, $frequency): array {
+        $template = ReportTemplate::factory()->forPlace($row->place(), $proposal)->create();
 
-    return ['project' => $project, 'row' => $row, 'proposal' => $proposal, 'row' => $row, 'template' => $template, 'line' => $line];
+        return ['template' => $template, 'line' => rtLine($template, $proposal, $frequency)];
+    });
+
+    return ['row' => $row, 'proposal' => $proposal, 'template' => $template, 'line' => $line];
 }
 
 /**
@@ -101,7 +90,7 @@ function rtLine(ReportTemplate $template, Proposal $proposal, CollectionFrequenc
     return Activity::withoutRecording(function () use ($template, $proposal, $frequency, $linked, $attributes): ReportTemplateLine {
         $library = $linked ? LibraryIndicator::factory()->create(['frequency' => $frequency]) : null;
         $indicator = Indicator::factory()->create(['library_indicator_id' => $library?->id]);
-        $target = PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'project_id' => $template->project_id]);
+        $target = PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'proposal_location_id' => $proposal->locations()->value('id')]);
 
         return ReportTemplateLine::factory()->create([
             'report_template_id' => $template->id,
@@ -157,15 +146,15 @@ function rtLineInput(ReportTemplateLine $line, array $overrides = []): array
     ];
 }
 
-function rtCoverProject(int $projectId, int $employeeId): void
+function rtCoverRow(ProposalLocation $row, int $employeeId): void
 {
-    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forProject($projectId)->create(['employee_id' => $employeeId]));
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forPlace($row->place())->create(['employee_id' => $employeeId]));
 }
 
 test('confirming a line on an approved project activates it through ActivateProject once, after the commit', function () {
     $actor = mealManager();
-    ['project' => $project, 'row' => $row, 'proposal' => $proposal, 'template' => $template, 'line' => $line] = rtFixture();
-    $owner = userWithRole('Team Member', $project->user_id);
+    ['row' => $row, 'proposal' => $proposal, 'template' => $template, 'line' => $line] = rtFixture();
+    $owner = userWithRole('Team Member', $row->responsible_employee_id);
     Event::fake([LocationActivated::class]);
 
     $confirmed = rtConfirm($actor, $template, [$line->id]);
@@ -188,7 +177,7 @@ test('confirming a line on an approved project activates it through ActivateProj
 
 test('a confirmation rolled back by its caller activates nothing and dispatches nothing', function () {
     $actor = mealManager();
-    ['project' => $project, 'row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
+    ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
     Event::fake([LocationActivated::class]);
 
     expect(fn () => DB::transaction(function () use ($actor, $template, $line): void {
@@ -206,12 +195,12 @@ test('a confirmation rolled back by its caller activates nothing and dispatches 
 
 test('a template at a place activates the approved project of its row through the bridge, and one with no project only confirms', function () {
     $actor = mealManager();
-    ['project' => $project, 'row' => $row, 'proposal' => $proposal] = rtFixture();
+    ['row' => $row, 'proposal' => $proposal] = rtFixture();
     $place = new ReportPlace((int) $row->city_id, (int) $row->program_id, $row->centers()->value('center_id'), false);
     $template = ReportTemplate::factory()->forPlace($place, $proposal)->create();
     $line = Activity::withoutRecording(fn () => ReportTemplateLine::factory()->create([
         'report_template_id' => $template->id,
-        'plan_indicator_id' => PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => Indicator::factory()->create(['library_indicator_id' => LibraryIndicator::factory()->create()->id])->id, 'project_id' => $project->id])->id,
+        'plan_indicator_id' => PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => Indicator::factory()->create(['library_indicator_id' => LibraryIndicator::factory()->create()->id])->id, 'proposal_location_id' => $row->id])->id,
         'effective_from' => '2026-11-01',
         'effective_to' => '2027-10-01',
     ]));
@@ -223,10 +212,10 @@ test('a template at a place activates the approved project of its row through th
         ->and($row->fresh()->status)->toBe(ProjectStatus::Active);
     Event::assertDispatchedTimes(LocationActivated::class, 1);
 
-    $other = ReportTemplate::factory()->forPlace(new ReportPlace((int) $project->city_id, (int) $project->program_id, insertHrCenter((int) $project->city_id, 'No project '.Str::random(4)), false), $proposal)->create();
+    $other = ReportTemplate::factory()->forPlace(new ReportPlace((int) $row->city_id, (int) $row->program_id, insertHrCenter((int) $row->city_id, 'No project '.Str::random(4)), false), $proposal)->create();
     $otherLine = Activity::withoutRecording(fn () => ReportTemplateLine::factory()->create([
         'report_template_id' => $other->id,
-        'plan_indicator_id' => PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => Indicator::factory()->create(['library_indicator_id' => LibraryIndicator::factory()->create()->id])->id, 'project_id' => $project->id])->id,
+        'plan_indicator_id' => PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => Indicator::factory()->create(['library_indicator_id' => LibraryIndicator::factory()->create()->id])->id, 'proposal_location_id' => $row->id])->id,
         'effective_from' => '2026-11-01',
         'effective_to' => '2027-10-01',
     ]));
@@ -239,7 +228,7 @@ test('a template at a place activates the approved project of its row through th
 
 test('confirming no line is refused and writes nothing', function () {
     $actor = mealManager();
-    ['project' => $project, 'row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
+    ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
     $activities = Activity::query()->count();
     Event::fake([LocationActivated::class]);
 
@@ -254,7 +243,7 @@ test('confirming no line is refused and writes nothing', function () {
 
 test('a line whose library frequency has no automatic months is refused on library_default, with the whole batch', function (CollectionFrequency $frequency) {
     $actor = mealManager();
-    ['project' => $project, 'row' => $row, 'proposal' => $proposal, 'template' => $template, 'line' => $monthly] = rtFixture();
+    ['row' => $row, 'proposal' => $proposal, 'template' => $template, 'line' => $monthly] = rtFixture();
     $seasonal = rtLine($template, $proposal, $frequency);
 
     expect(rtRefusal(fn () => rtConfirm($actor, $template, [$monthly->id, $seasonal->id])))->toBe(__('report_templates.choose_measurement_months'))
@@ -281,7 +270,7 @@ test('a per-season line with chosen months confirms', function () {
 
 test('a target with no library link cannot be confirmed', function () {
     $actor = mealManager();
-    ['project' => $project, 'row' => $row, 'proposal' => $proposal, 'template' => $template] = rtFixture();
+    ['row' => $row, 'proposal' => $proposal, 'template' => $template] = rtFixture();
     $unlinked = rtLine($template, $proposal, linked: false);
 
     expect(rtRefusal(fn () => rtConfirm($actor, $template, [$unlinked->id])))->toBe(__('report_templates.link_library_first'))
@@ -291,14 +280,14 @@ test('a target with no library link cannot be confirmed', function () {
 
 test('new lines on an active project tell the owner the proposal and month range, with no activation', function () {
     $actor = mealManager();
-    ['project' => $project, 'row' => $row, 'template' => $template, 'line' => $first] = rtFixture(ProjectStatus::Active);
+    ['row' => $row, 'template' => $template, 'line' => $first] = rtFixture(ProjectStatus::Active);
     Activity::withoutRecording(function () use ($template, $first): void {
         $template->forceFill(['status' => ReportTemplateStatus::Confirmed, 'confirmed_at' => '2026-10-01 09:00:00'])->save();
         $first->forceFill(['status' => ReportTemplateLineStatus::Confirmed, 'confirmed_at' => '2026-10-01 09:00:00'])->save();
     });
     $spring = Activity::withoutRecording(fn () => Proposal::factory()->create(['name' => 'Spring Hygiene', 'status' => ProposalStatus::Approved]));
     $newLine = rtLine($template, $spring, attributes: ['effective_from' => '2027-01-01', 'effective_to' => '2027-06-01']);
-    $owner = userWithRole('Team Member', $project->user_id);
+    $owner = userWithRole('Team Member', $row->responsible_employee_id);
     Event::fake([LocationActivated::class]);
 
     rtConfirm($actor, $template, [$newLine->id]);
@@ -319,7 +308,7 @@ test('new lines on an active project tell the owner the proposal and month range
 test('a MEAL user who is not responsible for the project is refused', function () {
     holdMealManagerSlot();
     $outsider = userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Rami'));
-    ['project' => $project, 'row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
+    ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
     $this->actingAs($outsider);
 
     expect(fn () => app(ConfirmReportTemplate::class)->handle($template, [$line->id]))->toThrow(AuthorizationException::class);
@@ -329,19 +318,19 @@ test('a MEAL user who is not responsible for the project is refused', function (
 });
 
 test('the General Manager cannot confirm a report template', function () {
-    ['project' => $project, 'template' => $template, 'line' => $line] = rtFixture();
+    ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
     $this->actingAs(userWithRole('General Manager'));
 
     expect(fn () => app(ConfirmReportTemplate::class)->handle($template, [$line->id]))->toThrow(AuthorizationException::class);
 
     expect($line->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Approved);
+        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
 });
 
 test('the officer assigned to the project is allowed though based in another governorate', function () {
     holdMealManagerSlot();
     $officer = userWithRole('MEAL', insertHrEmployee(insertHrCity('Homs', 'حمص'), 'Nour', 'Ali'));
-    ['project' => $project, 'row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
+    ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
     $template->forceFill(['center_id' => null, 'city_wide' => true])->save();
     // The row is the place now (Y-17), so it moves with the template.
     Activity::withoutRecording(function () use ($row): void {
@@ -366,8 +355,8 @@ test('the officer assigned to the project is allowed though based in another gov
 
 test('the MEAL Manager slot holder is allowed on a project another officer covers', function () {
     $manager = mealManager();
-    ['project' => $project, 'row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
-    rtCoverProject($project->id, insertHrEmployee(firstNameEn: 'Nour'));
+    ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
+    rtCoverRow($row, insertHrEmployee(firstNameEn: 'Nour'));
     Event::fake([LocationActivated::class]);
 
     rtConfirm($manager, $template, [$line->id]);
@@ -389,7 +378,7 @@ test('confirming the same lines twice activates once; the second call is stale',
 
 test('a line id from another template rejects the whole batch', function () {
     $actor = mealManager();
-    ['project' => $project, 'row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
+    ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
     ['line' => $foreign] = rtFixture();
 
     expect(fn () => rtConfirm($actor, $template, [$line->id, $foreign->id]))->toThrow(ModelNotFoundException::class);

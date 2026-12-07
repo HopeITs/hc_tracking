@@ -12,7 +12,6 @@ use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ProposalReviewer;
@@ -31,24 +30,18 @@ beforeEach(function () {
 });
 
 /**
- * An approved proposal on one project with a framework, a task,
+ * An approved proposal at one place with a framework, a task,
  * a target with an approved report, and the things a renewal must not copy.
  *
- * @return array{previous: Proposal, project: Project, row: ProposalLocation, root: Result, target: PlanIndicator}
+ * @param  array<string, mixed>  $rowState  columns of the source row
+ * @return array{previous: Proposal, centerId: int, row: ProposalLocation, root: Result, target: PlanIndicator}
  */
-function renewalSource(array $projectState = []): array
+function renewalSource(array $rowState = []): array
 {
-    return Activity::withoutRecording(function () use ($projectState): array {
+    return Activity::withoutRecording(function () use ($rowState): array {
         $program = Program::factory()->create();
         $cityId = insertHrCity();
         $centerId = insertHrCenter($cityId);
-        $project = Project::factory()->status(ProjectStatus::Active)->create([
-            'program_id' => $program->id,
-            'city_id' => $cityId,
-            'center_id' => $centerId,
-            ...$projectState,
-        ]);
-
         $previous = Proposal::factory()->running()->create([
             'name' => 'Winter Shelter 2026',
             'internal_project_number' => 'HC-2026-310',
@@ -57,14 +50,17 @@ function renewalSource(array $projectState = []): array
             'actual_date_begin' => '2026-02-01',
             'notes' => 'Last year notes',
         ]);
-        $previous->projects()->attach($project->id, ['target_beneficiaries' => 400]);
 
         // Y-17: the renewal copies the previous proposal's ROWS, so the
-        // source needs one. The project stays for the targets' own
-        // `project_id`, which Y-18 drops.
-        $sourceRow = ProposalLocation::factory()->forProject($project)->create([
+        // source needs one.
+        $sourceRow = ProposalLocation::factory()->create([
             'proposal_id' => $previous->id,
+            'program_id' => $program->id,
+            'city_id' => $cityId,
+            'city_wide' => false,
+            'status' => ProjectStatus::Active,
             'target_beneficiaries' => 400,
+            ...$rowState,
         ]);
         $sourceRow->centers()->create(['center_id' => $centerId]);
 
@@ -73,7 +69,7 @@ function renewalSource(array $projectState = []): array
 
         $library = LibraryIndicator::factory()->create();
         $indicator = Indicator::factory()->create(['result_id' => $outcome->id, 'library_indicator_id' => $library->id, 'proposal_location_id' => $sourceRow->id]);
-        $target = PlanIndicator::factory()->forProposal($previous)->create(['indicator_id' => $indicator->id, 'project_id' => $project->id, 'target' => 100]);
+        $target = PlanIndicator::factory()->forProposal($previous)->create(['indicator_id' => $indicator->id, 'proposal_location_id' => $sourceRow->id, 'target' => 100]);
         Report::factory()->approved()->create(['plan_indicator_id' => $target->id, 'value' => 60]);
 
         Task::factory()->create(['source_type' => 'proposal', 'source_id' => $previous->id, 'title' => 'Verify list', 'start_date' => '2026-03-01', 'due_date' => '2026-03-31', 'status' => 'done']);
@@ -81,7 +77,7 @@ function renewalSource(array $projectState = []): array
         DonorProposal::factory()->create(['proposal_id' => $previous->id, 'donor_id' => $previous->donor_id]);
         ProposalReviewer::factory()->create(['proposal_id' => $previous->id]);
 
-        return ['previous' => $previous, 'project' => $project, 'row' => $sourceRow, 'root' => $root, 'target' => $target];
+        return ['previous' => $previous, 'centerId' => $centerId, 'row' => $sourceRow, 'root' => $root, 'target' => $target];
     });
 }
 
@@ -133,23 +129,22 @@ test('a renewal is a concept note linked to the source with its donor, places, b
         ->and($renewal->planned_date_begin->toDateString())->toBe('2027-01-01')
         ->and($renewal->planned_date_end->toDateString())->toBe('2027-12-31')
         // Y-17: the renewal gets a row of its own at the same place, with
-        // the figure carried over, and links no project.
-        ->and(DB::table('project_proposal')->where('proposal_id', $renewal->id)->count())->toBe(0)
+        // the figure carried over.
         ->and($renewal->locations()->pluck('target_beneficiaries', 'city_id')->all())->toBe([$row->city_id => 400])
         ->and(DB::table('proposal_status_notes')->where('proposal_id', $renewal->id)->count())->toBe(1)
         ->and($result['skippedProjects'])->toBe([])
         ->and($result['copied']['results'])->toBe(2);
 });
 
-test('no project is created and the previous proposal is left alone', function () {
-    ['previous' => $previous] = renewalSource();
-    $projects = DB::table('projects')->count();
+test('the previous proposal and its row are left alone', function () {
+    ['previous' => $previous, 'row' => $row] = renewalSource();
+    $rows = DB::table('proposal_locations')->where('proposal_id', $previous->id)->count();
 
     app(CloneProposalForRenewal::class)->handle($previous, renewalData(), renewalActor());
 
-    expect(DB::table('projects')->count())->toBe($projects)
-        ->and($previous->fresh()->status)->toBe(ProposalStatus::Approved)
-        ->and(Schema::hasColumn('projects', 'previous_project_id'))->toBeFalse();
+    expect($previous->fresh()->status)->toBe(ProposalStatus::Approved)
+        ->and(DB::table('proposal_locations')->where('proposal_id', $previous->id)->count())->toBe($rows)
+        ->and($row->fresh()->status)->toBe(ProjectStatus::Active);
 });
 
 test('files, agreement, reviewers, targets and reports are not copied', function () {
@@ -230,20 +225,17 @@ test('an inactive library indicator is skipped and named', function () {
 
 test('a renewal looks up, reopens or replaces no project', function () {
     // Y-17: a renewal is a new proposal with its own rows (D-30). The place
-    // being closed, and another project standing at it, change nothing.
-    ['previous' => $previous, 'project' => $project, 'row' => $row] = renewalSource(['status' => ProjectStatus::Closed, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
-    $row->forceFill(['status' => ProjectStatus::Closed])->save();
-    $sibling = Project::factory()->create(['program_id' => $project->program_id, 'city_id' => $project->city_id, 'center_id' => $project->center_id]);
-    $before = DB::table('projects')->count();
+    // being closed, and another proposal's row standing at it, change nothing.
+    ['previous' => $previous, 'centerId' => $centerId, 'row' => $row] = renewalSource(['status' => ProjectStatus::Closed, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
+    $sibling = placeRowFrom(['program_id' => $row->program_id, 'city_id' => $row->city_id, 'center_id' => $centerId]);
+    $siblingStatus = $sibling->status;
 
     $result = app(CloneProposalForRenewal::class)->handle($previous, renewalData(), renewalActor());
 
     expect($result['replacedProjects'])->toBe([])
         ->and($result['proposal']->locations()->pluck('city_id')->all())->toBe([$row->city_id])
-        ->and($result['proposal']->projects()->count())->toBe(0)
-        ->and(DB::table('projects')->count())->toBe($before)
-        ->and($sibling->fresh()->status)->toBe(ProjectStatus::Draft)
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Closed);
+        ->and($sibling->fresh()->status)->toBe($siblingStatus)
+        ->and($row->fresh()->status)->toBe(ProjectStatus::Closed);
 });
 
 test('a double click returns the same draft and a second user gets their own', function () {
@@ -342,14 +334,13 @@ test('a previous proposal the user cannot view gets a 403', function () {
 });
 
 test('last year achievement equals achievedValue and percentAchieved of the matched target', function () {
-    ['previous' => $previous, 'target' => $oldTarget, 'project' => $project] = renewalSource();
+    ['previous' => $previous, 'target' => $oldTarget, 'row' => $row, 'centerId' => $centerId] = renewalSource();
     $renewal = app(CloneProposalForRenewal::class)->handle($previous, renewalData(), renewalActor())['proposal'];
 
     // Y-16, D-30: the match is by **place**, not by project — a renewal is a
-    // new proposal with new rows (D-93). renewalSource() carries its project
-    // through the pivot only, so the two targets are placed here explicitly,
-    // at the one place they share.
-    $place = ['city_id' => (int) $project->city_id, 'program_id' => (int) $project->program_id, 'center_id' => (int) $project->center_id, 'city_wide' => false];
+    // new proposal with new rows (D-93), so the two targets are placed here
+    // explicitly, at the one place they share.
+    $place = ['city_id' => (int) $row->city_id, 'program_id' => (int) $row->program_id, 'center_id' => $centerId, 'city_wide' => false];
     DB::table('plan_indicators')->where('id', $oldTarget->id)->update($place);
 
     $newTarget = PlanIndicator::factory()->forProposal($renewal)->create([
@@ -357,7 +348,6 @@ test('last year achievement equals achievedValue and percentAchieved of the matc
             'result_id' => Result::factory()->type(ResultType::Impact)->create(['proposal_id' => $renewal->id])->id,
             'library_indicator_id' => $oldTarget->indicator->library_indicator_id,
         ])->id,
-        'project_id' => $project->id,
         'target' => 200,
         ...$place,
     ]);
@@ -384,9 +374,9 @@ test('a lock held by the same user and source makes a parallel call return the e
 });
 
 test('a renewal copies the location rows that still stand, with their centers', function () {
-    ['previous' => $previous, 'project' => $project, 'row' => $sourceRow] = renewalSource();
+    ['previous' => $previous, 'centerId' => $centerId, 'row' => $sourceRow] = renewalSource();
     // The source's own row gains a second center, so the copy carries both.
-    $projectCenter = insertHrCenter($project->city_id, 'Second Center', 'المركز الثاني');
+    $projectCenter = insertHrCenter($sourceRow->city_id, 'Second Center', 'المركز الثاني');
     $sourceRow->centers()->create(['center_id' => $projectCenter]);
 
     $homs = insertHrCity('Homs', 'حمص');
@@ -405,10 +395,8 @@ test('a renewal copies the location rows that still stand, with their centers', 
     $rows = $renewal->locations()->with('centers')->get();
 
     expect($rows)->toHaveCount(2)
-        // Y-17: a copied row carries no project (D-93: the renewal is a new
-        // proposal with rows of its own).
-        ->and($rows[0]->project_id)->toBeNull()
-        ->and($rows[0]->centerIds())->toEqualCanonicalizing([$project->center_id, $projectCenter])
+        ->and($rows[0]->proposal_id)->toBe($renewal->id)
+        ->and($rows[0]->centerIds())->toEqualCanonicalizing([$centerId, $projectCenter])
         ->and($rows[1]->city_id)->toBe($homs)
         ->and($rows[1]->program_id)->toBe($homsProgram->id)
         ->and($rows[1]->responsible_employee_id)->toBeNull()

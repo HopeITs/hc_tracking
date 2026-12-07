@@ -5,7 +5,6 @@ use App\Actions\Proposals\RequestProposalChange;
 use App\Models\Activity;
 use App\Models\MonthlyReport;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalChangeRequest;
 use App\Models\ProposalLocation;
@@ -35,20 +34,18 @@ beforeEach(function () {
     $this->program = Program::factory()->create();
 
     $this->proposal = Proposal::factory()->running()->create();
-    $this->project = Project::factory()->approved()->create(['city_id' => $this->city, 'program_id' => $this->program->id, 'center_id' => $this->centerA]);
     $this->row = ProposalLocation::factory()->create([
         'proposal_id' => $this->proposal->id,
         'city_id' => $this->city,
         'program_id' => $this->program->id,
         'responsible_employee_id' => $this->responsible,
-        'project_id' => $this->project->id,
         'sort' => 0,
     ]);
     $this->row->centers()->create(['center_id' => $this->centerA]);
 
     $this->template = ReportTemplate::factory()
         ->forPlace(new ReportPlace($this->city, $this->program->id, $this->centerA, false), $this->proposal)
-        ->create(['project_id' => $this->project->id]);
+        ->create();
 });
 
 /**
@@ -107,7 +104,7 @@ test('a center change is applied only on approval', function () {
 });
 
 test('a center whose template has a submitted report is refused at request', function (string $state) {
-    MonthlyReport::factory()->{$state}()->create(['project_id' => $this->project->id]);
+    MonthlyReport::factory()->{$state}()->create(['report_template_id' => $this->template->id]);
 
     $errors = refusedChange(fn () => requestLocationChange($this->proposal, locationChange($this->row, ['center_ids' => [$this->centerB]])));
 
@@ -118,7 +115,7 @@ test('a center whose template has a submitted report is refused at request', fun
 
 test('a report submitted between the request and the approval refuses the approval', function () {
     $request = requestLocationChange($this->proposal, locationChange($this->row, ['center_ids' => [$this->centerB]]));
-    MonthlyReport::factory()->submitted()->create(['project_id' => $this->project->id]);
+    MonthlyReport::factory()->submitted()->create(['report_template_id' => $this->template->id]);
 
     $errors = refusedChange(fn () => app(ApproveProposalChange::class)->handle($request));
 
@@ -128,7 +125,7 @@ test('a report submitted between the request and the approval refuses the approv
 });
 
 test('a center with only draft reports is applied and its template is named for MEAL, not moved', function () {
-    MonthlyReport::factory()->create(['project_id' => $this->project->id]);
+    MonthlyReport::factory()->create(['report_template_id' => $this->template->id]);
 
     $request = requestLocationChange($this->proposal, locationChange($this->row, ['center_ids' => [$this->centerB]]));
     app(ApproveProposalChange::class)->handle($request);
@@ -161,7 +158,7 @@ test('a row that carries a project cannot move to another program', function () 
 });
 
 test('a responsible-only change on a reporting center is not refused', function () {
-    MonthlyReport::factory()->submitted()->create(['project_id' => $this->project->id]);
+    MonthlyReport::factory()->submitted()->create(['report_template_id' => $this->template->id]);
     $other = insertHrEmployee($this->city, 'Rami', 'Nasser', 'رامي', 'ناصر');
 
     $request = requestLocationChange($this->proposal, locationChange($this->row, ['responsible_employee_id' => $other]));

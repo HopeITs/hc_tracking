@@ -5,7 +5,6 @@ use App\Actions\Sectors\DeleteSector;
 use App\Actions\Sectors\MoveSector;
 use App\Actions\Sectors\ReactivateSector;
 use App\Actions\Sectors\SaveSector;
-use App\Models\Project;
 use App\Models\Sector;
 use App\Support\DefaultSectors;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -14,12 +13,12 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 /**
- * A sector some project already uses.
+ * A sector some place already uses.
  */
 function sectorInUse(array $attributes = []): Sector
 {
     $sector = Sector::factory()->create($attributes);
-    Project::factory()->create()->sectors()->attach($sector->id);
+    placeRow()->sectors()->attach($sector->id);
 
     return $sector;
 }
@@ -217,7 +216,7 @@ describe('the actions', function () {
             ->toThrow(ValidationException::class, 'This sector is in use. Deactivate it instead.');
 
         expect(Sector::query()->whereKey($sector->id)->exists())->toBeTrue()
-            ->and(DB::table('project_sector')->where('sector_id', $sector->id)->count())->toBe(1);
+            ->and(DB::table('proposal_location_sector')->where('sector_id', $sector->id)->count())->toBe(1);
     });
 
     it('deactivates a used sector and keeps it on its project', function () {
@@ -227,7 +226,7 @@ describe('the actions', function () {
         app(DeactivateSector::class)->handle($sector->id);
 
         expect($sector->fresh()->is_active)->toBeFalse()
-            ->and(DB::table('project_sector')->where('sector_id', $sector->id)->count())->toBe(1);
+            ->and(DB::table('proposal_location_sector')->where('sector_id', $sector->id)->count())->toBe(1);
     });
 
     it('refuses a second deactivate or reactivate as stale', function () {
@@ -258,10 +257,8 @@ describe('active and inactive sectors', function () {
     it('drops an inactive sector from what can be chosen but keeps it on the project that has it', function () {
         $active = Sector::factory()->create(['name_en' => 'Still offered']);
         $inactive = sectorInUse(['name_en' => 'Withdrawn', 'is_active' => false]);
-        $project = $inactive->projects()->sole();
         // Y-17 (D-93): the page shows the place's own sectors.
-        $row = rowFor($project);
-        $row->sectors()->attach($inactive->id);
+        $row = $inactive->locations()->sole();
 
         expect(Sector::query()->active()->pluck('id')->all())->toBe([$active->id])
             ->and(Sector::pickerOptions([])->pluck('id')->all())->toBe([$active->id])

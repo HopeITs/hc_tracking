@@ -13,7 +13,6 @@ use App\Models\LibraryIndicator;
 use App\Models\NarrativeQuestion;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
@@ -113,27 +112,23 @@ describe('report-templates:prefill-active', function () {
         $this->travelTo('2026-10-16 10:00:00');
 
         $this->program = Program::factory()->create();
-        $this->active = Project::factory()->active()->create(['program_id' => $this->program->id]);
-        $this->approved = Project::factory()->approved()->create(['program_id' => $this->program->id]);
-        $this->closed = Project::factory()->closed()->create(['program_id' => $this->program->id]);
-
         $this->proposal = Proposal::factory()->create(['status' => ProposalStatus::Approved, 'actual_date_begin' => '2026-01-10', 'actual_date_end' => '2027-06-20']);
-        $this->proposal->projects()->attach([
-            $this->active->id => ['target_beneficiaries' => null],
-            $this->approved->id => ['target_beneficiaries' => 40],
-            $this->closed->id => ['target_beneficiaries' => 40],
-        ]);
-        foreach ([$this->active, $this->approved, $this->closed] as $project) {
-            proposalRowForProject($this->proposal, $project);
-        }
+        $row = fn (string $state, ?int $beneficiaries): ProposalLocation => Activity::withoutRecording(fn (): ProposalLocation => ProposalLocation::factory()->complete()->{$state}()->withCenters()->create([
+            'proposal_id' => $this->proposal->id,
+            'program_id' => $this->program->id,
+            'target_beneficiaries' => $beneficiaries,
+        ])->fresh());
+        $this->active = $row('active', null);
+        $this->approved = $row('approved', 40);
+        $this->closed = $row('closed', 40);
 
         $this->output = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $this->proposal->id]);
 
-        $this->target = function (Project $project, ?array $library = []): PlanIndicator {
+        $this->target = function (ProposalLocation $row, ?array $library = []): PlanIndicator {
             $entry = $library === null ? null : LibraryIndicator::factory()->create($library);
             $indicator = Indicator::factory()->create(['result_id' => $this->output->id, 'library_indicator_id' => $entry?->id]);
 
-            return PlanIndicator::factory()->forProposal($this->proposal)->create(['indicator_id' => $indicator->id, 'project_id' => $project->id]);
+            return PlanIndicator::factory()->forProposal($this->proposal)->create(['indicator_id' => $indicator->id, 'proposal_location_id' => $row->id]);
         };
 
         $this->fixedBasis = ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null];
@@ -143,8 +138,8 @@ describe('report-templates:prefill-active', function () {
         ($this->target)($this->approved);
         ($this->target)($this->closed);
 
-        $this->row = fn (Project $project, string $template, int $created, int $skipped, string $unlinked): string => __('report_templates.console.prefill_row', [
-            'project' => $project->id,
+        $this->row = fn (ProposalLocation $row, string $template, int $created, int $skipped, string $unlinked): string => __('report_templates.console.prefill_row', [
+            'project' => $row->id,
             'template' => __('report_templates.console.template_'.$template),
             'created' => $created,
             'skipped' => $skipped,
@@ -152,7 +147,7 @@ describe('report-templates:prefill-active', function () {
         ]);
     });
 
-    test('creates a pending template with the bank questions and pending lines for active projects only, without activating anything', function () {
+    test('creates a pending template with the bank questions and pending lines for active rows only, without activating anything', function () {
         Event::fake([LocationActivated::class]);
         NarrativeQuestion::factory()->monthly()->create();
         $questions = NarrativeQuestion::query()->active()->count();
@@ -225,9 +220,7 @@ describe('report-templates:prefill-active', function () {
     });
 
     test('with target beneficiaries set, no line is listed and "none" shows in both modes', function () {
-        $this->proposal->projects()->updateExistingPivot($this->active->id, ['target_beneficiaries' => 120]);
-        // Y-17: the readers take the beneficiaries from the row.
-        ProposalLocation::query()->where('proposal_id', $this->proposal->id)->where('project_id', $this->active->id)->update(['target_beneficiaries' => 120]);
+        $this->active->update(['target_beneficiaries' => 120]);
 
         $this->artisan('report-templates:prefill-active', ['--dry-run' => true])
             ->expectsOutputToContain(__('report_templates.console.missing_none'))
@@ -243,9 +236,7 @@ describe('report-templates:prefill-active', function () {
     test('once the beneficiaries are entered, a dry run and then a real re-run empty the missing list (step 8a)', function () {
         $this->artisan('report-templates:prefill-active')->assertSuccessful();
         $line = ReportTemplateLine::query()->where('plan_indicator_id', $this->fixed->id)->sole();
-        $this->proposal->projects()->updateExistingPivot($this->active->id, ['target_beneficiaries' => 90]);
-        // Y-17: the readers take the beneficiaries from the row.
-        ProposalLocation::query()->where('proposal_id', $this->proposal->id)->where('project_id', $this->active->id)->update(['target_beneficiaries' => 90]);
+        $this->active->update(['target_beneficiaries' => 90]);
 
         $this->artisan('report-templates:prefill-active', ['--dry-run' => true])
             ->expectsOutputToContain(__('report_templates.console.refreshed_lines', ['ids' => $line->id]))
@@ -262,13 +253,13 @@ describe('report-templates:prefill-active', function () {
         expect($line->fresh()->fixed_denominator)->toBe(90);
     });
 
-    test('an active project with no line to plan gets no template', function () {
-        $empty = Project::factory()->active()->create(['program_id' => $this->program->id]);
+    test('an active row with no line to plan gets no template', function () {
+        $empty = placeRowFrom(['program_id' => $this->program->id], 'active');
 
         $this->artisan('report-templates:prefill-active')
             ->expectsOutputToContain(($this->row)($empty, 'none', 0, 0, __('report_templates.console.none')))
             ->assertSuccessful();
 
-        expect(templatesOfProject($empty->id)->exists())->toBeFalse();
+        expect(templatesOfRow($empty)->exists())->toBeFalse();
     });
 });

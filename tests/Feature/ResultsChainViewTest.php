@@ -9,9 +9,9 @@ use App\Models\LibraryIndicator;
 use App\Models\MonthlyReport;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ProjectActivityStatus;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\Result;
 use App\Models\User;
@@ -28,16 +28,10 @@ beforeEach(function () {
     $this->proposal = Proposal::factory()->create(['name' => 'Water Access Proposal', 'requested_budget' => 987654.32]);
 
     $cityId = insertHrCity('Idlib', 'إدلب');
-    $this->centerA = Project::factory()->create([
-        'program_id' => $this->program->id,
-        'center_id' => insertHrCenter($cityId, 'Hope Center Sarmada', 'مركز الأمل سرمدا'),
-        'city_id' => $cityId,
-    ]);
-    $this->centerB = Project::factory()->create(['program_id' => $this->program->id, 'name' => 'Unmapped Water Project']);
-    DB::table('project_proposal')->insert([
-        ['project_id' => $this->centerA->id, 'proposal_id' => $this->proposal->id, 'target_beneficiaries' => 180],
-        ['project_id' => $this->centerB->id, 'proposal_id' => $this->proposal->id, 'target_beneficiaries' => 90],
-    ]);
+    // Two places of the proposal (Y-18): one at an HR center, one field-work row.
+    $this->centerA = ProposalLocation::factory()->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id, 'city_id' => $cityId, 'city_wide' => false, 'target_beneficiaries' => 180]);
+    $this->centerA->centers()->create(['center_id' => insertHrCenter($cityId, 'Hope Center Sarmada', 'مركز الأمل سرمدا')]);
+    $this->centerB = ProposalLocation::factory()->cityWide()->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id, 'city_id' => insertHrCity('Unmapped Water City'), 'target_beneficiaries' => 90]);
 });
 
 function chainNode(?Proposal $proposal, ResultType $type, ?Result $parent = null, ?int $programId = null, ?string $statement = null): Result
@@ -64,7 +58,7 @@ function chainIndicator(Result $result, ?string $name = null): Indicator
     ]);
 }
 
-function chainTarget(Indicator $indicator, $source, ?Project $project, float $target): PlanIndicator
+function chainTarget(Indicator $indicator, $source, ?ProposalLocation $row, float $target): PlanIndicator
 {
     // Y-16 (D-93): a proposal's target is committed at a place; an annual
     // plan's carries none (D-44). Stated here rather than left to the
@@ -75,8 +69,8 @@ function chainTarget(Indicator $indicator, $source, ?Project $project, float $ta
         'source_type' => $fromPlan ? 'annual_plan' : 'proposal',
         'source_id' => $source->id,
         'indicator_id' => $indicator->id,
-        'project_id' => $project?->id,
-        'proposal_location_id' => $fromPlan || $project === null ? null : rowFor($project)->id,
+        'proposal_location_id' => $fromPlan || $row === null ? null : $row->id,
+        ...($fromPlan && $row !== null ? PlanIndicator::placeColumnsForRow($row) : []),
         'target' => $target,
     ]);
 }
@@ -92,7 +86,7 @@ function chainTab(User $user, Proposal $proposal): Testable
  *
  * @return array<string, mixed>
  */
-function chainProposalFramework(Proposal $proposal, Project $centerA, Project $centerB): array
+function chainProposalFramework(Proposal $proposal, ProposalLocation $centerA, ProposalLocation $centerB): array
 {
     $impact = chainNode($proposal, ResultType::Impact, statement: 'Families live in safety.');
     $outcome = chainNode($proposal, ResultType::Outcome, $impact, statement: 'Water is reliably available.');
@@ -125,7 +119,7 @@ test('the chain view renders every level, each indicator with its code and the p
         ->assertSee('Wells rehabilitated')
         ->assertSee($chain['indicator']->code)
         ->assertSee('Hope Center Sarmada')
-        ->assertSee('Unmapped Water Project');
+        ->assertSee('Unmapped Water City');
 });
 
 test('achievement counts approved reports only, per target', function () {
@@ -193,7 +187,7 @@ test('the chain reads a flat number of queries for 3 or 30 nodes', function (str
     $proposalImpact = chainNode($this->proposal, ResultType::Impact, programId: $this->program->id);
     $proposalImpact->forceFill(['contributes_to_result_id' => $programImpact->id])->saveQuietly();
 
-    $report = MonthlyReport::factory()->validated()->create(['project_id' => $this->centerA->id]);
+    $report = MonthlyReport::factory()->validated()->create(['report_template_id' => templateAtRow($this->centerA)->id]);
     $seed = function (int $branches) use ($plan, $programImpact, $proposalImpact, $report): void {
         foreach (range(1, $branches) as $index) {
             foreach ([[$this->proposal, $proposalImpact, $this->proposal], [null, $programImpact, $plan]] as [$proposal, $root, $source]) {
@@ -201,7 +195,7 @@ test('the chain reads a flat number of queries for 3 or 30 nodes', function (str
                 $activity = chainNode($proposal, ResultType::Activity, chainNode($proposal, ResultType::Output, $outcome));
                 $target = chainTarget(chainIndicator($outcome), $source, $this->centerA, 10);
                 Report::factory()->approved()->create(['plan_indicator_id' => $target->id, 'value' => 4]);
-                ProjectActivityStatus::factory()->create(['proposal_location_id' => rowFor($this->centerA)->id, 'result_id' => $activity->id, 'monthly_report_id' => $report->id]);
+                ProjectActivityStatus::factory()->create(['proposal_location_id' => $this->centerA->id, 'result_id' => $activity->id, 'monthly_report_id' => $report->id]);
                 ActivitySchedule::factory()->create(['result_id' => $activity->id, 'month' => '2026-03-01']);
             }
         }
@@ -280,7 +274,7 @@ test('an activity shows its planned months and the center calendar under a cente
     $chain = chainProposalFramework($this->proposal, $this->centerA, $this->centerB);
     ActivitySchedule::factory()->create(['result_id' => $chain['activity']->id, 'month' => '2026-03-01']);
     ActivitySchedule::factory()->create(['result_id' => $chain['activity']->id, 'month' => '2026-04-01', 'weeks' => [1, 2]]);
-    ActivitySchedule::factory()->create(['result_id' => $chain['activity']->id, 'proposal_location_id' => rowFor($this->centerB)->id, 'month' => '2026-06-01']);
+    ActivitySchedule::factory()->create(['result_id' => $chain['activity']->id, 'proposal_location_id' => $this->centerB->id, 'month' => '2026-06-01']);
     $activityIndicator = chainIndicator($chain['activity']);
     chainTarget($activityIndicator, $this->proposal, $this->centerA, 10);
     chainTarget($activityIndicator, $this->proposal, $this->centerB, 10);
@@ -301,14 +295,14 @@ test('an activity shows its planned months and the center calendar under a cente
 
 test('an activity shows each center\'s confirmed status as a text badge, only the selected center under a filter', function () {
     $chain = chainProposalFramework($this->proposal, $this->centerA, $this->centerB);
-    ProjectActivityStatus::factory()->create(['proposal_location_id' => rowFor($this->centerA)->id, 'result_id' => $chain['activity']->id, 'status' => ActivityStatus::Started]);
-    ProjectActivityStatus::factory()->create(['proposal_location_id' => rowFor($this->centerB)->id, 'result_id' => $chain['activity']->id, 'status' => ActivityStatus::Completed]);
+    ProjectActivityStatus::factory()->create(['proposal_location_id' => $this->centerA->id, 'result_id' => $chain['activity']->id, 'status' => ActivityStatus::Started]);
+    ProjectActivityStatus::factory()->create(['proposal_location_id' => $this->centerB->id, 'result_id' => $chain['activity']->id, 'status' => ActivityStatus::Completed]);
     chainTarget(chainIndicator($chain['activity']), $this->proposal, $this->centerA, 10); // the center filter keeps an activity with a target in that center
 
     chainTab($this->viewer, $this->proposal)
         ->assertSeeHtml('data-chain-activity-status="'.$this->centerA->id.'"')
         ->assertSeeHtml('data-chain-activity-status="'.$this->centerB->id.'"')
-        ->assertSeeInOrder(['Hope Center Sarmada', ActivityStatus::Started->label(), 'Unmapped Water Project', ActivityStatus::Completed->label()])
+        ->assertSeeInOrder(['Hope Center Sarmada', ActivityStatus::Started->label(), 'Unmapped Water City', ActivityStatus::Completed->label()])
         ->set('chainCenter', (string) $this->centerA->id)
         ->assertSeeHtml('data-chain-activity-status="'.$this->centerA->id.'"')
         ->assertDontSeeHtml('data-chain-activity-status="'.$this->centerB->id.'"');

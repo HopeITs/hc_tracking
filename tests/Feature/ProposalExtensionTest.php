@@ -241,7 +241,6 @@ function extTemplateLine(ProposalLocation $place, string $to, ?ReportTemplateLin
 
         if ($template === null) {
             $template = ReportTemplate::factory()->confirmed()->create([
-                'project_id' => null,
                 'city_id' => $place->city_id,
                 'program_id' => $place->program_id,
                 'center_id' => $place->centerIds()[0] ?? null,

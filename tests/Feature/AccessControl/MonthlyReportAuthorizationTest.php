@@ -378,7 +378,7 @@ function mrauRow(Proposal $proposal, int $programId, int $responsibleEmployeeId,
 function mrauDraftOf(ReportTemplate $template, string $period = '2026-10-01'): MonthlyReport
 {
     return Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create([
-        'project_id' => null, 'report_template_id' => $template->id, 'period' => $period,
+        'report_template_id' => $template->id, 'period' => $period,
     ]));
 }
 

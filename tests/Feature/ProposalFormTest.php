@@ -151,9 +151,7 @@ test('creating a proposal stores its donor, places and first note, and links no 
         ->planned_date_end->toBe('2027-10-31')
         ->notes->toBeNull()
         // Y-17: the places are the proposal's own rows; nothing is linked.
-        ->and(DB::table('project_proposal')->where('proposal_id', $proposal->id)->count())->toBe(0)
         ->and($proposal->locations()->count())->toBe(2)
-        ->and(DB::table('projects')->count())->toBe(0)
         ->and($note)
         ->status->toBe('concept note')
         ->context->toBe(__('proposals.proposal_recorded_note'))
@@ -279,7 +277,7 @@ test('beneficiaries for a place that is not the proposal own are refused', funct
     $errors = refusedSave(fn () => saveProposal(userWithRole('Financial'), $proposal, proposalEditData($proposal, ['beneficiaries' => [$foreignId => 50]])));
 
     expect($errors)->toHaveKey('beneficiaries')
-        ->and(DB::table('project_proposal')->where('project_id', $foreignId)->exists())->toBeFalse();
+        ->and(ProposalLocation::query()->whereKey($foreignId)->value('proposal_id'))->not->toBe($proposal->id);
 });
 
 test('beneficiaries for a project outside the chosen ones are refused on create', function () {
@@ -352,8 +350,7 @@ test('a creator without proposals.update starting at the proposal draft gets not
     ])))->toThrow(AuthorizationException::class);
 
     expect(DB::table('proposals')->count())->toBe(0)
-        ->and(DB::table('proposal_status_notes')->count())->toBe(0)
-        ->and(DB::table('project_proposal')->count())->toBe(0);
+        ->and(DB::table('proposal_status_notes')->count())->toBe(0);
 });
 
 /*
@@ -392,7 +389,6 @@ test('the register creates a proposal from its location rows at the concept note
     $proposal = Proposal::query()->sole();
 
     expect($proposal->status)->toBe(ProposalStatus::ConceptNote)
-        ->and(DB::table('project_proposal')->where('proposal_id', $proposal->id)->count())->toBe(0)
         ->and($proposal->locations()->count())->toBe(1)
         ->and(DB::table('proposal_status_notes')->where('proposal_id', $proposal->id)->count())->toBe(1);
 });
@@ -860,8 +856,7 @@ test('the form creates a payroll proposal in proposal draft with its narrative',
 
     expect($proposal->kind)->toBe(ProposalKind::Payroll)
         ->and($proposal->status)->toBe(ProposalStatus::ProposalDraft)
-        ->and($proposal->narrative)->toBe('Volunteer salaries and equipment for the Micro Aleppo center during 2027.')
-        ->and(DB::table('project_proposal')->count())->toBe(0);
+        ->and($proposal->narrative)->toBe('Volunteer salaries and equipment for the Micro Aleppo center during 2027.');
 });
 
 test('a payroll proposal without a long enough narrative shows the message under the field', function () {

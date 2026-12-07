@@ -18,14 +18,12 @@ use App\Models\MealCoverageAssignment;
 use App\Models\NarrativeQuestion;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\Result;
 use App\Models\UserNotification;
-use App\Support\Reporting\PlaceBridge;
 use App\Support\ReportTemplatePrefiller;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -34,27 +32,45 @@ beforeEach(function () {
     $this->travelTo('2026-10-16 10:00:00');
 
     $this->program = Program::factory()->create();
-    $this->centerA = Project::factory()->approved()->create(['program_id' => $this->program->id, 'start_date' => '2026-11-01', 'end_date' => '2027-10-31']);
-    $this->centerB = Project::factory()->approved()->create(['program_id' => $this->program->id, 'start_date' => '2026-11-01', 'end_date' => '2027-10-31']);
-    $this->proposal = prefillProposal([$this->centerA->id => 180, $this->centerB->id => null]);
+    $this->proposal = prefillProposal();
+    $this->rowA = prefillRow($this->proposal, $this->program, 180);
+    $this->rowB = prefillRow($this->proposal, $this->program, null);
     $this->output = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $this->proposal->id]);
 });
 
 /**
- * An approved proposal over the given centers (project id => target_beneficiaries).
- *
- * @param  array<int, int|null>  $centers
+ * An approved proposal with no place yet.
  */
-function prefillProposal(array $centers, string $begin = '2026-11-15', string $end = '2027-10-20'): Proposal
+function prefillProposal(string $begin = '2026-11-15', string $end = '2027-10-20'): Proposal
 {
-    $proposal = Proposal::factory()->create(['status' => ProposalStatus::Approved, 'actual_date_begin' => $begin, 'actual_date_end' => $end]);
+    return Proposal::factory()->create(['status' => ProposalStatus::Approved, 'actual_date_begin' => $begin, 'actual_date_end' => $end]);
+}
 
-    foreach ($centers as $projectId => $beneficiaries) {
-        $proposal->projects()->attach($projectId, ['target_beneficiaries' => $beneficiaries]);
-        proposalRowForProject($proposal, Project::query()->findOrFail($projectId));
-    }
+/**
+ * An approved place of the proposal under the program: at one new center, or
+ * at the place of $samePlaceAs (a second proposal at an occupied place).
+ */
+function prefillRow(Proposal $proposal, Program $program, ?int $beneficiaries, ?ProposalLocation $samePlaceAs = null, int $centers = 1): ProposalLocation
+{
+    return Activity::withoutRecording(function () use ($proposal, $program, $beneficiaries, $samePlaceAs, $centers): ProposalLocation {
+        $factory = ProposalLocation::factory()->complete()->approved();
+        $attributes = [
+            'proposal_id' => $proposal->id,
+            'program_id' => $program->id,
+            'start_date' => '2026-11-01',
+            'end_date' => '2027-10-31',
+            'target_beneficiaries' => $beneficiaries,
+        ];
 
-    return $proposal;
+        if ($samePlaceAs === null) {
+            return $factory->withCenters($centers)->create($attributes)->fresh();
+        }
+
+        $row = $factory->create(['city_id' => $samePlaceAs->city_id, 'city_wide' => false, ...$attributes]);
+        $row->centers()->create(['center_id' => $samePlaceAs->centerIds()[0]]);
+
+        return $row->fresh();
+    });
 }
 
 /**
@@ -62,12 +78,12 @@ function prefillProposal(array $centers, string $begin = '2026-11-15', string $e
  *
  * @param  array<string, mixed>  $library  library entry attributes, or null for an unlinked indicator
  */
-function prefillTarget(Proposal $proposal, Result $result, Project $project, ?array $library = []): PlanIndicator
+function prefillTarget(Proposal $proposal, Result $result, ProposalLocation $row, ?array $library = []): PlanIndicator
 {
     $entry = $library === null ? null : LibraryIndicator::factory()->create($library);
     $indicator = Indicator::factory()->create(['result_id' => $result->id, 'library_indicator_id' => $entry?->id]);
 
-    return PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'project_id' => $project->id]);
+    return PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'proposal_location_id' => $row->id]);
 }
 
 function approveForPrefill(Proposal $proposal): void
@@ -75,27 +91,27 @@ function approveForPrefill(Proposal $proposal): void
     ProposalStatusChanged::dispatch($proposal->id, ProposalStatus::Submitted, ProposalStatus::Approved, null);
 }
 
-function templateOf(Project $project): ?ReportTemplate
+function templateOf(ProposalLocation $row): ?ReportTemplate
 {
-    return ReportTemplate::query()->whereKey(app(PlaceBridge::class)->templateIdsOfProject($project->id))->orderBy('id')->first();
+    return templatesOfRow($row)->orderBy('id')->first();
 }
 
 test('approving a two-center proposal pre-fills a pending template per center with one pending line per library target', function () {
-    $fixedA = prefillTarget($this->proposal, $this->output, $this->centerA, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null, 'collected_by' => IndicatorCollector::Meal]);
-    $countA = prefillTarget($this->proposal, $this->output, $this->centerA, ['collected_by' => IndicatorCollector::ProjectTeam]);
-    $fixedB = prefillTarget($this->proposal, $this->output, $this->centerB, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null]);
+    $fixedA = prefillTarget($this->proposal, $this->output, $this->rowA, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null, 'collected_by' => IndicatorCollector::Meal]);
+    $countA = prefillTarget($this->proposal, $this->output, $this->rowA, ['collected_by' => IndicatorCollector::ProjectTeam]);
+    $fixedB = prefillTarget($this->proposal, $this->output, $this->rowB, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null]);
 
     approveForPrefill($this->proposal);
 
-    foreach ([$this->centerA, $this->centerB] as $project) {
-        expect(templateOf($project)?->status)->toBe(ReportTemplateStatus::Pending);
+    foreach ([$this->rowA, $this->rowB] as $row) {
+        expect(templateOf($row)?->status)->toBe(ReportTemplateStatus::Pending);
     }
 
     $lines = ReportTemplateLine::query()->get()->keyBy('plan_indicator_id');
     expect($lines->keys()->sort()->values()->all())->toBe(collect([$fixedA->id, $countA->id, $fixedB->id])->sort()->values()->all());
 
     $line = $lines[$fixedA->id];
-    expect($line->report_template_id)->toBe(templateOf($this->centerA)->id)
+    expect($line->report_template_id)->toBe(templateOf($this->rowA)->id)
         ->and($line->status)->toBe(ReportTemplateLineStatus::Pending)
         ->and($line->schedule)->toBe(LineSchedule::LibraryDefault)
         ->and($line->entered_by)->toBe(IndicatorCollector::Meal)
@@ -106,14 +122,14 @@ test('approving a two-center proposal pre-fills a pending template per center wi
 
     expect($lines[$countA->id]->entered_by)->toBe(IndicatorCollector::ProjectTeam)
         ->and($lines[$countA->id]->fixed_denominator)->toBeNull()
-        ->and($lines[$fixedB->id]->report_template_id)->toBe(templateOf($this->centerB)->id)
+        ->and($lines[$fixedB->id]->report_template_id)->toBe(templateOf($this->rowB)->id)
         ->and($lines[$fixedB->id]->fixed_denominator)->toBeNull();
 });
 
 test('the result lists unlinked targets and fixed-basis lines with no beneficiaries, and creates no line for the unlinked one', function () {
-    $unlinked = prefillTarget($this->proposal, $this->output, $this->centerA, null);
-    prefillTarget($this->proposal, $this->output, $this->centerA, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null]);
-    $fixedB = prefillTarget($this->proposal, $this->output, $this->centerB, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null]);
+    $unlinked = prefillTarget($this->proposal, $this->output, $this->rowA, null);
+    prefillTarget($this->proposal, $this->output, $this->rowA, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null]);
+    $fixedB = prefillTarget($this->proposal, $this->output, $this->rowB, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null]);
 
     $result = app(ReportTemplatePrefiller::class)->prefillForProposal($this->proposal);
 
@@ -127,7 +143,7 @@ test('the result lists unlinked targets and fixed-basis lines with no beneficiar
 });
 
 test('handling the approval twice creates no duplicate template, line or question', function () {
-    prefillTarget($this->proposal, $this->output, $this->centerA);
+    prefillTarget($this->proposal, $this->output, $this->rowA);
     $listener = app(PrefillReportTemplates::class);
     $event = new ProposalStatusChanged($this->proposal->id, ProposalStatus::Submitted, ProposalStatus::Approved, null);
 
@@ -145,18 +161,20 @@ test('handling the approval twice creates no duplicate template, line or questio
 });
 
 test('a new approved proposal at another place gets its own pending template and leaves the confirmed template and lines alone', function () {
-    $project = Project::factory()->active()->create(['program_id' => $this->program->id]);
-    $first = prefillProposal([$project->id => 50], '2025-01-01', '2026-12-31');
-    $template = ReportTemplate::factory()->confirmed()->create(['project_id' => $project->id]);
+    $first = prefillProposal('2025-01-01', '2026-12-31');
+    $firstRow = prefillRow($first, $this->program, 50);
+    Activity::withoutRecording(fn () => $firstRow->update(['status' => ProjectStatus::Active]));
+    $template = ReportTemplate::factory()->confirmed()->forPlace($firstRow->place(), $first)->create();
     $existing = ReportTemplateLine::factory()->confirmed()->create([
         'report_template_id' => $template->id,
-        'plan_indicator_id' => prefillTarget($first, $this->output, $project)->id,
+        'plan_indicator_id' => prefillTarget($first, $this->output, $firstRow)->id,
     ]);
     $before = $existing->fresh()->toArray();
 
-    $second = prefillProposal([$project->id => 70], '2026-12-01', '2027-11-30');
+    $second = prefillProposal('2026-12-01', '2027-11-30');
+    $secondRow = prefillRow($second, $this->program, 70);
     $output = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $second->id]);
-    $newTarget = prefillTarget($second, $output, $project);
+    $newTarget = prefillTarget($second, $output, $secondRow);
 
     approveForPrefill($second);
 
@@ -168,17 +186,17 @@ test('a new approved proposal at another place gets its own pending template and
         ->and($added->status)->toBe(ReportTemplateLineStatus::Pending)
         ->and($added->effective_from->toDateString())->toBe('2026-12-01')
         ->and($existing->fresh()->toArray())->toBe($before)
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Active);
+        ->and($firstRow->fresh()->status)->toBe(ProjectStatus::Active);
 });
 
 test('a second proposal at an occupied place waits for MEAL and a re-run adds nothing', function () {
-    $center = insertHrCenter((int) $this->centerA->city_id, 'Shared '.Str::random(5));
-    $first = prefillProposal([]);
-    $second = prefillProposal([]);
+    $center = $this->rowA->centerIds()[0];
+    $first = prefillProposal();
+    $second = prefillProposal();
 
     foreach ([$first, $second] as $proposal) {
-        proposalRowForProject($proposal, $this->centerA, $center);
-        prefillTarget($proposal, Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $proposal->id]), $this->centerA);
+        $row = prefillRow($proposal, $this->program, null, $this->rowA);
+        prefillTarget($proposal, Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $proposal->id]), $row);
         approveForPrefill($proposal);
     }
 
@@ -191,15 +209,11 @@ test('a second proposal at an occupied place waits for MEAL and a re-run adds no
 });
 
 test('a proposal with two centers gets a template per center and a shared target is a line in both', function () {
-    $project = Project::factory()->approved()->create(['program_id' => $this->program->id, 'center_id' => null]);
-    $proposal = prefillProposal([]);
-    $proposal->projects()->attach($project->id, ['target_beneficiaries' => 40]);
-    $row = proposalRowForProject($proposal, $project);
-    $secondCenter = insertHrCenter((int) $project->city_id, 'Second '.Str::random(5));
-    $row->centers()->create(['center_id' => $secondCenter]);
+    $proposal = prefillProposal();
+    $row = prefillRow($proposal, $this->program, 40, centers: 2);
     $output = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $proposal->id]);
-    $shared = prefillTarget($proposal, $output, $project);
-    $sharedFixed = prefillTarget($proposal, $output, $project, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null]);
+    $shared = prefillTarget($proposal, $output, $row);
+    $sharedFixed = prefillTarget($proposal, $output, $row, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null]);
     Log::spy();
 
     $result = app(ReportTemplatePrefiller::class)->prefillForProposal($proposal);
@@ -217,24 +231,25 @@ test('a proposal with two centers gets a template per center and a shared target
 
 test('a proposal of an internal donor is pre-filled like any other', function () {
     $internal = Donor::factory()->create(['is_internal' => true]);
-    $proposal = prefillProposal([$this->centerA->id => 10]);
+    $proposal = prefillProposal();
     $proposal->forceFill(['donor_id' => $internal->id])->save();
-    prefillTarget($proposal, Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $proposal->id]), $this->centerA);
+    $row = prefillRow($proposal, $this->program, 10, $this->rowA);
+    prefillTarget($proposal, Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $proposal->id]), $row);
 
     approveForPrefill($proposal);
 
-    expect(templateOf($this->centerA)?->proposals()->pluck('proposals.id')->all())->toBe([$proposal->id]);
+    expect(templateOf($row)?->proposals()->pluck('proposals.id')->all())->toBe([$proposal->id]);
 });
 
 test('the active bank questions are copied once, when the template is created', function () {
     $monthly = NarrativeQuestion::factory()->monthly()->create(['text_ar' => 'ما أبرز الإنجازات؟', 'text_en' => 'Main achievements?', 'sort_order' => 3]);
     $retired = NarrativeQuestion::factory()->inactive()->create();
     $expected = NarrativeQuestion::query()->active()->ordered()->get();
-    prefillTarget($this->proposal, $this->output, $this->centerA);
+    prefillTarget($this->proposal, $this->output, $this->rowA);
 
     approveForPrefill($this->proposal);
 
-    $copies = DB::table('report_template_questions')->where('report_template_id', templateOf($this->centerA)->id)->orderBy('id')->get();
+    $copies = DB::table('report_template_questions')->where('report_template_id', templateOf($this->rowA)->id)->orderBy('id')->get();
     expect($copies->pluck('narrative_question_id')->all())->toBe($expected->pluck('id')->all())
         ->and($copies->pluck('narrative_question_id')->all())->not->toContain($retired->id);
 
@@ -243,23 +258,23 @@ test('the active bank questions are copied once, when the template is created', 
         ->toBe(['ما أبرز الإنجازات؟', 'Main achievements?', 'monthly', 3, true]);
 
     NarrativeQuestion::factory()->create();
-    app(ReportTemplatePrefiller::class)->prefillProject($this->centerA->id);
+    app(ReportTemplatePrefiller::class)->prefillRow($this->rowA);
 
-    expect(DB::table('report_template_questions')->where('report_template_id', templateOf($this->centerA)->id)->count())->toBe($copies->count());
+    expect(DB::table('report_template_questions')->where('report_template_id', templateOf($this->rowA)->id)->count())->toBe($copies->count());
 });
 
-test('the project\'s HC annual-plan targets get pending lines over the plan year within the project dates', function () {
+test('the HC annual-plan targets at the place get pending lines over the plan year within the proposal dates', function () {
     $plan = AnnualPlan::factory()->create(['program_id' => $this->program->id, 'year' => 2027]);
     $planResult = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id]);
     $hcEntry = LibraryIndicator::factory()->create(['code' => 'HC.OP90.1', 'level_ref' => 'OP90']);
     $programEntry = LibraryIndicator::factory()->create(['code' => 'WASH.OP91.1', 'level_ref' => 'OP91', 'program_id' => $this->program->id]);
     $hcTarget = PlanIndicator::factory()->forAnnualPlan($plan)->create([
         'indicator_id' => Indicator::factory()->create(['result_id' => $planResult->id, 'library_indicator_id' => $hcEntry->id])->id,
-        'project_id' => $this->centerA->id,
+        ...PlanIndicator::placeColumnsForRow($this->rowA),
     ]);
     $programTarget = PlanIndicator::factory()->forAnnualPlan($plan)->create([
         'indicator_id' => Indicator::factory()->create(['result_id' => $planResult->id, 'library_indicator_id' => $programEntry->id])->id,
-        'project_id' => $this->centerA->id,
+        ...PlanIndicator::placeColumnsForRow($this->rowA),
     ]);
 
     approveForPrefill($this->proposal);
@@ -276,8 +291,8 @@ test('the responsible MEAL officer and the MEAL Manager are told once, only when
     $manager = userWithRole('MEAL', $managerId);
     $officerId = insertHrEmployee(firstNameEn: 'Omar');
     $officer = userWithRole('MEAL', $officerId);
-    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forProject($this->centerA->id)->create(['employee_id' => $officerId]));
-    prefillTarget($this->proposal, $this->output, $this->centerA);
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forPlace($this->rowA->place())->create(['employee_id' => $officerId]));
+    prefillTarget($this->proposal, $this->output, $this->rowA);
 
     approveForPrefill($this->proposal);
     approveForPrefill($this->proposal);
@@ -286,13 +301,14 @@ test('the responsible MEAL officer and the MEAL Manager are told once, only when
         ->filter(fn (UserNotification $row): bool => $row->data['key'] === 'notifications.events.report_template.pending');
 
     expect($pendingFor($officer)->sole()->data['count'])->toBe(1)
-        ->and($pendingFor($officer)->sole()->subject_id)->toBe($this->centerA->id)
+        ->and($pendingFor($officer)->sole()->subject_type)->toBe('report_template')
+        ->and($pendingFor($officer)->sole()->subject_id)->toBe(ReportTemplate::query()->sole()->id)
         ->and($pendingFor($manager)->sole()->data['count'])->toBe(1);
 });
 
 test('the MEAL Manager responsible by fallback is told once', function () {
     $manager = userWithRole('MEAL', holdMealManagerSlot());
-    prefillTarget($this->proposal, $this->output, $this->centerA);
+    prefillTarget($this->proposal, $this->output, $this->rowA);
 
     approveForPrefill($this->proposal);
 
@@ -302,7 +318,7 @@ test('the MEAL Manager responsible by fallback is told once', function () {
 });
 
 test('a move to any status but approved pre-fills nothing', function () {
-    prefillTarget($this->proposal, $this->output, $this->centerA);
+    prefillTarget($this->proposal, $this->output, $this->rowA);
 
     ProposalStatusChanged::dispatch($this->proposal->id, ProposalStatus::ProposalReview, ProposalStatus::Submitted, null);
 
@@ -310,42 +326,38 @@ test('a move to any status but approved pre-fills nothing', function () {
         ->and(ReportTemplate::query()->count())->toBe(0);
 });
 
-test('a project with no line to plan gets no template, and its unlinked targets are still listed', function () {
-    $unlinked = prefillTarget($this->proposal, $this->output, $this->centerA, null);
+test('a place with no line to plan gets no template, and its unlinked targets are still listed', function () {
+    $unlinked = prefillTarget($this->proposal, $this->output, $this->rowA, null);
 
     $result = app(ReportTemplatePrefiller::class)->prefillForProposal($this->proposal);
 
     expect(ReportTemplate::query()->count())->toBe(0)
         ->and($result->createdTemplateIds)->toBe([])
         ->and($result->unlinkedPlanIndicatorIds)->toBe([$unlinked->id])
-        ->and(app(ReportTemplatePrefiller::class)->previewProject($this->centerA->id))
+        ->and(app(ReportTemplatePrefiller::class)->previewRow($this->rowA))
         ->toMatchArray(['hasTemplate' => false, 'createsTemplate' => false, 'newLinePlanIndicatorIds' => []]);
 });
 
 test('a re-run fills the fixed_denominator of a pending line once the beneficiaries are entered, and leaves a confirmed line alone', function () {
     $fixed = ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null];
-    $pendingTarget = prefillTarget($this->proposal, $this->output, $this->centerB, $fixed);
-    $confirmedTarget = prefillTarget($this->proposal, $this->output, $this->centerB, $fixed);
+    $pendingTarget = prefillTarget($this->proposal, $this->output, $this->rowB, $fixed);
+    $confirmedTarget = prefillTarget($this->proposal, $this->output, $this->rowB, $fixed);
     $prefiller = app(ReportTemplatePrefiller::class);
-    $prefiller->prefillProject($this->centerB->id);
+    $prefiller->prefillRow($this->rowB);
     $pending = ReportTemplateLine::query()->where('plan_indicator_id', $pendingTarget->id)->sole();
     $confirmed = ReportTemplateLine::query()->where('plan_indicator_id', $confirmedTarget->id)->sole();
     $confirmed->forceFill(['status' => ReportTemplateLineStatus::Confirmed])->save();
 
-    $this->proposal->projects()->updateExistingPivot($this->centerB->id, ['target_beneficiaries' => 240]);
+    $this->rowB->update(['target_beneficiaries' => 240]);
 
-    // Y-17: the readers take the beneficiaries from the row.
-
-    ProposalLocation::query()->where('proposal_id', $this->proposal->id)->where('project_id', $this->centerB->id)->update(['target_beneficiaries' => 240]);
-
-    expect($prefiller->previewProject($this->centerB->id)['refreshedLineIds'])->toBe([$pending->id])
+    expect($prefiller->previewRow($this->rowB)['refreshedLineIds'])->toBe([$pending->id])
         ->and($pending->fresh()->fixed_denominator)->toBeNull();
 
-    $result = $prefiller->prefillProject($this->centerB->id);
+    $result = $prefiller->prefillRow($this->rowB);
 
     expect($result->refreshedLineIds)->toBe([$pending->id])
         ->and($result->createdLineIds)->toBe([])
         ->and($pending->fresh()->fixed_denominator)->toBe(240)
         ->and($confirmed->fresh()->fixed_denominator)->toBeNull()
-        ->and($prefiller->prefillProject($this->centerB->id)->refreshedLineIds)->toBe([]);
+        ->and($prefiller->prefillRow($this->rowB)->refreshedLineIds)->toBe([]);
 });

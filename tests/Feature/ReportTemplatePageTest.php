@@ -18,11 +18,9 @@ use App\Models\EvidenceType;
 use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\MealCoverageAssignment;
-use App\Models\MonthlyReport;
 use App\Models\MonthlyReportAnswer;
 use App\Models\NarrativeQuestion;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
@@ -30,7 +28,6 @@ use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplateQuestion;
 use App\Models\Result;
 use App\Models\User;
-use App\Support\Reporting\PlaceBridge;
 use App\Support\Reporting\ReportPlace;
 use App\Support\ReportTemplatePrefiller;
 use Illuminate\Support\Facades\DB;
@@ -48,72 +45,75 @@ use Livewire\Livewire;
 beforeEach(fn () => $this->travelTo('2026-10-14 10:00:00'));
 
 /**
- * An approved project with an acknowledged owner and a pending template.
+ * An approved place with an acknowledged responsible and a pending template.
  *
- * @return array{project: Project, template: ReportTemplate}
+ * @return array{row: ProposalLocation, template: ReportTemplate}
  */
 function rtpProject(ProjectStatus $status = ProjectStatus::Approved): array
 {
-    $project = Project::factory()->approved()->create(['status' => $status, 'start_date' => '2026-11-01', 'end_date' => '2027-10-31']);
-    // Y-16 (D-93): the page is the place's, so it is made from the project
-    // before the template factory invents one of its own. Y-17: confirming
-    // the template activates the ROW, so the row carries the state and the
-    // acknowledged appointment the confirmation needs.
-    $row = Activity::withoutRecording(fn () => rowFor($project));
+    // Y-16 (D-93): the page is the place's. Y-17: confirming the template
+    // activates the ROW, so the row carries the state and the acknowledged
+    // appointment the confirmation needs (Y-18: no project behind it).
+    $row = placeRow(['status' => $status->value, 'start_date' => '2026-11-01', 'end_date' => '2027-10-31']);
+    rtpAcknowledge($row);
+
+    // The tab lists the row's own templates (Y-18): at its place, joined by
+    // its proposal.
+    $template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->forPlace($row->place(), $row->proposal)->create());
+
+    return ['row' => $row->fresh(), 'template' => $template];
+}
+
+/**
+ * The row's responsible has acknowledged the appointment.
+ */
+function rtpAcknowledge(ProposalLocation $row): void
+{
     Assignment::query()->create([
         'assignable_type' => 'proposal_location',
         'assignable_id' => $row->id,
         'field' => 'responsible_employee_id',
-        'employee_id' => (int) $project->user_id,
+        'employee_id' => (int) $row->responsible_employee_id,
         'status' => AssignmentStatus::Acknowledged->value,
         'responded_at' => now(),
     ]);
-
-    // The tab lists the row's own templates (Y-18): at its place, joined by
-    // its proposal (`report_templates.project_id` is gone).
-    $template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->forPlace($row->place(), $row->proposal)->create());
-
-    return ['project' => $project, 'row' => $row->fresh(), 'template' => $template];
 }
 
 /**
- * A donor-approved proposal linked to the project.
+ * A donor-approved proposal for the row's place.
  */
-function rtpProposal(Project $project, string $name = 'Winter WASH', bool $withPlace = false): Proposal
+function rtpProposal(ProposalLocation $place, string $name = 'Winter WASH', bool $withPlace = false): Proposal
 {
-    return Activity::withoutRecording(function () use ($project, $name, $withPlace): Proposal {
+    return Activity::withoutRecording(function () use ($place, $name, $withPlace): Proposal {
         $proposal = Proposal::factory()->create([
             'name' => $name,
-            'status' => $project->status === ProjectStatus::Active ? ProposalStatus::Active : ProposalStatus::Approved,
+            'status' => $place->status === ProjectStatus::Active ? ProposalStatus::Active : ProposalStatus::Approved,
             'actual_date_begin' => '2026-11-01',
             'actual_date_end' => '2027-10-31',
         ]);
-        $proposal->projects()->attach($project->id, ['target_beneficiaries' => 100]);
 
         // Y-17: confirming a template activates the rows of ITS proposals at
         // its place, so a case that confirms asks for a place of its own
         // there, with the state and the acknowledged appointment that allows
         // it. Every other case leaves the place to `rtpProject()`'s row.
         if ($withPlace) {
-            $row = ProposalLocation::factory()->forProject($project)->create([
+            $row = ProposalLocation::factory()->create([
                 'proposal_id' => $proposal->id,
-                'status' => $project->status,
-                'start_date' => $project->start_date,
-                'end_date' => $project->end_date,
+                'city_id' => $place->city_id,
+                'program_id' => $place->program_id,
+                'responsible_employee_id' => $place->responsible_employee_id,
+                'city_wide' => $place->city_wide,
+                'status' => $place->status,
+                'start_date' => $place->start_date,
+                'end_date' => $place->end_date,
+                'target_beneficiaries' => 100,
             ]);
 
-            if ($project->center_id !== null) {
-                $row->centers()->create(['center_id' => $project->center_id]);
+            foreach ($place->centerIds() as $centerId) {
+                $row->centers()->create(['center_id' => $centerId]);
             }
 
-            Assignment::query()->create([
-                'assignable_type' => 'proposal_location',
-                'assignable_id' => $row->id,
-                'field' => 'responsible_employee_id',
-                'employee_id' => (int) $project->user_id,
-                'status' => AssignmentStatus::Acknowledged->value,
-                'responded_at' => now(),
-            ]);
+            rtpAcknowledge($row);
         }
 
         return $proposal;
@@ -131,7 +131,7 @@ function rtpLine(ReportTemplate $template, Proposal $proposal, array $library = 
     return Activity::withoutRecording(function () use ($template, $proposal, $library, $linked, $attributes): ReportTemplateLine {
         $entry = $linked ? LibraryIndicator::factory()->create($library) : null;
         $indicator = Indicator::factory()->create(['library_indicator_id' => $entry?->id]);
-        $target = PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'project_id' => app(PlaceBridge::class)->legacyProjectIdFor($template), 'target' => 250]);
+        $target = PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'proposal_location_id' => $proposal->locations()->where('city_id', $template->city_id)->where('program_id', $template->program_id)->value('id'), 'target' => 250]);
 
         return ReportTemplateLine::factory()->create([
             'report_template_id' => $template->id,
@@ -143,30 +143,30 @@ function rtpLine(ReportTemplate $template, Proposal $proposal, array $library = 
     });
 }
 
-function rtpResponsibleOfficer(Project $project): User
+function rtpResponsibleOfficer(ProposalLocation $row): User
 {
     $officer = userWithRole('MEAL', insertHrEmployee(insertHrCity('Homs', 'حمص'), 'Nour', 'Ali'));
-    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forProject($project->id)->create(['employee_id' => $officer->employee_id]));
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forPlace($row->place())->create(['employee_id' => $officer->employee_id]));
 
     return $officer;
 }
 
-function rtpPage(User $user, Project $project): Testable
+function rtpPage(User $user, ProposalLocation $row): Testable
 {
-    // Y-16: the page is the project's location row, named by its slug.
-    return Livewire::actingAs($user)->withQueryParams(['tab' => 'template'])->test('pages::projects.show', ['project' => rowFor($project)->slug]);
+    // Y-16: the page is the location row, named by its slug.
+    return Livewire::actingAs($user)->withQueryParams(['tab' => 'template'])->test('pages::projects.show', ['project' => $row->slug]);
 }
 
 test('the responsible officer and the MEAL Manager see the lines grouped by proposal, with edit and confirm controls', function (string $who) {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $proposal = rtpProposal($project);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $proposal = rtpProposal($row);
     $line = rtpLine($template, $proposal, ['name_en' => 'Households reached', 'code' => 'HC.OP1.1'], attributes: ['entered_by' => 'meal']);
     $evidence = EvidenceType::factory()->create(['name_en' => 'Attendance sheets']);
     $line->evidenceTypes()->attach($evidence->id);
     ReportTemplateQuestion::factory()->create(['report_template_id' => $template->id, 'text_en' => 'What changed this month?']);
-    $actor = $who === 'officer' ? rtpResponsibleOfficer($project) : mealManager();
+    $actor = $who === 'officer' ? rtpResponsibleOfficer($row) : mealManager();
 
-    rtpPage($actor, $project)
+    rtpPage($actor, $row)
         ->assertSeeHtml('data-report-template')
         ->assertSee(__('report_templates.tab.title'))
         ->assertSee('Winter WASH')
@@ -183,55 +183,55 @@ test('the responsible officer and the MEAL Manager see the lines grouped by prop
 })->with(['officer', 'meal manager']);
 
 test('the owner reads the template without any control', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $line = rtpLine($template, rtpProposal($project));
-    $owner = userWithRole('Team Member', $project->user_id);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $line = rtpLine($template, rtpProposal($row));
+    $owner = userWithRole('Team Member', $row->responsible_employee_id);
 
-    rtpPage($owner, $project)
+    rtpPage($owner, $row)
         ->assertSeeHtml('data-report-template')
         ->assertSeeHtml('data-template-line="'.$line->id.'"')
         ->assertSee(__('report_templates.tab.read_only'))
         ->assertDontSeeHtml('data-test="template-edit-line-'.$line->id.'"')
         ->assertDontSeeHtml('data-test="template-confirm-button"');
 
-    $page = fn () => rtpPage($owner, $project);
+    $page = fn () => rtpPage($owner, $row);
     $page()->call('openTemplateLineModal', $line->id)->assertForbidden();
     $page()->set('selectedTemplateLineIds', [$line->id])->call('confirmReportTemplate')->assertForbidden();
 
     expect($line->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Approved);
+        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
 });
 
 test('an outsider gets no tab and forcing it shows nothing', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    rtpLine($template, rtpProposal($project), ['name_en' => 'Secret households']);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    rtpLine($template, rtpProposal($row), ['name_en' => 'Secret households']);
 
-    rtpPage(userWithRole('Team Member', insertHrEmployee(firstNameEn: 'Sami')), $project)
+    rtpPage(userWithRole('Team Member', insertHrEmployee(firstNameEn: 'Sami')), $row)
         ->assertDontSeeHtml('data-report-template')
         ->assertDontSee(__('report_templates.tab.title'))
         ->assertDontSee('Secret households');
 });
 
 test('a MEAL user who is not responsible reads the template but cannot act', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $line = rtpLine($template, rtpProposal($project));
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $line = rtpLine($template, rtpProposal($row));
     $meal = userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Rami'));
 
-    rtpPage($meal, $project)
+    rtpPage($meal, $row)
         ->assertSeeHtml('data-template-line="'.$line->id.'"')
         ->assertDontSeeHtml('data-test="template-confirm-button"');
 
-    rtpPage($meal, $project)->set('selectedTemplateLineIds', [$line->id])->call('confirmReportTemplate')->assertForbidden();
+    rtpPage($meal, $row)->set('selectedTemplateLineIds', [$line->id])->call('confirmReportTemplate')->assertForbidden();
 
     expect($line->fresh()->status)->toBe(ReportTemplateLineStatus::Pending);
 });
 
 test('confirming selected lines on an approved project activates it', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $proposal = rtpProposal($project, withPlace: true);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $proposal = rtpProposal($row, withPlace: true);
     $line = rtpLine($template, $proposal);
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->set('selectedTemplateLineIds', [$line->id])
         ->call('askConfirmReportTemplate')
         ->assertSet('showTemplateConfirmModal', true)
@@ -245,11 +245,11 @@ test('confirming selected lines on an approved project activates it', function (
 });
 
 test('a stale confirm clears the selection so the next confirm is not stuck', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $first = rtpLine($template, rtpProposal($project));
-    $second = rtpLine($template, rtpProposal($project, 'Spring WASH'));
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $first = rtpLine($template, rtpProposal($row));
+    $second = rtpLine($template, rtpProposal($row, 'Spring WASH'));
 
-    $page = rtpPage(mealManager(), $project)->set('selectedTemplateLineIds', [$first->id, $second->id]);
+    $page = rtpPage(mealManager(), $row)->set('selectedTemplateLineIds', [$first->id, $second->id]);
 
     $first->forceFill(['status' => ReportTemplateLineStatus::Confirmed])->save();
 
@@ -260,23 +260,23 @@ test('a stale confirm clears the selection so the next confirm is not stuck', fu
 });
 
 test('confirming with nothing selected is refused with the translated message and writes nothing', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $line = rtpLine($template, rtpProposal($project));
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $line = rtpLine($template, rtpProposal($row));
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->call('confirmReportTemplate')
         ->assertDispatched('toast-show', fn (string $event, array $params): bool => ($params['slots']['text'] ?? null) === __('report_templates.confirm_at_least_one'));
 
     expect($line->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Approved);
+        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
 });
 
 test('the edit dialog saves the schedule, months and evidence of a line', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $line = rtpLine($template, rtpProposal($project));
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $line = rtpLine($template, rtpProposal($row));
     $evidence = EvidenceType::factory()->create();
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->call('openTemplateLineModal', $line->id)
         ->assertSet('showTemplateLineModal', true)
         ->assertSet('templateLineSchedule', 'library_default')
@@ -297,10 +297,10 @@ test('the edit dialog saves the schedule, months and evidence of a line', functi
 });
 
 test('an invalid edit shows the message on its field and writes nothing', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $line = rtpLine($template, rtpProposal($project));
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $line = rtpLine($template, rtpProposal($row));
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->call('openTemplateLineModal', $line->id)
         ->set('templateLineSchedule', 'selected_months')
         ->set('templateLineMonths', [])
@@ -312,10 +312,10 @@ test('an invalid edit shows the message on its field and writes nothing', functi
 });
 
 test('an edit of a line changed meanwhile is refused as stale', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $line = rtpLine($template, rtpProposal($project));
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $line = rtpLine($template, rtpProposal($row));
 
-    $page = rtpPage(mealManager(), $project)->call('openTemplateLineModal', $line->id);
+    $page = rtpPage(mealManager(), $row)->call('openTemplateLineModal', $line->id);
     $this->travel(5)->seconds();
     $line->forceFill(['fixed_denominator' => 40])->save();
 
@@ -328,33 +328,33 @@ test('an edit of a line changed meanwhile is refused as stale', function () {
 });
 
 test('a line of another template is rejected for edit, confirm and retire', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $own = rtpLine($template, rtpProposal($project));
-    ['project' => $other, 'template' => $otherTemplate] = rtpProject();
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $own = rtpLine($template, rtpProposal($row));
+    ['row' => $other, 'template' => $otherTemplate] = rtpProject();
     $foreign = rtpLine($otherTemplate, rtpProposal($other, 'Other'));
     $manager = mealManager();
     $notFound = fn (string $event, array $params): bool => ($params['slots']['text'] ?? null) === __('report_templates.tab.line_missing');
 
-    rtpPage($manager, $project)->call('openTemplateLineModal', $foreign->id)
+    rtpPage($manager, $row)->call('openTemplateLineModal', $foreign->id)
         ->assertDispatched('toast-show', $notFound)
         ->assertSet('showTemplateLineModal', false);
-    rtpPage($manager, $project)->set('selectedTemplateLineIds', [$own->id, $foreign->id])->call('confirmReportTemplate')
+    rtpPage($manager, $row)->set('selectedTemplateLineIds', [$own->id, $foreign->id])->call('confirmReportTemplate')
         ->assertDispatched('toast-show', $notFound);
-    rtpPage($manager, $project)->call('askRetireTemplateLine', $foreign->id)
+    rtpPage($manager, $row)->call('askRetireTemplateLine', $foreign->id)
         ->assertDispatched('toast-show', $notFound)
         ->assertSet('showRetireTemplateLineModal', false);
 
     expect($own->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
         ->and($foreign->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Approved);
+        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
 });
 
 test('retiring a confirmed line ends it this month', function () {
-    ['project' => $project, 'template' => $template] = rtpProject(ProjectStatus::Active);
-    $line = rtpLine($template, rtpProposal($project));
+    ['row' => $row, 'template' => $template] = rtpProject(ProjectStatus::Active);
+    $line = rtpLine($template, rtpProposal($row));
     $line->forceFill(['status' => ReportTemplateLineStatus::Confirmed])->save();
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->call('askRetireTemplateLine', $line->id)
         ->assertSet('showRetireTemplateLineModal', true)
         ->call('retireTemplateLine')
@@ -365,20 +365,19 @@ test('retiring a confirmed line ends it this month', function () {
 });
 
 test('unlinked targets, lines needing months and missing fixed denominators are flagged', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    // The proposal joins the template at a place of its own (Y-18: the template no
-    // longer reaches its targets through `report_templates.project_id`).
-    $proposal = rtpProposal($project, withPlace: true);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    // The proposal joins the template at a place of its own (Y-18).
+    $proposal = rtpProposal($row, withPlace: true);
     $template->proposals()->attach($proposal->id, ['joined_at' => now()]);
     $unlinkedLine = rtpLine($template, $proposal, linked: false);
     $seasonal = rtpLine($template, $proposal, ['frequency' => CollectionFrequency::PerSeason]);
     $fixed = rtpLine($template, $proposal, ['denominator_basis' => DenominatorBasis::Fixed, 'measure' => 'percentage'], attributes: ['fixed_denominator' => null]);
     Activity::withoutRecording(fn () => PlanIndicator::factory()->forProposal($proposal)->create([
         'indicator_id' => Indicator::factory()->create(['name' => 'Legacy target', 'library_indicator_id' => null])->id,
-        'project_id' => $project->id,
+        'proposal_location_id' => $proposal->locations()->sole()->id,
     ]));
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->assertSeeHtml('data-template-flag="unlinked-'.$unlinkedLine->id.'"')
         ->assertSeeHtml('data-template-flag="months-'.$seasonal->id.'"')
         ->assertSeeHtml('data-template-flag="denominator-'.$fixed->id.'"')
@@ -390,12 +389,12 @@ test('unlinked targets, lines needing months and missing fixed denominators are 
 });
 
 test('the tab holds a flat query count whatever the number of proposals and lines', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
+    ['row' => $row, 'template' => $template] = rtpProject();
     $evidence = EvidenceType::factory()->create();
     $manager = mealManager();
 
-    $countQueries = function () use ($manager, $project): int {
-        $page = rtpPage($manager, $project);
+    $countQueries = function () use ($manager, $row): int {
+        $page = rtpPage($manager, $row);
         DB::flushQueryLog();
         DB::enableQueryLog();
 
@@ -407,11 +406,11 @@ test('the tab holds a flat query count whatever the number of proposals and line
         return $count;
     };
 
-    rtpLine($template, rtpProposal($project, 'First'))->evidenceTypes()->attach($evidence->id);
+    rtpLine($template, rtpProposal($row, 'First'))->evidenceTypes()->attach($evidence->id);
     $small = $countQueries();
 
     foreach (['Second', 'Third'] as $name) {
-        $proposal = rtpProposal($project, $name);
+        $proposal = rtpProposal($row, $name);
 
         foreach (range(1, 3) as $index) {
             rtpLine($template, $proposal)->evidenceTypes()->attach($evidence->id);
@@ -423,12 +422,12 @@ test('the tab holds a flat query count whatever the number of proposals and line
 
 test('the tab renders in Arabic', function () {
     app()->setLocale('ar');
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $proposal = rtpProposal($project);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $proposal = rtpProposal($row);
     rtpLine($template, $proposal, ['name_ar' => 'عدد الأسر الواصلة']);
     rtpLine($template, $proposal, linked: false);
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->assertSee('قالب التقرير الشهري')
         ->assertSee('أكّد الأسطر المحددة')
         ->assertSee('عدد الأسر الواصلة')
@@ -437,27 +436,27 @@ test('the tab renders in Arabic', function () {
 });
 
 test('a confirmed active template shows when its monthly reports are still being prepared', function () {
-    ['project' => $project, 'template' => $template] = rtpProject(ProjectStatus::Active);
+    ['row' => $row, 'template' => $template] = rtpProject(ProjectStatus::Active);
     $template->forceFill(['status' => ReportTemplateStatus::Confirmed])->save();
     $manager = mealManager();
 
-    rtpPage($manager, $project)->assertSeeHtml('data-monthly-reports-preparing');
+    rtpPage($manager, $row)->assertSeeHtml('data-monthly-reports-preparing');
 
-    MonthlyReport::factory()->create(['project_id' => $project->id, 'period' => '2026-11-01']);
+    reportAtRow($row, ['period' => '2026-11-01']);
 
-    rtpPage($manager, $project)->assertDontSeeHtml('data-monthly-reports-preparing');
+    rtpPage($manager, $row)->assertDontSeeHtml('data-monthly-reports-preparing');
 });
 
 test('the tab finds a template at the place of the project row and names its proposals', function () {
-    ['project' => $project, 'template' => $legacy] = rtpProject();
+    ['row' => $row, 'template' => $legacy] = rtpProject();
     $legacy->delete();
-    $proposal = rtpProposal($project, 'Place proposal', withPlace: true);
-    $row = $proposal->locations()->sole();
-    $place = new ReportPlace((int) $project->city_id, (int) $project->program_id, $row->centers()->value('center_id'), false);
+    $proposal = rtpProposal($row, 'Place proposal', withPlace: true);
+    $placeRow = $proposal->locations()->sole();
+    $place = new ReportPlace((int) $row->city_id, (int) $row->program_id, $placeRow->centers()->value('center_id'), false);
     $template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->forPlace($place, $proposal)->create());
     rtpLine($template, $proposal, ['name_en' => 'Place line'], attributes: []);
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $placeRow)
         ->assertSeeHtml('data-test="template-proposals"')
         ->assertSee('Place proposal');
 });
@@ -486,12 +485,13 @@ function rtpCalendar(ReportTemplate $template, Proposal $proposal, string $state
 }
 
 test('the activity calendar panel shows the scheduled months with an accessible mark and the weeks', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
+    ['row' => $row, 'template' => $template] = rtpProject();
     // One proposal only: drop the one the factory carries a legacy template with (Y-03).
     $template->proposals()->detach();
-    $activity = rtpCalendar($template, rtpProposal($project, withPlace: true), 'Run parenting sessions', ['2026-11-01' => [1, 2], '2026-12-01' => null]);
+    $proposal = rtpProposal($row, withPlace: true);
+    $activity = rtpCalendar($template, $proposal, 'Run parenting sessions', ['2026-11-01' => [1, 2], '2026-12-01' => null]);
 
-    $page = rtpPage(mealManager(), $project)
+    $page = rtpPage(mealManager(), $proposal->locations()->sole())
         ->assertSeeHtml('data-activity-calendar')
         ->assertSee(__('report_templates.calendar.title'))
         ->assertSee('Run parenting sessions')
@@ -506,54 +506,54 @@ test('the activity calendar panel shows the scheduled months with an accessible 
 });
 
 test('the activity calendar groups the activities by proposal when the template has more than one', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    rtpCalendar($template, rtpProposal($project, 'Alpha'), 'Alpha activity', ['2026-11-01' => null]);
-    rtpCalendar($template, rtpProposal($project, 'Beta'), 'Beta activity', ['2026-12-01' => null]);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    rtpCalendar($template, rtpProposal($row, 'Alpha'), 'Alpha activity', ['2026-11-01' => null]);
+    rtpCalendar($template, rtpProposal($row, 'Beta'), 'Beta activity', ['2026-12-01' => null]);
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->assertSeeHtml('data-calendar-group')
         ->assertSeeInOrder(['Alpha activity', 'Beta activity']);
 });
 
 test('the activity calendar says where the calendar is set when nothing is scheduled', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $template->proposals()->attach(rtpProposal($project)->id, ['joined_at' => now()]);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $template->proposals()->attach(rtpProposal($row)->id, ['joined_at' => now()]);
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->assertSeeHtml('data-activity-calendar')
         ->assertSee(__('report_templates.calendar.empty'));
 });
 
 test('the activity calendar marks an activity adjusted by a center override and follows it', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $proposal = rtpProposal($project, withPlace: true);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $proposal = rtpProposal($row, withPlace: true);
     $activity = rtpCalendar($template, $proposal, 'Adjusted activity', ['2026-11-01' => null]);
-    $row = $proposal->locations()->sole();
-    Activity::withoutRecording(fn () => ActivitySchedule::query()->create(['result_id' => $activity->id, 'proposal_location_id' => $row->id, 'month' => '2027-01-01', 'weeks' => [3]]));
+    $override = $proposal->locations()->sole();
+    Activity::withoutRecording(fn () => ActivitySchedule::query()->create(['result_id' => $activity->id, 'proposal_location_id' => $override->id, 'month' => '2027-01-01', 'weeks' => [3]]));
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->assertSee(__('report_templates.calendar.adjusted_center'))
         ->assertSeeHtml('data-calendar-cell="'.$activity->id.'-2027-01"')
         ->assertDontSeeHtml('data-calendar-cell="'.$activity->id.'-2026-11"');
 });
 
 test('the activity calendar links to the proposal calendar only for someone who may edit it', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    rtpCalendar($template, rtpProposal($project), 'Linked activity', ['2026-11-01' => null]);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    rtpCalendar($template, rtpProposal($row), 'Linked activity', ['2026-11-01' => null]);
 
     $editor = mealManager();
     $editor->givePermissionTo('proposals.view');
-    $owner = userWithRole('Team Member', $project->user_id);
+    $owner = userWithRole('Team Member', $row->responsible_employee_id);
 
-    rtpPage($editor, $project)->assertSeeHtml('data-calendar-edit-link');
-    rtpPage($owner, $project)->assertDontSeeHtml('data-calendar-edit-link')->assertSeeHtml('data-activity-calendar');
+    rtpPage($editor, $row)->assertSeeHtml('data-calendar-edit-link');
+    rtpPage($owner, $row)->assertDontSeeHtml('data-calendar-edit-link')->assertSeeHtml('data-activity-calendar');
 });
 
 test('the activity calendar panel has no write action', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    rtpCalendar($template, rtpProposal($project), 'Read only activity', ['2026-11-01' => null]);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    rtpCalendar($template, rtpProposal($row), 'Read only activity', ['2026-11-01' => null]);
 
-    $html = rtpPage(mealManager(), $project)->html();
+    $html = rtpPage(mealManager(), $row)->html();
     preg_match('/<section[^>]*data-activity-calendar.*?<\/section>/s', $html, $section);
 
     expect($section)->not->toBeEmpty()
@@ -562,13 +562,13 @@ test('the activity calendar panel has no write action', function () {
 });
 
 test('the activity calendar holds a flat query count whatever the number of activities', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
-    $proposal = rtpProposal($project);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    $proposal = rtpProposal($row);
     $manager = mealManager();
     rtpCalendar($template, $proposal, 'First', ['2026-11-01' => null]);
 
-    $countQueries = function () use ($manager, $project): int {
-        $page = rtpPage($manager, $project);
+    $countQueries = function () use ($manager, $row): int {
+        $page = rtpPage($manager, $row);
         DB::flushQueryLog();
         DB::enableQueryLog();
         $page->call('$refresh');
@@ -584,22 +584,17 @@ test('the activity calendar holds a flat query count whatever the number of acti
         rtpCalendar($template, $proposal, 'More '.$index, ['2026-11-01' => [1], '2026-12-01' => null]);
     }
 
-    // Y-17: the page reads its templates through
-    // PlaceBridge::templateIdsOfProject(), which walks the rows that carry
-    // the project and asks per row — so two more proposals at one place cost
-    // two queries each. It is bounded by the places at a single place's
-    // template, not by lines, which is what this test guards. The row-keyed
-    // twin (templateIdsOfRow) would be flat but drops the legacy
-    // `project_id` path the page still needs until Y-18 drops the column.
+    // Bounded by the places at a single place's template, not by lines,
+    // which is what this test guards.
     expect($countQueries())->toBeLessThanOrEqual($small + 6);
 });
 
 test('the activity calendar renders in Arabic', function () {
     app()->setLocale('ar');
-    ['project' => $project, 'template' => $template] = rtpProject();
-    rtpCalendar($template, rtpProposal($project), 'نشاط الدعم', ['2026-11-01' => [2]]);
+    ['row' => $row, 'template' => $template] = rtpProject();
+    rtpCalendar($template, rtpProposal($row), 'نشاط الدعم', ['2026-11-01' => [2]]);
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->assertSee(__('report_templates.calendar.title'))
         ->assertSee('نشاط الدعم');
 });
@@ -630,13 +625,13 @@ function rtpXpath(Testable $page): DOMXPath
 $questionToast = fn (string $text): Closure => fn (string $event, array $params): bool => ($params['slots']['text'] ?? null) === $text;
 
 test('a manager sees the questions grouped by frequency with status words, origin, menus and arrows off at the ends', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
+    ['row' => $row, 'template' => $template] = rtpProject();
     $bank = NarrativeQuestion::factory()->create();
     $first = rtpQuestion($template, 'What went well?', ['sort_order' => 1, 'narrative_question_id' => $bank->id]);
     $last = rtpQuestion($template, 'What was hard?', ['sort_order' => 2, 'is_active' => false]);
     $quarter = rtpQuestion($template, 'What did the quarter teach?', ['frequency' => NarrativeQuestionFrequency::QuarterEnd]);
 
-    $page = rtpPage(mealManager(), $project)
+    $page = rtpPage(mealManager(), $row)
         ->assertSeeHtml('data-test="template-add-question"')
         ->assertSee(__('enums.narrative_question_frequency.monthly'))
         ->assertSee(__('enums.narrative_question_frequency.quarter_end'))
@@ -665,11 +660,11 @@ test('a manager sees the questions grouped by frequency with status words, origi
 });
 
 test('a viewer reads the questions without any control', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
+    ['row' => $row, 'template' => $template] = rtpProject();
     $question = rtpQuestion($template, 'What went well?');
-    $owner = userWithRole('Team Member', $project->user_id);
+    $owner = userWithRole('Team Member', $row->responsible_employee_id);
 
-    rtpPage($owner, $project)
+    rtpPage($owner, $row)
         ->assertSee('What went well?')
         ->assertSee(__('narrative_questions.status_on'))
         ->assertDontSeeHtml('data-test="template-add-question"')
@@ -677,7 +672,7 @@ test('a viewer reads the questions without any control', function () {
         ->assertDontSeeHtml('data-test="edit-template-question-'.$question->id.'"')
         ->assertDontSeeHtml('data-test="template-question-menu-'.$question->id.'"');
 
-    $page = fn () => rtpPage($owner, $project);
+    $page = fn () => rtpPage($owner, $row);
     $page()->call('openAddTemplateQuestion')->assertForbidden();
     $page()->call('moveTemplateQuestion', $question->id, 'down')->assertForbidden();
     $page()->call('askDeleteTemplateQuestion', $question->id)->assertForbidden();
@@ -686,10 +681,10 @@ test('a viewer reads the questions without any control', function () {
 });
 
 test('a manager adds and edits a question through the dialog', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
+    ['row' => $row, 'template' => $template] = rtpProject();
     $existing = rtpQuestion($template, 'What went well?', ['sort_order' => 1]);
 
-    $page = rtpPage(mealManager(), $project)
+    $page = rtpPage(mealManager(), $row)
         ->call('openAddTemplateQuestion')
         ->assertSet('showTemplateQuestionModal', true)
         ->assertSet('templateQuestionFrequency', 'monthly')
@@ -719,11 +714,11 @@ test('a manager adds and edits a question through the dialog', function () {
 });
 
 test('the frequency of an answered question is refused on its field', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
+    ['row' => $row, 'template' => $template] = rtpProject();
     $question = rtpQuestion($template, 'What went well?');
     rtpAnswer($question);
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->call('openEditTemplateQuestion', $question->id)
         ->set('templateQuestionFrequency', 'quarter_end')
         ->call('saveTemplateQuestion')
@@ -734,11 +729,11 @@ test('the frequency of an answered question is refused on its field', function (
 });
 
 test('a manager moves a question and focus follows it', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
+    ['row' => $row, 'template' => $template] = rtpProject();
     $first = rtpQuestion($template, 'What went well?', ['sort_order' => 1]);
     $second = rtpQuestion($template, 'What was hard?', ['sort_order' => 2]);
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->call('moveTemplateQuestion', $first->id, 'down')
         ->assertDispatched('template-question-moved', questionId: $first->id, direction: 'down')
         ->assertSet('templateQuestionAnnouncement', __('narrative_questions.moved_to', ['text' => 'What went well?', 'position' => 2, 'total' => 2, 'frequency' => __('enums.narrative_question_frequency.monthly')]));
@@ -747,10 +742,10 @@ test('a manager moves a question and focus follows it', function () {
 });
 
 test('switching off goes through a dialog that names the question, and switching on is one click', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
+    ['row' => $row, 'template' => $template] = rtpProject();
     $question = rtpQuestion($template, 'What went well?');
 
-    $page = rtpPage(mealManager(), $project)
+    $page = rtpPage(mealManager(), $row)
         ->call('askSwitchOffTemplateQuestion', $question->id)
         ->assertSet('showSwitchOffTemplateQuestionModal', true)
         ->assertSee('Switch off “What went well?”?')
@@ -765,10 +760,10 @@ test('switching off goes through a dialog that names the question, and switching
 });
 
 test('a question without answers is deleted after a dialog that names it', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
+    ['row' => $row, 'template' => $template] = rtpProject();
     $question = rtpQuestion($template, 'What went well?');
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->call('askDeleteTemplateQuestion', $question->id)
         ->assertSet('showDeleteTemplateQuestionModal', true)
         ->assertSet('deletingTemplateQuestionHasAnswers', false)
@@ -780,11 +775,11 @@ test('a question without answers is deleted after a dialog that names it', funct
 });
 
 test('an answered question cannot be deleted: its dialog offers to switch it off instead', function () use ($questionToast) {
-    ['project' => $project, 'template' => $template] = rtpProject();
+    ['row' => $row, 'template' => $template] = rtpProject();
     $question = rtpQuestion($template, 'What went well?');
     rtpAnswer($question);
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->call('askDeleteTemplateQuestion', $question->id)
         ->assertSet('deletingTemplateQuestionHasAnswers', true)
         ->assertSee(__('report_templates.question_has_answers'))
@@ -796,7 +791,7 @@ test('an answered question cannot be deleted: its dialog offers to switch it off
     expect($question->fresh()->is_active)->toBeFalse();
 
     $late = rtpQuestion($template, 'What was hard?');
-    $page = rtpPage(mealManager(), $project)->call('askDeleteTemplateQuestion', $late->id);
+    $page = rtpPage(mealManager(), $row)->call('askDeleteTemplateQuestion', $late->id);
     rtpAnswer($late);
 
     $page->call('deleteTemplateQuestion')
@@ -806,11 +801,11 @@ test('an answered question cannot be deleted: its dialog offers to switch it off
 });
 
 test('a question of another template is not found from this tab', function () use ($questionToast) {
-    ['project' => $project] = rtpProject();
+    ['row' => $row] = rtpProject();
     ['template' => $otherTemplate] = rtpProject();
     $foreign = rtpQuestion($otherTemplate, 'Not yours');
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $row)
         ->call('askDeleteTemplateQuestion', $foreign->id)
         ->assertDispatched('toast-show', $questionToast(__('report_templates.tab.question_missing')))
         ->assertSet('showDeleteTemplateQuestionModal', false)
@@ -821,19 +816,20 @@ test('a question of another template is not found from this tab', function () us
 });
 
 test('a template covering two or more proposals says so once above the questions', function () {
-    ['project' => $project, 'template' => $template] = rtpProject();
+    ['row' => $row, 'template' => $template] = rtpProject();
     // The factory carries a legacy template with a proposal of its own (Y-03); this test names its proposals.
     $template->proposals()->detach();
     rtpQuestion($template, 'What went well?');
-    $first = rtpProposal($project, 'Winter WASH', withPlace: true);
+    $first = rtpProposal($row, 'Winter WASH', withPlace: true);
     $template->proposals()->attach($first->id, ['joined_at' => now()]);
 
-    rtpPage(mealManager(), $project)->assertDontSeeHtml('data-test="template-questions-shared"');
+    $firstRow = $first->locations()->sole();
+    rtpPage(mealManager(), $firstRow)->assertDontSeeHtml('data-test="template-questions-shared"');
 
-    $second = rtpProposal($project, 'Spring WASH', withPlace: true);
+    $second = rtpProposal($row, 'Spring WASH', withPlace: true);
     $template->proposals()->attach($second->id, ['joined_at' => now()]);
 
-    rtpPage(mealManager(), $project)
+    rtpPage(mealManager(), $firstRow)
         ->assertSeeHtml('data-test="template-questions-shared"')
         ->assertSee(__('report_templates.tab.questions_shared', ['proposals' => 'Spring WASH'.__('report_templates.tab.list_separator').'Winter WASH']));
 });
@@ -847,9 +843,11 @@ test('the template tab opens the selected template and rejects templates from an
     $prefiller->prefillForProposal($fixture['proposals'][1]);
     $first = ReportTemplate::query()->sole();
     $second = app(CreateReportTemplateForProposal::class)->handle($fixture['proposals'][1], $first->place());
+    // A row's page lists only the templates its own proposal is on (Y-18): the row's proposal joins the second one too.
+    $second->proposals()->attach($fixture['proposals'][0]->id, ['joined_at' => now()]);
     $foreign = ReportTemplate::factory()->create();
 
-    $page = rtpPage($manager, $fixture['project'])->assertSeeHtml('data-test="template-selector"')
+    $page = rtpPage($manager, $fixture['row'])->assertSeeHtml('data-test="template-selector"')
         ->set('selectedReportTemplate', (string) $second->id)
         ->assertSeeHtml('data-template-line="'.$second->lines()->sole()->id.'"')
         ->assertDontSeeHtml('data-template-line="'.$first->lines()->sole()->id.'"');

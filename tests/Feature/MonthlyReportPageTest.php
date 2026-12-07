@@ -29,7 +29,6 @@ use App\Models\MonthlyReportLineShare;
 use App\Models\MonthlyReportReopenRequest;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ProjectActivityStatus;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
@@ -64,28 +63,40 @@ beforeEach(function () {
 });
 
 /**
- * An active project (Oct – Dec 2026) of the owner in a program of the given
- * attribution mode.
+ * An active place (Oct – Dec 2026) of the owner in a program of the given
+ * attribution mode, with its center not set (Y-18).
  */
-function mrsProject(DonorAttribution $attribution = DonorAttribution::Shared): Project
+function mrsRow(DonorAttribution $attribution = DonorAttribution::Shared): ProposalLocation
 {
-    return Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
+    return placeRowFrom([
         'name' => 'Hope Center Aleppo',
-        'program_id' => Program::factory()->create(['donor_attribution' => $attribution])->id,
+        'program_id' => Activity::withoutRecording(fn () => Program::factory()->create(['donor_attribution' => $attribution])->id),
         'city_id' => test()->city,
         'center_id' => null,
         'user_id' => test()->ownerEmployee,
         'start_date' => '2026-10-01',
         'end_date' => '2026-12-31',
-    ]));
+    ], 'active');
 }
 
-function mrsReport(Project $project, string $month = '2026-10-01', MonthlyReportStatus $status = MonthlyReportStatus::Draft): MonthlyReport
+/**
+ * The template the row's proposal carries, made on first ask. A place whose
+ * center is not set matches no other template, so it is found by proposal.
+ */
+function mrsTemplate(ProposalLocation $row): ReportTemplate
 {
+    return ReportTemplate::query()->whereHas('proposals', fn ($query) => $query->whereKey($row->proposal_id))->orderBy('id')->first()
+        ?? Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->forPlace($row->place(), $row->proposal)->create());
+}
+
+function mrsReport(ProposalLocation $row, string $month = '2026-10-01', MonthlyReportStatus $status = MonthlyReportStatus::Draft): MonthlyReport
+{
+    $templateId = mrsTemplate($row)->id;
+
     return Activity::withoutRecording(fn (): MonthlyReport => match ($status) {
-        MonthlyReportStatus::Draft => MonthlyReport::factory()->create(['project_id' => $project->id, 'period' => $month]),
-        MonthlyReportStatus::Submitted => MonthlyReport::factory()->submitted()->create(['project_id' => $project->id, 'period' => $month, 'submitted_by' => test()->owner->id, 'prepared_by' => test()->owner->id]),
-        MonthlyReportStatus::Validated => MonthlyReport::factory()->validated()->create(['project_id' => $project->id, 'period' => $month, 'submitted_by' => test()->owner->id, 'prepared_by' => test()->owner->id]),
+        MonthlyReportStatus::Draft => MonthlyReport::factory()->create(['report_template_id' => $templateId, 'period' => $month]),
+        MonthlyReportStatus::Submitted => MonthlyReport::factory()->submitted()->create(['report_template_id' => $templateId, 'period' => $month, 'submitted_by' => test()->owner->id, 'prepared_by' => test()->owner->id]),
+        MonthlyReportStatus::Validated => MonthlyReport::factory()->validated()->create(['report_template_id' => $templateId, 'period' => $month, 'submitted_by' => test()->owner->id, 'prepared_by' => test()->owner->id]),
     });
 }
 
@@ -111,7 +122,7 @@ function mrsLine(MonthlyReport $report, array $library = [], array $shareDenomin
         foreach ($shareDenominators as $index => $denominator) {
             $indicator = Indicator::factory()->create(['library_indicator_id' => $libraryIndicator->id, 'measure' => $libraryIndicator->measure]);
             $proposal = Proposal::factory()->create(isset($donorNames[$index]) ? ['donor_id' => Donor::factory()->create(['name' => $donorNames[$index]])->id] : []);
-            $target = PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'project_id' => $report->project_id, 'target' => 120]);
+            $target = PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'target' => 120]);
             MonthlyReportLineShare::factory()->create([
                 'monthly_report_line_id' => $line->id,
                 'plan_indicator_id' => $target->id,
@@ -134,7 +145,7 @@ function mrsToast(string $text): Closure
 }
 
 test('guests are redirected, reports.view holders read the page and others are refused', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
 
     $this->get(route('monthly-reports.show', $report))->assertRedirect(route('login'));
     $this->actingAs(userWithRole('Team Member'))->get(route('monthly-reports.show', $report))->assertOk()->assertDontSee('wire:model.live.blur', false);
@@ -142,7 +153,7 @@ test('guests are redirected, reports.view holders read the page and others are r
 });
 
 test('the grid shows the code, both names, the frequency note, the target and the preparer\'s inputs; a blur saves that line only', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     $line = mrsLine($report, ['name_ar' => 'عدد الأطفال الملقحين', 'name_en' => 'Children vaccinated', 'frequency_note' => 'Counted at each session']);
     $other = mrsLine($report);
 
@@ -162,7 +173,7 @@ test('the grid shows the code, both names, the frequency note, the target and th
 });
 
 test('an invalid autosaved number leaves the saved value intact and explains the correction', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     $line = mrsLine($report);
     $field = 'figures.'.$line->id.'.value';
 
@@ -174,7 +185,7 @@ test('an invalid autosaved number leaves the saved value intact and explains the
 });
 
 test('figures sent as one whole array save the line', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     $line = mrsLine($report);
     $page = mrsPage($report);
     $figures = $page->get('figures');
@@ -186,9 +197,9 @@ test('figures sent as one whole array save the line', function () {
 });
 
 test('a line id from another report shows an error and writes nothing', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     mrsLine($report);
-    $foreign = mrsLine(mrsReport(mrsProject(), '2026-11-01'));
+    $foreign = mrsLine(mrsReport(mrsRow(), '2026-11-01'));
 
     mrsPage($report)
         ->set('figures.'.$foreign->id.'.value', '5')
@@ -198,7 +209,7 @@ test('a line id from another report shows an error and writes nothing', function
 });
 
 test('a server error on a figure is shown inline on that input', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     $line = mrsLine($report, ['measure' => IndicatorMeasure::Percentage, 'denominator_basis' => DenominatorBasis::Fixed], [180], 180);
 
     mrsPage($report)
@@ -209,7 +220,7 @@ test('a server error on a figure is shown inline on that input', function () {
 });
 
 test('a fixed percentage takes the count, shows the proposal denominator and the computed percentage read-only', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     $line = mrsLine($report, ['measure' => IndicatorMeasure::Percentage, 'denominator_basis' => DenominatorBasis::Fixed, 'numerator_label' => 'Trained teachers'], [180], 180);
 
     mrsPage($report)
@@ -221,7 +232,7 @@ test('a fixed percentage takes the count, shows the proposal denominator and the
 });
 
 test('a ratio takes numerator and denominator, and Not measured saves no value', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     $line = mrsLine($report, ['measure' => IndicatorMeasure::Percentage, 'denominator_basis' => DenominatorBasis::Entered, 'numerator_label' => 'Passed', 'denominator_label' => 'Tested']);
 
     $page = mrsPage($report)
@@ -242,7 +253,7 @@ test('a ratio takes numerator and denominator, and Not measured saves no value',
 });
 
 test('split attribution shows one sub-row per donor share and the line total', function () {
-    $report = mrsReport(mrsProject(DonorAttribution::Split));
+    $report = mrsReport(mrsRow(DonorAttribution::Split));
     $line = mrsLine($report, shareDenominators: [null, null], donorNames: ['UNICEF', 'ECHO']);
     [$first, $second] = $line->shares->all();
 
@@ -259,7 +270,7 @@ test('split attribution shows one sub-row per donor share and the line total', f
 });
 
 test('a disaggregated line takes males and females with persons with disabilities, and the total is their sum', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     $line = mrsLine($report, ['is_disaggregated' => true]);
 
     mrsPage($report)
@@ -276,14 +287,14 @@ test('a disaggregated line takes males and females with persons with disabilitie
 });
 
 test('a MEAL line is read-only for the manager; the validator fills it while submitted and Validate waits for it', function () {
-    $draft = mrsReport(mrsProject());
+    $draft = mrsReport(mrsRow());
     $draftMeal = mrsLine($draft, enteredBy: IndicatorCollector::Meal);
 
     mrsPage($draft)
         ->assertSeeText(__('monthly_reports.filled_by_meal'))
         ->assertDontSeeHtml('wire:model.live.blur="figures.'.$draftMeal->id.'.value"');
 
-    $submitted = mrsReport(mrsProject(), status: MonthlyReportStatus::Submitted);
+    $submitted = mrsReport(mrsRow(), status: MonthlyReportStatus::Submitted);
     $manager = mrsLine($submitted);
     $meal = mrsLine($submitted, enteredBy: IndicatorCollector::Meal);
 
@@ -304,7 +315,7 @@ test('a MEAL line is read-only for the manager; the validator fills it while sub
 });
 
 test('Submit lists the incomplete lines, then locks the report: no inputs and a save shows the locked message', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     $line = mrsLine($report, ['name_en' => 'Sessions held']);
 
     $page = mrsPage($report)
@@ -325,7 +336,7 @@ test('Submit lists the incomplete lines, then locks the report: no inputs and a 
 
 test('Submit is disabled with the reason before the last working day of the month', function () {
     $this->travelTo('2026-10-15 10:00:00');
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     mrsLine($report);
 
     mrsPage($report)
@@ -335,9 +346,9 @@ test('Submit is disabled with the reason before the last working day of the mont
 
 test('Submit is disabled with the reason while the earlier month is unsubmitted', function () {
     $this->travelTo('2026-12-01 10:00:00');
-    $project = mrsProject();
-    mrsLine(mrsReport($project, '2026-10-01'));
-    $november = mrsReport($project, '2026-11-01');
+    $row = mrsRow();
+    mrsLine(mrsReport($row, '2026-10-01'));
+    $november = mrsReport($row, '2026-11-01');
     mrsLine($november);
 
     mrsPage($november)
@@ -346,7 +357,7 @@ test('Submit is disabled with the reason while the earlier month is unsubmitted'
 });
 
 test('MEAL sees Validate and Return without manager inputs; Return needs a reason of 10 characters', function () {
-    $report = mrsReport(mrsProject(), status: MonthlyReportStatus::Submitted);
+    $report = mrsReport(mrsRow(), status: MonthlyReportStatus::Submitted);
     $line = mrsLine($report);
 
     mrsPage($report, $this->officer)
@@ -369,7 +380,7 @@ test('MEAL sees Validate and Return without manager inputs; Return needs a reaso
 });
 
 test('the manager requests a reopen of a validated month and the MEAL Manager grants it', function () {
-    $report = mrsReport(mrsProject(), status: MonthlyReportStatus::Validated);
+    $report = mrsReport(mrsRow(), status: MonthlyReportStatus::Validated);
     mrsLine($report);
 
     mrsPage($report)
@@ -397,7 +408,7 @@ test('the manager requests a reopen of a validated month and the MEAL Manager gr
 });
 
 test('a decision on another report\'s request is refused', function () {
-    $report = mrsReport(mrsProject(), status: MonthlyReportStatus::Validated);
+    $report = mrsReport(mrsRow(), status: MonthlyReportStatus::Validated);
     $foreign = Activity::withoutRecording(fn () => MonthlyReportReopenRequest::factory()->create(['requested_by' => $this->owner->id]));
 
     mrsPage($report, mealManager())
@@ -406,7 +417,7 @@ test('a decision on another report\'s request is refused', function () {
 });
 
 test('MEAL marks a submitted report as seen and the page shows when', function () {
-    $report = mrsReport(mrsProject(), status: MonthlyReportStatus::Submitted);
+    $report = mrsReport(mrsRow(), status: MonthlyReportStatus::Submitted);
 
     mrsPage($report, $this->officer)
         ->call('markSeen')
@@ -423,7 +434,7 @@ test('MEAL marks a submitted report as seen and the page shows when', function (
 */
 
 test('a validator reading a submitted report with no lines sees no save state and no submit advice', function () {
-    $report = mrsReport(mrsProject(), status: MonthlyReportStatus::Submitted);
+    $report = mrsReport(mrsRow(), status: MonthlyReportStatus::Submitted);
 
     mrsPage($report, $this->officer)
         ->assertSeeHtml('data-test="validate-button"')
@@ -434,7 +445,7 @@ test('a validator reading a submitted report with no lines sees no save state an
 
 test('the preparer of a draft with no lines is still told it can be submitted, and sees the save state', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $report = mrsReport(mrsProject(), '2026-11-01');
+    $report = mrsReport(mrsRow(), '2026-11-01');
 
     mrsPage($report)
         ->assertSeeText(__('monthly_reports.nothing_this_month_submit'))
@@ -442,24 +453,24 @@ test('the preparer of a draft with no lines is still told it can be submitted, a
         ->assertSeeHtml('data-save-state');
 });
 
-test('the header names the place and the proposals, not the project, and says "Not seen yet" only while the report waits for MEAL', function () {
-    $project = mrsProject();
-    $validated = mrsReport($project, '2026-09-01', MonthlyReportStatus::Validated);
-    $submitted = mrsReport($project, '2026-10-01', MonthlyReportStatus::Submitted);
+test('the header names the place and the proposals, not a page of the place, and says "Not seen yet" only while the report waits for MEAL', function () {
+    $row = mrsRow();
+    $validated = mrsReport($row, '2026-09-01', MonthlyReportStatus::Validated);
+    $submitted = mrsReport($row, '2026-10-01', MonthlyReportStatus::Submitted);
     $place = app(MonthlyReportNames::class)->place($validated->template);
 
     mrsPage($validated, $this->officer)
         ->assertSeeText($place)
         ->assertSeeHtml('data-covers-proposals')
         ->assertSeeText('Hope Center Aleppo')
-        ->assertDontSeeHtml('href="'.route('projects.show', $project).'"')
+        ->assertDontSeeHtml('href="'.route('projects.show', $row).'"')
         ->assertDontSeeText(__('monthly_reports.not_seen_yet'));
     mrsPage($submitted, $this->officer)->assertSeeText(__('monthly_reports.not_seen_yet'));
 });
 
 test('the header place says the center, field work or that the center is not set', function () {
-    $project = mrsProject();
-    $report = mrsReport($project);
+    $row = mrsRow();
+    $report = mrsReport($row);
     $template = $report->template;
     $center = insertHrCenter($this->city, 'Zone Center Aleppo');
 
@@ -475,7 +486,7 @@ test('the header place says the center, field work or that the center is not set
 });
 
 test('a month with nothing in it reads as one line, not three empty boxes', function () {
-    $report = mrsReport(mrsProject(), status: MonthlyReportStatus::Submitted);
+    $report = mrsReport(mrsRow(), status: MonthlyReportStatus::Submitted);
 
     mrsPage($report, $this->officer)
         ->assertSeeHtml('data-empty-month')
@@ -486,7 +497,7 @@ test('a month with nothing in it reads as one line, not three empty boxes', func
 });
 
 test('an empty section next to filled ones is a single line', function () {
-    $report = mrsReport(mrsProject(), status: MonthlyReportStatus::Submitted);
+    $report = mrsReport(mrsRow(), status: MonthlyReportStatus::Submitted);
     mrsLine($report);
 
     mrsPage($report, $this->officer)
@@ -497,17 +508,18 @@ test('an empty section next to filled ones is a single line', function () {
 });
 
 test('Refresh Lines adds the line of a target confirmed after the month opened', function () {
-    $project = mrsProject();
-    $report = mrsReport($project);
-    Activity::withoutRecording(function () use ($project, $report): void {
+    $row = mrsRow();
+    $report = mrsReport($row);
+    Activity::withoutRecording(function () use ($row, $report): void {
         $proposal = Proposal::factory()->create(['status' => ProposalStatus::Active, 'actual_date_begin' => '2026-10-01', 'actual_date_end' => '2026-12-31']);
-        $proposal->projects()->attach($project->id, ['target_beneficiaries' => 100]);
+        $proposalRow = placeRowFrom(['program_id' => $row->program_id, 'city_id' => $row->city_id, 'center_id' => null], 'active', $proposal);
         // The report's own template: its lines are the template's (Y-03).
         $template = $report->template;
+        $template->proposals()->syncWithoutDetaching([$proposal->id => ['joined_at' => now()]]);
         $library = LibraryIndicator::factory()->create(['frequency' => CollectionFrequency::Monthly, 'name_en' => 'Late indicator']);
         $target = PlanIndicator::factory()->forProposal($proposal)->create([
             'indicator_id' => Indicator::factory()->create(['library_indicator_id' => $library->id])->id,
-            'project_id' => $project->id,
+            'proposal_location_id' => $proposalRow->id,
         ]);
         ReportTemplateLine::factory()->confirmed()->create([
             'report_template_id' => $template->id, 'plan_indicator_id' => $target->id, 'schedule' => 'library_default',
@@ -525,12 +537,12 @@ test('Refresh Lines adds the line of a target confirmed after the month opened',
 });
 
 test('the header warns when the owner works at another center, without blocking', function () {
-    $project = mrsProject();
+    $row = mrsRow();
     $ownCenter = insertHrCenter($this->city);
     $otherCenter = insertHrCenter($this->city, 'Other');
     insertHrContract($this->ownerEmployee, insertHrPosition(insertHrDepartment(), centerId: $ownCenter));
-    Activity::withoutRecording(fn () => $project->forceFill(['center_id' => $otherCenter])->save());
-    $report = mrsReport($project);
+    Activity::withoutRecording(fn () => $row->centers()->create(['center_id' => $otherCenter]));
+    $report = mrsReport($row);
     $line = mrsLine($report);
 
     mrsPage($report)
@@ -539,7 +551,7 @@ test('the header warns when the owner works at another center, without blocking'
 });
 
 test('the preparer deletes a never-submitted draft and lands on the list', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
 
     mrsPage($report)
         ->call('openDeleteModal')
@@ -551,7 +563,7 @@ test('the preparer deletes a never-submitted draft and lands on the list', funct
 });
 
 test('a stale page turns a blur into a toast and reloads the report', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     $line = mrsLine($report);
     $page = mrsPage($report);
 
@@ -565,9 +577,9 @@ test('a stale page turns a blur into a toast and reloads the report', function (
 });
 
 test('the page reads a fixed number of queries for 5 and for 40 lines', function () {
-    $project = mrsProject(DonorAttribution::Split);
-    $small = mrsReport($project, '2026-10-01');
-    $large = mrsReport($project, '2026-11-01');
+    $row = mrsRow(DonorAttribution::Split);
+    $small = mrsReport($row, '2026-10-01');
+    $large = mrsReport($row, '2026-11-01');
 
     foreach (range(1, 5) as $index) {
         mrsLine($small, ['is_disaggregated' => $index === 1], [null, null]);
@@ -593,7 +605,7 @@ test('the page reads a fixed number of queries for 5 and for 40 lines', function
 });
 
 test('the page renders in Arabic right to left', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     mrsLine($report);
     $this->owner->forceFill(['locale' => 'ar'])->save();
 
@@ -609,22 +621,15 @@ test('the page renders in Arabic right to left', function () {
 */
 
 /**
- * An activity of a donor-approved proposal linked to the project and to
- * its template.
+ * An activity of the row's proposal, which carries the row's template.
  */
-function mrsActivity(Project $project, ActivityKind $kind = ActivityKind::Continuous, string $statement = 'Run parenting sessions'): Result
+function mrsActivity(ProposalLocation $row, ActivityKind $kind = ActivityKind::Continuous, string $statement = 'Run parenting sessions'): Result
 {
-    return Activity::withoutRecording(function () use ($project, $kind, $statement): Result {
-        $proposal = $project->proposals()->first();
+    // The report lists the activities of its template's proposals (Y-03).
+    mrsTemplate($row);
 
-        if ($proposal === null) {
-            $proposal = Proposal::factory()->create(['status' => ProposalStatus::Approved, 'planned_date_begin' => '2026-01-01', 'planned_date_end' => '2027-12-31']);
-            $project->proposals()->attach($proposal->id, ['target_beneficiaries' => 100]);
-        }
-
-        // The report lists the activities of its template's proposals (Y-03).
-        templatesOfProject($project->id)->get()
-            ->each(fn (ReportTemplate $template) => $template->proposals()->syncWithoutDetaching([$proposal->id => ['joined_at' => now()]]));
+    return Activity::withoutRecording(function () use ($row, $kind, $statement): Result {
+        $proposal = $row->proposal;
 
         $output = Result::factory()->type(ResultType::Output)->create(['proposal_id' => $proposal->id]);
 
@@ -652,10 +657,10 @@ function mrsSchedule(Result $activity, string $month, ?array $weeks = null): voi
 }
 
 test('an activity\'s status select offers only the statuses of its kind', function () {
-    $project = mrsProject();
-    $report = mrsReport($project);
-    $continuous = mrsActivity($project);
-    $event = mrsActivity($project, ActivityKind::Event, 'Open day');
+    $row = mrsRow();
+    $report = mrsReport($row);
+    $continuous = mrsActivity($row);
+    $event = mrsActivity($row, ActivityKind::Event, 'Open day');
     mrsSchedule($continuous, '2026-10-01');
     mrsSchedule($event, '2026-10-01');
 
@@ -668,9 +673,9 @@ test('an activity\'s status select offers only the statuses of its kind', functi
 });
 
 test('each status asks for its own inputs and saves the activity row', function () {
-    $project = mrsProject();
-    $report = mrsReport($project);
-    $activity = mrsActivity($project);
+    $row = mrsRow();
+    $report = mrsReport($row);
+    $activity = mrsActivity($row);
     mrsSchedule($activity, '2026-10-01');
     $key = 'activityEntries.'.$activity->id;
 
@@ -695,9 +700,9 @@ test('each status asks for its own inputs and saves the activity row', function 
 });
 
 test('activity rows sent as one whole array save the row', function () {
-    $project = mrsProject();
-    $report = mrsReport($project);
-    $activity = mrsActivity($project);
+    $row = mrsRow();
+    $report = mrsReport($row);
+    $activity = mrsActivity($row);
     mrsSchedule($activity, '2026-10-01');
     $page = mrsPage($report);
     $entries = $page->get('activityEntries');
@@ -710,16 +715,14 @@ test('activity rows sent as one whole array save the row', function () {
 
 test('planned weeks and the carry-over badges are shown', function () {
     $this->travelTo('2026-12-02 10:00:00');
-    $project = mrsProject();
-    $november = mrsReport($project, '2026-11-01', MonthlyReportStatus::Validated);
-    $report = mrsReport($project, '2026-12-01');
-    $scheduled = mrsActivity($project, statement: 'Scheduled activity');
+    $row = mrsRow();
+    $november = mrsReport($row, '2026-11-01', MonthlyReportStatus::Validated);
+    $report = mrsReport($row, '2026-12-01');
+    $scheduled = mrsActivity($row, statement: 'Scheduled activity');
     mrsSchedule($scheduled, '2026-12-01', [2, 3]);
-    $continuing = mrsActivity($project, statement: 'Continuing activity');
-    $late = mrsActivity($project, statement: 'Late activity');
+    $continuing = mrsActivity($row, statement: 'Continuing activity');
+    $late = mrsActivity($row, statement: 'Late activity');
     // Statuses sit on the activity's proposal's row at the template's place (Y-15).
-    $row = ProposalLocation::query()->where('proposal_id', $continuing->proposal_id)->where('project_id', $project->id)->first()
-        ?? proposalRowForProject(Proposal::query()->findOrFail($continuing->proposal_id), $project, false);
     ProjectActivityStatus::query()->create(['proposal_location_id' => $row->id, 'result_id' => $continuing->id, 'status' => ActivityStatus::Ongoing, 'monthly_report_id' => $november->id]);
     ProjectActivityStatus::query()->create(['proposal_location_id' => $row->id, 'result_id' => $late->id, 'status' => ActivityStatus::NotStarted, 'monthly_report_id' => $november->id]);
 
@@ -731,11 +734,11 @@ test('planned weeks and the carry-over badges are shown', function () {
 
 test('answers save with the question text, and quarter-end questions are labelled', function () {
     $this->travelTo('2026-12-02 10:00:00');
-    $project = mrsProject();
-    $template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->create(['project_id' => $project->id]));
+    $row = mrsRow();
+    $template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->forPlace($row->place(), $row->proposal)->create());
     $monthly = ReportTemplateQuestion::factory()->create(['report_template_id' => $template->id, 'text_ar' => 'ما أبرز الإنجازات؟', 'text_en' => 'What went well?']);
     ReportTemplateQuestion::factory()->create(['report_template_id' => $template->id, 'text_en' => 'Quarter lessons?', 'frequency' => NarrativeQuestionFrequency::QuarterEnd]);
-    $report = mrsReport($project, '2026-12-01');
+    $report = mrsReport($row, '2026-12-01');
 
     mrsPage($report)
         ->assertSeeText('What went well?')
@@ -750,10 +753,10 @@ test('answers save with the question text, and quarter-end questions are labelle
 });
 
 test('answers sent as one whole array save the answer', function () {
-    $project = mrsProject();
-    $template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->create(['project_id' => $project->id]));
+    $row = mrsRow();
+    $template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->forPlace($row->place(), $row->proposal)->create());
     $question = ReportTemplateQuestion::factory()->create(['report_template_id' => $template->id]);
-    $report = mrsReport($project);
+    $report = mrsReport($row);
 
     mrsPage($report)
         ->set('answers', [$question->id => 'Two groups started.'])
@@ -764,8 +767,8 @@ test('answers sent as one whole array save the answer', function () {
 
 test('evidence uploads to a line, downloads through its report only, lists missing required types and deletes', function () {
     mrsFakeStorage();
-    $project = mrsProject();
-    $report = mrsReport($project);
+    $row = mrsRow();
+    $report = mrsReport($row);
     $line = mrsLine($report);
     $type = EvidenceType::factory()->create(['name_en' => 'Attendance sheet']);
     $template = $report->template;
@@ -790,7 +793,7 @@ test('evidence uploads to a line, downloads through its report only, lists missi
     $this->app['auth']->forgetGuards();
     $this->get(route('monthly-reports.files.download', [$report, $file]))->assertRedirect(route('login'));
     $this->actingAs($this->owner)->get(route('monthly-reports.files.download', [$report, $file]))->assertOk();
-    $other = mrsReport(mrsProject(), '2026-11-01');
+    $other = mrsReport(mrsRow(), '2026-11-01');
     $this->actingAs($this->owner)->get(route('monthly-reports.files.download', [$other, $file]))->assertNotFound();
 
     $page->call('confirmDeleteFile', $file->id)
@@ -802,9 +805,9 @@ test('evidence uploads to a line, downloads through its report only, lists missi
 
 test('evidence attaches to a saved activity entry', function () {
     mrsFakeStorage();
-    $project = mrsProject();
-    $report = mrsReport($project);
-    $activity = mrsActivity($project);
+    $row = mrsRow();
+    $report = mrsReport($row);
+    $activity = mrsActivity($row);
     mrsSchedule($activity, '2026-10-01');
     $type = EvidenceType::factory()->create();
 
@@ -824,8 +827,8 @@ test('evidence attaches to a saved activity entry', function () {
 
 test('a file of another report cannot be deleted from this page', function () {
     mrsFakeStorage();
-    $report = mrsReport(mrsProject());
-    $foreign = Activity::withoutRecording(fn (): MonthlyReportFile => MonthlyReportFile::factory()->create(['monthly_report_id' => mrsReport(mrsProject(), '2026-11-01')->id]));
+    $report = mrsReport(mrsRow());
+    $foreign = Activity::withoutRecording(fn (): MonthlyReportFile => MonthlyReportFile::factory()->create(['monthly_report_id' => mrsReport(mrsRow(), '2026-11-01')->id]));
 
     mrsPage($report)->call('confirmDeleteFile', $foreign->id)->assertNotFound();
 
@@ -833,12 +836,12 @@ test('a file of another report cannot be deleted from this page', function () {
 });
 
 test('the progress line counts what the preparer filled and lists what is still needed', function () {
-    $project = mrsProject();
-    $report = mrsReport($project);
+    $row = mrsRow();
+    $report = mrsReport($row);
     $filled = mrsLine($report);
     $empty = mrsLine($report);
     mrsLine($report, enteredBy: IndicatorCollector::Meal);
-    $activity = mrsActivity($project);
+    $activity = mrsActivity($row);
     mrsSchedule($activity, '2026-10-01');
 
     mrsPage($report)
@@ -879,13 +882,13 @@ function mrsSharedRatioLine(MonthlyReport $report): array
         $row->centers()->create(['center_id' => $first]);
         $row->centers()->create(['center_id' => $second]);
         $target = PlanIndicator::factory()->forProposal($proposal)->create([
-            'indicator_id' => $indicator->id, 'project_id' => null, 'city_id' => test()->city, 'program_id' => $programId, 'all_centers' => true, 'target' => 90,
+            'indicator_id' => $indicator->id, 'city_id' => test()->city, 'program_id' => $programId, 'all_centers' => true, 'target' => 90,
         ]);
         $line = MonthlyReportLine::factory()->create(['monthly_report_id' => $report->id, 'library_indicator_id' => $libraryIndicator->id]);
         MonthlyReportLineShare::factory()->create(['monthly_report_line_id' => $line->id, 'plan_indicator_id' => $target->id]);
 
         $otherTemplate = ReportTemplate::factory()->confirmed()->forPlace(new ReportPlace(test()->city, $programId, $second, false), $proposal)->create();
-        $other = MonthlyReport::factory()->validated()->create(['project_id' => null, 'report_template_id' => $otherTemplate->id, 'period' => '2026-09-01']);
+        $other = MonthlyReport::factory()->validated()->create(['report_template_id' => $otherTemplate->id, 'period' => '2026-09-01']);
 
         return ['line' => $line->load('shares'), 'target' => $target, 'other' => $other];
     });
@@ -904,7 +907,7 @@ function mrsMirror(PlanIndicator $target, MonthlyReport $report, float $numerato
 }
 
 test('a shared target shows its centers and what they reached together, read only, before anything is validated', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     $shared = mrsSharedRatioLine($report);
 
     mrsPage($report)
@@ -914,9 +917,9 @@ test('a shared target shows its centers and what they reached together, read onl
 });
 
 test('a shared ratio target pools the centers\' validated counts', function () {
-    $project = mrsProject();
-    $validatedHere = mrsReport($project, '2026-09-01', MonthlyReportStatus::Validated);
-    $report = mrsReport($project, '2026-10-01');
+    $row = mrsRow();
+    $validatedHere = mrsReport($row, '2026-09-01', MonthlyReportStatus::Validated);
+    $report = mrsReport($row, '2026-10-01');
     $shared = mrsSharedRatioLine($report);
     mrsMirror($shared['target'], $validatedHere, 45, 50);
     mrsMirror($shared['target'], $shared['other'], 5, 10);
@@ -929,7 +932,7 @@ test('a shared ratio target pools the centers\' validated counts', function () {
 });
 
 test('a target of one center shows no shared line', function () {
-    $report = mrsReport(mrsProject());
+    $report = mrsReport(mrsRow());
     $line = mrsLine($report);
 
     mrsPage($report)->assertDontSeeHtml('data-shared-target="'.$line->id.'"')
@@ -937,9 +940,9 @@ test('a target of one center shows no shared line', function () {
 });
 
 test('a count line shows the month against its monthly share and the year so far with this month', function () {
-    $project = mrsProject();
-    $september = mrsReport($project, '2026-09-01', MonthlyReportStatus::Validated);
-    $report = mrsReport($project);
+    $row = mrsRow();
+    $september = mrsReport($row, '2026-09-01', MonthlyReportStatus::Validated);
+    $report = mrsReport($row);
     $line = mrsLine($report, ['measure' => IndicatorMeasure::Numeric]);
     $target = $line->shares->first()->plan_indicator_id;
 

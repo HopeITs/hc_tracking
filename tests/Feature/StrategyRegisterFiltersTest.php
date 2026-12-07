@@ -4,8 +4,6 @@ use App\Models\DonorProposal;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
-use App\Models\Proposal;
 use App\Models\Report;
 use App\Models\Result;
 use App\Models\Risk;
@@ -20,10 +18,8 @@ beforeEach(function () {
     $this->travelTo('2026-06-15 09:00:00');
 
     $this->strategy = Strategy::factory()->create(['name' => 'Country Strategy 2026-2030']);
-    $this->ours = Project::factory()->create(['name' => 'Ours Project', 'program_id' => Program::factory()->create(['strategy_id' => $this->strategy->id])->id]);
-    $this->theirs = Project::factory()->create(['name' => 'Theirs Project']);
-    $this->ourRow = placeRowFrom(['program_id' => $this->ours->program_id]);
-    $this->theirRow = placeRowFrom(['program_id' => $this->theirs->program_id]);
+    $this->ourRow = placeRowFrom(['program_id' => Program::factory()->create(['strategy_id' => $this->strategy->id])->id]);
+    $this->theirRow = placeRow();
     $this->user = User::factory()->role('Super Admin')->create();
 });
 
@@ -55,9 +51,9 @@ test('the risks register keeps only the strategy\'s high risks and shows a remov
 });
 
 test('the indicators register keeps only indicators under the strategy\'s programs', function () {
-    $ourResult = Result::factory()->create(['program_id' => $this->ours->program_id]);
+    $ourResult = Result::factory()->create(['program_id' => $this->ourRow->program_id]);
     Indicator::factory()->create(['name' => 'Ours indicator', 'result_id' => $ourResult->id]);
-    Indicator::factory()->create(['name' => 'Theirs indicator', 'result_id' => Result::factory()->create(['program_id' => $this->theirs->program_id])->id]);
+    Indicator::factory()->create(['name' => 'Theirs indicator', 'result_id' => Result::factory()->create(['program_id' => $this->theirRow->program_id])->id]);
 
     openedFromStrategy('pages::indicators.index')
         ->assertSeeText('Ours indicator')
@@ -65,8 +61,8 @@ test('the indicators register keeps only indicators under the strategy\'s progra
 });
 
 test('the reports register keeps only the strategy\'s overdue reports', function () {
-    $ours = Report::factory()->create(['plan_indicator_id' => PlanIndicator::factory()->create(['project_id' => $this->ours->id])->id, 'planned_date' => '2026-05-31', 'narrative_report_notes' => 'Ours late']);
-    Report::factory()->create(['plan_indicator_id' => PlanIndicator::factory()->create(['project_id' => $this->theirs->id])->id, 'planned_date' => '2026-05-31', 'narrative_report_notes' => 'Theirs late']);
+    $ours = Report::factory()->create(['plan_indicator_id' => PlanIndicator::factory()->create(['proposal_location_id' => $this->ourRow->id, ...PlanIndicator::placeColumnsForRow($this->ourRow)])->id, 'planned_date' => '2026-05-31', 'narrative_report_notes' => 'Ours late']);
+    Report::factory()->create(['plan_indicator_id' => PlanIndicator::factory()->create(['proposal_location_id' => $this->theirRow->id, ...PlanIndicator::placeColumnsForRow($this->theirRow)])->id, 'planned_date' => '2026-05-31', 'narrative_report_notes' => 'Theirs late']);
 
     $reports = openedFromStrategy('pages::reports.index', ['overdue' => '1'])->instance()->reports;
 
@@ -74,12 +70,8 @@ test('the reports register keeps only the strategy\'s overdue reports', function
 });
 
 test('the funding agreements register keeps only agreements funding the strategy\'s projects', function () {
-    $ourProposal = Proposal::factory()->create();
-    $this->ours->proposals()->attach($ourProposal->id);
-    $ours = DonorProposal::factory()->create(['proposal_id' => $ourProposal->id]);
-    $theirProposal = Proposal::factory()->create();
-    $this->theirs->proposals()->attach($theirProposal->id);
-    DonorProposal::factory()->create(['proposal_id' => $theirProposal->id]);
+    $ours = DonorProposal::factory()->create(['proposal_id' => $this->ourRow->proposal_id]);
+    DonorProposal::factory()->create(['proposal_id' => $this->theirRow->proposal_id]);
 
     $user = User::factory()->role('Financial')->create();
 
