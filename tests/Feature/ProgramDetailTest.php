@@ -268,6 +268,18 @@ test('program detail renders a program with nothing attached', function () {
         ->assertSeeText('No projects yet');
 });
 
+test('the monthly reports figure opens the program\'s matrix for combined readers and its Report Tracker month for everyone else', function () {
+    $program = Program::factory()->create();
+    $month = now()->subMonthNoOverflow()->format('Y-m');
+    $figureLink = fn (string $url): string => '/href="'.preg_quote(e($url), '/').'"[^>]*data-program-reports/';
+    $page = fn (User $user): string => Livewire::actingAs($user)->test('pages::programs.show', ['program' => $program])->html();
+
+    expect($page(User::factory()->role('General Manager')->create()))
+        ->toMatch($figureLink(route('reports.monthly-matrix', ['program' => $program->id])))
+        ->and($page(User::factory()->role('Team Member')->create()))
+        ->toMatch($figureLink(route('active-reports.index', ['kind' => 'monthly', 'program' => $program->id, 'from' => $month, 'to' => $month])));
+});
+
 test('program detail links each annual plan year to its plan', function () {
     $program = Program::factory()->create();
     $plan = AnnualPlan::factory()->create(['program_id' => $program->id, 'year' => 2026]);

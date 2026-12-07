@@ -50,3 +50,8 @@ test('money is shown only to viewers who may see the funding position', function
     expect(glanceFor(User::factory()->role('Super Admin')->create()))->toHaveKey('money')
         ->and(glanceFor(userWithRole('Team Member', insertHrEmployee())))->not->toHaveKey('money');
 });
+
+test('the reports figure opens the monthly matrix for combined readers and the Report Tracker\'s Monthly view for everyone else', function () {
+    expect(glanceFor(User::factory()->role('Super Admin')->create())['reports']['href'])->toBe(route('reports.monthly-matrix'))
+        ->and(glanceFor(userWithRole('Team Member', insertHrEmployee()))['reports']['href'])->toBe(route('active-reports.index', ['kind' => 'monthly']));
+});

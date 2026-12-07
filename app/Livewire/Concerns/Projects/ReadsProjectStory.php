@@ -230,7 +230,7 @@ trait ReadsProjectStory
                 $text = (string) __('story.next.confirm_template');
                 $owner = null;
                 $meal = true;
-                $href = route('monthly-reports.index');
+                $href = route('active-reports.index', ['kind' => 'monthly']);
                 break;
             case 5:
                 [$text, $owner, $href, $meal] = $this->runningStep($row);

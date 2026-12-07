@@ -1,13 +1,13 @@
 <?php
 
-use App\Actions\ProgramTemplates\SaveProgramTemplate;
 use App\Livewire\Concerns\ManagesNarrativeBank;
 use App\Models\NarrativeQuestion;
 use App\Models\Program;
 use App\Models\ProgramTemplate;
+use App\Support\DefaultProgramTemplates;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -15,10 +15,12 @@ use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /*
-| The Library (Report Template Builder, Task 1.8): the program templates of
-| every program and the narrative question bank. Seen by the roles holding
-| report-templates.library; changed by the MEAL Manager alone. The bank tab
-| reuses the NarrativeQuestions list, dialogs and actions (ManagesNarrativeBank).
+| The report templates library (Report Template Builder, Task 1.8): the
+| program templates of every program as one searchable card grid, and the
+| narrative question bank. Seen by the roles holding report-templates.library;
+| changed by the MEAL Manager alone. A new template is made by duplicating one
+| from its own page, never from here. The bank tab reuses the
+| NarrativeQuestions list, dialogs and actions (ManagesNarrativeBank).
 */
 new #[Layout('layouts::desk'), Title('titles.library')] class extends Component {
     use ManagesNarrativeBank;
@@ -27,17 +29,23 @@ new #[Layout('layouts::desk'), Title('titles.library')] class extends Component 
     #[Url(except: 'templates')]
     public string $tab = 'templates';
 
-    public bool $showNewModal = false;
+    /** The templates tab's search; the bank keeps its own $search. */
+    #[Url(as: 'q', except: '')]
+    public string $templateSearch = '';
 
-    public string $newProgramId = '';
-
-    public string $newName = '';
+    /** A program id, or '' for every program. */
+    #[Url(except: '')]
+    public string $program = '';
 
     public function mount(): void
     {
         Gate::authorize('viewAny', ProgramTemplate::class);
 
         $this->tab = $this->tab === 'bank' ? 'bank' : 'templates';
+
+        if (Gate::allows('manage', ProgramTemplate::class)) {
+            DefaultProgramTemplates::ensure();
+        }
     }
 
     /**
@@ -70,7 +78,7 @@ new #[Layout('layouts::desk'), Title('titles.library')] class extends Component 
     }
 
     /**
-     * The program templates, programs in name order, each template with its counts.
+     * Every program template with its program and counts.
      *
      * @return Collection<int, ProgramTemplate>
      */
@@ -78,67 +86,46 @@ new #[Layout('layouts::desk'), Title('titles.library')] class extends Component 
     public function programTemplates(): Collection
     {
         return ProgramTemplate::query()
+            ->with('program')
             ->withCount(['indicators', 'questions', 'reportTemplates'])
-            ->orderBy('name')
             ->get();
     }
 
     /**
-     * Program templates grouped by program, in program name order.
+     * The programs that have a template, in name order, for the filter.
      *
-     * @return \Illuminate\Support\Collection<int, array{program: Program, templates: Collection<int, ProgramTemplate>}>
+     * @return array<int, string>
      */
     #[Computed]
-    public function groupedTemplates(): \Illuminate\Support\Collection
+    public function programOptions(): array
     {
-        $programs = Program::query()->whereKey($this->programTemplates->pluck('program_id')->unique()->all())->get()->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE);
-
-        return $programs->map(fn (Program $program): array => [
-            'program' => $program,
-            'templates' => $this->programTemplates->where('program_id', $program->id)->values(),
-        ])->values();
+        return $this->programTemplates
+            ->map(fn (ProgramTemplate $template): ?Program => $template->program)
+            ->filter()
+            ->unique('id')
+            ->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)
+            ->mapWithKeys(fn (Program $program): array => [$program->id => $program->name])
+            ->all();
     }
 
     /**
-     * @return \Illuminate\Support\Collection<int, Program>
+     * The templates left by the search and the program filter, by program
+     * name then template name.
+     *
+     * @return \Illuminate\Support\Collection<int, ProgramTemplate>
      */
     #[Computed]
-    public function programOptions(): \Illuminate\Support\Collection
+    public function visibleTemplates(): \Illuminate\Support\Collection
     {
-        return Program::query()->active()->get()->sortBy('name', SORT_NATURAL | SORT_FLAG_CASE)->values();
-    }
+        $needle = Str::lower(trim($this->templateSearch));
 
-    public function openNewModal(): void
-    {
-        Gate::authorize('manage', ProgramTemplate::class);
-
-        $this->resetValidation();
-        $this->newProgramId = '';
-        $this->newName = '';
-        $this->showNewModal = true;
-    }
-
-    public function closeNewModal(): void
-    {
-        $this->showNewModal = false;
-    }
-
-    public function createTemplate(): void
-    {
-        try {
-            $template = app(SaveProgramTemplate::class)->handle(null, ['name' => $this->newName, 'program_id' => $this->newProgramId]);
-        } catch (ValidationException $exception) {
-            throw ValidationException::withMessages(
-                collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => [match ($key) {
-                    'program_id' => 'newProgramId',
-                    default => 'newName',
-                } => $messages])->all(),
-            );
-        }
-
-        $this->showNewModal = false;
-
-        $this->redirectRoute('report-templates.library.show', $template, navigate: true);
+        return $this->programTemplates->toBase()
+            ->when($this->program !== '', fn ($templates) => $templates->where('program_id', (int) $this->program))
+            ->when($needle !== '', fn ($templates) => $templates->filter(
+                fn (ProgramTemplate $template): bool => Str::contains(Str::lower($template->name.' '.($template->program?->name ?? '')), $needle),
+            ))
+            ->sort(fn (ProgramTemplate $a, ProgramTemplate $b): int => strnatcasecmp($a->program?->name ?? '', $b->program?->name ?? '') ?: strnatcasecmp($a->name, $b->name))
+            ->values();
     }
 };
 ?>
@@ -152,17 +139,13 @@ new #[Layout('layouts::desk'), Title('titles.library')] class extends Component 
 @endphp
 
 <x-desk.register class="@container/directory" heading-id="library-heading" :title="__('program_templates.library.title')" data-test="library-page">
-    <x-slot:actions>
-        @if (! $onBank && $this->canManage)
-            <x-ui.button tone="primary" icon="plus" class="min-h-11 self-end touch-manipulation @sm/directory:min-h-10" wire:click="openNewModal" data-test="new-program-template">
-                {{ __('program_templates.library.new') }}
-            </x-ui.button>
-        @elseif ($onBank && $this->canEditBank)
+    @if ($onBank && $this->canEditBank)
+        <x-slot:actions>
             <x-ui.button tone="primary" icon="plus" class="min-h-11 self-end touch-manipulation @sm/directory:min-h-10" wire:click="openCreateModal" data-test="create-narrative-question">
                 {{ __('narrative_questions.add_question') }}
             </x-ui.button>
-        @endif
-    </x-slot:actions>
+        </x-slot:actions>
+    @endif
 
     <div class="flex flex-wrap gap-2" role="group" aria-label="{{ __('program_templates.library.tabs_label') }}" data-test="library-tabs">
         @foreach ($tabs as $key => $label)

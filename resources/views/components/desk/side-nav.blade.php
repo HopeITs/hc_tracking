@@ -8,7 +8,9 @@
     $moduleCounts = $showsInbox ? app(\App\Notifications\UnreadCounts::class)->for($user)['modules'] : [];
     $currentLink = $destinations->currentFor($user, $routeName)['route'] ?? null;
     $isCurrent = fn (string $route): bool => $route === $currentLink;
-    $countOf = fn (array $item): int => $item['module'] !== null ? (int) ($moduleCounts[$item['module']] ?? 0) : 0;
+    /* A link's badge counts its module, or its family: the Report Tracker also counts the monthly and donor report pages it fronts. */
+    $modulesOf = fn (array $item): array => \App\Support\Desk\Destinations::badgeModulesOf($item['module']);
+    $countOf = fn (array $item): int => array_sum(array_map(fn (string $module): int => (int) ($moduleCounts[$module] ?? 0), $modulesOf($item)));
     $badge = fn (int $count): string => $count > 99 ? '99+' : (string) $count;
     $dueModules = app(\App\Support\Desk\NavDeadlines::class)->modulesFor($user);
     /* On My desk every page can be dragged onto the Desk, or added with its "+" (resources/js/desk-drop.js). */
@@ -20,7 +22,7 @@
         'label' => $item['label'],
         'href' => route($item['route']),
         'count' => $countOf($item),
-        'module' => $item['module'],
+        'module' => implode(',', $modulesOf($item)),
     ])->all();
     $pins = collect($user->nav_pins ?? [])->filter(fn (mixed $pin): bool => is_string($pin) && $pages->has($pin))->values()->all();
 
@@ -114,7 +116,7 @@
                     $flat = in_array($group['group'], ['overview', 'you'], true);
                     $holdsCurrent = collect($group['items'])->contains(fn (array $item): bool => $isCurrent($item['route']));
                     $groupCount = collect($group['items'])->sum($countOf);
-                    $isDue = collect($group['items'])->contains(fn (array $item): bool => $item['module'] !== null && in_array($item['module'], $dueModules, true));
+                    $isDue = collect($group['items'])->contains(fn (array $item): bool => array_intersect($modulesOf($item), $dueModules) !== []);
                 @endphp
 
                 <section
@@ -131,7 +133,7 @@
                             aria-controls="dk-side-list-{{ $group['group'] }}"
                             data-fly="{{ $group['group'] }}"
                             data-side-group-toggle="{{ $group['group'] }}"
-                            data-side-group-modules="{{ collect($group['items'])->pluck('module')->filter()->implode(',') }}"
+                            data-side-group-modules="{{ collect($group['items'])->flatMap($modulesOf)->unique()->implode(',') }}"
                             @if ($isDue) title="{{ __('navigation.due_soon') }}" data-side-due @endif
                         >
                             <span class="dk-side-icw"><flux:icon :name="$group['icon']" variant="outline" class="dk-side-ic" /></span>
@@ -156,7 +158,7 @@
                                     @if ($current) aria-current="page" @endif
                                     data-label="{{ $item['label'] }}"
                                     data-side-link="{{ $item['route'] }}"
-                                    @if ($item['module'] !== null) data-side-module="{{ $item['module'] }}" @endif
+                                    @if ($item['module'] !== null) data-side-module="{{ implode(',', $modulesOf($item)) }}" @endif
                                     data-desk-route="{{ $item['route'] }}"
                                 >
                                     @if ($flat)
@@ -185,7 +187,7 @@
                         @foreach ($group['items'] as $item)
                             @php $count = $countOf($item); @endphp
                             <div class="dk-side-li">
-                            <a href="{{ route($item['route']) }}" wire:navigate role="menuitem" @class(['dk-side-a', 'dk-side-sub', 'dk-on' => $isCurrent($item['route'])]) @if ($isCurrent($item['route'])) aria-current="page" @endif @if ($item['module'] !== null) data-side-module="{{ $item['module'] }}" @endif data-desk-route="{{ $item['route'] }}">
+                            <a href="{{ route($item['route']) }}" wire:navigate role="menuitem" @class(['dk-side-a', 'dk-side-sub', 'dk-on' => $isCurrent($item['route'])]) @if ($isCurrent($item['route'])) aria-current="page" @endif @if ($item['module'] !== null) data-side-module="{{ implode(',', $modulesOf($item)) }}" @endif data-desk-route="{{ $item['route'] }}">
                                 <flux:icon :name="$item['hero']" variant="outline" class="dk-side-fly-ic" />
                                 <span class="dk-side-l">{{ $item['label'] }}</span>
                                 @if ($count > 0)

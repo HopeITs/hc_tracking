@@ -393,7 +393,7 @@ test('the page shows what was achieved against what was committed, counting appr
 
     $component->call('openInspectModal', $indicator->id)
         ->assertSee('150 pending approval')
-        ->assertSeeHtml('href="'.e(route('reports.index', ['create' => 1, 'target' => $target->id])).'"');
+        ->assertDontSeeHtml('/reports?create=1');
 });
 
 test('a draft report past its planned date counts as reporting overdue', function () {

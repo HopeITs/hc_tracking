@@ -1,5 +1,7 @@
 <?php
 
+use App\Models\DonorReport;
+use App\Models\MonthlyReport;
 use App\Models\User;
 use App\Support\Desk\Panels;
 use Livewire\Livewire;
@@ -167,6 +169,19 @@ test('a record page added from its tab puts its register on the desk', function 
         ->assertOk()
         ->assertJson(['item' => 'projects', 'placed' => true]);
 });
+
+test('a monthly or donor report added from its tab puts the Report Tracker on the desk', function (string $role) {
+    $user = User::factory()->role($role)->create(['desk_layout' => [['panel' => 'needs', 'size' => 'XL', 'cols' => 12, 'rows' => 4]]]);
+
+    $this->actingAs($user)->postJson(route('desk.items.toggle'), ['url' => route('monthly-reports.show', MonthlyReport::factory()->create()), 'placed' => true])
+        ->assertOk()
+        ->assertJson(['item' => 'tracker', 'placed' => true]);
+    $this->actingAs($user)->postJson(route('desk.items.toggle'), ['url' => route('donor-reports.show', DonorReport::factory()->create()), 'placed' => true])
+        ->assertOk()
+        ->assertJson(['item' => 'tracker', 'placed' => true]);
+
+    expect(placedItems($user))->toContain('tracker');
+})->with(['MEAL', 'Team Member']);
 
 test('every register page offers "Add to desk" for what stands for it', function () {
     $this->actingAs(User::factory()->role('MEAL')->create())

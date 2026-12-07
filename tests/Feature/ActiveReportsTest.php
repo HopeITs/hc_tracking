@@ -14,6 +14,7 @@ use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\ReportTemplate;
 use App\Models\User;
+use App\Support\Desk\PageCards;
 use App\Support\Desk\Panels;
 use App\Support\Reporting\ActiveReports;
 use App\Support\Reporting\ReportPlace;
@@ -133,6 +134,47 @@ test('the door screen offers only the kinds the viewer can open', function () {
         ->assertDontSeeHtml('data-tracker-door=')
         ->assertDontSeeHtml('data-tracker-switch=')
         ->assertSeeHtml('data-tracker-single');
+});
+
+test('the Report Tracker has no See all links to the removed report lists', function () {
+    Livewire::actingAs($this->meal)->test('pages::active-reports.index')
+        ->set('kind', 'monthly')
+        ->assertDontSeeHtml('data-tracker-see-all')
+        ->set('kind', 'donor')
+        ->assertDontSeeHtml('data-tracker-see-all');
+});
+
+test('the old monthly and donor report list addresses permanently redirect to the Report Tracker views', function () {
+    $this->actingAs($this->meal)->get('/monthly-reports')
+        ->assertStatus(301)
+        ->assertRedirect(route('active-reports.index', ['kind' => 'monthly']));
+
+    $this->actingAs($this->meal)->get('/donor-reports')
+        ->assertStatus(301)
+        ->assertRedirect(route('active-reports.index', ['kind' => 'donor']));
+});
+
+test('the donor view offers the report builder button among its actions only to those who may build reports', function () {
+    expect($this->meal->can('reports.aggregate'))->toBeTrue();
+    $builder = route('donor-reports.compose');
+
+    Livewire::actingAs($this->meal)->test('pages::active-reports.index')
+        ->set('kind', 'donor')
+        ->assertSeeHtmlInOrder(['data-desk-register-actions', 'data-tracker-switch="donor"', 'data-test="new-donor-report"', 'data-desk-register-bar'])
+        ->assertSeeHtml('href="'.e($builder).'"')
+        ->set('kind', 'monthly')
+        ->assertDontSeeHtml('data-test="new-donor-report"');
+
+    $financial = User::factory()->role('Financial')->create();
+    expect($financial->can('reports.aggregate'))->toBeFalse();
+
+    Livewire::actingAs($financial)->test('pages::active-reports.index')
+        ->set('kind', 'donor')
+        ->assertDontSeeHtml('data-test="new-donor-report"');
+});
+
+test('the Donor reports desk card still resolves for someone who may open donor reports', function () {
+    expect(app(PageCards::class)->for('donor-reports.index')->rows($this->meal))->not->toBeNull();
 });
 
 test('choosing a kind is remembered until logout and going back to the doors forgets it', function () {
@@ -295,6 +337,21 @@ test('Mine to send keeps only the donor reports the viewer is responsible for', 
         ->assertDontSeeHtml('data-tracker-card="donor-'.$theirs->id.'"');
 });
 
+test('a responsible person without any money permission sees only their own donor reports in the Tracker', function () {
+    $employeeId = insertHrEmployee(firstNameEn: 'Lina', lastNameEn: 'Owner');
+    $responsible = userWithRole('Team Member', $employeeId);
+    $mine = arpDonorReport('Mine Only', ['due_on' => '2026-12-01', 'responsible_employee_id' => $employeeId]);
+    $theirs = arpDonorReport('Not Mine', ['due_on' => '2026-12-02']);
+
+    expect($responsible->can('funding-agreements.view'))->toBeFalse()
+        ->and($responsible->can('reports.aggregate'))->toBeFalse();
+
+    Livewire::actingAs($responsible)->test('pages::active-reports.index')
+        ->call('chooseKind', 'donor')
+        ->assertSeeHtml('data-tracker-card="donor-'.$mine->id.'"')
+        ->assertDontSeeHtml('data-tracker-card="donor-'.$theirs->id.'"');
+});
+
 test('the donor filter narrows the lanes', function () {
     $first = arpDonorReport('First', ['due_on' => '2026-12-01']);
     $second = arpDonorReport('Second', ['due_on' => '2026-12-02']);
@@ -402,22 +459,6 @@ test('the query count does not grow with the number of reports', function (strin
 
     expect($count())->toBe($few);
 })->with(['doors' => [''], 'monthly' => ['monthly'], 'duties' => ['duties'], 'donor' => ['donor']]);
-
-test('the Board and Portfolio views of the reports register land on Active Reports, keeping the search', function () {
-    $this->actingAs($this->meal);
-
-    $this->get(route('reports.index', ['view' => 'board', 'search' => 'water']))->assertRedirect(route('active-reports.index', ['search' => 'water']));
-    $this->get(route('reports.index', ['view' => 'portfolio']))->assertRedirect(route('active-reports.index'));
-    $this->get(route('reports.index', ['view' => 'calendar']))->assertRedirect(route('active-reports.index'));
-    $this->get(route('reports.index'))->assertOk();
-    $this->get(route('monthly-reports.index', ['status' => 'all']))->assertOk();
-    $this->get(route('donor-reports.index'))->assertOk();
-});
-
-test('the reports register has no view switch any more', function () {
-    Livewire::actingAs($this->meal)->test('pages::reports.index')
-        ->assertDontSeeHtml('data-desk-register-views');
-});
 
 test('a monthly row knows its template, whether it was returned and its tracker state', function () {
     $place = arpTemplate($this->aleppo, 'State Check', [

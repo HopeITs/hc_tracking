@@ -46,9 +46,10 @@ test('the MEAL manager opens the proposal with the Funding tab', function () {
 
     // Stage 3 of the redesign: the tabs became folded sections ("money" is the
     // old Funding tab) and the logical framework sits on the proposal card.
+    // The projects and targets sections left with the PR officer feedback (2026-11-23).
     $page = Livewire::actingAs($mealManager)->test('pages::proposals.show', ['proposal' => $proposal]);
 
-    expect(array_column($page->instance()->sections, 'key'))->toContain('money', 'projects', 'targets', 'plan', 'reports', 'docs');
+    expect(array_column($page->instance()->sections, 'key'))->toContain('money', 'plan', 'reports', 'docs');
     $page->assertSeeHtml('data-test="proposal-logframe"');
 });
 

@@ -144,6 +144,29 @@ function mrsToast(string $text): Closure
     return fn (string $event, array $params): bool => ($params['slots']['text'] ?? null) === $text;
 }
 
+/**
+ * A monthly target confirmed on the report's own template (its lines are the
+ * template's, Y-03), so building the report's lines adds it as $name.
+ */
+function mrsConfirmedTemplateLine(ProposalLocation $row, MonthlyReport $report, string $name): void
+{
+    Activity::withoutRecording(function () use ($row, $report, $name): void {
+        $proposal = Proposal::factory()->create(['status' => ProposalStatus::Active, 'actual_date_begin' => '2026-10-01', 'actual_date_end' => '2026-12-31']);
+        $proposalRow = placeRowFrom(['program_id' => $row->program_id, 'city_id' => $row->city_id, 'center_id' => null], 'active', $proposal);
+        $template = $report->template;
+        $template->proposals()->syncWithoutDetaching([$proposal->id => ['joined_at' => now()]]);
+        $library = LibraryIndicator::factory()->create(['frequency' => CollectionFrequency::Monthly, 'name_en' => $name]);
+        $target = PlanIndicator::factory()->forProposal($proposal)->create([
+            'indicator_id' => Indicator::factory()->create(['library_indicator_id' => $library->id])->id,
+            'proposal_location_id' => $proposalRow->id,
+        ]);
+        ReportTemplateLine::factory()->confirmed()->create([
+            'report_template_id' => $template->id, 'plan_indicator_id' => $target->id, 'schedule' => 'library_default',
+            'effective_from' => '2026-10-01', 'effective_to' => '2026-12-01',
+        ])->forceFill(['status' => 'confirmed'])->save();
+    });
+}
+
 test('guests are redirected, reports.view holders read the page and others are refused', function () {
     $report = mrsReport(mrsRow());
 
@@ -512,28 +535,31 @@ test('an empty section next to filled ones is a single line', function () {
 test('Refresh Lines adds the line of a target confirmed after the month opened', function () {
     $row = mrsRow();
     $report = mrsReport($row);
-    Activity::withoutRecording(function () use ($row, $report): void {
-        $proposal = Proposal::factory()->create(['status' => ProposalStatus::Active, 'actual_date_begin' => '2026-10-01', 'actual_date_end' => '2026-12-31']);
-        $proposalRow = placeRowFrom(['program_id' => $row->program_id, 'city_id' => $row->city_id, 'center_id' => null], 'active', $proposal);
-        // The report's own template: its lines are the template's (Y-03).
-        $template = $report->template;
-        $template->proposals()->syncWithoutDetaching([$proposal->id => ['joined_at' => now()]]);
-        $library = LibraryIndicator::factory()->create(['frequency' => CollectionFrequency::Monthly, 'name_en' => 'Late indicator']);
-        $target = PlanIndicator::factory()->forProposal($proposal)->create([
-            'indicator_id' => Indicator::factory()->create(['library_indicator_id' => $library->id])->id,
-            'proposal_location_id' => $proposalRow->id,
-        ]);
-        ReportTemplateLine::factory()->confirmed()->create([
-            'report_template_id' => $template->id, 'plan_indicator_id' => $target->id, 'schedule' => 'library_default',
-            'effective_from' => '2026-10-01', 'effective_to' => '2026-12-01',
-        ])->forceFill(['status' => 'confirmed'])->save();
-    });
+    // Already built: opening the page builds only a draft with no line at all.
+    mrsLine($report);
+    $page = mrsPage($report)->assertDontSeeText('Late indicator');
+    mrsConfirmedTemplateLine($row, $report, 'Late indicator');
 
-    mrsPage($report)
-        ->assertDontSeeText('Late indicator')
-        ->call('refreshLines')
+    $page->call('refreshLines')
         ->assertDispatched('toast-show', mrsToast(trans_choice('monthly_reports.lines_added', 1, ['count' => 1])))
         ->assertSeeText('Late indicator');
+
+    expect($report->lines()->count())->toBe(2);
+});
+
+test('a started draft the daily prepare never reached gets its lines when its preparer opens it, not when a validator or a viewer does', function () {
+    $row = mrsRow();
+    $report = mrsReport($row);
+    mrsConfirmedTemplateLine($row, $report, 'Backlog indicator');
+
+    mrsPage($report, $this->officer)->assertDontSeeText('Backlog indicator');
+    mrsPage($report, userWithRole('Team Member'))->assertDontSeeText('Backlog indicator');
+
+    expect($report->lines()->count())->toBe(0);
+
+    mrsPage($report)
+        ->assertSeeText('Backlog indicator')
+        ->assertDontSeeHtml('data-empty-month');
 
     expect($report->lines()->count())->toBe(1);
 });
@@ -552,14 +578,14 @@ test('the header warns when the owner works at another center, without blocking'
         ->assertSeeHtml('wire:model.live.blur="figures.'.$line->id.'.value"');
 });
 
-test('the preparer deletes a never-submitted draft and lands on the list', function () {
+test('the preparer deletes a never-submitted draft and lands on the Report Tracker', function () {
     $report = mrsReport(mrsRow());
 
     mrsPage($report)
         ->call('openDeleteModal')
         ->assertSet('showDeleteModal', true)
         ->call('deleteReport')
-        ->assertRedirect(route('monthly-reports.index'));
+        ->assertRedirect(route('active-reports.index', ['kind' => 'monthly']));
 
     expect(MonthlyReport::query()->whereKey($report->id)->exists())->toBeFalse();
 });

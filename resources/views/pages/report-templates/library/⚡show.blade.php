@@ -1,6 +1,7 @@
 <?php
 
 use App\Actions\ProgramTemplates\ApplyProgramTemplate;
+use App\Actions\ProgramTemplates\DeleteProgramTemplate;
 use App\Actions\ProgramTemplates\DuplicateProgramTemplate;
 use App\Actions\ProgramTemplates\RemoveProgramTemplateField;
 use App\Actions\ProgramTemplates\SaveProgramTemplate;
@@ -24,14 +25,20 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
+use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /*
-| One program template of the Library (Report Template Builder, Task 1.8): its
-| name, the library indicators it reports (with who enters each) and the bank
-| questions it asks. The MEAL Manager edits; the others read. Every tick is
-| saved at once and marks the template "unapplied"; a sticky bar then asks
-| whether the change reaches new report templates only or the running ones too.
+| One template of the report templates library (Report Template Builder, Task
+| 1.8). It opens as a read-only preview of the monthly report it gives the
+| center: indicators, beneficiaries table, questions (a normal or quarter-end
+| month), extra fields and supporting files. The MEAL Manager turns on Edit on
+| the same page to tick indicators and questions and change the settings; the
+| others only read. Every tick is saved at once and marks the template
+| "unapplied"; a sticky bar then asks whether the change reaches new report
+| templates only or the running ones too. Duplicate and Delete each confirm
+| first; Delete is refused while a report template uses it or for the last
+| template of its program.
 */
 new #[Layout('layouts::desk'), Title('titles.program_template')] class extends Component
 {
@@ -39,6 +46,20 @@ new #[Layout('layouts::desk'), Title('titles.program_template')] class extends C
     public int $programTemplateId;
 
     public string $name = '';
+
+    /** The editor is on (MEAL Manager only); otherwise the page is the preview. */
+    #[Url(except: false)]
+    public bool $editing = false;
+
+    /** Which month the preview shows: normal | quarter. */
+    public string $previewMonth = 'normal';
+
+    /** The editor's search over the indicator library. */
+    public string $indicatorSearch = '';
+
+    public bool $showDuplicateModal = false;
+
+    public bool $showDeleteModal = false;
 
     /** The age groups as typed, comma separated. */
     public string $ageGroups = '';
@@ -71,12 +92,13 @@ new #[Layout('layouts::desk'), Title('titles.program_template')] class extends C
         $this->programTemplateId = $programTemplate->id;
         $this->name = $programTemplate->name;
         $this->ageGroups = implode(', ', BeneficiaryLayout::forTemplate($programTemplate)['age_groups'] ?? $programTemplate->age_groups ?? BeneficiaryLayout::DEFAULT_AGE_GROUPS);
+        $this->editing = $this->editing && Gate::allows('manage', $programTemplate);
     }
 
     #[Computed]
     public function template(): ProgramTemplate
     {
-        return ProgramTemplate::query()->with(['program', 'indicators', 'questions', 'fields'])->findOrFail($this->programTemplateId);
+        return ProgramTemplate::query()->with(['program', 'indicators', 'questions', 'fields', 'requiredFileTypes'])->findOrFail($this->programTemplateId);
     }
 
     #[Computed]
@@ -133,13 +155,124 @@ new #[Layout('layouts::desk'), Title('titles.program_template')] class extends C
         Flux::toast(variant: 'success', text: __('program_templates.show.renamed'));
     }
 
+    public function startEditing(): void
+    {
+        Gate::authorize('manage', $this->template);
+
+        $this->editing = true;
+    }
+
+    public function stopEditing(): void
+    {
+        $this->editing = false;
+        $this->indicatorSearch = '';
+    }
+
+    public function showPreviewMonth(string $month): void
+    {
+        $this->previewMonth = $month === 'quarter' ? 'quarter' : 'normal';
+    }
+
+    public function openDuplicateModal(): void
+    {
+        Gate::authorize('manage', $this->template);
+
+        $this->showDuplicateModal = true;
+    }
+
+    public function closeDuplicateModal(): void
+    {
+        $this->showDuplicateModal = false;
+    }
+
     public function duplicate(): void
     {
         $copy = app(DuplicateProgramTemplate::class)->handle($this->template);
 
+        $this->showDuplicateModal = false;
+
         Flux::toast(variant: 'success', text: __('program_templates.show.duplicated'));
 
         $this->redirectRoute('report-templates.library.show', $copy, navigate: true);
+    }
+
+    /**
+     * Why Delete is refused (a report template uses it, or it is the last of
+     * its program), or null when it may go.
+     */
+    #[Computed]
+    public function deleteRefusal(): ?string
+    {
+        return DeleteProgramTemplate::refusal($this->template);
+    }
+
+    /**
+     * Ask before deleting; a refused delete says why instead of asking.
+     */
+    public function openDeleteModal(): void
+    {
+        Gate::authorize('manage', $this->template);
+
+        if ($this->deleteRefusal !== null) {
+            Flux::toast(variant: 'danger', text: $this->deleteRefusal);
+
+            return;
+        }
+
+        $this->showDeleteModal = true;
+    }
+
+    public function closeDeleteModal(): void
+    {
+        $this->showDeleteModal = false;
+    }
+
+    public function deleteTemplate(): void
+    {
+        try {
+            app(DeleteProgramTemplate::class)->handle($this->template);
+        } catch (ValidationException $exception) {
+            $this->showDeleteModal = false;
+            unset($this->deleteRefusal);
+
+            Flux::toast(variant: 'danger', text: (string) collect($exception->errors())->flatten()->first());
+
+            return;
+        }
+
+        Flux::toast(variant: 'success', text: __('program_templates.show.deleted'));
+
+        $this->redirectRoute('report-templates.library.index', navigate: true);
+    }
+
+    /**
+     * The chosen questions the previewed month asks, in template order.
+     *
+     * @return \Illuminate\Support\Collection<int, NarrativeQuestion>
+     */
+    #[Computed]
+    public function previewQuestions(): \Illuminate\Support\Collection
+    {
+        return $this->template->questions->toBase()
+            ->filter(fn (NarrativeQuestion $question): bool => $this->previewMonth === 'quarter' || $question->frequency === NarrativeQuestionFrequency::Monthly)
+            ->values();
+    }
+
+    /**
+     * The library indicators the editor lists, narrowed by its search.
+     *
+     * @return Collection<int, LibraryIndicator>
+     */
+    #[Computed]
+    public function filteredIndicatorOptions(): Collection
+    {
+        $needle = mb_strtolower(trim($this->indicatorSearch));
+
+        if ($needle === '') {
+            return $this->indicatorOptions;
+        }
+
+        return $this->indicatorOptions->filter(fn (LibraryIndicator $indicator): bool => str_contains(mb_strtolower($indicator->code.' '.$indicator->name_en.' '.$indicator->name_ar), $needle))->values();
     }
 
     public function toggleTracksPeopleReached(): void
@@ -348,251 +481,69 @@ new #[Layout('layouts::desk'), Title('titles.program_template')] class extends C
 
     private function forget(): void
     {
-        unset($this->template, $this->indicatorOptions, $this->questionOptions, $this->fileTypeOptions, $this->runningCount);
+        unset($this->template, $this->indicatorOptions, $this->filteredIndicatorOptions, $this->questionOptions, $this->fileTypeOptions, $this->runningCount, $this->previewQuestions, $this->deleteRefusal);
     }
 };
 ?>
 
 @php
     $template = $this->template;
-    $chosenIndicators = $template->indicators->keyBy('id');
-    $chosenQuestions = $template->questions->keyBy('id');
     $canManage = $this->canManage;
+    $editing = $editing && $canManage;
 @endphp
 
 <div class="flex flex-col gap-5 pb-24" data-program-template-show>
     <x-ui.detail-header
-        :back="\App\Support\BackUrl::for(route('report-templates.library.index'))"
+        :back="route('report-templates.library.index')"
+        back-in-crumbs
         :breadcrumbs="[['label' => __('titles.library'), 'url' => route('report-templates.library.index')], ['label' => $template->name]]"
         :title="$template->name"
         :subtitle="$template->program->name"
         data-program-template-name
     >
-        @if ($canManage)
+        @if ($canManage && ! $editing)
             <x-slot:actions>
-                <x-ui.button icon="document-duplicate" wire:click="duplicate" data-test="duplicate-program-template">{{ __('program_templates.show.duplicate') }}</x-ui.button>
+                <x-ui.button tone="primary" icon="pencil-square" wire:click="startEditing" data-test="edit-program-template">{{ __('program_templates.show.edit') }}</x-ui.button>
+                <x-ui.button icon="document-duplicate" wire:click="openDuplicateModal" data-test="duplicate-program-template">{{ __('program_templates.show.duplicate') }}</x-ui.button>
+                @if ($this->deleteRefusal === null)
+                    <x-ui.button tone="ghost" icon="trash" wire:click="openDeleteModal" data-test="delete-program-template">{{ __('program_templates.show.delete') }}</x-ui.button>
+                @endif
             </x-slot:actions>
         @endif
     </x-ui.detail-header>
 
-    @if ($canManage)
-        <form wire:submit="saveName" class="flex max-w-xl flex-wrap items-end gap-2">
-            <x-ui.form-input wire:model="name" :label="__('program_templates.show.name')" maxlength="150" class="min-w-60 flex-1" data-test="program-template-name-input" />
-            <x-ui.button type="submit" data-test="save-program-template-name">{{ __('program_templates.show.rename') }}</x-ui.button>
-        </form>
-    @else
+    <div class="-mt-2 flex flex-wrap gap-2" data-test="program-template-facts">
+        @foreach ([
+            trans_choice('program_templates.library.indicators_count', $template->indicators->count()),
+            trans_choice('program_templates.library.questions_count', $template->questions->count()),
+            trans_choice('program_templates.library.fields_count', $template->fields->count()),
+            trans_choice('program_templates.library.running_count', $this->runningCount),
+        ] as $fact)
+            <span class="inline-flex items-center rounded-full bg-white px-2.5 py-0.5 text-xs font-semibold text-secondary-dark ring-1 ring-panel-border dark:bg-surface-1 dark:text-ink dark:ring-line">{{ $fact }}</span>
+        @endforeach
+    </div>
+
+    @unless ($canManage)
         <p class="type-meta text-secondary-medium dark:text-ink-muted" data-test="program-template-read-only">{{ __('program_templates.show.read_only') }}</p>
-    @endif
+    @endunless
 
-    <x-ui.panel :title="__('program_templates.show.indicators')" :count="$chosenIndicators->count()" data-test="program-template-indicators">
-        <p class="px-4 pt-3 type-meta text-secondary-medium dark:text-ink-muted">{{ __('program_templates.show.indicators_help') }}</p>
-        @if ($this->indicatorOptions->isEmpty())
-            <p class="px-4 py-4 text-sm text-secondary-medium dark:text-ink-muted">{{ __('program_templates.show.indicators_empty') }}</p>
-        @else
-            <ul class="divide-y divide-secondary-soft dark:divide-line">
-                @foreach ($this->indicatorOptions as $indicator)
-                    @php
-                        $isChosen = $chosenIndicators->has($indicator->id);
-                        $enteredBy = $isChosen ? $chosenIndicators->get($indicator->id)->pivot->entered_by : $indicator->collected_by->value;
-                        $indicatorName = app()->getLocale() === 'ar' || blank($indicator->name_en) ? $indicator->name_ar : $indicator->name_en;
-                    @endphp
-                    <li wire:key="pt-indicator-{{ $indicator->id }}-{{ $checkboxRevision }}" class="flex flex-wrap items-center gap-3 px-4 py-3" data-library-indicator="{{ $indicator->id }}">
-                        <input
-                            type="checkbox"
-                            id="pt-indicator-{{ $indicator->id }}"
-                            class="size-5 shrink-0 accent-primary"
-                            @checked($isChosen)
-                            @disabled(! $canManage)
-                            wire:click="toggleIndicator({{ $indicator->id }})"
-                            aria-label="{{ __('program_templates.show.tick', ['name' => $indicatorName]) }}"
-                            data-test="toggle-indicator"
-                        >
-                        <label for="pt-indicator-{{ $indicator->id }}" class="min-w-48 flex-1 text-[15px] leading-snug break-words" dir="auto">
-                            <span class="font-mono text-xs text-secondary-medium dark:text-ink-muted" dir="ltr">{{ $indicator->code }}</span>
-                            {{ $indicatorName }}
-                        </label>
-                        @if ($isChosen)
-                            <div class="flex items-center gap-2 text-sm">
-                                <span class="text-secondary-medium dark:text-ink-muted">{{ __('program_templates.show.entered_by') }}</span>
-                                <select
-                                    class="min-h-10 rounded-lg border border-secondary-light bg-white px-2 text-sm dark:border-line-strong dark:bg-surface-2"
-                                    wire:change="setEnteredBy({{ $indicator->id }}, $event.target.value)"
-                                    @disabled(! $canManage)
-                                    aria-label="{{ __('program_templates.show.entered_by') }}"
-                                    data-test="entered-by"
-                                >
-                                    @foreach (IndicatorCollector::cases() as $collector)
-                                        <option value="{{ $collector->value }}" @selected($enteredBy === $collector->value)>{{ $collector->label() }}</option>
-                                    @endforeach
-                                </select>
-                            </div>
-                        @endif
-                    </li>
-                @endforeach
-            </ul>
-        @endif
-    </x-ui.panel>
-
-    <x-ui.panel :title="__('program_templates.show.questions')" :count="$chosenQuestions->count()" data-test="program-template-questions">
-        <p class="px-4 pt-3 type-meta text-secondary-medium dark:text-ink-muted">{{ __('program_templates.show.questions_help') }}</p>
-        @if ($this->questionOptions->isEmpty())
-            <p class="px-4 py-4 text-sm text-secondary-medium dark:text-ink-muted">{{ __('program_templates.show.questions_empty') }}</p>
-        @else
-            <ul class="divide-y divide-secondary-soft dark:divide-line">
-                @foreach ($this->questionOptions as $question)
-                    <li wire:key="pt-question-{{ $question->id }}-{{ $checkboxRevision }}" class="flex items-start gap-3 px-4 py-3" data-bank-question="{{ $question->id }}">
-                        <input
-                            type="checkbox"
-                            id="pt-question-{{ $question->id }}"
-                            class="mt-0.5 size-5 shrink-0 accent-primary"
-                            @checked($chosenQuestions->has($question->id))
-                            @disabled(! $canManage)
-                            wire:click="toggleQuestion({{ $question->id }})"
-                            aria-label="{{ __('program_templates.show.tick', ['name' => \Illuminate\Support\Str::limit($question->localizedText(), 80)]) }}"
-                            data-test="toggle-question"
-                        >
-                        <label for="pt-question-{{ $question->id }}" class="min-w-0 flex-1 text-[15px] leading-snug break-words" dir="auto">
-                            {{ $question->localizedText() }}
-                            <span class="type-meta ms-2 text-secondary-medium dark:text-ink-muted">{{ $question->frequency->label() }}</span>
-                        </label>
-                    </li>
-                @endforeach
-            </ul>
-        @endif
-    </x-ui.panel>
-
-    <details class="group rounded-panel border border-panel-border bg-white shadow-card dark:bg-surface-1 dark:shadow-raised" data-test="program-template-supporting-files">
-        <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3">
-            <span class="text-base font-bold text-secondary-dark dark:text-ink">{{ __('program_templates.show.supporting_files') }} <span class="type-meta ms-1 text-secondary-medium dark:text-ink-muted">{{ $template->requiredFileTypes->count() }}</span></span>
-            <flux:icon.chevron-down variant="micro" class="size-4 text-secondary-medium transition group-open:rotate-180 dark:text-ink-muted" aria-hidden="true" />
-        </summary>
-        <div class="flex flex-col gap-3 border-t border-panel-border px-4 py-4">
-            <p class="type-meta text-secondary-medium dark:text-ink-muted">{{ __('program_templates.show.supporting_files_help') }}</p>
-
-            @php
-                $chosenFileTypes = $template->requiredFileTypes->modelKeys();
-            @endphp
-            @forelse ($this->fileTypeOptions as $fileType)
-                <label class="flex items-center gap-3 text-[15px]" wire:key="pt-file-type-{{ $fileType->id }}-{{ $checkboxRevision }}">
-                    <input type="checkbox" class="size-5 shrink-0 accent-primary" @checked(in_array($fileType->id, $chosenFileTypes, true)) @disabled(! $canManage) wire:click="toggleFileType({{ $fileType->id }})" data-test="toggle-file-type">
-                    <span dir="auto">{{ $fileType->localizedName() }}</span>
-                    @unless ($fileType->is_active)
-                        <span class="type-meta text-secondary-medium dark:text-ink-muted" data-test="file-type-switched-off">{{ __('program_templates.show.supporting_files_switched_off') }}</span>
-                    @endunless
-                </label>
-            @empty
-                <p class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('program_templates.show.supporting_files_empty') }}</p>
-            @endforelse
+    @if ($editing)
+        <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-secondary-soft px-4 py-3 dark:bg-surface-2" data-test="editing-bar">
+            <p class="text-sm font-semibold text-secondary-dark dark:text-ink">{{ __('program_templates.show.editing_note') }}</p>
+            <x-ui.button wire:click="stopEditing" data-test="done-editing">{{ __('program_templates.show.done_editing') }}</x-ui.button>
         </div>
-    </details>
 
-    <details class="group rounded-panel border border-panel-border bg-white shadow-card dark:bg-surface-1 dark:shadow-raised" data-test="program-template-beneficiaries">
-        <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3">
-            <span class="text-base font-bold text-secondary-dark dark:text-ink">{{ __('program_templates.show.beneficiaries') }}</span>
-            <flux:icon.chevron-down variant="micro" class="size-4 text-secondary-medium transition group-open:rotate-180 dark:text-ink-muted" aria-hidden="true" />
-        </summary>
-        <div class="flex flex-col gap-3 border-t border-panel-border px-4 py-4">
-            <p class="type-meta text-secondary-medium dark:text-ink-muted">{{ __('program_templates.show.beneficiaries_help') }}</p>
-
-            <label class="flex items-center gap-3 text-[15px]" wire:key="pt-tracks-people-reached-{{ $checkboxRevision }}">
-                <input type="checkbox" class="size-5 shrink-0 accent-primary" @checked($template->tracks_people_reached) @disabled(! $canManage) wire:click="toggleTracksPeopleReached" data-test="toggle-tracks-people-reached">
-                {{ __('program_templates.show.tracks_people_reached') }}
-            </label>
-
-            <label class="flex items-center gap-3 text-[15px]" wire:key="pt-splits-by-age-{{ $checkboxRevision }}">
-                <input type="checkbox" class="size-5 shrink-0 accent-primary" @checked($template->splits_by_age) @disabled(! $canManage) wire:click="toggleSplitsByAge" data-test="toggle-splits-by-age">
-                {{ __('program_templates.show.splits_by_age') }}
-            </label>
-
-            @if ($template->splits_by_age)
-                @if ($canManage)
-                    <form wire:submit="saveAgeGroups" class="flex max-w-xl flex-wrap items-end gap-2">
-                        <x-ui.form-input wire:model="ageGroups" :label="__('program_templates.show.age_groups')" maxlength="300" class="min-w-60 flex-1" data-test="age-groups-input" />
-                        <x-ui.button type="submit" data-test="save-age-groups">{{ __('program_templates.show.save_age_groups') }}</x-ui.button>
-                    </form>
-                @else
-                    <p class="text-[15px]" dir="auto" data-test="age-groups-read-only">{{ implode(' · ', \App\Support\Reporting\BeneficiaryLayout::forTemplate($template)['age_groups'] ?? []) }}</p>
-                @endif
-            @endif
-            @error('ageGroups')
-                <p class="text-sm font-semibold text-status-critical" role="alert" data-test="age-groups-error">{{ $message }}</p>
-            @enderror
-        </div>
-    </details>
-
-    <details class="group rounded-panel border border-panel-border bg-white shadow-card dark:bg-surface-1 dark:shadow-raised" data-test="program-template-fields">
-        <summary class="flex min-h-12 cursor-pointer list-none items-center justify-between gap-2 px-4 py-3">
-            <span class="text-base font-bold text-secondary-dark dark:text-ink">{{ __('extra_fields.library.heading') }} <span class="type-meta ms-1 text-secondary-medium dark:text-ink-muted">{{ $template->fields->count() }}</span></span>
-            <flux:icon.chevron-down variant="micro" class="size-4 text-secondary-medium transition group-open:rotate-180 dark:text-ink-muted" aria-hidden="true" />
-        </summary>
-        <div class="flex flex-col gap-3 border-t border-panel-border px-4 py-4">
-            <p class="type-meta text-secondary-medium dark:text-ink-muted">{{ __('extra_fields.library.help') }}</p>
-
-            @forelse ($template->fields as $field)
-                <div wire:key="pt-field-{{ $field->id }}" class="flex flex-wrap items-center gap-2 border-b border-panel-border pb-2 text-[15px]" data-program-template-field="{{ $field->id }}">
-                    <span class="min-w-48 flex-1 break-words" dir="auto">{{ $field->localizedLabel() }}</span>
-                    <span class="type-meta text-secondary-medium dark:text-ink-muted">{{ $field->type->label() }} · {{ $field->frequency->label() }}@if ($field->is_required) · {{ __('extra_fields.library.required') }}@endif</span>
-                    @if ($canManage)
-                        <x-ui.button wire:click="removeField({{ $field->id }})" wire:confirm="{{ __('extra_fields.library.remove', ['label' => $field->localizedLabel()]) }}" aria-label="{{ __('extra_fields.library.remove', ['label' => $field->localizedLabel()]) }}" data-test="remove-field">{{ __('extra_fields.library.remove_button') }}</x-ui.button>
-                    @endif
-                </div>
-            @empty
-                <p class="text-sm text-secondary-medium dark:text-ink-muted" data-test="program-template-fields-empty">{{ __('extra_fields.library.empty') }}</p>
-            @endforelse
-
-            @if ($canManage)
-                <form wire:submit="addField" class="flex max-w-xl flex-col gap-3" data-test="add-field-form">
-                    <div class="flex flex-wrap gap-2">
-                        <x-ui.form-input wire:model="fieldLabelEn" :label="__('extra_fields.library.label_en')" maxlength="150" class="min-w-48 flex-1" data-test="field-label-en" />
-                        <x-ui.form-input wire:model="fieldLabelAr" :label="__('extra_fields.library.label_ar')" maxlength="150" class="min-w-48 flex-1" dir="rtl" data-test="field-label-ar" />
-                    </div>
-                    <div class="flex flex-wrap items-end gap-3 text-sm">
-                        <label class="flex flex-col gap-1">{{ __('extra_fields.library.type') }}
-                            <select wire:model.live="fieldType" class="min-h-10 rounded-lg border border-secondary-light bg-white px-2 dark:border-line-strong dark:bg-surface-2" data-test="field-type">
-                                @foreach (ExtraFieldType::cases() as $type)
-                                    <option value="{{ $type->value }}">{{ $type->label() }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="flex flex-col gap-1">{{ __('extra_fields.library.frequency') }}
-                            <select wire:model="fieldFrequency" class="min-h-10 rounded-lg border border-secondary-light bg-white px-2 dark:border-line-strong dark:bg-surface-2" data-test="field-frequency">
-                                @foreach (NarrativeQuestionFrequency::cases() as $frequency)
-                                    <option value="{{ $frequency->value }}">{{ $frequency->label() }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="flex min-h-10 items-center gap-2">
-                            <input type="checkbox" wire:model="fieldRequired" class="size-5 shrink-0 accent-primary" data-test="field-required">
-                            {{ __('extra_fields.library.required') }}
-                        </label>
-                    </div>
-                    @if ($fieldType === 'choice')
-                        <label class="flex flex-col gap-1 text-sm">{{ __('extra_fields.library.choices') }}
-                            <textarea wire:model="fieldChoices" rows="3" dir="auto" class="rounded-lg border border-secondary-light bg-white px-2 py-1.5 dark:border-line-strong dark:bg-surface-2" data-test="field-choices"></textarea>
-                        </label>
-                        @error('fieldChoices')
-                            <p class="text-sm font-semibold text-status-critical" role="alert" data-test="field-choices-error">{{ $message }}</p>
-                        @enderror
-                    @endif
-                    @error('fieldLabelAr')
-                        <p class="text-sm font-semibold text-status-critical" role="alert" data-test="field-error">{{ $message }}</p>
-                    @enderror
-                    <div>
-                        <x-ui.button type="submit" data-test="add-field">{{ __('extra_fields.library.add') }}</x-ui.button>
-                    </div>
-                </form>
-            @endif
-        </div>
-    </details>
-
-    @if ($canManage && $template->has_unapplied_changes)
-        <div class="fixed inset-x-0 bottom-0 z-30 border-t border-panel-border bg-white px-4 py-3 shadow-raised dark:bg-surface-1" role="region" aria-label="{{ __('program_templates.show.apply_label') }}" data-test="apply-bar">
-            <div class="mx-auto flex max-w-5xl flex-wrap items-center gap-3">
-                <p class="text-sm font-semibold text-secondary-dark dark:text-ink">{{ __('program_templates.show.apply_label') }}</p>
-                <x-ui.button wire:click="apply(false)" data-test="apply-new-only">{{ __('program_templates.show.apply_new_only') }}</x-ui.button>
-                <x-ui.button tone="primary" wire:click="apply(true)" data-test="apply-running">{{ __('program_templates.show.apply_running', ['count' => $this->runningCount]) }}</x-ui.button>
-                <p class="type-meta basis-full text-secondary-medium dark:text-ink-muted">{{ __('program_templates.show.running_note') }}</p>
+        <div class="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" data-test="program-template-editor">
+            <div class="flex min-w-0 flex-col gap-4">
+                @include('pages.report-templates.library._show-edit-choices')
+            </div>
+            <div class="flex min-w-0 flex-col gap-4">
+                @include('pages.report-templates.library._show-edit-settings')
             </div>
         </div>
+    @else
+        @include('pages.report-templates.library._show-preview')
     @endif
+
+    @include('pages.report-templates.library._show-dialogs')
 </div>

@@ -23,7 +23,6 @@ dataset('module pages', [
     'risks' => [fn (): string => route('risks.index')],
     'results' => [fn (): string => route('results.index')],
     'tasks' => [fn (): string => route('tasks.index')],
-    'reports' => [fn (): string => route('reports.index')],
     'report' => [fn (): string => route('reports.show', Report::factory()->create())],
     'cities' => [fn (): string => route('admin.cities.index')],
 ]);

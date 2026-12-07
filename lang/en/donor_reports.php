@@ -34,7 +34,7 @@ return [
     'audience' => 'Audience',
     'due_help' => 'Agreed with the donor. Reminders go to the responsible person.',
     'responsible' => 'Responsible',
-    'responsible_help' => 'Who delivers the report. They see it in Donor Reports.',
+    'responsible_help' => 'Who delivers the report. They see it in the Report Tracker.',
     'assign' => 'Assign',
     'change' => 'Change',
     'assign_title' => 'Who delivers “:title”?',

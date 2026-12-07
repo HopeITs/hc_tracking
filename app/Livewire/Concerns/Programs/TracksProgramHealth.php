@@ -441,13 +441,13 @@ trait TracksProgramHealth
 
         $missing = $ledger->filter(fn (array $row): bool => $row['reportExpected'] && $row['report'] === null)->count();
         if ($missing > 0) {
-            $items[] = ['key' => 'reports_missing', 'tone' => 'warn', 'mine' => false, 'href' => route('monthly-reports.index', ['month' => $month->format('Y-m'), 'status' => '']), 'label' => __('programs.attention_open_reports'),
+            $items[] = ['key' => 'reports_missing', 'tone' => 'warn', 'mine' => false, 'href' => route('active-reports.index', ['kind' => 'monthly', 'program' => $this->programId, 'from' => $month->format('Y-m'), 'to' => $month->format('Y-m')]), 'label' => __('programs.attention_open_reports'),
                 'text' => trans_choice('programs.attention_reports_missing', $missing, ['count' => $missing, 'month' => $month->translatedFormat('F')])];
         }
 
         $awaiting = $ledger->filter(fn (array $row): bool => $row['report'] === MonthlyReportStatus::Submitted)->count();
         if ($awaiting > 0 && auth()->user()?->can('reports.approve') === true) {
-            $items[] = ['key' => 'reports_validate', 'tone' => 'warn', 'mine' => true, 'href' => route('monthly-reports.index', ['month' => $month->format('Y-m')]), 'label' => __('programs.attention_validate_reports'),
+            $items[] = ['key' => 'reports_validate', 'tone' => 'warn', 'mine' => true, 'href' => route('active-reports.index', ['kind' => 'monthly', 'program' => $this->programId, 'from' => $month->format('Y-m'), 'to' => $month->format('Y-m'), 'show' => 'wait']), 'label' => __('programs.attention_validate_reports'),
                 'text' => trans_choice('programs.attention_reports_to_validate', $awaiting, ['count' => $awaiting, 'month' => $month->translatedFormat('F')])];
         }
 

@@ -9,6 +9,7 @@ use App\Livewire\Concerns\Reports\RunsReportWorkflow;
 use App\Models\Report;
 use App\Models\ReportFile;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
@@ -27,9 +28,19 @@ new #[Layout('layouts::desk'), Title('titles.report')] class extends Component {
     #[Locked]
     public int $reportId;
 
+    /**
+     * A report that copies a monthly report opens that monthly report when the
+     * viewer may see it; otherwise this page renders as it always did.
+     */
     public function mount(Report $report): void
     {
         $this->reportId = $report->id;
+
+        $monthlyReport = $report->isMirror() ? $report->monthlyReport : null;
+
+        if ($monthlyReport !== null && Gate::allows('view', $monthlyReport)) {
+            $this->redirectRoute('monthly-reports.show', $monthlyReport, navigate: false);
+        }
     }
 
     #[Computed]
@@ -64,7 +75,7 @@ new #[Layout('layouts::desk'), Title('titles.report')] class extends Component {
 
     protected function reportDeleted(): void
     {
-        $this->redirectRoute('reports.index', navigate: true);
+        $this->redirectRoute('active-reports.index', navigate: true);
     }
 
     /**
@@ -176,9 +187,9 @@ new #[Layout('layouts::desk'), Title('titles.report')] class extends Component {
 
 <section class="@container/detail flex w-full flex-1 flex-col gap-8 text-secondary-dark dark:text-ink">
     <x-ui.detail-header
-        :back="\App\Support\BackUrl::for(route('reports.index'))"
+        :back="\App\Support\BackUrl::for(route('active-reports.index'))"
         :breadcrumbs="[
-            ['label' => __('common.reports'), 'url' => route('reports.index')],
+            ['label' => __('titles.active_reports'), 'url' => route('active-reports.index')],
             ['label' => $planIndicator->indicator->name],
         ]"
         :title="$planIndicator->indicator->name"

@@ -1,5 +1,6 @@
 <?php
 
+use App\Actions\ProgramTemplates\DeleteProgramTemplate;
 use App\Actions\ProgramTemplates\UpdateProgramTemplateChoices;
 use App\Enums\IndicatorCollector;
 use App\Models\Activity;
@@ -9,6 +10,7 @@ use App\Models\Program;
 use App\Models\ProgramTemplate;
 use App\Models\ProgramTemplateField;
 use App\Models\Proposal;
+use App\Models\ReportTemplate;
 use App\Models\Result;
 use App\Models\User;
 use App\Support\DefaultNarrativeQuestions;
@@ -18,9 +20,10 @@ use Illuminate\Validation\ValidationException;
 use Livewire\Livewire;
 
 /*
-| The Library (Task 1.8): program templates and the question bank. The MEAL
-| Manager builds; MEAL officers, the General Manager and Public Relations read;
-| managers are refused.
+| The report templates library (Task 1.8): program templates and the question
+| bank. The MEAL Manager builds; MEAL officers, the General Manager and Public
+| Relations read; managers are refused. A template page previews the monthly
+| report; Edit, Duplicate and Delete are the MEAL Manager's.
 */
 
 function libraryManager(): User
@@ -33,31 +36,13 @@ function libraryTemplate(array $attributes = []): ProgramTemplate
     return Activity::withoutRecording(fn (): ProgramTemplate => ProgramTemplate::factory()->create($attributes));
 }
 
-test('the MEAL Manager creates a program template from the library', function () {
-    $program = Program::factory()->create();
+test('the library offers no way to create a template from scratch', function () {
+    libraryTemplate();
 
-    Livewire::actingAs(libraryManager())->test('pages::report-templates.library.index')
-        ->call('openNewModal')
-        ->assertSet('showNewModal', true)
-        ->set('newProgramId', (string) $program->id)
-        ->set('newName', '  Education standard  ')
-        ->call('createTemplate')
-        ->assertRedirect();
-
-    $template = ProgramTemplate::query()->sole();
-
-    expect($template->name)->toBe('Education standard')
-        ->and($template->program_id)->toBe($program->id)
-        ->and($template->has_unapplied_changes)->toBeFalse();
-});
-
-test('a new program template needs a name and a program', function () {
-    Livewire::actingAs(libraryManager())->test('pages::report-templates.library.index')
-        ->call('openNewModal')
-        ->call('createTemplate')
-        ->assertHasErrors(['newName', 'newProgramId']);
-
-    expect(ProgramTemplate::query()->count())->toBe(0);
+    $this->actingAs(libraryManager())->get(route('report-templates.library.index'))
+        ->assertOk()
+        ->assertSee('Template Library')
+        ->assertDontSeeHtml('data-test="new-program-template"');
 });
 
 test('the MEAL Manager renames a program template', function () {
@@ -84,6 +69,16 @@ test('the MEAL Manager duplicates a program template with its choices', function
     ]);
 
     Livewire::actingAs(libraryManager())->test('pages::report-templates.library.show', ['programTemplate' => $template])
+        ->call('openDuplicateModal')
+        ->assertSet('showDuplicateModal', true)
+        ->call('closeDuplicateModal')
+        ->assertSet('showDuplicateModal', false)
+        ->assertNoRedirect();
+
+    expect(ProgramTemplate::query()->count())->toBe(1);
+
+    Livewire::actingAs(libraryManager())->test('pages::report-templates.library.show', ['programTemplate' => $template])
+        ->call('openDuplicateModal')
         ->call('duplicate')
         ->assertRedirect();
 
@@ -155,10 +150,18 @@ test('MEAL officers, the General Manager and Public Relations read the library a
     $user = userWithRole($role, insertHrEmployee());
 
     $this->actingAs($user)->get(route('report-templates.library.index'))->assertOk()->assertDontSeeHtml('data-test="new-program-template"');
-    $this->actingAs($user)->get(route('report-templates.library.show', $template))->assertOk()->assertDontSeeHtml('data-test="duplicate-program-template"');
+    $this->actingAs($user)->get(route('report-templates.library.show', $template))->assertOk()
+        ->assertSeeHtml('data-test="program-template-preview"')
+        ->assertDontSeeHtml('data-test="duplicate-program-template"')
+        ->assertDontSeeHtml('data-test="edit-program-template"')
+        ->assertDontSeeHtml('data-test="delete-program-template"');
+    $this->actingAs($user)->get(route('report-templates.library.show', ['programTemplate' => $template, 'editing' => true]))->assertOk()
+        ->assertDontSeeHtml('data-test="program-template-editor"');
     $this->actingAs($user)->get(route('report-templates.library.index', ['tab' => 'bank']))->assertOk()->assertSeeHtml('data-test="bank-read-only"')->assertDontSeeHtml('data-test="create-narrative-question"');
 
-    Livewire::actingAs($user)->test('pages::report-templates.library.index')->call('openNewModal')->assertForbidden();
+    Livewire::actingAs($user)->test('pages::report-templates.library.show', ['programTemplate' => $template])->call('startEditing')->assertForbidden();
+    Livewire::actingAs($user)->test('pages::report-templates.library.show', ['programTemplate' => $template])->call('openDuplicateModal')->assertForbidden();
+    Livewire::actingAs($user)->test('pages::report-templates.library.show', ['programTemplate' => $template])->call('openDeleteModal')->assertForbidden();
     Livewire::actingAs($user)->test('pages::report-templates.library.show', ['programTemplate' => $template])->call('toggleQuestion', $question->id)->assertForbidden();
     Livewire::actingAs($user)->test('pages::report-templates.library.show', ['programTemplate' => $template])->call('apply', true)->assertForbidden();
 
@@ -222,16 +225,101 @@ test('choices outside the template are refused: inactive or other-program indica
     expect($template->indicators()->count())->toBe(0)->and($template->questions()->count())->toBe(0);
 });
 
-test('the library groups program templates by program', function () {
-    $program = Program::factory()->create();
-    libraryTemplate(['program_id' => $program->id, 'name' => 'Alpha standard']);
-    libraryTemplate(['program_id' => $program->id, 'name' => 'Beta standard']);
+test('the library lists every template in one grid, narrowed by search and program', function () {
+    $health = Program::factory()->create(['name_en' => 'Health']);
+    $education = Program::factory()->create(['name_en' => 'Education']);
+    libraryTemplate(['program_id' => $health->id, 'name' => 'Alpha standard']);
+    libraryTemplate(['program_id' => $health->id, 'name' => 'Beta standard']);
+    libraryTemplate(['program_id' => $education->id, 'name' => 'Gamma standard']);
 
     $this->actingAs(libraryManager())->get(route('report-templates.library.index'))
         ->assertOk()
-        ->assertSee('Alpha standard')
+        ->assertSeeInOrder(['Gamma standard', 'Alpha standard', 'Beta standard'])
+        ->assertSeeHtml('data-library-program="'.$health->id.'"');
+
+    Livewire::actingAs(libraryManager())->test('pages::report-templates.library.index')
+        ->set('templateSearch', 'beta')
         ->assertSee('Beta standard')
-        ->assertSeeHtml('data-library-program="'.$program->id.'"');
+        ->assertDontSee('Alpha standard')
+        ->set('templateSearch', 'educ')
+        ->assertSee('Gamma standard')
+        ->assertDontSee('Beta standard')
+        ->set('templateSearch', '')
+        ->set('program', (string) $health->id)
+        ->assertSee('Alpha standard')
+        ->assertDontSee('Gamma standard')
+        ->set('templateSearch', 'nothing like it')
+        ->assertSeeHtml('data-test="library-no-match"');
+});
+
+test('a template page previews the monthly report, showing quarter-end questions only in a quarter-end month', function () {
+    $template = libraryTemplate();
+    $indicator = LibraryIndicator::factory()->create(['name_en' => 'Children enrolled']);
+    $monthly = NarrativeQuestion::factory()->monthly()->create(['text_en' => 'What happened this month?']);
+    $quarterly = NarrativeQuestion::factory()->quarterEnd()->create(['text_en' => 'What changed this quarter?']);
+    $template->indicators()->attach($indicator->id, ['entered_by' => 'meal']);
+    $template->questions()->attach([$monthly->id => ['sort_order' => 1], $quarterly->id => ['sort_order' => 2]]);
+
+    Livewire::actingAs(libraryManager())->test('pages::report-templates.library.show', ['programTemplate' => $template])
+        ->assertSeeHtml('data-test="program-template-preview"')
+        ->assertDontSeeHtml('data-test="program-template-editor"')
+        ->assertSee('Children enrolled')
+        ->assertSee('What happened this month?')
+        ->assertDontSee('What changed this quarter?')
+        ->call('showPreviewMonth', 'quarter')
+        ->assertSee('What changed this quarter?')
+        ->call('startEditing')
+        ->assertSet('editing', true)
+        ->assertSeeHtml('data-test="program-template-editor"')
+        ->assertDontSeeHtml('data-test="program-template-preview"')
+        ->call('stopEditing')
+        ->assertSeeHtml('data-test="program-template-preview"');
+});
+
+test('the Back link of a template always leads to the library, even after a duplicate', function () {
+    $template = libraryTemplate();
+
+    $this->actingAs(libraryManager())
+        ->withHeader('referer', route('report-templates.library.show', libraryTemplate()))
+        ->get(route('report-templates.library.show', $template))
+        ->assertOk()
+        ->assertSeeHtml('href="'.route('report-templates.library.index').'" wire:navigate.hover data-detail-back');
+});
+
+test('the MEAL Manager deletes a template after confirming', function () {
+    $template = libraryTemplate();
+    libraryTemplate(['program_id' => $template->program_id]);
+    $template->indicators()->attach(LibraryIndicator::factory()->create()->id, ['entered_by' => 'meal']);
+
+    Livewire::actingAs(libraryManager())->test('pages::report-templates.library.show', ['programTemplate' => $template])
+        ->call('openDeleteModal')
+        ->assertSet('showDeleteModal', true)
+        ->call('deleteTemplate')
+        ->assertRedirect(route('report-templates.library.index'));
+
+    expect(ProgramTemplate::query()->whereKey($template->id)->exists())->toBeFalse()
+        ->and(DB::table('library_indicator_program_template')->where('program_template_id', $template->id)->count())->toBe(0);
+});
+
+test('a template a report template uses, or the last of its program, cannot be deleted', function () {
+    $used = libraryTemplate();
+    libraryTemplate(['program_id' => $used->program_id]);
+    $reportTemplate = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->create());
+    $reportTemplate->forceFill(['program_template_id' => $used->id])->save();
+    $last = libraryTemplate();
+    $this->actingAs(libraryManager());
+
+    Livewire::test('pages::report-templates.library.show', ['programTemplate' => $used])
+        ->call('openDeleteModal')
+        ->assertSet('showDeleteModal', false);
+
+    Livewire::test('pages::report-templates.library.show', ['programTemplate' => $last])
+        ->call('openDeleteModal')
+        ->assertSet('showDeleteModal', false);
+
+    expect(fn () => app(DeleteProgramTemplate::class)->handle($used))->toThrow(ValidationException::class, __('program_templates.show.delete_blocked_used'))
+        ->and(fn () => app(DeleteProgramTemplate::class)->handle($last))->toThrow(ValidationException::class, __('program_templates.show.delete_blocked_last'))
+        ->and(ProgramTemplate::query()->whereKey([$used->id, $last->id])->count())->toBe(2);
 });
 
 test('the seeding rule makes one standard template per active program from its framework and the bank', function () {

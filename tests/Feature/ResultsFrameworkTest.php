@@ -3,6 +3,7 @@
 use App\Enums\Period;
 use App\Enums\ResultType;
 use App\Models\AnnualPlan;
+use App\Models\Donor;
 use App\Models\DonorProposal;
 use App\Models\Indicator;
 use App\Models\IndicatorProgress;
@@ -504,7 +505,7 @@ test('proposal frameworks stay off the program logframes and show as cards after
     expect($component->instance()->groupedRoots->keys()->all())->toBe(['Water Security']);
 });
 
-test('the program filter offers only programs with a logframe and narrows the proposal cards too', function () {
+test('the top program filter offers only programs with a logframe and leaves the proposal cards alone', function () {
     $user = User::factory()->role('General Manager')->create();
     $water = Program::factory()->create(['name_en' => 'Water Security']);
     $health = Program::factory()->create(['name_en' => 'Health Access']);
@@ -525,10 +526,10 @@ test('the program filter offers only programs with a logframe and narrows the pr
         ->assertSee('Water impact.')
         ->assertDontSee('Health impact.')
         ->assertSee('Water Proposal')
-        ->assertDontSee('Health Proposal');
+        ->assertSee('Health Proposal');
 });
 
-test('the search opens the matching path and narrows the proposal cards by title', function () {
+test('the top search opens the matching path and leaves the proposal cards alone', function () {
     $user = User::factory()->role('General Manager')->create();
     $program = Program::factory()->create();
     $impact = Result::factory()->type(ResultType::Impact)->create(['program_id' => $program->id, 'statement' => 'Healthier families.']);
@@ -545,7 +546,48 @@ test('the search opens the matching path and narrows the proposal cards by title
         ->assertDontSee('Unrelated impact.')
         ->assertSeeHtml('x-data="{ open: true }"')
         ->assertSee('Winter Clean Water')
-        ->assertDontSee('Summer Schools');
+        ->assertSee('Summer Schools');
+});
+
+test('the proposal logframes have their own search, program and donor filters', function () {
+    $user = User::factory()->role('General Manager')->create();
+    $water = Program::factory()->create(['name_en' => 'Water Security']);
+    $health = Program::factory()->create(['name_en' => 'Health Access']);
+    $giz = Donor::factory()->create(['name' => 'GIZ Fund']);
+    $unicef = Donor::factory()->create(['name' => 'UNICEF Fund']);
+    $winter = Proposal::factory()->create(['name' => 'Winter Clean Water', 'donor_id' => $giz->id]);
+    $summer = Proposal::factory()->create(['name' => 'Summer Schools', 'donor_id' => $unicef->id]);
+    $clinic = Proposal::factory()->create(['name' => 'Mobile Clinic', 'donor_id' => $giz->id]);
+    Result::factory()->create(['program_id' => $water->id, 'proposal_id' => $winter->id]);
+    Result::factory()->create(['program_id' => $health->id, 'proposal_id' => $summer->id]);
+    Result::factory()->create(['program_id' => $health->id, 'proposal_id' => $clinic->id]);
+    $winter->donors()->attach($giz->id, ['budget' => 1000]);
+    $summer->donors()->attach($unicef->id, ['budget' => 1000]);
+    $clinic->donors()->attach($giz->id, ['budget' => 1000]);
+
+    $page = Livewire::actingAs($user)->test('pages::results.index');
+
+    expect($page->instance()->proposalProgramOptions)->toBe([$health->id => 'Health Access', $water->id => 'Water Security'])
+        ->and($page->instance()->proposalDonorOptions)->toBe([$giz->id => 'GIZ Fund', $unicef->id => 'UNICEF Fund']);
+
+    $page->set('proposalSearch', 'clinic')
+        ->assertSee('Mobile Clinic')
+        ->assertDontSee('Winter Clean Water')
+        ->assertDontSee('Summer Schools')
+        ->call('clearProposalFilters')
+        ->set('proposalProgram', (string) $health->id)
+        ->assertSee('Summer Schools')
+        ->assertSee('Mobile Clinic')
+        ->assertDontSee('Winter Clean Water')
+        ->set('proposalDonor', (string) $giz->id)
+        ->assertSee('Mobile Clinic')
+        ->assertDontSee('Summer Schools')
+        ->set('proposalSearch', 'nothing like it')
+        ->assertSeeHtml('data-test="proposal-logframes-none"')
+        ->call('clearProposalFilters')
+        ->assertSee('Winter Clean Water')
+        ->assertSee('Summer Schools')
+        ->assertSee('Mobile Clinic');
 });
 
 test('a proposal node cannot be reached from the results page', function () {

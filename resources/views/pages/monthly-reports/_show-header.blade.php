@@ -22,9 +22,9 @@
 @endphp
 
 <x-ui.detail-header
-        :back="\App\Support\BackUrl::for(route('monthly-reports.index'))"
+    :back="\App\Support\BackUrl::for(route('active-reports.index', ['kind' => 'monthly']))"
     :breadcrumbs="[
-        ['label' => __('titles.monthly_reports'), 'url' => route('monthly-reports.index')],
+        ['label' => __('titles.active_reports'), 'url' => route('active-reports.index', ['kind' => 'monthly'])],
         ['label' => $monthLabel],
     ]"
     :title="$monthLabel"
