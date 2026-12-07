@@ -312,7 +312,7 @@
             <p class="flex flex-wrap items-start gap-x-2 gap-y-1">
                 <flux:icon.exclamation-triangle variant="micro" class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
                 <span class="min-w-0 flex-1" dir="auto">{{ $blocker['reason'] }}</span>
-                @if ($blocker['awaitingEmployeeId'] !== null)
+                @if ($blocker['awaitingEmployeeId'] !== null && $blocker['awaitingEmployeeId'] !== auth()->user()?->employee_id)
                     <button type="button" class="font-semibold underline underline-offset-4" wire:click="remindPlaceResponsible({{ $blocker['row']->id }})" wire:loading.attr="disabled" wire:target="remindPlaceResponsible" data-test="remind-place-responsible-{{ $blocker['row']->id }}">{{ __('report_templates.confirm_blocked.remind') }}</button>
                 @endif
                 @can('view', $blocker['proposal'])
