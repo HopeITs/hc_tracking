@@ -9,7 +9,6 @@ use App\Actions\Proposals\SaveProposalFile;
 use App\Enums\FileType;
 use App\Enums\MediaCollection;
 use App\Models\Media;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Rules\SecureUpload;
@@ -33,7 +32,7 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
  * @property int $proposalId
  * @property-read Proposal $proposal  #[Computed] proposal()
  * @property-read array<int, array{key: string, label: string, count: int}> $tabs  #[Computed] tabs()
- * @property-read Collection<int, Project> $projects  #[Computed] projects()
+ * @property-read Collection<int, ProposalLocation> $projects  #[Computed] projects()
  * @property-read Collection<int, Media> $proposalFiles  #[Computed] proposalFiles()
  * @property-read Collection<int, Media> $conceptNoteFiles  #[Computed] conceptNoteFiles()
  * @property-read Collection<int, Media> $projectFiles  #[Computed] projectFiles()

@@ -10,7 +10,7 @@ use Database\Seeders\ReportTrackerDemoSeeder;
 beforeEach(function () {
     $this->travelTo('2026-11-20 10:00:00');
     // A monthly report already exists, so the matrix seeder is not pulled in.
-    MonthlyReport::factory()->create(['project_id' => null]);
+    MonthlyReport::factory()->create();
     $this->meal = userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Meal'));
 });
 

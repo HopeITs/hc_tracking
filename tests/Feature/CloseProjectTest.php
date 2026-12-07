@@ -83,7 +83,7 @@ test('closing twice writes one change', function () {
 test('a place whose responsible rejected it cannot be closed', function () {
     $this->actingAs($this->manager);
 
-    // rowFor() builds the row without recording, so the appointment the
+    // The fixture builds the row without recording, so the appointment the
     // responsible rejects is stated outright (Y-17).
     Assignment::query()->create([
         'assignable_type' => 'proposal_location',

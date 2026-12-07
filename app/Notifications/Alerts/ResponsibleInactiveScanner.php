@@ -63,7 +63,7 @@ final class ResponsibleInactiveScanner implements Scanner
             ->whereIn('proposal_locations.status', array_map(fn (ProjectStatus $status): string => $status->value, array_filter(ProjectStatus::cases(), fn (ProjectStatus $status): bool => $status->isOpen())))
             ->whereIn('responsible_employee_id', $inactive->keys()->all())
             ->with(['centers', 'city:id,name_en,name_ar', 'program:id', 'proposal:id,name'])
-            ->get(['id', 'proposal_id', 'project_id', 'city_id', 'city_wide', 'program_id', 'responsible_employee_id']);
+            ->get(['id', 'proposal_id', 'city_id', 'city_wide', 'program_id', 'responsible_employee_id']);
 
         if ($rows->isEmpty()) {
             return 0;

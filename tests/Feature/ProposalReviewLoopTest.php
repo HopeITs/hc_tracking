@@ -12,7 +12,6 @@ use App\Enums\ReviewerSlot;
 use App\Enums\ReviewStage;
 use App\Models\Activity;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ProposalReviewer;
@@ -61,9 +60,7 @@ function configureReviewSlot(ReviewerSlot $slot, ?int $positionId): void
 function reviewableProposal(ProposalStatus $status = ProposalStatus::ConceptNote): Proposal
 {
     $proposal = Proposal::factory()->create(['status' => $status, 'requested_budget' => '120000.00', 'requested_currency' => Currency::Usd]);
-    $project = Project::factory()->create();
-    $proposal->projects()->attach($project->id, ['target_beneficiaries' => 400]);
-    ProposalLocation::factory()->for($proposal)->forProject($project)->create(['target_beneficiaries' => 100]);
+    ProposalLocation::factory()->for($proposal)->complete()->withCenters()->create(['target_beneficiaries' => 100]);
 
     return $proposal;
 }

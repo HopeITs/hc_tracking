@@ -12,7 +12,7 @@ use App\Livewire\Concerns\Indicators\SummarisesIndicators;
 use App\Models\Indicator;
 use App\Models\ProposalLocation;
 use App\Models\Result;
-use App\Support\Locations\ProjectSuccessor;
+use App\Support\Locations\ProjectRedirects;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -103,8 +103,8 @@ new #[Layout('layouts::desk'), Title('titles.indicators')] class extends Compone
      * closing the dialog and refreshing does not reopen it.
      *
      * `?create=1&project=<project id>` still works: a saved link is answered
-     * by the row that took the project's place (ProjectSuccessor, D-94), the
-     * same courtesy Y-05 gave the matrix's `?center=`. Y-18 drops it.
+     * by the row frozen in `project_redirects` (Y-18, D-94), the same
+     * courtesy Y-05 gave the matrix's `?center=`.
      */
     public function mount(): void
     {
@@ -144,7 +144,7 @@ new #[Layout('layouts::desk'), Title('titles.indicators')] class extends Compone
 
         $projectId = request()->integer('project');
 
-        return $projectId > 0 ? app(ProjectSuccessor::class)->rowFor($projectId)?->id : null;
+        return $projectId > 0 ? app(ProjectRedirects::class)->rowFor($projectId)?->id : null;
     }
 
     public function updatedSearch(): void

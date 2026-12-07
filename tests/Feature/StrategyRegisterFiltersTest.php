@@ -3,8 +3,6 @@
 use App\Models\DonorProposal;
 use App\Models\Indicator;
 use App\Models\Program;
-use App\Models\Project;
-use App\Models\Proposal;
 use App\Models\Result;
 use App\Models\Risk;
 use App\Models\Strategy;
@@ -18,8 +16,8 @@ beforeEach(function () {
     $this->travelTo('2026-06-15 09:00:00');
 
     $this->strategy = Strategy::factory()->create(['name' => 'Country Strategy 2026-2030']);
-    $this->ours = Project::factory()->create(['name' => 'Ours Project', 'program_id' => Program::factory()->create(['strategy_id' => $this->strategy->id])->id]);
-    $this->theirs = Project::factory()->create(['name' => 'Theirs Project']);
+    $this->ourRow = placeRowFrom(['program_id' => Program::factory()->create(['strategy_id' => $this->strategy->id])->id]);
+    $this->theirRow = placeRow();
     $this->user = User::factory()->role('Super Admin')->create();
 });
 
@@ -36,12 +34,9 @@ function openedFromStrategy(string $page, array $query = []): Testable
 }
 
 test('the risks register keeps only the strategy\'s high risks and shows a removable chip', function () {
-    // Since Y-13 (D-93) a register risk belongs to a place row, and the strategy filter reads the row's program.
-    $ourRow = placeRowFrom(['program_id' => $this->ours->program_id]);
-    $theirRow = placeRowFrom(['program_id' => $this->theirs->program_id]);
-    Risk::factory()->rated(3, 2)->onRow($ourRow)->create(['name' => 'Ours high']);
-    Risk::factory()->rated(1, 1)->onRow($ourRow)->create(['name' => 'Ours low']);
-    Risk::factory()->rated(3, 3)->onRow($theirRow)->create(['name' => 'Theirs high']);
+    Risk::factory()->onRow($this->ourRow)->rated(3, 2)->create(['name' => 'Ours high']);
+    Risk::factory()->onRow($this->ourRow)->rated(1, 1)->create(['name' => 'Ours low']);
+    Risk::factory()->onRow($this->theirRow)->rated(3, 3)->create(['name' => 'Theirs high']);
 
     openedFromStrategy('pages::risks.index', ['high' => '1'])
         ->assertSeeText('Ours high')
@@ -54,9 +49,9 @@ test('the risks register keeps only the strategy\'s high risks and shows a remov
 });
 
 test('the indicators register keeps only indicators under the strategy\'s programs', function () {
-    $ourResult = Result::factory()->create(['program_id' => $this->ours->program_id]);
+    $ourResult = Result::factory()->create(['program_id' => $this->ourRow->program_id]);
     Indicator::factory()->create(['name' => 'Ours indicator', 'result_id' => $ourResult->id]);
-    Indicator::factory()->create(['name' => 'Theirs indicator', 'result_id' => Result::factory()->create(['program_id' => $this->theirs->program_id])->id]);
+    Indicator::factory()->create(['name' => 'Theirs indicator', 'result_id' => Result::factory()->create(['program_id' => $this->theirRow->program_id])->id]);
 
     openedFromStrategy('pages::indicators.index')
         ->assertSeeText('Ours indicator')
@@ -64,12 +59,8 @@ test('the indicators register keeps only indicators under the strategy\'s progra
 });
 
 test('the funding agreements register keeps only agreements funding the strategy\'s projects', function () {
-    $ourProposal = Proposal::factory()->create();
-    $this->ours->proposals()->attach($ourProposal->id);
-    $ours = DonorProposal::factory()->create(['proposal_id' => $ourProposal->id]);
-    $theirProposal = Proposal::factory()->create();
-    $this->theirs->proposals()->attach($theirProposal->id);
-    DonorProposal::factory()->create(['proposal_id' => $theirProposal->id]);
+    $ours = DonorProposal::factory()->create(['proposal_id' => $this->ourRow->proposal_id]);
+    DonorProposal::factory()->create(['proposal_id' => $this->theirRow->proposal_id]);
 
     $user = User::factory()->role('Financial')->create();
 
@@ -83,7 +74,7 @@ test('the funding agreements register keeps only agreements funding the strategy
 });
 
 test('an unknown strategy id narrows nothing and shows no chip', function () {
-    Risk::factory()->create(['name' => 'Theirs risk', 'project_id' => $this->theirs->id]);
+    Risk::factory()->onRow($this->theirRow)->create(['name' => 'Theirs risk']);
 
     Livewire::actingAs($this->user)
         ->withQueryParams(['strategy' => '999999'])

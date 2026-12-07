@@ -2,7 +2,6 @@
 
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Task;
 use App\Models\TaskAttachment;
@@ -87,16 +86,16 @@ test('the my tasks only filter is a checkbox that scopes every view', function (
 
 test('tasks can be filtered by source type and by a specific source record', function () {
     $user = User::factory()->role('General Manager')->create();
-    $sourceProject = Project::factory()->create(['name' => 'First distribution']);
+    $sourceProject = placeRowFrom(['name' => 'First distribution']);
     $proposal = Proposal::factory()->create();
 
-    Task::factory()->create(['title' => 'Attached task', 'source_type' => 'project', 'source_id' => $sourceProject->id]);
+    Task::factory()->create(['title' => 'Attached task', 'source_type' => 'proposal_location', 'source_id' => $sourceProject->id]);
     Task::factory()->create(['title' => 'Loose task', 'source_type' => 'proposal', 'source_id' => $proposal->id]);
 
     Livewire::actingAs($user)
         ->test('pages::tasks.index')
         ->assertSee('Attached task')->assertSee('Loose task')
-        ->set('sourceType', 'project')->assertSee('Attached task')->assertDontSee('Loose task')
+        ->set('sourceType', 'proposal_location')->assertSee('Attached task')->assertDontSee('Loose task')
         ->set('sourceId', (string) $sourceProject->id)->assertSee('Attached task')->assertDontSee('Loose task')
         ->set('sourceType', 'proposal')->set('sourceId', '')->assertDontSee('Attached task')->assertSee('Loose task');
 });
@@ -306,7 +305,7 @@ test('a task can be fully edited without changing its creator', function () {
     $newAssignee = insertHrEmployee();
     $originalProposal = Proposal::factory()->create();
     // Y-16 (D-93): "Related to" offers places, not projects.
-    $newRow = rowFor(Project::factory()->create());
+    $newRow = placeRow();
     $task = Task::factory()->create([
         'created_by' => $creator->id,
         'title' => 'Original',
@@ -513,10 +512,11 @@ test('task rows link to the registered task detail route', function () {
 test('task directory content is escaped', function () {
     $user = User::factory()->role('General Manager')->create();
     $assignee = insertHrEmployee(firstNameEn: '<script>assignee()</script>', lastNameEn: '');
-    $sourceProject = Project::factory()->create(['name' => '<svg onload=project()>']);
+    // A task names a place by its label, so the unsafe text sits in the city name.
+    $sourceProject = placeRowFrom(['city_id' => insertHrCity('<svg onload=project()>')]);
     $task = Task::factory()->create([
         'title' => '<script>task()</script>',
-        'source_type' => 'project',
+        'source_type' => 'proposal_location',
         'source_id' => $sourceProject->id,
     ]);
     $task->taskAssignees()->delete();
@@ -817,7 +817,7 @@ test('list view assignee groups keep each assignee set together and count across
 
 test('quickCreateTask opens the drawer pre-filled with the title and the group context', function () {
     $user = User::factory()->role('General Manager')->create(['employee_id' => null]);
-    $sourceProject = Project::factory()->create();
+    $sourceProject = placeRowFrom();
 
     Livewire::actingAs($user)
         ->test('pages::tasks.index')
@@ -828,13 +828,13 @@ test('quickCreateTask opens the drawer pre-filled with the title and the group c
 
     Livewire::actingAs($user)
         ->test('pages::tasks.index')
-        ->set('sourceType', 'project')
+        ->set('sourceType', 'proposal_location')
         ->set('sourceId', (string) $sourceProject->id)
         ->call('quickCreateTask', 'Another task', null)
         ->assertSet('showTaskDrawer', false);
 
     expect(Task::query()->sole()->only(['title', 'source_type', 'source_id']))
-        ->toBe(['title' => 'Another task', 'source_type' => 'project', 'source_id' => $sourceProject->id]);
+        ->toBe(['title' => 'Another task', 'source_type' => 'proposal_location', 'source_id' => $sourceProject->id]);
 });
 
 test('quickCreateTask does nothing for a blank title', function () {
@@ -849,11 +849,11 @@ test('quickCreateTask does nothing for a blank title', function () {
 test('quickCreateTask creates the task directly with no drawer when the source and assignee are both known', function () {
     $employeeId = insertHrEmployee();
     $user = User::factory()->role('General Manager')->create(['employee_id' => $employeeId]);
-    $sourceProject = Project::factory()->create();
+    $sourceProject = placeRowFrom();
 
     Livewire::actingAs($user)
         ->test('pages::tasks.index')
-        ->set('sourceType', 'project')
+        ->set('sourceType', 'proposal_location')
         ->set('sourceId', (string) $sourceProject->id)
         ->call('quickCreateTask', '  Inline task  ', TaskStatus::InProgress->value)
         ->assertSet('showTaskDrawer', false);
@@ -861,7 +861,7 @@ test('quickCreateTask creates the task directly with no drawer when the source a
     $task = Task::query()->where('title', 'Inline task')->sole();
 
     expect($task->status)->toBe(TaskStatus::InProgress)
-        ->and($task->source_type)->toBe('project')
+        ->and($task->source_type)->toBe('proposal_location')
         ->and($task->source_id)->toBe($sourceProject->id)
         ->and($task->taskAssignees->pluck('employee_id')->all())->toBe([$employeeId]);
 });
@@ -954,11 +954,11 @@ test('a user who cannot create tasks cannot open the inline row in the drawer', 
 
 test('quickCreateTask creates the task unassigned when the signed-in user has no linked HR employee', function () {
     $user = User::factory()->role('General Manager')->create(['employee_id' => null]);
-    $sourceProject = Project::factory()->create();
+    $sourceProject = placeRowFrom();
 
     Livewire::actingAs($user)
         ->test('pages::tasks.index')
-        ->set('sourceType', 'project')
+        ->set('sourceType', 'proposal_location')
         ->set('sourceId', (string) $sourceProject->id)
         ->call('quickCreateTask', 'Unassigned task', null)
         ->assertSet('showTaskDrawer', false);
@@ -969,11 +969,11 @@ test('quickCreateTask creates the task unassigned when the signed-in user has no
 test('an inline add row whose assignees were all removed creates the task unassigned', function () {
     $employeeId = insertHrEmployee();
     $user = User::factory()->role('General Manager')->create(['employee_id' => $employeeId]);
-    $sourceProject = Project::factory()->create();
+    $sourceProject = placeRowFrom();
 
     Livewire::actingAs($user)
         ->test('pages::tasks.index')
-        ->set('sourceType', 'project')
+        ->set('sourceType', 'proposal_location')
         ->set('sourceId', (string) $sourceProject->id)
         ->call('toggleTaskDraftAssignee', 'row-1', $employeeId)
         ->call('toggleTaskDraftAssignee', 'row-1', $employeeId)
@@ -999,11 +999,11 @@ test('the list view inline add task row honours its own due date priority status
     $alice = insertHrEmployee(firstNameEn: 'Alice', lastNameEn: 'Nadir');
     $bob = insertHrEmployee(firstNameEn: 'Bob', lastNameEn: 'Rahman');
     $user = User::factory()->role('General Manager')->create(['employee_id' => $alice]);
-    $sourceProject = Project::factory()->create();
+    $sourceProject = placeRowFrom();
 
     Livewire::actingAs($user)
         ->test('pages::tasks.index')
-        ->set('sourceType', 'project')
+        ->set('sourceType', 'proposal_location')
         ->set('sourceId', (string) $sourceProject->id)
         ->set('taskDrafts.row-1.due_date', '2026-11-05')
         ->set('taskDrafts.row-1.priority', TaskPriority::High->value)
@@ -1019,7 +1019,7 @@ test('the list view inline add task row honours its own due date priority status
         ->and($task->status)->toBe(TaskStatus::Done)
         ->and($task->progress_percentage)->toBe(100)
         ->and($task->completed_date)->not->toBeNull()
-        ->and($task->source_type)->toBe('project')
+        ->and($task->source_type)->toBe('proposal_location')
         ->and($task->source_id)->toBe($sourceProject->id)
         ->and($task->taskAssignees->pluck('employee_id')->all())->toBe([$bob]);
 });
@@ -1062,13 +1062,13 @@ test('toggleTaskDraftAssignee toggles an employee in and out of the add-task dra
 test('quickCreateTask uses the calendar days own due date over any draft due date', function () {
     $employeeId = insertHrEmployee();
     $user = User::factory()->role('General Manager')->create(['employee_id' => $employeeId]);
-    $sourceProject = Project::factory()->create();
+    $sourceProject = placeRowFrom();
 
     Livewire::actingAs($user)
         ->test('pages::tasks.index')
-        ->set('sourceType', 'project')
+        ->set('sourceType', 'proposal_location')
         ->set('sourceId', (string) $sourceProject->id)
-        ->set('sourceType', 'project')
+        ->set('sourceType', 'proposal_location')
         ->set('sourceId', (string) $sourceProject->id)
         ->set('taskDrafts.calendar|2026-08-30.due_date', '2099-01-01')
         ->set('taskDrafts.calendar|2026-08-30.priority', TaskPriority::High->value)
@@ -1084,8 +1084,8 @@ test('quickCreateTask uses the calendar days own due date over any draft due dat
 test('addSubtaskQuick creates a subtask inheriting the parent source and assignees', function () {
     $user = User::factory()->role('General Manager')->create();
     $alice = insertHrEmployee(firstNameEn: 'Alice', lastNameEn: 'Nadir');
-    $sourceProject = Project::factory()->create();
-    $parent = Task::factory()->create(['source_type' => 'project', 'source_id' => $sourceProject->id]);
+    $sourceProject = placeRowFrom();
+    $parent = Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $sourceProject->id]);
     $parent->taskAssignees()->delete();
     $parent->taskAssignees()->create(['employee_id' => $alice]);
 
@@ -1096,7 +1096,7 @@ test('addSubtaskQuick creates a subtask inheriting the parent source and assigne
     $subtask = Task::query()->where('title', 'Follow up call')->sole();
 
     expect($subtask->parent_task_id)->toBe($parent->id)
-        ->and($subtask->source_type)->toBe('project')
+        ->and($subtask->source_type)->toBe('proposal_location')
         ->and($subtask->source_id)->toBe($sourceProject->id)
         ->and($subtask->taskAssignees->pluck('employee_id')->all())->toBe([$alice]);
 });
@@ -1251,7 +1251,7 @@ test('each board column shows its task count and an empty column collapses to a 
 test('every board column offers an add control that creates the task straight into that status', function () {
     $employeeId = insertHrEmployee();
     $user = User::factory()->role('General Manager')->create(['employee_id' => $employeeId]);
-    $sourceProject = Project::factory()->create();
+    $sourceProject = placeRowFrom();
     Task::factory()->create(['status' => TaskStatus::Todo]);
 
     Livewire::actingAs($user)
@@ -1262,7 +1262,7 @@ test('every board column offers an add control that creates the task straight in
         ->assertSeeHtml('data-test="task-board-add-toggle-todo"')
         ->assertDontSeeHtml('data-test="task-board-add-toggle-done"')
         ->assertSeeHtml("quickCreateTask(\$event.target.value, 'done', 'board|done')")
-        ->set('sourceType', 'project')
+        ->set('sourceType', 'proposal_location')
         ->set('sourceId', (string) $sourceProject->id)
         ->call('quickCreateTask', 'Wrap up the report', TaskStatus::Done->value, 'board|done')
         ->assertSet('showTaskDrawer', false)
@@ -2137,7 +2137,7 @@ test('search status due filter and scope narrow the list together', function () 
 
 test('the Filters badge counts only the popover filters that apply', function () {
     $user = User::factory()->role('General Manager')->create();
-    $sourceProject = Project::factory()->create();
+    $sourceProject = placeRowFrom();
 
     $component = Livewire::actingAs($user)->test('pages::tasks.index');
     $count = fn () => $component->instance()->activeAdvancedFilterCount();
@@ -2147,7 +2147,7 @@ test('the Filters badge counts only the popover filters that apply', function ()
     $component->set('priority', TaskPriority::High->value)
         ->set('assignee', '7')
         ->set('departmentId', '3')
-        ->set('sourceType', 'project')
+        ->set('sourceType', 'proposal_location')
         ->set('sourceId', (string) $sourceProject->id)
         ->set('myTasksOnly', true);
 

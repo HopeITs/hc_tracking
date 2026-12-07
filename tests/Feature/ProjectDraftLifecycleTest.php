@@ -107,11 +107,18 @@ test('editing a draft place keeps its status and writes no dates', function () {
 });
 
 test('the retire migration maps legacy submitted and approved projects', function () {
-    $row = fn (string $status, ?string $start) => projectWithRow([
-        'status' => $status,
-        'start_date' => $start,
-        'end_date' => $start === null ? null : '2027-01-01',
-    ])->id;
+    // `projects` is gone (Y-18): its legacy schema is put back empty for the
+    // run and dropped again afterwards.
+    $dropProjects = require collect(glob(database_path('migrations/*_drop_projects_table.php')))->sole();
+    $dropProjects->down();
+    $programId = Program::factory()->create()->id;
+    $cityId = insertHrCity();
+    $row = fn (string $status, ?string $start) => DB::table('projects')->insertGetId([
+        'name' => 'Legacy '.$status, 'slug' => 'legacy-'.str()->random(8), 'status' => $status,
+        'city_id' => $cityId, 'program_id' => $programId, 'user_id' => 1,
+        'start_date' => $start, 'end_date' => $start === null ? null : '2027-01-01',
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
 
     $ids = [
         'submitted undated' => $row('submitted', null),
@@ -133,6 +140,9 @@ test('the retire migration maps legacy submitted and approved projects', functio
         ->and($status('active'))->toBe('active')
         ->and($status('draft'))->toBe('draft');
     expect(DB::table('projects')->where('status', 'submitted')->count())->toBe(0);
+
+    DB::table('projects')->delete();
+    $dropProjects->up();
 });
 
 test('a draft place with dates is only allowed behind a donor-approved proposal', function () {

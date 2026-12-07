@@ -31,7 +31,7 @@ new class extends Component {
 
         return DeskWork::newestVersions(DeskWork::openDonorReports(auth()->user())
             ->select(['id', 'donor_proposal_id', 'title', 'type', 'period_start', 'period_end', 'version', 'due_on', 'responsible_employee_id', 'snapshot'])
-            ->with(['donorProposal:id,donor_id,proposal_id', 'donorProposal.donor:id,name', 'donorProposal.proposal:id,name', 'donorProposal.proposal.projects:id,name'])
+            ->with(['donorProposal:id,donor_id,proposal_id', 'donorProposal.donor:id,name', 'donorProposal.proposal:id,name'])
             ->orderByDesc('version')
             ->get())
             ->sortBy(fn (DonorReport $report): string => ($report->due_on->lt($today) ? '0' : '1').$report->due_on->toDateString().str_pad((string) $report->id, 10, '0', STR_PAD_LEFT))

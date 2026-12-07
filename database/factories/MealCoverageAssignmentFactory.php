@@ -4,7 +4,6 @@ namespace Database\Factories;
 
 use App\Enums\MealCoverageScope;
 use App\Models\MealCoverageAssignment;
-use App\Models\Project;
 use App\Support\Reporting\ReportPlace;
 use Database\Factories\Concerns\CreatesHrRecords;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -38,22 +37,6 @@ class MealCoverageAssignmentFactory extends Factory
         return $this->state(fn (): array => [
             'scope_type' => MealCoverageScope::City,
             'city_id' => $cityId ?? $this->createHrCity(),
-            'project_id' => null,
-        ]);
-    }
-
-    /**
-     * The officer of the given project, overriding its governorate's.
-     *
-     * @deprecated Y-18: the legacy project scope, kept only for the backfill
-     *             tests that read it; a new fixture uses `forPlace()`.
-     */
-    public function forProject(?int $projectId = null): static
-    {
-        return $this->state(fn (): array => [
-            'scope_type' => MealCoverageScope::Project,
-            'city_id' => null,
-            'project_id' => $projectId ?? Project::factory(),
         ]);
     }
 
@@ -66,7 +49,6 @@ class MealCoverageAssignmentFactory extends Factory
             'center_id' => $place->centerId,
             'city_wide' => $place->cityWide,
             'scope_key' => 'place:'.$place->key(),
-            'project_id' => null,
         ]);
     }
 }

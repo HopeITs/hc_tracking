@@ -19,7 +19,6 @@ use App\Models\MonthlyReportFieldValue;
 use App\Models\Program;
 use App\Models\ProgramTemplate;
 use App\Models\ProgramTemplateField;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateField;
@@ -47,15 +46,15 @@ beforeEach(function () {
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($city)->create(['employee_id' => $officerEmployee]));
     $this->officer = userWithRole('MEAL', $officerEmployee);
 
-    $project = Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
+    $row = placeRowFrom([
         'program_id' => Program::factory()->create()->id,
         'city_id' => $city,
         'center_id' => null,
         'user_id' => $ownerEmployee,
         'start_date' => '2026-01-01',
         'end_date' => '2027-12-31',
-    ]));
-    $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->create(['project_id' => $project->id]));
+    ], 'active');
+    $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->forPlace($row->place(), $row->proposal)->create());
     $this->january = $this->template->proposals()->sole();
     $this->january->forceFill(['name' => 'January proposal', 'planned_date_begin' => '2026-01-10', 'actual_date_begin' => null])->save();
     $this->november = Proposal::factory()->create(['name' => 'November proposal', 'planned_date_begin' => '2026-11-03']);

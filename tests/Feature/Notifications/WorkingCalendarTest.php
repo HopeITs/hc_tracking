@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\Project;
 use App\Notifications\Alerts\NotificationSettings;
 use App\Notifications\Alerts\WorkingCalendar;
 use App\Notifications\Inbox;
@@ -67,15 +66,16 @@ test('snoozing until next week lands on its first working day', function () {
 });
 
 /**
- * A project held in memory with the given working days (no query needed).
+ * The calendar over a place's own working days (a row's `working_days`,
+ * read through MonthlyReportPeriods::workingDaysOf()), no query needed.
  */
-function projectWorkingOn(mixed $workingDays): Project
+function projectWorkingOn(mixed $workingDays): WorkingCalendar
 {
-    return (new Project)->forceFill(['working_days' => $workingDays]);
+    return app(WorkingCalendar::class)->forDays(is_array($workingDays) ? $workingDays : null);
 }
 
 test('a project without its own working days uses the global calendar', function () {
-    $calendar = app(WorkingCalendar::class)->forProject(projectWorkingOn(null));
+    $calendar = projectWorkingOn(null);
 
     expect($calendar->isWorkingDay(calendarDay('2026-09-25')))->toBeFalse()
         ->and($calendar->isWorkingDay(calendarDay('2026-09-26')))->toBeFalse()
@@ -85,7 +85,7 @@ test('a project without its own working days uses the global calendar', function
 test('a project working sunday to thursday has its own weekend', function () {
     useMondayToFridayWeek();
     $global = app(WorkingCalendar::class);
-    $calendar = $global->forProject(projectWorkingOn([7, 1, 2, 3, 4]));
+    $calendar = projectWorkingOn([7, 1, 2, 3, 4]);
 
     expect($calendar->isWorkingDay(calendarDay('2026-09-25')))->toBeFalse()
         ->and($calendar->isWorkingDay(calendarDay('2026-09-26')))->toBeFalse()
@@ -97,7 +97,7 @@ test('a project working sunday to thursday has its own weekend', function () {
 });
 
 test('an empty or invalid project week falls back to the global days', function (mixed $workingDays) {
-    $calendar = app(WorkingCalendar::class)->forProject(projectWorkingOn($workingDays));
+    $calendar = projectWorkingOn($workingDays);
 
     expect($calendar->isWorkingDay(calendarDay('2026-09-25')))->toBeFalse()
         ->and($calendar->isWorkingDay(calendarDay('2026-09-27')))->toBeTrue();

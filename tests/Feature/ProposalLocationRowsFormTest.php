@@ -8,7 +8,6 @@ use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
-use Illuminate\Support\Facades\DB;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -62,7 +61,6 @@ test('a new proposal is created from location rows with their centers, without a
     $rows = $proposal->locations()->with('centers')->get();
 
     expect($proposal->status)->toBe(ProposalStatus::ConceptNote)
-        ->and(DB::table('project_proposal')->where('proposal_id', $proposal->id)->count())->toBe(0)
         ->and($rows)->toHaveCount(2)
         ->and($rows[0]->city_id)->toBe($this->aleppo)
         ->and($rows[0]->program_id)->toBe($this->program->id)

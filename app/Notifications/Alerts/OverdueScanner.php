@@ -72,7 +72,7 @@ final class OverdueScanner implements Scanner
             }
 
             $direct = array_values(array_unique([...$item->directUserIds, ...$item->overdueUserIds]));
-            $others = $this->oversight->userIdsFor($eventKey, $item->projectId);
+            $others = $this->oversight->userIdsFor($eventKey, $item->locationId);
 
             // Nobody named: the watcher roles hear it, as sendForItem() does.
             if ($direct === []) {

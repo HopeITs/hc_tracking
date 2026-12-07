@@ -9,6 +9,7 @@ use App\Models\NarrativeQuestion;
 use App\Models\PlanIndicator;
 use App\Models\ProgramTemplate;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplatePlacement;
 use App\Models\Result;
@@ -34,7 +35,7 @@ function wizardFixture(): array
 {
     $fixture = placementFixture();
     $extra = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'project_team', 'measure' => 'numeric', 'denominator_basis' => null]);
-    $extraTarget = donorReportTarget($fixture['proposals'][0], $fixture['project'], $extra);
+    $extraTarget = donorReportTarget($fixture['proposals'][0], $fixture['row'], $extra);
     $place = collect(app(PlaceBridge::class)->placesOfProposal($fixture['proposals'][0]))->first();
 
     return ['fixture' => $fixture, 'placeKey' => $place->key(), 'extraLibrary' => $extra, 'extraTargetId' => $extraTarget->id];
@@ -154,7 +155,6 @@ test('changing Start from re-ticks the indicators, and no program template ticks
 
 test('a target with no project still shows and saves in step 4, since projects are gone', function () {
     ['fixture' => $fixture, 'placeKey' => $placeKey, 'extraTargetId' => $extraTargetId] = wizardFixture();
-    PlanIndicator::query()->where('source_type', 'proposal')->where('source_id', $fixture['proposals'][0]->id)->update(['project_id' => null]);
 
     Livewire::actingAs(mealManager())
         ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
@@ -328,9 +328,9 @@ test('MEAL picks one of several reports at the same place to join', function () 
     $third = Proposal::factory()->create([
         'name' => 'Third grant', 'status' => 'approved', 'actual_date_begin' => '2026-01-01', 'actual_date_end' => '2026-12-31',
     ]);
-    $third->projects()->attach($fixture['project']->id);
-    proposalRowForProject($third, $fixture['project'], $first->center_id);
-    donorReportTarget($third, $fixture['project'], $fixture['library']);
+    $thirdRow = ProposalLocation::factory()->complete()->approved()->create(['proposal_id' => $third->id, 'city_id' => $fixture['row']->city_id, 'program_id' => $fixture['row']->program_id, 'sort' => 0]);
+    $thirdRow->centers()->create(['center_id' => $first->center_id]);
+    donorReportTarget($third, $thirdRow, $fixture['library']);
     app(ReportTemplatePrefiller::class)->prefillForProposal($third);
     $placement = ReportTemplatePlacement::query()->where('proposal_id', $third->id)->sole();
 

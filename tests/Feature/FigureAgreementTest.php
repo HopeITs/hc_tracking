@@ -15,7 +15,6 @@ use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportLineShare;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
@@ -46,11 +45,10 @@ use Illuminate\Support\Facades\DB;
 beforeEach(fn () => $this->travelTo('2026-11-13 10:00:00'));
 
 /**
- * One place: a program, a city, a centre, an active project and a
- * donor-approved proposal carrying it through one location row, with a
- * confirmed report template at that place.
+ * One place: a program, a city, a centre and a donor-approved proposal with
+ * one active location row there, and a report template at that place.
  *
- * @return array{program: Program, project: Project, proposal: Proposal, row: ProposalLocation, template: ReportTemplate, cityId: int, centerId: int, donor: Donor}
+ * @return array{program: Program, proposal: Proposal, row: ProposalLocation, template: ReportTemplate, cityId: int, centerId: int, donor: Donor}
  */
 function faPlace(
     ?Strategy $strategy = null,
@@ -69,14 +67,6 @@ function faPlace(
         $cityId = insertHrCity('Aleppo '.fake()->unique()->randomNumber(5));
         $centerId = insertHrCenter($cityId, 'Centre '.fake()->unique()->randomNumber(5));
 
-        $project = Project::factory()->active()->create([
-            'program_id' => $program->id,
-            'city_id' => $cityId,
-            'center_id' => $centerId,
-            'start_date' => $begin,
-            'end_date' => $end,
-        ]);
-
         $proposal = Proposal::factory()->create([
             'name' => $proposalName,
             'donor_id' => ($donor ?? Donor::factory()->create())->id,
@@ -84,32 +74,22 @@ function faPlace(
             'actual_date_begin' => $begin,
             'actual_date_end' => $end,
         ]);
-        $proposal->projects()->attach($project->id, ['target_beneficiaries' => 100]);
 
-        $row = ProposalLocation::query()->where('proposal_id', $proposal->id)->where('project_id', $project->id)->first()
-            ?? ProposalLocation::factory()->create([
-                'proposal_id' => $proposal->id,
-                'project_id' => $project->id,
-                'city_id' => $cityId,
-                'program_id' => $program->id,
-                // Y-11 moved the pivot's beneficiaries onto the row, and the
-                // aggregator reads them there.
-                'target_beneficiaries' => 100,
-            ]);
+        // Y-18: the active place is the proposal's row itself, with the
+        // beneficiaries the aggregator reads (Y-11).
+        $row = ProposalLocation::factory()->complete()->active()->create([
+            'proposal_id' => $proposal->id,
+            'city_id' => $cityId,
+            'program_id' => $program->id,
+            'start_date' => $begin,
+            'end_date' => $end,
+            'target_beneficiaries' => 100,
+        ]);
+        $row->centers()->create(['center_id' => $centerId]);
 
-        if (! $row->centers()->exists()) {
-            $row->centers()->create(['center_id' => $centerId]);
-        }
+        $template = ReportTemplate::factory()->forPlace($row->fresh()->place(), $proposal)->create();
 
-        $template = ReportTemplate::query()->where('project_id', $project->id)->first()
-            ?? ReportTemplate::factory()->create([
-                'project_id' => $project->id,
-                'city_id' => $cityId,
-                'program_id' => $program->id,
-                'center_id' => $centerId,
-            ]);
-
-        return compact('program', 'project', 'proposal', 'row', 'template', 'cityId', 'centerId') + ['donor' => $proposal->donor];
+        return compact('program', 'proposal', 'row', 'template', 'cityId', 'centerId') + ['donor' => $proposal->donor];
     });
 }
 
@@ -124,13 +104,11 @@ function faTarget(array $place, LibraryIndicator $library, string $target = '100
             'measure' => $library->measure,
             'result_id' => Result::factory()->create(['program_id' => $place['program']->id, 'proposal_id' => $place['proposal']->id])->id,
             'proposal_location_id' => $place['row']->id,
-            'project_id' => $place['project']->id,
         ]);
 
         return PlanIndicator::factory()->forProposal($place['proposal'])->create([
             'indicator_id' => $indicator->id,
             'proposal_location_id' => $place['row']->id,
-            'project_id' => $place['project']->id,
             'city_id' => $place['cityId'],
             'program_id' => $place['program']->id,
             'center_id' => $place['centerId'],
@@ -156,7 +134,6 @@ function faValidatedLine(array $place, LibraryIndicator $library, array $targets
             ->where('period', $period->toDateString())
             ->first()
             ?? MonthlyReport::factory()->validated()->create([
-                'project_id' => $place['project']->id,
                 'report_template_id' => $place['template']->id,
                 'period' => $period->toDateString(),
             ]);
@@ -320,7 +297,7 @@ test('two proposals at one place: the place figure is the sum of its rows', func
     $first = faPlace(proposalName: 'First grant');
     $firstTarget = faTarget($first, $library, '300');
 
-    $secondProposal = Activity::withoutRecording(function () use ($first): Proposal {
+    $secondProposal = Activity::withoutRecording(function (): Proposal {
         $proposal = Proposal::factory()->create([
             'name' => 'Second grant',
             'donor_id' => Donor::factory()->create()->id,
@@ -328,25 +305,11 @@ test('two proposals at one place: the place figure is the sum of its rows', func
             'actual_date_begin' => '2026-01-01',
             'actual_date_end' => '2026-12-31',
         ]);
-        $proposal->projects()->attach($first['project']->id, ['target_beneficiaries' => 100]);
 
         return $proposal;
     });
 
-    $secondRow = ProposalLocation::query()
-        ->where('proposal_id', $secondProposal->id)
-        ->where('project_id', $first['project']->id)
-        ->first()
-        ?? Activity::withoutRecording(fn (): ProposalLocation => ProposalLocation::factory()->create([
-            'proposal_id' => $secondProposal->id,
-            'project_id' => $first['project']->id,
-            'city_id' => $first['cityId'],
-            'program_id' => $first['program']->id,
-        ]));
-
-    if (! $secondRow->centers()->exists()) {
-        $secondRow->centers()->create(['center_id' => $first['centerId']]);
-    }
+    $secondRow = donorReportRow($secondProposal, $first['row'], 100);
 
     $second = [...$first, 'proposal' => $secondProposal, 'row' => $secondRow];
     $secondTarget = faTarget($second, $library, '200');

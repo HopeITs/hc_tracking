@@ -7,7 +7,6 @@ use App\Models\DonorProposal;
 use App\Models\DonorReport;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportLine;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
@@ -140,6 +139,25 @@ test('saving a task from the calendar creates it with the clicked due date', fun
         ->and($task->taskAssignees->pluck('employee_id')->all())->toBe([$employeeId])
         ->and($task->source_type)->toBe('proposal')
         ->and($task->source_id)->toBe($proposal->id);
+});
+
+test('the calendar offers a place as a task source and saves a task against it', function () {
+    $user = User::factory()->role('General Manager')->create();
+    $row = placeRow();
+
+    $page = Livewire::actingAs($user)->test('pages::calendar.index');
+
+    expect(array_keys($page->instance()->sourceTypeOptions))->toContain('proposal_location')->not->toContain('project');
+
+    $page->call('openCreateTaskModal', '2026-06-15')
+        ->set('title', 'Visit the site')
+        ->set('taskSourceType', 'proposal_location')
+        ->set('taskSourceId', (string) $row->id)
+        ->call('saveTask')
+        ->assertHasNoErrors();
+
+    expect(Task::query()->where('title', 'Visit the site')->sole()->only(['source_type', 'source_id']))
+        ->toBe(['source_type' => 'proposal_location', 'source_id' => $row->id]);
 });
 
 test('a linked user sees their own report deadlines on the correct day, and not another user\'s', function () {
@@ -791,11 +809,11 @@ test('a monthly report appears on its due date and is marked late once that date
     $this->travelTo(Carbon::create(2026, 7, 20, 9));
     $employeeId = insertHrEmployee();
     $viewer = linkUserToEmployee(User::factory()->role('Team Member')->create(), $employeeId);
-    $project = Project::factory()->create(['user_id' => $employeeId]);
+    $row = placeRowFrom(['user_id' => $employeeId]);
 
-    $draft = MonthlyReport::factory()->for($project)->create(['period' => Carbon::create(2026, 6, 1)]);
-    $validated = MonthlyReport::factory()->for($project)->validated()->create(['period' => Carbon::create(2026, 5, 1)]);
-    $lineless = MonthlyReport::factory()->for($project)->create(['period' => Carbon::create(2026, 4, 1)]);
+    $draft = MonthlyReport::factory()->create(['report_template_id' => templateAtRow($row)->id, 'period' => Carbon::create(2026, 6, 1)]);
+    $validated = MonthlyReport::factory()->validated()->create(['report_template_id' => templateAtRow($row)->id, 'period' => Carbon::create(2026, 5, 1)]);
+    $lineless = MonthlyReport::factory()->create(['report_template_id' => templateAtRow($row)->id, 'period' => Carbon::create(2026, 4, 1)]);
     MonthlyReportLine::factory()->for($draft)->create();
     MonthlyReportLine::factory()->for($validated)->create();
 
@@ -822,8 +840,8 @@ test('focusing on monthly reports lists their due dates in the related-dates pan
     $this->travelTo(Carbon::create(2026, 7, 20, 9));
     $employeeId = insertHrEmployee();
     $viewer = linkUserToEmployee(User::factory()->role('Team Member')->create(), $employeeId);
-    $project = Project::factory()->create(['user_id' => $employeeId]);
-    $report = MonthlyReport::factory()->for($project)->create(['period' => Carbon::create(2026, 7, 1)]);
+    $row = placeRowFrom(['user_id' => $employeeId]);
+    $report = MonthlyReport::factory()->create(['report_template_id' => templateAtRow($row)->id, 'period' => Carbon::create(2026, 7, 1)]);
     MonthlyReportLine::factory()->for($report)->create();
 
     $items = Livewire::actingAs($viewer)

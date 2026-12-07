@@ -22,7 +22,7 @@ function draftLinkedTo(ProposalStatus $status, bool $ownerAcknowledged = false):
     // appointment is the row's, so it is acknowledged there.
     $row = placeRowFrom(['target_beneficiaries' => 10], proposal: $proposal);
 
-    // rowFor() builds the row without recording, so no appointment is raised
+    // placeRowFrom() builds the row without recording, so no appointment is raised
     // by its hooks: the fixture states the answer it wants outright.
     Assignment::query()->create([
         'assignable_type' => 'proposal_location',

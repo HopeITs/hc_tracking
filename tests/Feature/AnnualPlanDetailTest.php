@@ -5,7 +5,6 @@ use App\Models\AnnualPlan;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Result;
 use App\Models\User;
 use Livewire\Livewire;
@@ -86,7 +85,6 @@ test('a target with no project reads as organisation wide', function () {
         'source_type' => 'annual_plan',
         'source_id' => $plan->id,
         'indicator_id' => $indicator->id,
-        'project_id' => null,
     ]);
 
     $this->actingAs($user)
@@ -100,7 +98,7 @@ test('annual plan chain shows the program activities and this plan\'s targets on
     $program = Program::factory()->create();
     $plan = AnnualPlan::factory()->create(['program_id' => $program->id, 'year' => 2026]);
     $lastYear = AnnualPlan::factory()->create(['program_id' => $program->id, 'year' => 2025]);
-    $project = Project::factory()->create(['program_id' => $program->id]);
+    $row = placeRowFrom(['program_id' => $program->id]);
     $output = Result::factory()->type(ResultType::Output)->create(['program_id' => $program->id, 'statement' => 'Wells are rehabilitated.']);
     $activities = [];
 
@@ -109,8 +107,8 @@ test('annual plan chain shows the program activities and this plan\'s targets on
     }
 
     $indicator = Indicator::factory()->create(['result_id' => $output->id]);
-    $planTarget = PlanIndicator::factory()->create(['source_id' => $plan->id, 'indicator_id' => $indicator->id, 'project_id' => $project->id]);
-    $oldTarget = PlanIndicator::factory()->create(['source_id' => $lastYear->id, 'indicator_id' => $indicator->id, 'project_id' => $project->id]);
+    $planTarget = PlanIndicator::factory()->create(['source_id' => $plan->id, 'indicator_id' => $indicator->id, ...PlanIndicator::placeColumnsForRow($row)]);
+    $oldTarget = PlanIndicator::factory()->create(['source_id' => $lastYear->id, 'indicator_id' => $indicator->id, ...PlanIndicator::placeColumnsForRow($row)]);
 
     Livewire::actingAs($user)
         ->test('pages::annual-plans.show', ['annualPlan' => $plan])

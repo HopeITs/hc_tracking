@@ -6,7 +6,6 @@ use App\Models\DonorProposal;
 use App\Models\DonorReport;
 use App\Models\LibraryIndicator;
 use App\Models\MealCoverageAssignment;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ReportTemplate;
 use App\Models\Task;
@@ -106,7 +105,6 @@ test('every recorded movement of the lifecycle models is a catalog key or ignore
         expect($covered)->toBeTrue("{$event} is neither in EventCatalog nor in EVENT_CATALOG_IGNORED");
     }
 })->with([
-    'projects' => Project::class,
     'proposals' => Proposal::class,
     'library indicators' => LibraryIndicator::class,
     'MEAL coverage' => MealCoverageAssignment::class,
@@ -118,7 +116,7 @@ test('every recorded movement of the lifecycle models is a catalog key or ignore
 
 test('every ignored event is still recorded somewhere', function () {
     $recorded = array_merge(...array_map(recordedEventsOf(...), [
-        Project::class, Proposal::class, LibraryIndicator::class, MealCoverageAssignment::class,
+        Proposal::class, LibraryIndicator::class, MealCoverageAssignment::class,
         DonorProposal::class, TransfersTracking::class, DonorReport::class, Task::class,
     ]));
 

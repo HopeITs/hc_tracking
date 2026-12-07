@@ -35,7 +35,7 @@
                 <div class="min-w-0">
                     <p class="text-base font-bold leading-snug text-secondary-dark dark:text-ink"><bdi>{{ $name }}</bdi></p>
                     <p class="mt-0.5 type-meta text-secondary-medium dark:text-ink-muted">
-                        {{ $indicator->result->program?->name ?? __('common.unassigned') }}@if ($indicator->project !== null) · {{ $indicator->project->name }}@endif
+                        {{ $indicator->result->program?->name ?? __('common.unassigned') }}@if (isset($this->placeLabels[$indicator->proposal_location_id])) · {{ $this->placeLabels[$indicator->proposal_location_id] }}@endif
                     </p>
                     @if ($row['chainIssues'] > 0)
                         <p class="mt-1 type-meta font-semibold text-status-warn">{{ trans_choice('indicators.count_target_out_of_step', $row['chainIssues'], ['count' => $row['chainIssues']]) }}</p>

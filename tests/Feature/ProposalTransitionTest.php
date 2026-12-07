@@ -351,8 +351,8 @@ test('the status modal asks for the missing beneficiaries and the move then goes
 
 test('a refused move keeps none of the beneficiaries typed for it', function () {
     $proposal = transitionableProposal(ProposalStatus::ProposalDraft);
-    $project = $proposal->projects()->first();
-    $proposal->projects()->updateExistingPivot($project->id, ['target_beneficiaries' => null]);
+    $project = $proposal->locations()->first();
+    $project->forceFill(['target_beneficiaries' => null])->save();
     $proposal->forceFill(['requested_budget' => null])->save();
 
     Livewire::actingAs(userWithRole('Financial'))
@@ -363,7 +363,7 @@ test('a refused move keeps none of the beneficiaries typed for it', function () 
         ->call('changeStatus');
 
     expect($proposal->fresh()->status)->toBe(ProposalStatus::ProposalDraft)
-        ->and($proposal->projects()->first()->pivot->target_beneficiaries)->toBeNull();
+        ->and($proposal->locations()->first()->target_beneficiaries)->toBeNull();
 });
 
 test('the lifecycle rail shows the latest entry into a step after a send-back', function () {

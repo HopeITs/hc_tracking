@@ -7,7 +7,6 @@ namespace Database\Factories;
 use App\Enums\ReportTemplateStatus;
 use App\Models\Activity;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
@@ -29,22 +28,17 @@ class ReportTemplateFactory extends Factory
 
     /**
      * Define the model's default state: a pending template at a place of its
-     * own (Y-18): an HR city and a program, "centre not set" (D-82), with no
-     * legacy project. `configure()` gives it the proposal that carries it.
+     * own (Y-18): an HR city and a program, "centre not set" (D-82).
+     * `configure()` gives it the proposal that carries it.
      *
      * @return array<string, mixed>
      */
     public function definition(): array
     {
-        // A legacy `project_id` passed to create() still sets the place, as
-        // Y-02's backfill did (the project's center too).
-        $fromProject = fn (array $attributes, string $column): mixed => Project::query()->whereKey($attributes['project_id'])->value($column);
-
         return [
-            'project_id' => null,
-            'city_id' => fn (array $attributes): int => ($attributes['project_id'] ?? null) === null ? $this->createHrCity() : (int) $fromProject($attributes, 'city_id'),
-            'program_id' => fn (array $attributes): int => ($attributes['project_id'] ?? null) === null ? Program::factory()->create()->id : (int) $fromProject($attributes, 'program_id'),
-            'center_id' => fn (array $attributes): ?int => ($attributes['project_id'] ?? null) === null ? null : $fromProject($attributes, 'center_id'),
+            'city_id' => fn (): int => $this->createHrCity(),
+            'program_id' => fn (): int => Program::factory()->create()->id,
+            'center_id' => null,
         ];
     }
 
@@ -54,10 +48,6 @@ class ReportTemplateFactory extends Factory
      * reports (D-84). A template made through `forPlace()` is attached to its
      * proposal before this runs (`hasAttached()`), so it is left alone; a test
      * that needs a template with no proposal detaches it.
-     *
-     * A template still given a legacy `project_id` takes that project's name,
-     * period and manager, and its row carries the project (Y-11), until the
-     * last such fixture is converted.
      */
     public function configure(): static
     {
@@ -67,17 +57,8 @@ class ReportTemplateFactory extends Factory
             }
 
             Activity::withoutRecording(function () use ($template): void {
-                $project = $template->project_id === null ? null : Project::query()->findOrFail($template->project_id);
-
-                // Named after the project, so a legacy report reads as before now that pages name proposals (Y-03 slice 3).
-                $proposal = Proposal::factory()->create(array_filter([
-                    'name' => $project?->name,
-                    'planned_date_begin' => $project?->start_date?->toDateString(),
-                    'planned_date_end' => $project?->end_date?->toDateString(),
-                ]));
-
-                $rows = $project === null ? ProposalLocation::factory()->complete() : ProposalLocation::factory()->forProject($project);
-                $row = $rows->create([
+                $proposal = Proposal::factory()->create();
+                $row = ProposalLocation::factory()->complete()->create([
                     'proposal_id' => $proposal->id,
                     'city_id' => $template->city_id,
                     'program_id' => $template->program_id,
@@ -100,7 +81,6 @@ class ReportTemplateFactory extends Factory
     public function forPlace(ReportPlace $place, Proposal $proposal): static
     {
         return $this->state([
-            'project_id' => null,
             'city_id' => $place->cityId,
             'program_id' => $place->programId,
             'center_id' => $place->centerId,

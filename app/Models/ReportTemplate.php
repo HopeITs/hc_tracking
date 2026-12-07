@@ -20,18 +20,17 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Support\Facades\DB;
 
 /**
- * A project's monthly report template (contracts.md §12.4, T33): which
+ * A place's monthly report template (contracts.md §12.4, T33, D-75): which
  * library indicators the center manager reports each month, plus the
- * project's narrative questions. One per project, pre-filled as `pending` on
- * donor approval; MEAL's confirmation activates an approved project
- * (ConfirmReportTemplate → ActivateProject).
+ * place's narrative questions. Pre-filled as `pending` on donor approval;
+ * MEAL's confirmation activates the approved rows at its place
+ * (ConfirmReportTemplate).
  *
- * Nothing is mass assigned: the pre-filler creates the row with `project_id`
+ * Nothing is mass assigned: the pre-filler creates the row with its place
  * set directly, and `status` / `confirmed_*` move only through
  * ConfirmReportTemplate.
  *
  * @property int $id
- * @property int|null $project_id Only for templates that existed before Y-02.
  * @property int $city_id
  * @property int $program_id
  * @property int|null $program_template_id
@@ -149,17 +148,6 @@ class ReportTemplate extends Model implements TracksActivity
             ->where('program_id', $place->programId)
             ->where('city_wide', $place->cityWide)
             ->where('center_id', $place->centerId);
-    }
-
-    /**
-     * The project of a template that existed before Y-02; null for newer
-     * ones. Read only through PlaceBridge::legacyProjectIdFor().
-     *
-     * @return BelongsTo<Project, $this>
-     */
-    public function project(): BelongsTo
-    {
-        return $this->belongsTo(Project::class);
     }
 
     /**
@@ -307,7 +295,6 @@ class ReportTemplate extends Model implements TracksActivity
     protected function casts(): array
     {
         return [
-            'project_id' => 'integer',
             'city_id' => 'integer',
             'program_id' => 'integer',
             'program_template_id' => 'integer',
@@ -328,16 +315,10 @@ class ReportTemplate extends Model implements TracksActivity
     }
 
     /**
-     * The project's name for a template that has one, else the program's.
+     * The program's name: a template names a place, not a project (D-75).
      */
     public function activityLabel(): string
     {
-        $projectId = $this->activityAttribute('project_id');
-
-        if ($projectId !== null) {
-            return (string) Project::query()->whereKey($projectId)->value('name');
-        }
-
         return (string) Program::query()->whereKey($this->activityAttribute('program_id'))->first()?->name;
     }
 
@@ -345,7 +326,7 @@ class ReportTemplate extends Model implements TracksActivity
     {
         $programId = $this->activityAttribute('program_id');
 
-        return $programId !== null ? (int) $programId : Project::programIdFor($this->activityAttribute('project_id'));
+        return $programId !== null ? (int) $programId : null;
     }
 
     /**
@@ -358,18 +339,6 @@ class ReportTemplate extends Model implements TracksActivity
     public function activityEvents(): array
     {
         return ['status' => 'confirmed'];
-    }
-
-    /**
-     * The project, so MEAL oversight reaches the project's responsible officer.
-     *
-     * @return array{project_id?: int}
-     */
-    protected function activityProperties(string $event): array
-    {
-        $projectId = $this->activityAttribute('project_id');
-
-        return $projectId === null ? [] : ['project_id' => (int) $projectId];
     }
 
     protected function activityEventForChange(string $field, mixed $old, mixed $new): ?string

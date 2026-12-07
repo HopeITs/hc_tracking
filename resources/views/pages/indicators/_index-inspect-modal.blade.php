@@ -42,7 +42,7 @@
                         </span>
 
                         <flux:icon.chevron-right variant="micro" class="size-3 rtl:rotate-180" aria-hidden="true" />
-                        <span class="font-semibold text-secondary-dark dark:text-ink">{{ $indicator->project?->name ?? __('common.organisation_wide') }}</span>
+                        <span class="font-semibold text-secondary-dark dark:text-ink">{{ $this->placeLabels[$indicator->proposal_location_id] ?? __('common.organisation_wide') }}</span>
                     </div>
 
 

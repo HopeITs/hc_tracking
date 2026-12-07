@@ -2,7 +2,6 @@
 
 use App\Models\Activity;
 use App\Models\NotificationMute;
-use App\Models\Project;
 use App\Models\User;
 use App\Models\UserNotification;
 use App\Notifications\Alerts\NotificationSettings;
@@ -24,7 +23,7 @@ beforeEach(function () {
     $this->ownerEmployee = insertHrEmployee();
     $this->owner = userWithRole('Team Member', $this->ownerEmployee);
     $this->actor = userWithRole('Public Relations');
-    $this->project = Activity::withoutRecording(fn () => Project::factory()->create(['user_id' => $this->ownerEmployee]));
+    $this->project = placeRowFrom(['user_id' => $this->ownerEmployee]);
 });
 
 /**
@@ -32,7 +31,7 @@ beforeEach(function () {
  *
  * @param  array<string, mixed>  $properties
  */
-function movementAt(string $event, string $module, string $at, ?int $actorId, array $properties = [], string $subjectType = 'project', ?int $subjectId = null): void
+function movementAt(string $event, string $module, string $at, ?int $actorId, array $properties = [], string $subjectType = 'proposal_location', ?int $subjectId = null): void
 {
     Activity::withoutRecording(fn () => Activity::query()->create([
         'actor_id' => $actorId,

@@ -18,13 +18,11 @@ use Illuminate\Validation\ValidationException;
  * request is opened and again when it is approved.
  *
  * Templates are read through `ReportTemplate::atPlace()` and the proposal
- * pivot (D-74); a template's reports through PlaceBridge until Y-17. A row
+ * pivot (D-74); a template's reports by `report_template_id` (D-76). A row
  * still waiting for its program has no place yet and reports nothing.
  */
 final class ReportingCenters
 {
-    public function __construct(private readonly PlaceBridge $bridge) {}
-
     /**
      * Refuse the change when a place it leaves has a submitted or validated
      * report; otherwise return the ids of the templates of this proposal at
@@ -43,19 +41,19 @@ final class ReportingCenters
             return [];
         }
 
-        $projectIds = array_values(array_filter($this->bridge->legacyProjectIdsFor($templates)));
+        $ids = array_map(fn (ReportTemplate $template): int => $template->id, $templates);
+        sort($ids);
 
-        $reported = $projectIds !== [] && MonthlyReport::query()
-            ->whereIn('project_id', $projectIds)
+        // A report belongs to its template (D-76), so the templates at the
+        // places left are what is checked (Y-18: it read the legacy project).
+        $reported = MonthlyReport::query()
+            ->whereIn('report_template_id', $ids)
             ->whereIn('status', [MonthlyReportStatus::Submitted->value, MonthlyReportStatus::Validated->value])
             ->exists();
 
         if ($reported) {
             throw ValidationException::withMessages(['locations' => __('proposals.location_center_reports')]);
         }
-
-        $ids = array_map(fn (ReportTemplate $template): int => $template->id, $templates);
-        sort($ids);
 
         return $ids;
     }

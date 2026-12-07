@@ -1,7 +1,6 @@
 <?php
 
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ProposalLocation;
 use App\Models\Risk;
 use App\Models\User;
@@ -17,13 +16,8 @@ beforeEach(function () {
     $this->ownerEmployee = insertHrEmployee();
     $this->owner = userWithRole('Team Member', $this->ownerEmployee);
 
-    $this->ownProject = Project::factory()->create();
-    $this->otherProject = Project::factory()->create();
-
-    $this->ownRow = ProposalLocation::factory()
-        ->forProject($this->ownProject)
-        ->create(['responsible_employee_id' => $this->ownerEmployee]);
-    $this->otherRow = ProposalLocation::factory()->forProject($this->otherProject)->create();
+    $this->ownRow = placeRowFrom(['user_id' => $this->ownerEmployee]);
+    $this->otherRow = placeRow();
 
     $this->risks = fn (User $user) => Livewire::actingAs($user)->test('pages::risks.index');
     $this->log = fn (User $user, ProposalLocation $row, string $name) => ($this->risks)($user)
@@ -42,7 +36,6 @@ test('the row\'s responsible employee logs risks at their own place only', funct
 
     expect($logged->proposal_location_id)->toBe($this->ownRow->id)
         ->and($logged->proposal_id)->toBe($this->ownRow->proposal_id)
-        ->and($logged->project_id)->toBe($this->ownProject->id)
         ->and(Risk::query()->where('name', 'Not mine')->exists())->toBeFalse();
 });
 
@@ -69,8 +62,7 @@ test('an owner cannot move a risk to a place they do not answer for', function (
         ->call('saveRisk')
         ->assertForbidden();
 
-    expect($risk->fresh()->proposal_location_id)->toBe($this->ownRow->id)
-        ->and($risk->fresh()->project_id)->toBe($this->ownProject->id);
+    expect($risk->fresh()->proposal_location_id)->toBe($this->ownRow->id);
 });
 
 test('MEAL and Team Members with no row of their own cannot log risks', function (string $role) {
@@ -89,7 +81,7 @@ test('the responsible employee flips materialised on their own row\'s risk but n
 });
 
 test('a risk the backfill could not map is editable only by risks.update holders', function () {
-    $unmapped = Risk::factory()->create(['project_id' => $this->ownProject->id, 'proposal_location_id' => null]);
+    $unmapped = Risk::factory()->create(['proposal_location_id' => null]);
 
     ($this->risks)($this->owner)->call('setHappened', $unmapped->id, true)->assertForbidden();
     ($this->risks)(userWithRole('Managers'))->call('setHappened', $unmapped->id, true)->assertOk();

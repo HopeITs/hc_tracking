@@ -8,9 +8,7 @@ use App\Enums\NotificationPriority;
 use App\Models\Activity;
 use App\Models\HrContract;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ProposalLocation;
-use App\Support\Locations\ProjectSuccessor;
 use App\Support\MealCoverage;
 
 /**
@@ -73,21 +71,14 @@ final class ProjectRecipients extends ModuleRecipients
     }
 
     /**
-     * Whoever the place is on: the row's responsible employee. An activity
-     * stored before the backfill re-pointed it still names the project, and
-     * the row that took it over answers for it (Y-16, D-94).
+     * Whoever the place is on: the row's responsible employee (Y-18: every
+     * activity once stored against a project names its row now).
      */
     private function ownerOf(Activity $activity): ?int
     {
-        if ($activity->subject_type === 'proposal_location') {
-            return ProposalLocation::ownerEmployeeIdFor($activity->subject_id);
-        }
-
-        $row = app(ProjectSuccessor::class)->rowFor((int) $activity->subject_id);
-
-        return $row === null
-            ? Project::ownerEmployeeIdFor($activity->subject_id)
-            : $row->responsible_employee_id;
+        return $activity->subject_type === 'proposal_location'
+            ? ProposalLocation::ownerEmployeeIdFor($activity->subject_id)
+            : null;
     }
 
     /**

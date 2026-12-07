@@ -1,24 +1,23 @@
 <?php
 
 use App\Enums\NotificationPriority;
-use App\Enums\ProjectStatus;
 use App\Models\Activity;
 use App\Models\AnnualPlan;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ScheduleBaseline;
 use App\Models\Strategy;
 use App\Models\UserNotification;
 
-test('approving a project is key, deleting it is critical', function () {
+test('approving a place is key, deleting it is critical', function () {
     $generalManager = userWithRole('General Manager');
     $superAdmin = userWithRole('Super Admin');
-    $project = Activity::withoutRecording(fn () => Project::factory()->create(['name' => 'Winter Support']));
+    $row = placeRowFrom(['name' => 'Winter Support']);
 
+    // Y-18: the `project.*` events are recorded on the location row.
     $this->actingAs(userWithRole('Managers'));
-    $project->update(['status' => ProjectStatus::Approved]);
+    $row->recordActivity('project.approved');
     $this->travel(6)->minutes();
-    $project->delete();
+    $row->recordActivity('project.deleted');
 
     $priorities = UserNotification::query()->forUser($generalManager)->orderBy('created_at')->pluck('priority')->all();
 

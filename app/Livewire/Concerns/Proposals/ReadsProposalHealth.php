@@ -32,7 +32,7 @@ use Livewire\Attributes\Computed;
  * @property-read Collection<int, DonorProposal> $agreements  #[Computed] agreements()
  * @property-read array<int, array{budget: float, received: float, pending: float, unscheduled: float, overdue: float, overdueCount: int, failedCount: int, foreignCount: int, missingNetCount: int, nextDue: CarbonImmutable|null}> $agreementMoney  #[Computed] agreementMoney()
  * @property-read array<string, array{committed: float, received: float, pending: float, unscheduled: float, percent: int, overdue: float, overdueCount: int, failedCount: int, nextDue: CarbonImmutable|null}> $moneyByCurrency  #[Computed] moneyByCurrency()
- * @property-read Collection<int, Project> $projects  #[Computed] projects()
+ * @property-read Collection<int, ProposalLocation> $projects  #[Computed] projects()
  * @property-read Collection<int, Task> $tasks  #[Computed] tasks()
  * @property-read Collection<int, PlanIndicator> $targets  #[Computed] targets()
  * @property-read \Illuminate\Support\Collection<int, Report> $reports  #[Computed] reports()
@@ -127,7 +127,7 @@ trait ReadsProposalHealth
                 'report',
                 $report->planned_date,
                 __('proposals.report_on_indicator', ['indicator' => $report->planIndicator->indicator->name]),
-                $report->planIndicator->project?->name ?? __('common.organisation_wide'),
+                PlanIndicator::placeLabels([$report->planIndicator])[$report->plan_indicator_id] ?? __('common.organisation_wide'),
                 route('reports.show', $report),
                 'reports',
             );

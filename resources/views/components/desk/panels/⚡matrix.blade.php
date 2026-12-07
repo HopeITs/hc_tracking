@@ -82,7 +82,7 @@ new class extends Component {
         }
 
         $templates = ReportTemplate::query()
-            ->select(['id', 'project_id', 'city_id', 'program_id', 'center_id', 'city_wide'])
+            ->select(['id', 'city_id', 'program_id', 'center_id', 'city_wide'])
             ->whereIn('id', MonthlyReport::query()->select('report_template_id'))
             ->with([
                 'program:id',

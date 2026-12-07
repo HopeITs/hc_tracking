@@ -120,7 +120,6 @@ test('a payroll proposal is created in proposal draft with its narrative and no 
     expect($proposal->kind)->toBe(ProposalKind::Payroll)
         ->and($proposal->narrative)->toBe(payrollNarrative())
         ->and($proposal->status)->toBe(ProposalStatus::ProposalDraft)
-        ->and($proposal->projects()->count())->toBe(0)
         ->and($notes->pluck('status')->all())->toBe([ProposalStatus::ConceptNote, ProposalStatus::ProposalDraft])
         ->and($notes->last()->context)->toBe(__('proposals.payroll_start_note'));
 });
@@ -161,8 +160,7 @@ test('a project proposal is still created at the concept note and keeps the proj
     expect($proposal->kind)->toBe(ProposalKind::Project)
         ->and($proposal->narrative)->toBeNull()
         ->and($proposal->status)->toBe(ProposalStatus::ConceptNote)
-        ->and($proposal->locations()->count())->toBe(1)
-        ->and($proposal->projects()->count())->toBe(0);
+        ->and($proposal->locations()->count())->toBe(1);
 });
 
 test('an unknown kind is refused', function () {
@@ -220,8 +218,7 @@ test('a payroll proposal has no place', function () {
     $this->actingAs(userWithRole('Financial'));
     $proposal = payrollProposal();
 
-    expect($proposal->locations()->count())->toBe(0)
-        ->and($proposal->projects()->count())->toBe(0);
+    expect($proposal->locations()->count())->toBe(0);
 });
 
 test('the payroll table offers only the payroll path', function () {
@@ -423,7 +420,6 @@ test('renewing a payroll proposal starts a payroll draft with the narrative and 
         ->and($renewal->status)->toBe(ProposalStatus::ProposalDraft)
         ->and($renewal->narrative)->toBe(payrollNarrative())
         ->and($renewal->previous_proposal_id)->toBe($previous->id)
-        ->and($renewal->projects()->count())->toBe(0)
         ->and($result['copied'])->toBe(['results' => 0, 'indicators' => 0, 'tasks' => 0])
         ->and(app(CloneProposalForRenewal::class)->handle($previous, ['internalProjectNumber' => 'HC-2026-963'], $actor)['proposal']->id)->toBe($renewal->id);
 });

@@ -53,7 +53,7 @@ new #[Layout('layouts::desk'), Title('titles.report')] class extends Component {
                 'lessons_learned', 'next_period_plans', 'submit_date', 'is_seen_by_meal', 'monthly_report_id',
             ])
             ->with([
-                'planIndicator:id,indicator_id,target,period,source_type,source_id,project_id,proposal_location_id',
+                'planIndicator:id,indicator_id,target,period,source_type,source_id,proposal_location_id',
                 'planIndicator.indicator:id,name,result_id,measure,unit',
                 'planIndicator.indicator.result:id,statement,type',
                 'planIndicator.location.city',

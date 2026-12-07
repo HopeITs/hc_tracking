@@ -9,7 +9,6 @@ use App\Actions\Locations\SaveLocationFile;
 use App\Enums\FileType;
 use App\Enums\MediaCollection;
 use App\Models\Media;
-use App\Models\Project;
 use App\Models\ProposalLocation;
 use App\Rules\SecureUpload;
 use Flux\Flux;

@@ -15,16 +15,14 @@ use Livewire\Livewire;
  */
 
 /**
- * A location row carrying a project, named so its place label is predictable.
+ * A location row, named so its place label is predictable.
  */
 function registerRow(string $city = 'Aleppo', string $program = 'Water'): ProposalLocation
 {
-    $project = Project::factory()->create([
+    return placeRowFrom([
         'city_id' => insertHrCity($city, $city),
         'program_id' => Program::factory()->create(['name_en' => $program])->id,
     ]);
-
-    return ProposalLocation::factory()->forProject($project)->create();
 }
 
 test('guests are redirected from the risk register', function () {
@@ -100,19 +98,17 @@ test('the place on a risk card opens the row page, also for a row with no projec
     $html = Livewire::actingAs($user)->test('pages::risks.index')->html();
     $link = str($html)->before('data-test="risk-place-'.$risk->id.'"')->afterLast('<a ')->toString();
 
-    expect($row->project_id)->toBeNull()
-        ->and($link)->toContain('href="'.route('projects.show', $row).'"');
+    expect($link)->toContain('href="'.route('projects.show', $row).'"');
 });
 
-test('a risk the backfill could not map still shows, named by its project', function () {
+test('a risk with no location row still shows, with an unknown place', function () {
     $user = User::factory()->role('General Manager')->create();
-    $project = Project::factory()->create(['name' => 'Unmapped Project']);
-    Risk::factory()->create(['project_id' => $project->id, 'proposal_location_id' => null, 'name' => 'Orphan risk']);
+    Risk::factory()->create(['proposal_location_id' => null, 'name' => 'Orphan risk']);
 
     Livewire::actingAs($user)
         ->test('pages::risks.index')
         ->assertSee('Orphan risk')
-        ->assertSee('Unmapped Project');
+        ->assertSee(__('common.unknown_city'));
 });
 
 test('the materialised-only URL filter selects materialised risks', function () {
@@ -127,7 +123,7 @@ test('the materialised-only URL filter selects materialised risks', function () 
         ->assertDontSeeText('Open risk');
 });
 
-test('a risk can be logged at a place, and carries that place\'s proposal and project', function () {
+test('a risk can be logged at a place, and carries that place\'s proposal', function () {
     $user = User::factory()->role('General Manager')->create();
     $row = registerRow();
 
@@ -150,7 +146,6 @@ test('a risk can be logged at a place, and carries that place\'s proposal and pr
         'happened' => false,
         'proposal_location_id' => $row->id,
         'proposal_id' => $row->proposal_id,
-        'project_id' => $row->project_id,
     ]);
 });
 
@@ -182,22 +177,6 @@ test('logging a risk requires a name an impact and an existing place', function 
         ->set('riskLocationId', '999999')
         ->call('saveRisk')
         ->assertHasErrors(['name', 'impact', 'riskLocationId']);
-
-    expect(Risk::query()->count())->toBe(0);
-});
-
-test('a place with no project yet cannot take a risk', function () {
-    $user = User::factory()->role('General Manager')->create();
-    $withoutProject = ProposalLocation::factory()->isNew()->create();
-
-    Livewire::actingAs($user)
-        ->test('pages::risks.index')
-        ->call('openCreateModal')
-        ->set('name', 'Too early')
-        ->set('impact', 'The place is not approved yet.')
-        ->set('riskLocationId', (string) $withoutProject->id)
-        ->call('saveRisk')
-        ->assertHasErrors(['riskLocationId']);
 
     expect(Risk::query()->count())->toBe(0);
 });
@@ -261,8 +240,7 @@ test('a risk can be edited, marked as materialised and moved to another place', 
         ->and($risk->solution)->toBe('Updated mitigation.')
         ->and($risk->happened)->toBeTrue()
         ->and($risk->proposal_location_id)->toBe($newRow->id)
-        ->and($risk->proposal_id)->toBe($newRow->proposal_id)
-        ->and($risk->project_id)->toBe($newRow->project_id);
+        ->and($risk->proposal_id)->toBe($newRow->proposal_id);
 });
 
 test('a risk can be deleted after confirmation', function () {
@@ -514,16 +492,16 @@ test('the risk landscape totals match the currently filtered risks', function ()
     expect($component->get('riskLandscape'))->toBe(['challenges' => 2, 'potential' => 0]);
 });
 
-test('the place picker offers only places that carry a project', function () {
+test('the place picker offers every place, named by city and program', function () {
     $user = User::factory()->role('General Manager')->create();
     $row = registerRow('Aleppo', 'Wells');
-    $notApproved = ProposalLocation::factory()->isNew()->create();
+    $other = placeRow();
 
     $options = Livewire::actingAs($user)->test('pages::risks.index')->get('locationOptions');
 
     expect($options)->toHaveKey($row->id)
         ->and($options[$row->id])->toBe('Aleppo · Wells')
-        ->and($options)->not->toHaveKey($notApproved->id);
+        ->and($options)->toHaveKey($other->id);
 });
 
 test('the state picker in the risk form saves the string values it sends as the boolean state', function (string $sent, bool $stored) {

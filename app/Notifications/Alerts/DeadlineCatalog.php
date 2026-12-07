@@ -13,7 +13,6 @@ use App\Enums\TaskStatus;
 use App\Models\DonorReport;
 use App\Models\HrDepartment;
 use App\Models\MonthlyReport;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
@@ -234,7 +233,7 @@ final class DeadlineCatalog
         $workingDays = MonthlyReportPeriods::workingDaysOf($templates);
         $responsibles = app(MonthlyReportPreparers::class)->responsiblesByTemplate($templates);
         $users = $this->employees->usersFor(array_values(array_unique(array_merge([], ...array_values($responsibles)))));
-        $legacyProjectIds = app(PlaceBridge::class)->legacyProjectIdsFor($templates);
+        $rows = app(PlaceBridge::class)->rowsFor($templates);
         $names = $this->englishNames($templates);
         $items = [];
 
@@ -259,7 +258,7 @@ final class DeadlineCatalog
 
                 $items[] = new DeadlineItem(
                     'monthly_report', $report->id, 'monthly-reports', $label, $due,
-                    $this->unique([...$preparers, $report->prepared_by]), ['MEAL'], 'monthly_report', projectId: $legacyProjectIds[$templateId] ?? null,
+                    $this->unique([...$preparers, $report->prepared_by]), ['MEAL'], 'monthly_report', locationId: ($rows[$templateId] ?? null)?->id,
                 );
             }
         }
@@ -448,7 +447,7 @@ final class DeadlineCatalog
             ->whereNotNull('end_date')
             ->whereDate('end_date', '<=', $limit)
             ->with(['centers', 'city:id,name_en,name_ar', 'program:id', 'proposal:id,name'])
-            ->get(['id', 'proposal_id', 'project_id', 'city_id', 'city_wide', 'program_id', 'end_date', 'responsible_employee_id']);
+            ->get(['id', 'proposal_id', 'city_id', 'city_wide', 'program_id', 'end_date', 'responsible_employee_id']);
 
         $users = $this->employees->usersFor($rows->pluck('responsible_employee_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values()->all());
 

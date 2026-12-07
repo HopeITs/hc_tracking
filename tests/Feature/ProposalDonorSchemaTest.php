@@ -5,10 +5,10 @@ use App\Enums\ProposalStatus;
 use App\Models\Activity;
 use App\Models\Donor;
 use App\Models\DonorProposal;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\User;
 use Database\Seeders\CoreDataSeeder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\QueryException;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -105,17 +105,14 @@ test('the unique index and the composite foreign key exist under their names', f
         ->and(strtoupper($foreignKey->update_rule ?? $foreignKey->UPDATE_RULE))->toBe('RESTRICT');
 });
 
-test('target beneficiaries on the project link is nullable and readable through the pivot', function () {
-    $project = Project::factory()->create();
-    $proposal = Proposal::factory()->create();
+test('target beneficiaries on a location row is nullable and reads as an integer', function () {
+    $row = placeRow(['target_beneficiaries' => null]);
 
-    $project->proposals()->attach($proposal);
+    expect($row->fresh()->target_beneficiaries)->toBeNull();
 
-    expect($project->proposals()->first()->pivot->target_beneficiaries)->toBeNull();
+    $row->update(['target_beneficiaries' => '120']);
 
-    $project->proposals()->updateExistingPivot($proposal->id, ['target_beneficiaries' => 120]);
-
-    expect($project->proposals()->first()->pivot->target_beneficiaries)->toBe(120);
+    expect($row->fresh()->target_beneficiaries)->toBe(120);
 });
 
 test('donors default to not internal and the internal donor is seeded once', function () {
@@ -132,17 +129,17 @@ test('donors default to not internal and the internal donor is seeded once', fun
 });
 
 test('working days is a nullable JSON list that casts to an array', function () {
-    $untouched = Project::factory()->create();
+    $untouched = placeRow(['working_days' => null]);
 
     expect($untouched->fresh()->working_days)->toBeNull();
 
-    $project = Project::factory()->create(['working_days' => [7, 1, 2, 3, 4]]);
+    $row = placeRow(['working_days' => [7, 1, 2, 3, 4]]);
 
-    expect($project->fresh()->working_days)->toBe([7, 1, 2, 3, 4]);
+    expect($row->fresh()->working_days)->toBe([7, 1, 2, 3, 4]);
 });
 
-test('projects gained only the working days column', function () {
-    expect(Schema::hasColumn('projects', 'working_days'))->toBeTrue();
+test('location rows carry the working days column', function () {
+    expect(Schema::hasColumn('proposal_locations', 'working_days'))->toBeTrue();
 });
 
 test('a requested budget never reaches the activity log', function () {
@@ -159,35 +156,31 @@ test('a requested budget never reaches the activity log', function () {
         ->not->toContain('987654');
 });
 
-test('funding sources are the donor-approved proposals with their donors in a fixed number of queries', function () {
-    $project = Project::factory()->create();
-    $approved = Proposal::factory()->create(['name' => 'Approved one']);
-    $active = Proposal::factory()->create(['name' => 'Active one']);
-    $draft = Proposal::factory()->create(['name' => 'Draft one']);
-    $project->proposals()->attach([$approved->id, $active->id, $draft->id]);
+test('a place\'s funding source is its proposal once a donor approved it, with its donor and no budget for a non-money viewer', function () {
+    $sources = function (ProposalStatus $status, string $name): Collection {
+        $proposal = Proposal::factory()->create(['name' => $name]);
+        $row = placeRow(['proposal_id' => $proposal->id]);
+        DB::table('proposals')->where('id', $proposal->id)->update(['status' => $status->value]);
 
-    DB::table('proposals')->where('id', $approved->id)->update(['status' => ProposalStatus::Approved->value]);
-    DB::table('proposals')->where('id', $active->id)->update(['status' => ProposalStatus::Active->value]);
+        return Livewire::actingAs(userWithRole('Managers'))
+            ->test('pages::projects.show', ['project' => $row->slug])
+            ->instance()->fundingSources;
+    };
 
-    DB::enableQueryLog();
-    $sources = $project->fundingSources();
-    $names = $sources->map(fn (Proposal $proposal): string => $proposal->donor->name)->all();
-    $queries = count(DB::getQueryLog());
-    DB::disableQueryLog();
+    $approved = $sources(ProposalStatus::Approved, 'Approved one');
 
-    expect($sources->pluck('name')->all())->toBe(['Active one', 'Approved one'])
-        ->and($names)->toHaveCount(2)
-        ->and($queries)->toBe(2)
-        ->and($sources->first()->getAttributes())->not->toHaveKey('requested_budget')
-        ->and($sources->first()->relationLoaded('donorProposals'))->toBeFalse();
+    expect($approved->pluck('name')->all())->toBe(['Approved one'])
+        ->and($approved->first()->relationLoaded('donor'))->toBeTrue()
+        ->and($approved->first()->getAttributes())->not->toHaveKey('requested_budget')
+        ->and($approved->first()->relationLoaded('donorProposals'))->toBeFalse()
+        ->and($sources(ProposalStatus::Active, 'Active one')->pluck('name')->all())->toBe(['Active one'])
+        ->and($sources(ProposalStatus::ProposalDraft, 'Draft one'))->toBeEmpty();
 });
 
 test('the funding sources panel shows donor names to everyone but amounts only to money holders', function () {
-    $project = Project::factory()->create();
     $proposal = Proposal::factory()->create(['name' => 'Harbour Clean Water', 'donor_id' => Donor::factory()->create(['name' => 'Aurora Foundation'])]);
-    $project->proposals()->attach($proposal);
     // Y-16 (D-93): the page is the place's, and the place is of this proposal.
-    $row = proposalRowForProject($proposal, $project);
+    $row = placeRow(['proposal_id' => $proposal->id]);
     DB::table('proposals')->where('id', $proposal->id)->update(['status' => ProposalStatus::Approved->value]);
     DonorProposal::factory()->create(['proposal_id' => $proposal->id, 'budget' => '731942.00']);
 

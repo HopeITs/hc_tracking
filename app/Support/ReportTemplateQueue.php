@@ -84,25 +84,19 @@ final class ReportTemplateQueue
         }
 
         $templates = $query
-            ->select(['id', 'project_id', 'city_id', 'program_id', 'center_id', 'city_wide', 'status', 'updated_at'])
+            ->select(['id', 'city_id', 'program_id', 'center_id', 'city_wide', 'status', 'updated_at'])
             ->where(fn (Builder $query) => $query
                 ->where('status', ReportTemplateStatus::Pending->value)
                 ->orWhereHas('lines', fn (Builder $query) => $query->where('status', ReportTemplateLineStatus::Pending->value)))
-            ->with(['program:id', 'proposals:id,name,internal_project_number'])
+            ->with(['program:id,name_en,name_ar', 'proposals:id,name,internal_project_number'])
             ->get();
 
-        $bridge = app(PlaceBridge::class);
-        $legacyIds = $bridge->legacyProjectIdsFor($templates);
-        $projects = $bridge->projectsByIds(array_values(array_unique(array_filter($legacyIds))));
+        $placeRows = app(PlaceBridge::class)->rowsFor($templates);
 
-        $templates = $templates->filter(function (ReportTemplate $template) use ($legacyIds, $projects): bool {
-            $project = $projects->get($legacyIds[$template->id] ?? 0);
+        $templates = $templates->filter(function (ReportTemplate $template) use ($placeRows): bool {
+            $row = $placeRows[$template->id] ?? null;
 
-            if ($project !== null && ! in_array($project->status, [ProjectStatus::Approved, ProjectStatus::Active], true)) {
-                return false;
-            }
-
-            return true;
+            return $row === null || in_array($row->status, [ProjectStatus::Approved, ProjectStatus::Active], true);
         })->values();
 
         if ($templates->isEmpty()) {
@@ -131,6 +125,8 @@ final class ReportTemplateQueue
 
         $knownCityIds = $templates->pluck('city_id')->unique()->values()->all();
         $cities = HrCity::query()->whereKey($knownCityIds)->get(['id', 'name_en', 'name_ar'])->keyBy('id');
+        $centerIds = $templates->pluck('center_id')->filter()->unique()->values()->all();
+        $centers = $centerIds === [] ? collect() : HrCenter::query()->whereKey($centerIds)->get()->keyBy('id');
 
         $rows = [];
 
@@ -138,12 +134,13 @@ final class ReportTemplateQueue
             $groups = $pendingGroups->where('report_template_id', $template->id);
             $templateProposalIds = $groups->where('source_type', 'proposal')->pluck('source_id')->map(fn (mixed $id): int => (int) $id)->all();
             $cityId = $template->city_id;
-            $project = $projects->get($legacyIds[$template->id] ?? 0);
+            // Y-16 (D-93): Review opens the row the template reports for.
+            $reviewRow = $placeRows[$template->id] ?? null;
 
             $rows[] = [
                 'template' => $template,
-                'project' => $project,
-                'name' => $project->name ?? (string) $template->program?->name,
+                'reviewRow' => $reviewRow,
+                'name' => (string) $template->program?->name,
                 'status' => $template->status,
                 'pendingLineCount' => (int) $groups->sum('line_count'),
                 'annualPlanLineCount' => (int) $groups->where('source_type', 'annual_plan')->sum('line_count'),
@@ -158,7 +155,7 @@ final class ReportTemplateQueue
                     ->all()),
                 'cityId' => $cityId,
                 'cityName' => $cities->get($cityId)?->name,
-                'centerName' => $template->center_id === null ? ($template->city_wide ? (string) __('report_templates.queue.field_work') : null) : HrCenter::remembered($template->center_id)?->name,
+                'centerName' => $template->center_id === null ? ($template->city_wide ? (string) __('report_templates.queue.field_work') : null) : $centers->get($template->center_id)?->name,
             ];
         }
 

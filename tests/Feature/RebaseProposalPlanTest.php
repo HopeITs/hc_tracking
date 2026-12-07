@@ -5,7 +5,6 @@ use App\Actions\Proposals\ApproveProposal;
 use App\Enums\ProposalStatus;
 use App\Events\ProposalStatusChanged;
 use App\Models\Activity;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalPlanShift;
 use App\Models\ProposalStatusNote;
@@ -29,8 +28,6 @@ function rebaseTestProposal(): Proposal
             'planned_date_begin' => '2026-11-01',
             'planned_date_end' => '2027-10-31',
         ]);
-        $project = Project::factory()->create();
-        $proposal->projects()->attach($project->id, ['target_beneficiaries' => 100]);
         // Y-17: approval completes the proposal's places.
         approvablePlace($proposal, ['target_beneficiaries' => 100]);
 
@@ -123,9 +120,9 @@ test('approval moves the plan to the grant period once and cuts dates at the gra
 
 test('the system logs the rebase with the cut rows and tells the project owner', function () {
     $proposal = rebaseTestProposal();
-    $project = $proposal->projects()->sole();
+    $row = $proposal->locations()->sole();
     // Y-17: the rebase tells the responsibles of the proposal's places.
-    $owner = userWithRole('Managers', (int) $proposal->locations()->sole()->responsible_employee_id);
+    $owner = userWithRole('Managers', (int) $row->responsible_employee_id);
     rebaseTestTask($proposal, '2026-11-01', '2026-11-30');
     $late = rebaseTestTask($proposal, '2027-09-01', '2027-10-31', ['title' => 'Endline survey']);
     $lateTask = rebaseTestTask($proposal, null, '2027-10-15', ['title' => 'Print the endline banners']);
@@ -140,7 +137,7 @@ test('the system logs the rebase with the cut rows and tells the project owner',
         ->and($activity->properties['shifted'])->toBe(3)
         ->and($activity->properties)->not->toHaveKey('clipped_milestones')
         ->and($activity->properties['clipped_tasks'])->toEqual([['id' => $late->id, 'name' => 'Endline survey'], ['id' => $lateTask->id, 'name' => 'Print the endline banners']])
-        ->and($activity->properties['project_id'])->toBe($project->id)
+        ->and($activity->properties['location_id'])->toBe($row->id)
         ->and(rebaseTestNotifiedUserIds($activity))->toBe([$owner->id])
         ->and(sentencesFor($owner))->toContain("The plan of “{$proposal->name}” moved to the grant period; tasks cut at the grant end: 2");
 });

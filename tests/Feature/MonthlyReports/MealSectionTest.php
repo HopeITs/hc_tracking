@@ -9,7 +9,6 @@ use App\Models\MonthlyReport;
 use App\Models\MonthlyReportAnswer;
 use App\Models\NarrativeQuestion;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateQuestion;
 use App\Support\DefaultNarrativeQuestions;
@@ -31,15 +30,15 @@ beforeEach(function () {
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($city)->create(['employee_id' => $officerEmployee]));
     $this->officer = userWithRole('MEAL', $officerEmployee);
 
-    $project = Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
+    $row = placeRowFrom([
         'program_id' => Program::factory()->create()->id,
         'city_id' => $city,
         'center_id' => null,
         'user_id' => $ownerEmployee,
         'start_date' => '2026-10-01',
         'end_date' => '2027-12-31',
-    ]));
-    $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->create(['project_id' => $project->id]));
+    ], 'active');
+    $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->forPlace($row->place(), $row->proposal)->create());
     $this->center = ReportTemplateQuestion::factory()->create(['report_template_id' => $this->template->id, 'text_en' => 'Activities implemented this month']);
     $this->meal = ReportTemplateQuestion::factory()->create(['report_template_id' => $this->template->id, 'text_en' => 'Accountability and feedback', 'answered_by' => QuestionResponder::Meal]);
 });

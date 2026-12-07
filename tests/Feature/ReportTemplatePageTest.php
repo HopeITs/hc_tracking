@@ -5,11 +5,9 @@ use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Models\Activity;
 use App\Models\Assignment;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
-use App\Support\Reporting\ReportPlace;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
@@ -17,52 +15,40 @@ use Livewire\Livewire;
 | The project page no longer carries a "Report template" tab (Task 1.9): the
 | template lives on its own page, report-templates.show. An old
 | `projects.show?tab=template` link follows the location row to the template
-| at its place for its proposal, never through project_id.
+| at its place for its proposal, never through a project.
 */
 
 beforeEach(fn () => $this->travelTo('2026-10-14 10:00:00'));
 
 /**
- * A project row with a proposal of its own, and a template at the row's place
+ * A place with a proposal of its own, and a template at the row's place
  * carried by that proposal.
  *
- * @return array{project: Project, row: ProposalLocation, proposal: Proposal, template: ReportTemplate}
+ * @return array{row: ProposalLocation, proposal: Proposal, template: ReportTemplate}
  */
 function rtpPlaced(): array
 {
-    $project = Project::factory()->approved()->create(['status' => ProjectStatus::Approved, 'start_date' => '2026-11-01', 'end_date' => '2027-10-31']);
-
-    return Activity::withoutRecording(function () use ($project): array {
+    return Activity::withoutRecording(function (): array {
         $proposal = Proposal::factory()->create([
             'name' => 'Place proposal',
             'status' => ProposalStatus::Approved,
             'actual_date_begin' => '2026-11-01',
             'actual_date_end' => '2027-10-31',
         ]);
-        $row = ProposalLocation::factory()->forProject($project)->create([
-            'proposal_id' => $proposal->id,
-            'status' => $project->status,
-            'start_date' => $project->start_date,
-            'end_date' => $project->end_date,
-        ]);
-
-        if ($project->center_id !== null) {
-            $row->centers()->create(['center_id' => $project->center_id]);
-        }
+        $row = placeRowFrom(['status' => ProjectStatus::Approved, 'start_date' => '2026-11-01', 'end_date' => '2027-10-31'], proposal: $proposal);
 
         Assignment::query()->create([
             'assignable_type' => 'proposal_location',
             'assignable_id' => $row->id,
             'field' => 'responsible_employee_id',
-            'employee_id' => (int) $project->user_id,
+            'employee_id' => (int) $row->responsible_employee_id,
             'status' => AssignmentStatus::Acknowledged->value,
             'responded_at' => now(),
         ]);
 
-        $place = new ReportPlace((int) $project->city_id, (int) $project->program_id, $row->centers()->value('center_id'), false);
-        $template = ReportTemplate::factory()->forPlace($place, $proposal)->create();
+        $template = ReportTemplate::factory()->forPlace($row->place(), $proposal)->create();
 
-        return ['project' => $project, 'row' => $row, 'proposal' => $proposal, 'template' => $template];
+        return ['row' => $row, 'proposal' => $proposal, 'template' => $template];
     });
 }
 

@@ -10,7 +10,6 @@ use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Result;
 use App\Models\User;
@@ -26,10 +25,8 @@ beforeEach(function () {
 
     $this->program = Program::factory()->create();
     $this->proposal = Proposal::factory()->create();
-    $this->project = Project::factory()->create(['program_id' => $this->program->id]);
-    DB::table('project_proposal')->insert(['project_id' => $this->project->id, 'proposal_id' => $this->proposal->id]);
     // Y-16 (D-93): the proposal's programs are read from its places.
-    proposalRowForProject($this->proposal, $this->project);
+    $this->row = placeRow(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id]);
 
     $this->output = Result::factory()->create([
         'type' => ResultType::Output,
@@ -165,8 +162,8 @@ test('detaching an instance with targets is refused with the count', function ()
     $entry = LibraryIndicator::factory()->create(['program_id' => $this->program->id]);
     $indicator = attachEntry($this->proposal, $entry->id, $this->output->id);
     PlanIndicator::factory()->count(2)->sequence(
-        ['project_id' => $this->project->id],
-        ['project_id' => Project::factory()->create(['program_id' => $this->program->id])->id],
+        ['proposal_location_id' => $this->row->id],
+        ['proposal_location_id' => placeRow(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id])->id],
     )->create(['indicator_id' => $indicator->id, 'source_type' => 'proposal', 'source_id' => $this->proposal->id]);
 
     expect(selectionRefusal(fn () => app(DetachIndicatorFromResult::class)->handle($indicator)))

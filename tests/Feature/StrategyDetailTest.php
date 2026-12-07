@@ -5,7 +5,6 @@ use App\Models\Indicator;
 use App\Models\IndicatorProgress;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Result;
 use App\Models\StrategicPillar;
 use App\Models\Strategy;
@@ -230,7 +229,7 @@ test('program rows under a pillar are listed by name with their project count', 
     $pillar = StrategicPillar::factory()->for($strategy)->create();
     $zebra = Program::factory()->create(['name_en' => 'Zebra Program', 'strategy_id' => $strategy->id, 'strategic_pillar_id' => $pillar->id]);
     Program::factory()->create(['name_en' => 'Alpha Program', 'strategy_id' => $strategy->id, 'strategic_pillar_id' => $pillar->id]);
-    Project::factory()->count(3)->create(['program_id' => $zebra->id]);
+    collect(range(1, 3))->each(fn () => placeRow(['program_id' => $zebra->id]));
 
     $response = $this->actingAs(User::factory()->role('General Manager')->create())
         ->get(route('strategies.show', $strategy));
@@ -242,7 +241,7 @@ test('program rows under a pillar are listed by name with their project count', 
 test('every program is listed and every figure counts the whole strategy, past 15 programs', function () {
     $strategy = Strategy::factory()->create(['start_year' => 2026, 'end_year' => 2026]);
     $programs = Program::factory()->count(17)->create(['strategy_id' => $strategy->id]);
-    Project::factory()->count(2)->create(['program_id' => $programs[16]->id]);
+    collect(range(1, 2))->each(fn () => placeRow(['program_id' => $programs[16]->id]));
 
     $html = $this->actingAs(User::factory()->role('General Manager')->create())
         ->get(route('strategies.show', [$strategy, 'programsPage' => 2]))
@@ -272,9 +271,9 @@ test('the programs and projects figures add up every program of the strategy', f
     $strategy = Strategy::factory()->create();
     $first = Program::factory()->create(['strategy_id' => $strategy->id]);
     $second = Program::factory()->create(['strategy_id' => $strategy->id]);
-    Project::factory()->count(2)->create(['program_id' => $first->id]);
-    Project::factory()->count(1)->create(['program_id' => $second->id]);
-    Project::factory()->create();
+    collect(range(1, 2))->each(fn () => placeRow(['program_id' => $first->id]));
+    collect(range(1, 1))->each(fn () => placeRow(['program_id' => $second->id]));
+    placeRow();
 
     $this->actingAs(User::factory()->role('General Manager')->create())
         ->get(route('strategies.show', $strategy))

@@ -30,7 +30,6 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
  * @property int|null $library_indicator_id
  * @property int|null $copied_from_id
  * @property string|null $code
- * @property int|null $project_id
  * @property int|null $proposal_location_id
  * @property IndicatorMeasure $measure
  * @property string|null $unit
@@ -41,7 +40,7 @@ use Illuminate\Database\Eloquent\Relations\HasManyThrough;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['name', 'result_id', 'library_indicator_id', 'copied_from_id', 'code', 'project_id', 'proposal_location_id', 'measure', 'unit', 'baseline', 'target', 'is_tracking_only', 'frequency'])]
+#[Fillable(['name', 'result_id', 'library_indicator_id', 'copied_from_id', 'code', 'proposal_location_id', 'measure', 'unit', 'baseline', 'target', 'is_tracking_only', 'frequency'])]
 class Indicator extends Model implements TracksActivity
 {
     /** @use HasFactory<IndicatorFactory> */
@@ -109,25 +108,11 @@ class Indicator extends Model implements TracksActivity
     }
 
     /**
-     * The project this indicator is scoped to, if any.
-     *
-     * Nullable: most indicators sit at outcome level and belong to no single
-     * project. `result_id` stays required, so an indicator always measures
-     * something.
-     *
-     * @return BelongsTo<Project, $this>
-     */
-    public function project(): BelongsTo
-    {
-        return $this->belongsTo(Project::class);
-    }
-
-    /**
      * The location row this instance belongs to, if any (Y-16, D-93).
      *
-     * One place of one proposal: it replaces `project()` as the scope of an
-     * instance. Nullable for the same reason `project_id` is, and null as well
-     * for an instance the Y-16 backfill could not map (D-80).
+     * One place of one proposal: the scope of an instance. Nullable: most
+     * indicators sit at outcome level and belong to no single place.
+     * `result_id` stays required, so an indicator always measures something.
      *
      * @return BelongsTo<ProposalLocation, $this>
      */
@@ -296,16 +281,16 @@ class Indicator extends Model implements TracksActivity
     }
 
     /**
-     * Leaves out the indicators of a project whose center is inactive (D-66,
-     * W-02); an indicator with no project is never paused.
+     * Leaves out the indicators of a row whose center is inactive (D-66,
+     * W-02); an indicator with no row is never paused.
      *
      * @param  Builder<Indicator>  $query
      */
     #[Scope]
     protected function notPaused(Builder $query): void
     {
-        $query->where(fn (Builder $inner) => $inner->whereNull('indicators.project_id')
-            ->orWhereNotIn('indicators.project_id', Project::query()->paused()->select('projects.id')));
+        $query->where(fn (Builder $inner) => $inner->whereNull('indicators.proposal_location_id')
+            ->orWhereNotIn('indicators.proposal_location_id', ProposalLocation::query()->paused()->select('proposal_locations.id')));
     }
 
     public function activityModule(): string
@@ -320,9 +305,6 @@ class Indicator extends Model implements TracksActivity
 
     /**
      * The program of its result, else of its location row (Y-16, D-93).
-     *
-     * The project answers only while a row has not taken over — an instance
-     * the Y-16 backfill could not map (D-80). Y-18 drops that fallback.
      */
     public function activityProgramId(): ?int
     {
@@ -332,8 +314,7 @@ class Indicator extends Model implements TracksActivity
             return (int) $programId;
         }
 
-        return ProposalLocation::programIdFor($this->activityAttribute('proposal_location_id'))
-            ?? Project::programIdFor($this->activityAttribute('project_id'));
+        return ProposalLocation::programIdFor($this->activityAttribute('proposal_location_id'));
     }
 
     /**
@@ -353,15 +334,13 @@ class Indicator extends Model implements TracksActivity
 
     /**
      * The responsible of its location row, remembered for the deleted event
-     * (Y-16, D-93). The project owner answers only while a row has not taken
-     * over (D-80); Y-18 drops that fallback.
+     * (Y-16, D-93).
      *
      * @return array<string, mixed>
      */
     protected function activityPropertiesBeforeDelete(): array
     {
-        $employeeId = ProposalLocation::ownerEmployeeIdFor($this->activityAttribute('proposal_location_id'))
-            ?? Project::ownerEmployeeIdFor($this->activityAttribute('project_id'));
+        $employeeId = ProposalLocation::ownerEmployeeIdFor($this->activityAttribute('proposal_location_id'));
 
         return ['employee_ids' => array_filter([$employeeId])];
     }

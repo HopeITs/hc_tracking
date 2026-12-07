@@ -92,7 +92,7 @@ trait ManagesCalendarTasks
     {
         return [
             'proposal' => __('tasks.source_type_proposal'),
-            'project' => __('tasks.source_type_project'),
+            'proposal_location' => __('tasks.source_type_project'),
             'program' => __('tasks.source_type_program'),
             'department' => __('tasks.source_type_department'),
         ];
@@ -101,7 +101,7 @@ trait ManagesCalendarTasks
     /**
      * The pickable sources for the currently selected source type.
      *
-     * @return Collection<int, Proposal>|Collection<int, Project>|Collection<int, Program>|Collection<int, HrDepartment>
+     * @return Collection<int, Proposal>|Collection<int, ProposalLocation>|Collection<int, Program>|Collection<int, HrDepartment>
      */
     #[Computed]
     public function sourceOptions(): Collection

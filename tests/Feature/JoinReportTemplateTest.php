@@ -23,8 +23,8 @@ beforeEach(function () {
 });
 
 test('joining adds the shared target once and prefill retries preserve the selection', function () {
-    $extra = donorReportTarget($this->proposal, $this->fixture['project'], LibraryIndicator::factory()->create(['frequency' => 'monthly']));
-    $leftOut = donorReportTarget($this->proposal, $this->fixture['project'], LibraryIndicator::factory()->create(['frequency' => 'monthly']));
+    $extra = donorReportTarget($this->proposal, $this->fixture['row'], LibraryIndicator::factory()->create(['frequency' => 'monthly']));
+    $leftOut = donorReportTarget($this->proposal, $this->fixture['row'], LibraryIndicator::factory()->create(['frequency' => 'monthly']));
 
     app(JoinReportTemplate::class)->handle($this->proposal, $this->template, [$extra->id]);
     app(ReportTemplatePrefiller::class)->prefillForProposal($this->proposal);
@@ -76,7 +76,7 @@ test('field-work proposals join their matching city-wide template', function () 
     $fixture = placementFixture(cityWide: true);
     app(ReportTemplatePrefiller::class)->prefillForProposal($fixture['proposals'][0]);
     app(ReportTemplatePrefiller::class)->prefillForProposal($fixture['proposals'][1]);
-    $template = ReportTemplate::query()->atPlace(new ReportPlace($fixture['project']->city_id, $fixture['program']->id, null, true))->sole();
+    $template = ReportTemplate::query()->atPlace(new ReportPlace($fixture['cityId'], $fixture['program']->id, null, true))->sole();
 
     app(JoinReportTemplate::class)->handle($fixture['proposals'][1], $template, []);
 
@@ -110,7 +110,7 @@ test('a proposal that is no longer donor-approved cannot join', function () {
         ->toThrow(ValidationException::class);
 });
 
-test('a joined proposal project stays approved until its own pending lines are confirmed', function () {
+test('the place of a joined proposal stays approved until its own pending lines are confirmed', function () {
     // Y-17: the place is the row, and a joining proposal's own place stays
     // approved until its own pending lines are confirmed.
     app(ConfirmReportTemplate::class)->handle($this->template, $this->template->lines()->pluck('id')->all());
@@ -126,14 +126,14 @@ test('a joined proposal project stays approved until its own pending lines are c
 
 test('prefill previews preserve pending choices and joined selections', function () {
     $prefiller = app(ReportTemplatePrefiller::class);
-    $leftOut = donorReportTarget($this->proposal, $this->fixture['project'], LibraryIndicator::factory()->create(['frequency' => 'monthly']));
+    $leftOut = donorReportTarget($this->proposal, $this->fixture['row'], LibraryIndicator::factory()->create(['frequency' => 'monthly']));
 
-    $pending = $prefiller->previewProject($this->fixture['project']->id);
+    $pending = $prefiller->previewRow($this->fixture['rows'][1]);
     expect($pending['createsTemplate'])->toBeFalse()
         ->and($pending['newLinePlanIndicatorIds'])->toBe([]);
 
     app(JoinReportTemplate::class)->handle($this->proposal, $this->template, []);
-    $joined = $prefiller->previewProject($this->fixture['project']->id);
+    $joined = $prefiller->previewRow($this->fixture['rows'][1]);
 
     expect($joined['createsTemplate'])->toBeFalse()
         ->and($joined['newLinePlanIndicatorIds'])->toBe([])
@@ -147,9 +147,9 @@ test('city-wide placement cannot join a centered template in the same city and p
     $prefiller->prefillForProposal($fixture['proposals'][0]);
     $prefiller->prefillForProposal($fixture['proposals'][1]);
     $centered = ReportTemplate::factory()->create([
-        'city_id' => $fixture['project']->city_id,
+        'city_id' => $fixture['cityId'],
         'program_id' => $fixture['program']->id,
-        'center_id' => insertHrCenter($fixture['project']->city_id),
+        'center_id' => insertHrCenter($fixture['cityId']),
         'city_wide' => false,
     ]);
 
@@ -161,16 +161,16 @@ test('prefill refreshes a selected pending fixed denominator without adding omit
     $fixedLibrary = LibraryIndicator::factory()->create([
         'frequency' => 'monthly', 'measure' => 'percentage', 'unit' => null, 'denominator_basis' => 'fixed',
     ]);
-    $selected = donorReportTarget($this->proposal, $this->fixture['project'], $fixedLibrary);
-    $leftOut = donorReportTarget($this->proposal, $this->fixture['project'], LibraryIndicator::factory()->create(['frequency' => 'monthly']));
-    $this->proposal->projects()->updateExistingPivot($this->fixture['project']->id, ['target_beneficiaries' => null]);
+    $selected = donorReportTarget($this->proposal, $this->fixture['row'], $fixedLibrary);
+    $leftOut = donorReportTarget($this->proposal, $this->fixture['row'], LibraryIndicator::factory()->create(['frequency' => 'monthly']));
+    $this->fixture['rows'][1]->forceFill(['target_beneficiaries' => null])->save();
     app(JoinReportTemplate::class)->handle($this->proposal, $this->template, [$selected->id]);
     $line = $this->template->lines()->where('plan_indicator_id', $selected->id)->sole();
     expect($line->fixed_denominator)->toBeNull();
-    $this->proposal->projects()->updateExistingPivot($this->fixture['project']->id, ['target_beneficiaries' => 250]);
+    $this->fixture['rows'][1]->forceFill(['target_beneficiaries' => 250])->save();
 
     $prefiller = app(ReportTemplatePrefiller::class);
-    expect($prefiller->previewProject($this->fixture['project']->id)['refreshedLineIds'])->toBe([$line->id]);
+    expect($prefiller->previewRow($this->fixture['rows'][1])['refreshedLineIds'])->toBe([$line->id]);
     $prefiller->prefillForProposal($this->proposal);
 
     expect($line->fresh()->fixed_denominator)->toBe(250)

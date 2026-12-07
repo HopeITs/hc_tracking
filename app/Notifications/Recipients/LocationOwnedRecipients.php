@@ -12,8 +12,7 @@ use Illuminate\Database\Eloquent\Relations\Relation;
  * Records hanging off a location row (risks since Y-13, D-93): the row's
  * responsible employee is direct.
  *
- * The twin of ProjectOwnedRecipients, which still serves the modules whose
- * subject has no `proposal_location_id` yet (Y-16 moves them).
+ * Its project-keyed twin went with Y-18.
  */
 abstract class LocationOwnedRecipients extends ModuleRecipients
 {

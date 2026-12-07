@@ -29,7 +29,7 @@ use Livewire\Attributes\Computed;
  * @property int $agreementId
  * @property-read DonorProposal $agreement  #[Computed] agreement()
  * @property-read Collection<int, TransfersTracking> $transfers  #[Computed] transfers()
- * @property-read Collection<int, Project> $projects  #[Computed] projects()
+ * @property-read Collection<int, ProposalLocation> $projects  #[Computed] projects()
  */
 trait ReadsAgreementConnections
 {
@@ -43,7 +43,7 @@ trait ReadsAgreementConnections
     public function projects(): Collection
     {
         return $this->agreement->proposal->locations()
-            ->select(['proposal_locations.id', 'proposal_locations.proposal_id', 'proposal_locations.project_id', 'proposal_locations.slug', 'proposal_locations.city_id', 'proposal_locations.city_wide', 'proposal_locations.program_id', 'proposal_locations.status', 'proposal_locations.start_date', 'proposal_locations.end_date'])
+            ->select(['proposal_locations.id', 'proposal_locations.proposal_id', 'proposal_locations.slug', 'proposal_locations.city_id', 'proposal_locations.city_wide', 'proposal_locations.program_id', 'proposal_locations.status', 'proposal_locations.start_date', 'proposal_locations.end_date'])
             ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])
             ->get()
             ->sortBy(fn (ProposalLocation $row): string => $row->label())

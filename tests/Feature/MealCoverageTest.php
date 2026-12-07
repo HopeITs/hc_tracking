@@ -52,7 +52,7 @@ test('assigning a governorate officer stores who assigned them and records the a
 
     expect($row->scope_type)->toBe('city')
         ->and($row->city_id)->toBe($aleppo)
-        ->and($row->project_id)->toBeNull()
+        ->and(property_exists($row, 'project_id'))->toBeFalse()
         ->and($row->employee_id)->toBe($officer)
         ->and($row->assigned_by)->toBe($manager->id)
         ->and($activity->event)->toBe('meal_coverage.assigned')
@@ -144,7 +144,7 @@ test('a place officer from another governorate notifies the new officer and the 
 
     $row = DB::table('meal_coverages')->where('scope_type', 'place')->sole();
 
-    expect($row->project_id)->toBeNull()
+    expect(property_exists($row, 'project_id'))->toBeFalse()
         ->and($row->city_id)->toBe($aleppo)
         ->and(Activity::query()->where('event', 'meal_coverage.place_assigned')->sole()->event)->toBe('meal_coverage.place_assigned')
         ->and(UserNotification::query()->forUser($projectUser)->sole()->data['key'])->toBe('notifications.events.meal_coverage.place_assigned_you')

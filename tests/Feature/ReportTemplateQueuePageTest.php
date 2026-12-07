@@ -6,41 +6,45 @@ use App\Models\Activity;
 use App\Models\MealCoverageAssignment;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplatePlacement;
 use App\Models\User;
+use App\Support\Reporting\PlaceBridge;
 use App\Support\Reporting\ReportPlace;
 use App\Support\ReportTemplatePrefiller;
 use Illuminate\Support\Facades\DB;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 /*
 | MEAL's "Templates to confirm" queue (contracts.md §12.4, T33 slice 3): the
 | pending templates, and confirmed templates with pending lines, of the
-| projects the user covers; every project for the MEAL Manager slot holder.
+| places the user covers; every place for the MEAL Manager slot holder.
 */
 
 /**
- * A template on a new approved project, with one line per given status, each
- * for a target of the named proposal.
+ * A template at the place of a new approved row (Y-18: the place is the row;
+ * the queue names it by its program), with one line per given status, each
+ * for a target of the named proposal on that row.
  *
  * @param  list<ReportTemplateLineStatus>  $lineStatuses
- * @param  array<string, mixed>  $projectAttributes
+ * @param  array<string, mixed>  $rowAttributes  passed to placeRowFrom()
  */
-function rtqTemplate(string $projectName, bool $confirmed = false, array $lineStatuses = [ReportTemplateLineStatus::Pending], string $proposalName = 'Winter WASH', array $projectAttributes = []): ReportTemplate
+function rtqTemplate(string $placeName, bool $confirmed = false, array $lineStatuses = [ReportTemplateLineStatus::Pending], string $proposalName = 'Winter WASH', array $rowAttributes = []): ReportTemplate
 {
-    return Activity::withoutRecording(function () use ($projectName, $confirmed, $lineStatuses, $proposalName, $projectAttributes): ReportTemplate {
-        $project = Project::factory()->approved()->create(['name' => $projectName, ...$projectAttributes]);
+    return Activity::withoutRecording(function () use ($placeName, $confirmed, $lineStatuses, $proposalName, $rowAttributes): ReportTemplate {
         $proposal = Proposal::factory()->create(['name' => $proposalName]);
+        $row = placeRowFrom(['program_id' => Program::factory()->create(['name_en' => $placeName])->id, ...$rowAttributes], 'approved', $proposal);
         $template = ReportTemplate::factory()
             ->when($confirmed, fn ($factory) => $factory->confirmed())
-            ->create(['project_id' => $project->id]);
+            ->forPlace($row->place(), $proposal)
+            ->create();
 
         foreach ($lineStatuses as $status) {
-            $target = PlanIndicator::factory()->forProposal($proposal)->create(['project_id' => $project->id]);
+            $target = PlanIndicator::factory()->forProposal($proposal)->create(['proposal_location_id' => $row->id]);
 
             ReportTemplateLine::factory()
                 ->when($status === ReportTemplateLineStatus::Confirmed, fn ($factory) => $factory->confirmed())
@@ -52,9 +56,29 @@ function rtqTemplate(string $projectName, bool $confirmed = false, array $lineSt
     });
 }
 
-function rtqCover(int $projectId, int $employeeId): void
+/**
+ * The text of the queue's cards only: a program name also sits in the
+ * Program filter, so a name on the whole page says nothing about the cards.
+ */
+function rtqRowsText(Testable $page): string
 {
-    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forProject($projectId)->create(['employee_id' => $employeeId]));
+    $document = new DOMDocument;
+    @$document->loadHTML('<?xml encoding="utf-8"?>'.$page->html());
+    $titles = [];
+
+    foreach ((new DOMXPath($document))->query('//a[@data-queue-open]') as $anchor) {
+        $titles[] = trim((string) preg_replace('/\s+/', ' ', $anchor->textContent));
+    }
+
+    return implode(' | ', $titles);
+}
+
+/**
+ * The row a queued template opens (its proposal's row at its place).
+ */
+function rtqRow(ReportTemplate $template): ProposalLocation
+{
+    return app(PlaceBridge::class)->rowFor($template);
 }
 
 test('the queue is refused without report-templates.view', function () {
@@ -68,7 +92,12 @@ test('a responsible MEAL officer sees only the pending templates of the projects
     $officer = userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Nour'));
     $covered = rtqTemplate('Aleppo Literacy');
     rtqTemplate('Homs Nutrition');
+    // The template reaches its row by its place, so the row goes city-wide
+    // with it.
+    $carrier = rtqRow($covered);
     $covered->forceFill(['center_id' => null, 'city_wide' => true])->save();
+    $carrier->centers()->delete();
+    $carrier->forceFill(['city_wide' => true])->save();
     $place = $covered->place();
     DB::table('meal_coverages')->insert([
         'scope_type' => 'place',
@@ -93,7 +122,7 @@ test('the MEAL Manager slot holder sees every project', function () {
     $manager = mealManager();
     $first = rtqTemplate('Aleppo Literacy');
     rtqTemplate('Homs Nutrition');
-    rtqCover($first->project_id, insertHrEmployee(firstNameEn: 'Nour'));
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forPlace($first->place())->create(['employee_id' => insertHrEmployee(firstNameEn: 'Nour')]));
 
     $this->actingAs($manager)
         ->get(route('report-templates.index'))
@@ -104,7 +133,7 @@ test('the MEAL Manager slot holder sees every project', function () {
 
 test('a pending template of a closed project is listed but not counted as waiting to be confirmed', function () {
     rtqTemplate('Aleppo Literacy');
-    rtqTemplate('Homs Nutrition', projectAttributes: ['status' => ProjectStatus::Closed]);
+    rtqTemplate('Homs Nutrition', rowAttributes: ['status' => ProjectStatus::Closed]);
 
     $page = Livewire::actingAs(mealManager())->test('pages::report-templates.index')
         ->assertSee('Aleppo Literacy')
@@ -137,14 +166,12 @@ test('an empty list says so', function () {
 test('the city filter keeps the projects of that governorate', function () {
     $manager = mealManager();
     $aleppo = insertHrCity('Aleppo', 'حلب');
-    rtqTemplate('Aleppo Literacy', projectAttributes: ['city_id' => $aleppo]);
-    rtqTemplate('Homs Nutrition', projectAttributes: ['city_id' => insertHrCity('Homs', 'حمص')]);
+    rtqTemplate('Aleppo Literacy', rowAttributes: ['city_id' => $aleppo]);
+    rtqTemplate('Homs Nutrition', rowAttributes: ['city_id' => insertHrCity('Homs', 'حمص')]);
 
-    Livewire::actingAs($manager)
-        ->withQueryParams(['city' => (string) $aleppo])
-        ->test('pages::report-templates.index')
-        ->assertSee('Aleppo Literacy')
-        ->assertDontSee('Homs Nutrition');
+    $rows = rtqRowsText(Livewire::actingAs($manager)->withQueryParams(['city' => (string) $aleppo])->test('pages::report-templates.index'));
+
+    expect($rows)->toContain('Aleppo Literacy')->not->toContain('Homs Nutrition');
 });
 
 test('the queue runs a fixed number of queries however many templates it lists', function () {
@@ -206,15 +233,17 @@ test('the tabs count what a click shows, and pressing the open tab again goes ba
     $page->call('setFocus', 'lines')
         ->assertSeeText('Showing 2 of 2')
         ->assertSeeHtml('data-test="queue-tab-lines"')
-        ->assertSet('focus', 'lines')
-        ->assertSee('Growing Project')
-        ->assertSee('Growing Again')
-        ->assertDontSee('Fresh Project')
-        ->call('setFocus', 'lines')
+        ->assertSet('focus', 'lines');
+
+    expect(rtqRowsText($page))->toContain('Growing Project')->toContain('Growing Again')->not->toContain('Fresh Project');
+
+    $page->call('setFocus', 'lines')
         ->assertSet('focus', '')
-        ->assertSeeText('Showing 3 of 3')
-        ->assertSee('Fresh Project')
-        ->call('setFocus', 'bogus')
+        ->assertSeeText('Showing 3 of 3');
+
+    expect(rtqRowsText($page))->toContain('Fresh Project');
+
+    $page->call('setFocus', 'bogus')
         ->assertSet('focus', '');
 });
 
@@ -224,18 +253,17 @@ test('search narrows the counts and the list, and Reset filters is the way out o
     rtqTemplate('Homs Nutrition', confirmed: true, proposalName: 'Spring Hygiene');
 
     $page = Livewire::actingAs($manager)->test('pages::report-templates.index')
-        ->set('search', 'homs')
-        ->assertSee('Homs Nutrition')
-        ->assertDontSee('Aleppo Literacy');
+        ->set('search', 'homs');
 
-    expect($page->instance()->focusCounts['total'])->toBe(1);
+    expect(rtqRowsText($page))->toContain('Homs Nutrition')->not->toContain('Aleppo Literacy')
+        ->and($page->instance()->focusCounts['total'])->toBe(1);
 
     $page->set('search', 'zzz')
         ->assertSeeHtml('data-test="reset-filters"')
         ->call('clearFilters')
-        ->assertSet('search', '')
-        ->assertSee('Aleppo Literacy')
-        ->assertSee('Homs Nutrition');
+        ->assertSet('search', '');
+
+    expect(rtqRowsText($page))->toContain('Aleppo Literacy')->toContain('Homs Nutrition');
 });
 
 test('the status buttons, search and review links sit inside the component root', function () {

@@ -146,7 +146,6 @@ test('a proposal is created with its location rows and their centers', function 
         ->and((int) $rows[0]['program_id'])->toBe($this->program->id)
         ->and((int) $rows[0]['responsible_employee_id'])->toBe($this->employee)
         ->and((bool) $rows[0]['is_new'])->toBeTrue()
-        ->and($rows[0]['project_id'])->toBeNull()
         ->and((int) $rows[0]['sort'])->toBe(0)
         ->and($rows[0]['center_ids'])->toBe([$this->aleppoCenter])
         ->and((int) $rows[1]['city_id'])->toBe($this->homs)

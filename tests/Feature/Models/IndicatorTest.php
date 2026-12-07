@@ -36,7 +36,7 @@ test('an instance with no result program takes the program of its location row',
     $row = ProposalLocation::factory()->create(['program_id' => $program->id]);
     $indicator = Indicator::factory()
         ->for(Result::factory()->create(['program_id' => null]))
-        ->create(['proposal_location_id' => $row->id, 'project_id' => null]);
+        ->create(['proposal_location_id' => $row->id]);
 
     expect($indicator->activityProgramId())->toBe($program->id);
 });
@@ -44,7 +44,7 @@ test('an instance with no result program takes the program of its location row',
 test('the deleted event remembers the responsible of the location row', function () {
     $employeeId = insertHrEmployee();
     $row = ProposalLocation::factory()->create(['responsible_employee_id' => $employeeId]);
-    $indicator = Indicator::factory()->create(['proposal_location_id' => $row->id, 'project_id' => null]);
+    $indicator = Indicator::factory()->create(['proposal_location_id' => $row->id]);
 
     $indicator->delete();
 

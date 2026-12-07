@@ -7,15 +7,13 @@ namespace App\Support;
 use App\Enums\MealCoverageScope;
 use App\Models\HrEmployee;
 use App\Models\MealCoverageAssignment;
-use App\Models\Project;
 use App\Models\ProposalLocation;
-use App\Support\Locations\ProjectSuccessor;
 use App\Support\Reporting\ReportPlace;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
- * Who validates a project's monthly reports (contracts Â§12.3, D-12/D-12a).
+ * Who validates a project's monthly reports (contracts §12.3, D-12/D-12a).
  * Every answer is an HR employee id; map it to a user with
  * EmployeeRecipients::usersFor().
  */
@@ -159,21 +157,6 @@ final class MealCoverage
         return array_values($officers);
     }
 
-    /**
-     * Resolve all place officers for callers that still carry a legacy project
-     * identifier during the annual-plan and notification transition.
-     *
-     * @return list<int>
-     */
-    public static function officersForLegacyProject(int $projectId, ?int $proposalId = null): array
-    {
-        return app(ProjectSuccessor::class)->rowsFor($projectId)
-            ->filter(fn (ProposalLocation $row): bool => $proposalId === null || $row->proposal_id === $proposalId)
-            ->loadMissing('centers')
-            ->flatMap(self::responsibleForLocation(...))
-            ->unique()->values()->all();
-    }
-
     public static function covers(int $employeeId, ReportPlace $place): bool
     {
         return self::responsibleForPlace($place) === $employeeId;
@@ -233,24 +216,6 @@ final class MealCoverage
     }
 
     /**
-     * Legacy annual-plan and execution city lookup. Y-15 moves these readers to location rows.
-     */
-    public static function cityIdOf(Project $project): ?int
-    {
-        $centerCityId = $project->center()?->city_id;
-
-        if ($centerCityId !== null) {
-            return (int) $centerCityId;
-        }
-
-        $cityId = array_key_exists('city_id', $project->getAttributes())
-            ? $project->getAttribute('city_id')
-            : Project::query()->whereKey($project->getKey())->value('city_id');
-
-        return $cityId === null ? null : (int) $cityId;
-    }
-
-    /**
      * The officer assigned to a governorate, active or not.
      */
     public static function officerOfCity(int $cityId): ?int
@@ -261,7 +226,7 @@ final class MealCoverage
     }
 
     /**
-     * The MEAL Manager slot holder (contracts Â§9), null when the slot is
+     * The MEAL Manager slot holder (contracts §9), null when the slot is
      * vacant. One meaning of vacant for every caller: Slots::holderOf().
      */
     public static function mealManagerEmployeeId(): ?int

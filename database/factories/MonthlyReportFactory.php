@@ -17,36 +17,16 @@ class MonthlyReportFactory extends Factory
     /**
      * Define the model's default state: a draft for the current month.
      * `status` is left to the column default. A report sits on a template of
-     * its own place, carried by a proposal (Y-18), with no legacy project.
-     * A legacy `project_id` passed to create() still finds that project's
-     * template, so every month of a project shares one (D-76).
+     * its own place, carried by a proposal (Y-18).
      *
      * @return array<string, mixed>
      */
     public function definition(): array
     {
         return [
-            'project_id' => null,
-            'report_template_id' => fn (array $attributes): int => $this->templateIdFor($attributes['project_id'] ?? null),
+            'report_template_id' => fn (): int => ReportTemplate::factory()->create()->id,
             'period' => now()->startOfMonth()->toDateString(),
         ];
-    }
-
-    /**
-     * The legacy project's template with the lowest id, made when it has
-     * none; a report without a project gets a template of its own.
-     */
-    private function templateIdFor(mixed $projectId): int
-    {
-        if ($projectId === null) {
-            return ReportTemplate::factory()->create()->id;
-        }
-
-        $templateId = ReportTemplate::query()->where('project_id', $projectId)->orderBy('id')->value('id');
-
-        return $templateId !== null
-            ? (int) $templateId
-            : ReportTemplate::factory()->create(['project_id' => $projectId])->id;
     }
 
     /**

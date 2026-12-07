@@ -96,7 +96,7 @@ function mxeLine(ReportTemplate $template, string $month, LibraryIndicator $libr
         MonthlyReportStatus::Submitted => MonthlyReport::factory()->submitted(),
         MonthlyReportStatus::Validated => MonthlyReport::factory()->validated(),
     };
-    $report = $factory->create(['project_id' => null, 'report_template_id' => $template->id, 'period' => $period->toDateString()]);
+    $report = $factory->create(['report_template_id' => $template->id, 'period' => $period->toDateString()]);
     $line = MonthlyReportLine::factory()->create(['monthly_report_id' => $report->id, 'library_indicator_id' => $library->id, 'value' => $value]);
     $share = MonthlyReportLineShare::factory()->create(['monthly_report_line_id' => $line->id, 'plan_indicator_id' => $target->id, 'value' => $value]);
 

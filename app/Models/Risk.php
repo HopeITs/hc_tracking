@@ -20,7 +20,6 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string|null $impact
  * @property string $name
  * @property string|null $name_en
- * @property int|null $project_id
  * @property int|null $proposal_location_id
  * @property int|null $library_risk_id
  * @property int|null $proposal_id
@@ -34,26 +33,15 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['impact', 'name', 'name_en', 'project_id', 'proposal_location_id', 'library_risk_id', 'proposal_id', 'result_id', 'program_id', 'copied_from_id', 'happened', 'likelihood', 'severity', 'solution'])]
+#[Fillable(['impact', 'name', 'name_en', 'proposal_location_id', 'library_risk_id', 'proposal_id', 'result_id', 'program_id', 'copied_from_id', 'happened', 'likelihood', 'severity', 'solution'])]
 class Risk extends Model implements TracksActivity
 {
     /** @use HasFactory<RiskFactory> */
     use HasFactory, RecordsActivity;
 
     /**
-     * The project this risk was logged against.
-     *
-     * @return BelongsTo<Project, $this>
-     */
-    public function project(): BelongsTo
-    {
-        return $this->belongsTo(Project::class);
-    }
-
-    /**
      * The location row this register risk belongs to (Y-13, D-93). Null for a
-     * logframe risk, which belongs to a proposal's result instead, and for a
-     * register risk the backfill could not map (D-80).
+     * logframe risk, which belongs to a proposal's result instead.
      *
      * @return BelongsTo<ProposalLocation, $this>
      */
@@ -64,7 +52,7 @@ class Risk extends Model implements TracksActivity
 
     /**
      * The library entry this risk was picked from (W-09, D-61); null for a
-     * legacy risk logged against a project.
+     * risk typed in by hand.
      *
      * @return BelongsTo<RiskLibrary, $this>
      */

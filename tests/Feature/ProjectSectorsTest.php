@@ -26,7 +26,7 @@ describe('SyncLocationSectors', function () {
     beforeEach(function () {
         $this->actingAs(userWithRole('General Manager'));
         // Y-17: sectors belong to the place, and the place IS a row.
-        $this->project = rowFor(projectWithRow());
+        $this->project = placeRowFrom();
         [$this->health, $this->wash, $this->shelter] = [
             Sector::factory()->create(['name_ar' => 'الصحة', 'name_en' => 'Health']),
             Sector::factory()->create(['name_ar' => 'المياه', 'name_en' => 'WASH']),
@@ -132,8 +132,8 @@ describe('the place form', function () {
     });
 
     it('loads the place sectors on edit, and saves a place that has none as it is', function () {
-        $legacy = rowFor(projectWithRow(['center_id' => $this->centerId, 'city_id' => $this->cityId, 'program_id' => $this->program->id, 'user_id' => $this->owner]));
-        $withSector = rowFor(projectWithRow(['program_id' => Program::factory()->create(['manager_id' => $this->owner])->id, 'user_id' => $this->owner]));
+        $legacy = placeRowFrom(['center_id' => $this->centerId, 'city_id' => $this->cityId, 'program_id' => $this->program->id, 'user_id' => $this->owner]);
+        $withSector = placeRowFrom(['program_id' => Program::factory()->create(['manager_id' => $this->owner])->id, 'user_id' => $this->owner]);
         $withSector->sectors()->attach($this->health->id);
 
         Livewire::actingAs($this->user)->test('pages::projects.index')
@@ -150,7 +150,7 @@ describe('the place form', function () {
     });
 
     it('sets the sectors of a place from the form', function () {
-        $row = rowFor(projectWithRow(['center_id' => $this->centerId, 'city_id' => $this->cityId, 'program_id' => $this->program->id, 'user_id' => $this->owner]));
+        $row = placeRowFrom(['center_id' => $this->centerId, 'city_id' => $this->cityId, 'program_id' => $this->program->id, 'user_id' => $this->owner]);
 
         Livewire::actingAs($this->user)->test('pages::projects.index')
             ->call('openEditModal', $row->id)
@@ -165,7 +165,7 @@ describe('the place form', function () {
     it('offers active sectors only, plus an inactive one the place already has, marked inactive', function () {
         $retired = Sector::factory()->inactive()->create(['name_en' => 'Retired sector']);
         $hidden = Sector::factory()->inactive()->create(['name_en' => 'Never offered']);
-        $row = rowFor(projectWithRow(['center_id' => $this->centerId, 'city_id' => $this->cityId, 'program_id' => $this->program->id, 'user_id' => $this->owner]));
+        $row = placeRowFrom(['center_id' => $this->centerId, 'city_id' => $this->cityId, 'program_id' => $this->program->id, 'user_id' => $this->owner]);
         $row->sectors()->attach($retired->id);
 
         Livewire::actingAs($this->user)->test('pages::projects.index')
@@ -180,17 +180,15 @@ describe('the place form', function () {
 
 describe('display', function () {
     it('shows the sector chips on the project page, with the inactive badge', function () {
-        // Y-11, Y-16: sectors live on the row (proposal_location_sector), and
-        // the page reads them there; the project keeps its own until Y-18.
-        $project = projectWithRow();
+        // Y-11, Y-16: sectors live on the row (proposal_location_sector), and the page reads them there.
+        $row = placeRowFrom();
         $sectorIds = [
             Sector::factory()->create(['name_en' => 'Protection', 'sort_order' => 1])->id,
             Sector::factory()->inactive()->create(['name_en' => 'Old sector', 'sort_order' => 2])->id,
         ];
-        $project->sectors()->attach($sectorIds);
-        rowFor($project)->sectors()->attach($sectorIds);
+        $row->sectors()->attach($sectorIds);
 
-        $this->actingAs(userWithRole('Team Member'))->get(route('projects.show', rowFor($project)))
+        $this->actingAs(userWithRole('Team Member'))->get(route('projects.show', $row))
             ->assertOk()
             ->assertSeeInOrder(['data-test="project-sectors"', 'Protection', 'Old sector', __('sectors.inactive')], false);
     });
@@ -198,12 +196,12 @@ describe('display', function () {
     it('shows a sectors column on the list and narrows it by sector', function () {
         $health = Sector::factory()->create(['name_en' => 'Health']);
         $wash = Sector::factory()->create(['name_en' => 'WASH']);
-        $clinic = projectWithRow(['name' => 'Clinic project']);
-        $wells = projectWithRow(['name' => 'Wells project']);
+        $clinic = placeRowFrom(['name' => 'Clinic project']);
+        $wells = placeRowFrom(['name' => 'Wells project']);
         // Y-17 (D-93): the register filters places, and a place carries its
         // own sectors — SyncLocationSectors is their one writer.
-        rowFor($clinic)->sectors()->attach($health->id);
-        rowFor($wells)->sectors()->attach($wash->id);
+        $clinic->sectors()->attach($health->id);
+        $wells->sectors()->attach($wash->id);
 
         Livewire::actingAs(userWithRole('General Manager'))->test('pages::projects.index')
             ->set('view', 'list')

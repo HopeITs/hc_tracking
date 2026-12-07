@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 /**
  * Scope a program-framework indicator to one location row (Y-16, D-93).
  *
- * The row-keyed twin of ScopeIndicatorToProject, guard for guard and message
+ * Replaces the project-keyed action Y-18 removed, guard for guard and message
  * for message, so nothing a user sees changes:
  *
  * - Who: `indicators.update` holders.
@@ -27,9 +27,6 @@ use Illuminate\Validation\ValidationException;
  *   refusing only the issues it introduces).
  * - One transaction with the indicator row locked; written through Eloquent,
  *   so the change is logged.
- *
- * `project_id` is left as it is: it is still written until Y-18, and the row
- * is what readers follow from here on.
  *
  * Error key: indicator.
  */

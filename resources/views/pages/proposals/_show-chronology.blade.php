@@ -5,7 +5,6 @@
     $hairline, $term, $chronology and $arrivals from the top PHP block of
     ⚡show.blade.php.
 --}}
-@use('App\Models\Project')
             {{-- The same money on one time scale with the term, the projects and the status moves. --}}
             <div class="mt-10 border-t pt-6 {{ $hairline }}">
                 {{-- One scale: the grant term, the projects it funds, its money and its status moves. --}}

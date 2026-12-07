@@ -8,7 +8,6 @@ use App\Enums\Currency;
 use App\Enums\ProposalPhase;
 use App\Enums\ProposalStatus;
 use App\Models\DonorProposal;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use Illuminate\Database\Eloquent\Collection;

@@ -47,7 +47,7 @@ trait ReadsDeskFlow
         $money = $this->canViewFundingPosition();
 
         $rows = $this->visible(ProposalLocation::query(), 'projects')
-            ->select(['id', 'proposal_id', 'city_id', 'program_id', 'city_wide', 'project_id', 'status', 'end_date', 'responsible_employee_id'])
+            ->select(['id', 'proposal_id', 'city_id', 'program_id', 'city_wide', 'status', 'end_date', 'responsible_employee_id'])
             ->whereNotIn('status', [ProjectStatus::Archived, ProjectStatus::Closed])
             ->with([
                 'proposal:id,status',
@@ -59,7 +59,7 @@ trait ReadsDeskFlow
             ->get();
 
         // One read of the monthly reports at every row's place (Y-16).
-        $reports = app(MonthlyReportsAtRows::class)->reportsByRow($rows, ['id', 'project_id', 'report_template_id', 'period', 'status']);
+        $reports = app(MonthlyReportsAtRows::class)->reportsByRow($rows, ['id', 'report_template_id', 'period', 'status']);
 
         foreach ($rows as $row) {
             $row->setMonthlyReports($reports[$row->id] ?? new Collection);

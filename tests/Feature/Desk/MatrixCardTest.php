@@ -110,7 +110,7 @@ function mxPlacedTemplate(ReportPlace $place, string $proposalName, string $stat
     return Activity::withoutRecording(function () use ($place, $proposalName, $status): ReportTemplate {
         $proposal = Proposal::factory()->create(['name' => $proposalName]);
         $template = ReportTemplate::factory()->confirmed()->forPlace($place, $proposal)->create();
-        MonthlyReport::factory()->create(['project_id' => null, 'report_template_id' => $template->id, 'period' => '2026-08-01', 'status' => MonthlyReportStatus::from($status)]);
+        MonthlyReport::factory()->create(['report_template_id' => $template->id, 'period' => '2026-08-01', 'status' => MonthlyReportStatus::from($status)]);
 
         return $template;
     });

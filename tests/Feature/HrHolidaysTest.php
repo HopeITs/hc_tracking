@@ -1,6 +1,5 @@
 <?php
 
-use App\Models\Project;
 use App\Notifications\Alerts\WorkingCalendar;
 use App\Support\HrHolidays;
 use App\Support\Reporting\ReportPlace;
@@ -32,12 +31,12 @@ test('current HR holidays apply only to their exact reporting coverage', functio
         DB::connection('hr')->table('holiday_project')->insert(['holiday_id' => $id, 'program_id' => $program, 'city_id' => $city]);
     }
     $before = DB::connection('hr')->table('holidays')->get()->toArray();
-    $project = new Project(['program_id' => 9, 'city_id' => 2, 'center_id' => 8]);
+    $centered = new ReportPlace(2, 9, 8, false);
     $at = CarbonImmutable::parse('2026-11-16');
 
-    expect(HrHolidays::forProject($project)($at))->toBe($expected)
+    expect(HrHolidays::forPlace($centered)($at))->toBe($expected)
         ->and(HrHolidays::forPlace(new ReportPlace(2, 9, null, true))($at))->toBe($expected)
-        ->and(HrHolidays::forProject($project)(CarbonImmutable::parse('2026-11-18')))->toBeFalse();
+        ->and(HrHolidays::forPlace($centered)(CarbonImmutable::parse('2026-11-18')))->toBeFalse();
     expect(DB::connection('hr')->table('holidays')->get()->toArray())->toEqual($before);
 })->with([
     'national official' => ['national', 'official', null, null, true],
@@ -53,7 +52,7 @@ test('national holidays work without a place and recurring ranges span new year'
     DB::connection('hr')->table('holidays')->insert([
         'scope' => 'national', 'kind' => 'official', 'start_date' => '2020-12-30', 'end_date' => '2021-01-02', 'is_recurring' => true,
     ]);
-    $isHoliday = HrHolidays::forProject(new Project);
+    $isHoliday = HrHolidays::forPlace(new ReportPlace(2, 9, null, true));
 
     expect($isHoliday(CarbonImmutable::parse('2026-12-31')))->toBeTrue()
         ->and($isHoliday(CarbonImmutable::parse('2027-01-01')))->toBeTrue()

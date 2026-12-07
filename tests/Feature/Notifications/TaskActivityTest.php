@@ -4,7 +4,6 @@ use App\Enums\TaskStatus;
 use App\Jobs\FanOutActivity;
 use App\Models\Activity;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Task;
 use App\Models\TaskAttachment;
 use App\Models\User;
@@ -21,11 +20,11 @@ test('creating a task records who created it, in which program', function () {
     [$program, $project] = Activity::withoutRecording(function (): array {
         $program = Program::factory()->create();
 
-        return [$program, Project::factory()->create(['program_id' => $program->id])];
+        return [$program, placeRowFrom(['program_id' => $program->id])];
     });
 
     $this->actingAs($actor);
-    $task = Task::factory()->create(['source_type' => 'project', 'source_id' => $project->id, 'title' => 'Plan']);
+    $task = Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'title' => 'Plan']);
 
     $activity = Activity::query()->where('event', 'task.created')->sole();
 

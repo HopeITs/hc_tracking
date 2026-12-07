@@ -23,7 +23,7 @@ new class extends Component {
         return $this->visible(MonthlyReport::query(), 'reports')
             ->validatableBy(auth()->user())
             ->where('status', MonthlyReportStatus::Submitted)
-            ->with(['project:id,name', 'preparer:id,hr_user_id'])
+            ->with(['template', 'preparer:id,hr_user_id'])
             ->orderBy('submitted_at')
             ->orderBy('id')
             ->get();
@@ -33,6 +33,8 @@ new class extends Component {
 
 @php
     $rows = $this->rows;
+    // A report names its template's place (Y-18).
+    $places = app(\App\Support\MonthlyReportNames::class)->placesFor($rows->pluck('template'));
     $pg = $this->paginate($rows, self::PerPage);
     /* In full: the Report Tracker's "My reporting duties" view, whose Check group is this queue. */
     $registerUrl = auth()->user()->can('reports.view') ? route('active-reports.index', ['kind' => 'duties']) : null;
@@ -46,7 +48,7 @@ new class extends Component {
                     $waited = $report->submitted_at === null ? 0 : (int) $report->submitted_at->startOfDay()->diffInDays(\Carbon\CarbonImmutable::today());
                 @endphp
                 <li wire:key="v-{{ $report->id }}">
-                    <span class="dk-rv-n" title="{{ $report->project?->name }}">{{ $report->project?->name ?? '—' }}</span>
+                    <span class="dk-rv-n" title="{{ $places[$report->report_template_id] ?? '' }}">{{ $places[$report->report_template_id] ?? '—' }}</span>
                     <span class="dk-pill dk-act dk-rv-s">{{ $report->period->translatedFormat('M Y') }}</span>
                     <span @class(['dk-rv-m dk-is', 'dk-bad' => $waited > 7])>@if ($report->preparer !== null){{ $report->preparer->name }} · @endif{{ $report->submitted_at === null ? '—' : __('desk.sent_on', ['date' => \App\Support\Desk\RelativeDay::for($report->submitted_at)]) }}@if ($waited > 7) · {{ __('desk.review_waiting_long') }}@endif</span>
                     <a href="{{ route('monthly-reports.show', $report) }}" wire:navigate class="dk-btn dk-sm dk-primary dk-rv-a">{{ __('desk.validate') }}</a>

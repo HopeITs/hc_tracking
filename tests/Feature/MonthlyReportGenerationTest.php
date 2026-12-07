@@ -12,7 +12,6 @@ use App\Models\LibraryIndicator;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportLine;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
@@ -44,21 +43,47 @@ beforeEach(fn () => app(NotificationSettings::class)->save(['working_days' => [1
 beforeEach(fn () => $this->travelTo('2026-10-16 10:00:00'));
 
 /**
- * An active project owned by an employee who has a tracking account.
+ * An active place at one center, whose responsible employee has a
+ * tracking account (Y-18).
  *
- * @return array{project: Project, owner: User}
+ * @return array{row: ProposalLocation, owner: User}
  */
-function mrgProject(string $start = '2026-11-01', string $end = '2027-04-30'): array
+function mrgPlace(string $start = '2026-11-01', string $end = '2027-04-30'): array
 {
     $ownerId = insertHrEmployee(firstNameEn: 'Rami');
     $owner = userWithRole('Managers', $ownerId);
-    $project = Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
+    $row = placeRowFrom([
         'user_id' => $ownerId,
         'start_date' => $start,
         'end_date' => $end,
-    ]));
+    ], 'active');
 
-    return ['project' => $project, 'owner' => $owner];
+    return ['row' => $row, 'owner' => $owner];
+}
+
+/**
+ * A row of the proposal at the place's own place, with the place's
+ * responsible employee and working days: how a template reaches its preparer
+ * (D-84) and its working days (Y-18).
+ */
+function mrgRowAt(ProposalLocation $place, Proposal $proposal): ProposalLocation
+{
+    return Activity::withoutRecording(function () use ($place, $proposal): ProposalLocation {
+        $row = ProposalLocation::factory()->create([
+            'proposal_id' => $proposal->id,
+            'city_id' => $place->city_id,
+            'program_id' => $place->program_id,
+            'city_wide' => $place->city_wide,
+            'responsible_employee_id' => $place->responsible_employee_id,
+            'working_days' => $place->working_days,
+        ]);
+
+        foreach ($place->centers()->pluck('center_id') as $centerId) {
+            $row->centers()->create(['center_id' => $centerId]);
+        }
+
+        return $row;
+    });
 }
 
 /**
@@ -77,34 +102,19 @@ function mrgProposal(string $start, string $end, array $attributes = []): Propos
 }
 
 /**
- * The project's template (legacy kind: it carries the project), joined by a
- * new proposal of the project running from $start to $end.
+ * The template at the row's place, carried by a new proposal running from
+ * $start to $end, which sets its window. The proposal's own row there names
+ * the place's responsible as the preparer (D-84).
  */
-function mrgTemplate(Project $project, string $start = '2026-11-01', string $end = '2027-04-30', bool $confirmed = true): ReportTemplate
+function mrgTemplate(ProposalLocation $row, string $start = '2026-11-01', string $end = '2027-04-30', bool $confirmed = true): ReportTemplate
 {
     $proposal = mrgProposal($start, $end);
+    mrgRowAt($row, $proposal);
 
-    return Activity::withoutRecording(function () use ($project, $proposal, $confirmed): ReportTemplate {
-        $proposal->projects()->attach($project->id, ['target_beneficiaries' => 100]);
+    return Activity::withoutRecording(function () use ($row, $proposal, $confirmed): ReportTemplate {
         $factory = $confirmed ? ReportTemplate::factory()->confirmed() : ReportTemplate::factory();
-        $template = $factory->create(['project_id' => $project->id]);
-        // The test's own proposal sets the window, not the one the factory carries the template with.
-        $template->proposals()->detach();
-        $template->proposals()->attach($proposal->id, ['joined_at' => now()]);
-        // Its row at the template's place names the project owner as responsible: the preparer (D-84).
-        $row = ProposalLocation::factory()->create([
-            'proposal_id' => $proposal->id,
-            'city_id' => $template->city_id,
-            'program_id' => $template->program_id,
-            'city_wide' => $template->city_wide,
-            'responsible_employee_id' => $project->user_id,
-        ]);
 
-        if ($template->center_id !== null) {
-            $row->centers()->create(['center_id' => $template->center_id]);
-        }
-
-        return $template;
+        return $factory->forPlace($row->place(), $proposal)->create();
     });
 }
 
@@ -139,21 +149,21 @@ function mrgGeneratedNotifications(User $user): int
 
 /**
  * A confirmed, monthly template line for a new target of a donor-approved
- * proposal covering the project period, on the project's template.
+ * proposal covering the period, on the template at the row's place.
  */
-function mrgConfirmedLine(Project $project, string $from = '2026-11-01', string $to = '2027-04-01'): ReportTemplateLine
+function mrgConfirmedLine(ProposalLocation $row, string $from = '2026-11-01', string $to = '2027-04-01'): ReportTemplateLine
 {
-    return Activity::withoutRecording(function () use ($project, $from, $to): ReportTemplateLine {
+    return Activity::withoutRecording(function () use ($row, $from, $to): ReportTemplateLine {
         $proposal = Proposal::factory()->create([
             'status' => ProposalStatus::Active,
             'actual_date_begin' => $from,
             'actual_date_end' => CarbonImmutable::parse($to)->endOfMonth()->toDateString(),
         ]);
-        $proposal->projects()->attach($project->id, ['target_beneficiaries' => 100]);
-        $template = ReportTemplate::query()->where('project_id', $project->id)->first()
-            ?? ReportTemplate::factory()->confirmed()->create(['project_id' => $project->id]);
+        $proposalRow = mrgRowAt($row, $proposal);
+        $template = templatesOfRow($row)->orderBy('id')->first()
+            ?? ReportTemplate::factory()->confirmed()->forPlace($row->place(), $proposal)->create();
         $indicator = Indicator::factory()->create(['library_indicator_id' => LibraryIndicator::factory()->create()->id]);
-        $target = PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'project_id' => $project->id]);
+        $target = PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'proposal_location_id' => $proposalRow->id]);
 
         return ReportTemplateLine::factory()->confirmed()->monthly()->create([
             'report_template_id' => $template->id,
@@ -165,13 +175,13 @@ function mrgConfirmedLine(Project $project, string $from = '2026-11-01', string 
 }
 
 /**
- * A confirmed template at a place of the project's row, joined by a proposal
- * with no row carrying a project: it has no legacy project.
+ * A confirmed template at another center of the row's city and program,
+ * joined by a proposal with no row there.
  */
-function mrgTemplateWithoutProject(Project $project, string $start, string $end): ReportTemplate
+function mrgTemplateWithoutRow(ProposalLocation $row, string $start, string $end): ReportTemplate
 {
     $proposal = mrgProposal($start, $end);
-    $place = new ReportPlace((int) $project->city_id, (int) $project->program_id, insertHrCenter((int) $project->city_id, 'No project '.Str::random(4)), false);
+    $place = new ReportPlace((int) $row->city_id, (int) $row->program_id, insertHrCenter((int) $row->city_id, 'No row '.Str::random(4)), false);
 
     return Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->forPlace($place, $proposal)->confirmed()->create());
 }
@@ -197,8 +207,8 @@ function mrgTemplateLine(ReportTemplate $template, string $from, string $to): Re
 }
 
 test('confirmation creates one draft per month of the template window, with no lines', function () {
-    ['project' => $project] = mrgProject();
-    $template = mrgTemplate($project);
+    ['row' => $row] = mrgPlace();
+    $template = mrgTemplate($row);
 
     mrgConfirm($template);
 
@@ -207,15 +217,14 @@ test('confirmation creates one draft per month of the template window, with no l
     $report = MonthlyReport::query()->where('report_template_id', $template->id)->orderBy('period')->firstOrFail();
     expect($report->status)->toBe(MonthlyReportStatus::Draft)
         ->and($report->period->toDateString())->toBe('2026-11-01')
-        ->and($report->project_id)->toBe($project->id)
         ->and($report->slug)->toBe('report-'.$template->id.'-2026-11')
         ->and($report->prepared_by)->toBeNull()
         ->and(MonthlyReportLine::query()->count())->toBe(0);
 });
 
 test('the months follow the template proposals: earliest start to latest end, extensions included', function () {
-    ['project' => $project] = mrgProject();
-    $template = mrgTemplate($project, '2026-12-01', '2027-02-28');
+    ['row' => $row] = mrgPlace();
+    $template = mrgTemplate($row, '2026-12-01', '2027-02-28');
     $planned = mrgProposal('2026-11-10', '2027-01-31', ['actual_date_begin' => null, 'actual_date_end' => null, 'planned_date_begin' => '2026-11-10', 'planned_date_end' => '2027-01-31']);
     Activity::withoutRecording(function () use ($template, $planned): void {
         $template->proposals()->attach($planned->id, ['joined_at' => now()]);
@@ -229,8 +238,8 @@ test('the months follow the template proposals: earliest start to latest end, ex
 });
 
 test('a start in the middle of a month starts with that month', function () {
-    ['project' => $project] = mrgProject('2026-11-17', '2027-01-10');
-    $template = mrgTemplate($project, '2026-11-17', '2027-01-10');
+    ['row' => $row] = mrgPlace('2026-11-17', '2027-01-10');
+    $template = mrgTemplate($row, '2026-11-17', '2027-01-10');
 
     mrgConfirm($template);
 
@@ -238,8 +247,8 @@ test('a start in the middle of a month starts with that month', function () {
 });
 
 test('a re-delivered confirmation adds nothing and tells the owner once', function () {
-    ['project' => $project, 'owner' => $owner] = mrgProject();
-    $template = mrgTemplate($project);
+    ['row' => $row, 'owner' => $owner] = mrgPlace();
+    $template = mrgTemplate($row);
 
     mrgConfirm($template);
     $ids = MonthlyReport::query()->where('report_template_id', $template->id)->orderBy('id')->pluck('id')->all();
@@ -252,8 +261,8 @@ test('a re-delivered confirmation adds nothing and tells the owner once', functi
 });
 
 test('the template\'s preparer gets one grouped notification per confirmation, never one per month, naming its proposals', function () {
-    ['project' => $project, 'owner' => $owner] = mrgProject();
-    $template = mrgTemplate($project);
+    ['row' => $row, 'owner' => $owner] = mrgPlace();
+    $template = mrgTemplate($row);
 
     mrgConfirm($template);
 
@@ -266,9 +275,9 @@ test('the template\'s preparer gets one grouped notification per confirmation, n
         ->and($row->data['params']['subject'])->toContain($template->proposals()->value('name'));
 });
 
-test('the generated notification goes to the template\'s row responsible, not to the legacy project owner (D-84)', function () {
-    ['project' => $project, 'owner' => $owner] = mrgProject();
-    $template = mrgTemplate($project);
+test('the generated notification goes to the template\'s row responsible, not to the first responsible of the place (D-84)', function () {
+    ['row' => $row, 'owner' => $owner] = mrgPlace();
+    $template = mrgTemplate($row);
     $responsible = insertHrEmployee(firstNameEn: 'Rana');
     $responsibleUser = userWithRole('Managers', $responsible);
     ProposalLocation::query()->whereIn('proposal_id', $template->proposals()->pluck('proposals.id'))->update(['responsible_employee_id' => $responsible]);
@@ -280,8 +289,8 @@ test('the generated notification goes to the template\'s row responsible, not to
 });
 
 test('the reports are generated only after the confirmation commits', function () {
-    ['project' => $project, 'owner' => $owner] = mrgProject();
-    $template = mrgTemplate($project);
+    ['row' => $row, 'owner' => $owner] = mrgPlace();
+    $template = mrgTemplate($row);
 
     DB::transaction(function () use ($template, $owner): void {
         mrgConfirm($template);
@@ -295,8 +304,8 @@ test('the reports are generated only after the confirmation commits', function (
 });
 
 test('a rolled-back confirmation generates nothing', function () {
-    ['project' => $project] = mrgProject();
-    $template = mrgTemplate($project);
+    ['row' => $row] = mrgPlace();
+    $template = mrgTemplate($row);
 
     try {
         DB::transaction(function () use ($template): void {
@@ -311,10 +320,10 @@ test('a rolled-back confirmation generates nothing', function () {
 });
 
 test('a template that is not confirmed, or has no proposal, generates nothing', function () {
-    ['project' => $project] = mrgProject();
-    $pending = mrgTemplate($project, confirmed: false);
-    ['project' => $other] = mrgProject();
-    $empty = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->create(['project_id' => $other->id]));
+    ['row' => $row] = mrgPlace();
+    $pending = mrgTemplate($row, confirmed: false);
+    ['row' => $other] = mrgPlace();
+    $empty = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->forPlace($other->place(), $other->proposal)->create());
     $empty->proposals()->detach();
 
     mrgConfirm($pending);
@@ -324,24 +333,23 @@ test('a template that is not confirmed, or has no proposal, generates nothing', 
 });
 
 test('ConfirmReportTemplate generates the months on the first confirmation only', function () {
-    // Created while recording: the owner assignment comes from the project's own hooks.
-    $project = Project::factory()->approved()->create(['start_date' => '2026-11-01', 'end_date' => '2027-01-31']);
-    $project->currentAssignment('user_id')?->forceFill(['status' => AssignmentStatus::Acknowledged])->save();
-    $owner = userWithRole('Team Member', $project->user_id);
+    ['row' => $place, 'owner' => $owner] = mrgPlace('2026-11-01', '2027-01-31');
     $actor = mealManager();
     $proposal = mrgProposal('2026-11-01', '2027-01-31', ['status' => ProposalStatus::Approved]);
-    $template = Activity::withoutRecording(function () use ($project, $proposal): ReportTemplate {
-        $proposal->projects()->attach($project->id, ['target_beneficiaries' => 100]);
-        $template = ReportTemplate::factory()->create(['project_id' => $project->id]);
-        $template->proposals()->attach($proposal->id, ['joined_at' => now()]);
-
-        return $template;
-    });
+    // Confirming activates the row (Y-17): it is approved and, created while
+    // recording, carries the responsible's assignment, acknowledged here.
+    $proposalRow = ProposalLocation::factory()->approved()->create([
+        'proposal_id' => $proposal->id, 'city_id' => $place->city_id, 'program_id' => $place->program_id,
+        'responsible_employee_id' => $place->responsible_employee_id, 'start_date' => '2026-11-01', 'end_date' => '2027-01-31',
+    ]);
+    $proposalRow->centers()->create(['center_id' => $place->centers()->value('center_id')]);
+    $proposalRow->currentAssignment('responsible_employee_id')?->forceFill(['status' => AssignmentStatus::Acknowledged])->save();
+    $template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->forPlace($place->place(), $proposal)->create());
     $lines = Activity::withoutRecording(fn (): array => array_map(fn (): ReportTemplateLine => ReportTemplateLine::factory()->create([
         'report_template_id' => $template->id,
         'plan_indicator_id' => PlanIndicator::factory()->forProposal($proposal)->create([
             'indicator_id' => Indicator::factory()->create(['library_indicator_id' => LibraryIndicator::factory()->create()->id])->id,
-            'project_id' => $project->id,
+            'proposal_location_id' => $proposalRow->id,
         ])->id,
         'effective_from' => '2026-11-01',
         'effective_to' => '2027-01-01',
@@ -358,10 +366,9 @@ test('ConfirmReportTemplate generates the months on the first confirmation only'
 });
 
 test('two confirmed templates at one place each get their own draft for the month', function () {
-    ['project' => $project] = mrgProject();
+    ['row' => $row] = mrgPlace();
     $proposal = mrgProposal('2026-11-01', '2027-01-31');
-    $row = proposalRowForProject($proposal, $project);
-    $place = new ReportPlace((int) $project->city_id, (int) $project->program_id, (int) $row->centers()->value('center_id'), false);
+    $place = $row->place();
     $other = mrgProposal('2026-11-01', '2027-01-31');
     [$first, $second] = Activity::withoutRecording(fn (): array => [
         ReportTemplate::factory()->forPlace($place, $proposal)->confirmed()->create(),
@@ -374,17 +381,14 @@ test('two confirmed templates at one place each get their own draft for the mont
     $november = MonthlyReport::query()->where('period', '2026-11-01')->orderBy('report_template_id')->get();
     expect($november)->toHaveCount(2)
         ->and($november->pluck('report_template_id')->all())->toBe([$first->id, $second->id])
-        ->and($november[0]->project_id)->toBe(app(PlaceBridge::class)->legacyProjectIdFor($first))
-        ->and($november[0]->project_id)->toBe($project->id)
         ->and($november[0]->slug)->toBe('report-'.$first->id.'-2026-11')
-        ->and($november[1]->project_id)->toBeNull()
         ->and($november[1]->slug)->toBe('report-'.$second->id.'-2026-11')
         ->and(mrgPeriods($second))->toBe(['2026-11', '2026-12', '2027-01']);
 });
 
 test('a period change adds the new months only and keeps every existing report', function () {
-    ['project' => $project, 'owner' => $owner] = mrgProject();
-    $template = mrgTemplate($project);
+    ['row' => $row, 'owner' => $owner] = mrgPlace();
+    $template = mrgTemplate($row);
     mrgConfirm($template);
     $first = MonthlyReport::query()->where('report_template_id', $template->id)->orderBy('period')->firstOrFail();
     Activity::withoutRecording(fn () => $first->forceFill(['status' => MonthlyReportStatus::Submitted, 'submitted_at' => now()])->save());
@@ -406,8 +410,8 @@ test('a period change adds the new months only and keeps every existing report',
 });
 
 test('a proposal joining the template adds the new months only', function () {
-    ['project' => $project] = mrgProject();
-    $template = mrgTemplate($project, '2026-11-01', '2027-01-31');
+    ['row' => $row] = mrgPlace();
+    $template = mrgTemplate($row, '2026-11-01', '2027-01-31');
     mrgConfirm($template);
     $before = MonthlyReport::query()->where('report_template_id', $template->id)->orderBy('id')->get(['id', 'period', 'status', 'updated_at']);
     $later = mrgProposal('2026-12-01', '2027-03-31');
@@ -421,10 +425,10 @@ test('a proposal joining the template adds the new months only', function () {
 });
 
 test('generation runs in a fixed number of queries, whatever the number of months', function () {
-    ['project' => $shortProject] = mrgProject();
-    ['project' => $longProject] = mrgProject();
-    $short = mrgTemplate($shortProject, '2026-11-01', '2027-01-31');
-    $long = mrgTemplate($longProject, '2026-11-01', '2027-10-31');
+    ['row' => $shortRow] = mrgPlace();
+    ['row' => $longRow] = mrgPlace();
+    $short = mrgTemplate($shortRow, '2026-11-01', '2027-01-31');
+    $long = mrgTemplate($longRow, '2026-11-01', '2027-10-31');
     $generator = app(MonthlyReportGenerator::class);
 
     $count = function (ReportTemplate $template, string $end) use ($generator): int {
@@ -442,8 +446,8 @@ test('generation runs in a fixed number of queries, whatever the number of month
 });
 
 test('generate returns the ids it created and nothing for months that exist', function () {
-    ['project' => $project] = mrgProject();
-    $template = mrgTemplate($project);
+    ['row' => $row] = mrgPlace();
+    $template = mrgTemplate($row);
     $generator = app(MonthlyReportGenerator::class);
 
     $created = $generator->generate($template, CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2026-12-31'));
@@ -455,8 +459,8 @@ test('generate returns the ids it created and nothing for months that exist', fu
 });
 
 test('backfill starts at --from, never before the template window, and builds the lines of started months', function () {
-    ['project' => $old] = mrgProject('2026-03-01', '2027-02-28');
-    ['project' => $late] = mrgProject('2026-12-01', '2027-03-31');
+    ['row' => $old] = mrgPlace('2026-03-01', '2027-02-28');
+    ['row' => $late] = mrgPlace('2026-12-01', '2027-03-31');
     $oldTemplate = mrgTemplate($old, '2026-03-01', '2027-02-28');
     $lateTemplate = mrgTemplate($late, '2026-12-01', '2027-03-31');
     mrgConfirmedLine($old, '2026-03-01', '2027-02-01');
@@ -473,8 +477,8 @@ test('backfill starts at --from, never before the template window, and builds th
 });
 
 test('backfill is idempotent and counts the months it skipped', function () {
-    ['project' => $project] = mrgProject('2026-03-01', '2027-02-28');
-    $template = mrgTemplate($project, '2026-03-01', '2027-02-28');
+    ['row' => $row] = mrgPlace('2026-03-01', '2027-02-28');
+    $template = mrgTemplate($row, '2026-03-01', '2027-02-28');
 
     $this->artisan('monthly-reports:backfill', ['--from' => '2026-10'])->assertSuccessful();
     $this->artisan('monthly-reports:backfill', ['--from' => '2026-10'])
@@ -485,9 +489,9 @@ test('backfill is idempotent and counts the months it skipped', function () {
 });
 
 test('backfill --dry-run writes nothing', function () {
-    ['project' => $project] = mrgProject('2026-03-01', '2027-02-28');
-    $template = mrgTemplate($project, '2026-03-01', '2027-02-28');
-    mrgConfirmedLine($project, '2026-03-01', '2027-02-01');
+    ['row' => $row] = mrgPlace('2026-03-01', '2027-02-28');
+    $template = mrgTemplate($row, '2026-03-01', '2027-02-28');
+    mrgConfirmedLine($row, '2026-03-01', '2027-02-01');
 
     $this->artisan('monthly-reports:backfill', ['--from' => '2026-10', '--dry-run' => true])
         ->expectsOutputToContain(__('monthly_reports.console.backfill_template_row', ['template' => mrgLabel($template), 'created' => 5, 'skipped' => 0, 'lines' => 1]))
@@ -499,8 +503,8 @@ test('backfill --dry-run writes nothing', function () {
 });
 
 test('backfill skips templates that are not confirmed and refuses a malformed --from', function () {
-    ['project' => $project] = mrgProject('2026-03-01', '2027-02-28');
-    mrgTemplate($project, '2026-03-01', '2027-02-28', confirmed: false);
+    ['row' => $row] = mrgPlace('2026-03-01', '2027-02-28');
+    mrgTemplate($row, '2026-03-01', '2027-02-28', confirmed: false);
 
     $this->artisan('monthly-reports:backfill', ['--from' => '2026-10'])->assertSuccessful();
     $this->artisan('monthly-reports:backfill', ['--from' => 'October'])
@@ -510,9 +514,9 @@ test('backfill skips templates that are not confirmed and refuses a malformed --
     expect(MonthlyReport::query()->count())->toBe(0);
 });
 
-test('backfill builds the lines of a template with no project', function () {
-    ['project' => $project] = mrgProject();
-    $template = mrgTemplateWithoutProject($project, '2026-09-01', '2026-12-31');
+test('backfill builds the lines of a template no row stands behind', function () {
+    ['row' => $row] = mrgPlace();
+    $template = mrgTemplateWithoutRow($row, '2026-09-01', '2026-12-31');
     mrgTemplateLine($template, '2026-09-01', '2026-12-01');
 
     $this->artisan('monthly-reports:backfill', ['--from' => '2026-09'])
@@ -520,16 +524,15 @@ test('backfill builds the lines of a template with no project', function () {
         ->assertSuccessful();
 
     expect(mrgPeriods($template))->toBe(['2026-09', '2026-10', '2026-11', '2026-12'])
-        ->and(MonthlyReport::query()->whereNotNull('project_id')->count())->toBe(0)
         ->and(MonthlyReportLine::query()->count())->toBe(2);
 });
 
 test('prepare builds the current month\'s lines on the first working day, idempotently', function () {
     $this->travelTo('2026-11-02 06:00:00');
-    ['project' => $project] = mrgProject();
-    $template = mrgTemplate($project);
+    ['row' => $row] = mrgPlace();
+    $template = mrgTemplate($row);
     mrgConfirm($template);
-    mrgConfirmedLine($project);
+    mrgConfirmedLine($row);
 
     $this->artisan('monthly-reports:prepare')
         ->expectsOutputToContain(__('monthly_reports.console.prepare_template_row', ['template' => mrgLabel($template), 'lines' => 1]))
@@ -544,9 +547,9 @@ test('prepare builds the current month\'s lines on the first working day, idempo
 
 test('prepare does nothing on any other day, and --dry-run writes nothing', function () {
     $this->travelTo('2026-11-03 06:00:00');
-    ['project' => $project] = mrgProject();
-    mrgConfirm(mrgTemplate($project));
-    mrgConfirmedLine($project);
+    ['row' => $row] = mrgPlace();
+    mrgConfirm(mrgTemplate($row));
+    mrgConfirmedLine($row);
 
     $this->artisan('monthly-reports:prepare')->assertSuccessful();
     expect(MonthlyReportLine::query()->count())->toBe(0);
@@ -558,23 +561,23 @@ test('prepare does nothing on any other day, and --dry-run writes nothing', func
     expect(MonthlyReportLine::query()->count())->toBe(0);
 });
 
-test('prepare follows the working days of the report\'s project', function () {
-    // Sunday 1 November 2026 is a working day for a Sunday–Thursday project.
+test('prepare follows the working days of the report\'s row', function () {
+    // Sunday 1 November 2026 is a working day for a Sunday–Thursday row.
     $this->travelTo('2026-11-01 06:00:00');
-    ['project' => $project] = mrgProject();
-    Activity::withoutRecording(fn () => $project->forceFill(['working_days' => [7, 1, 2, 3, 4]])->save());
-    mrgConfirm(mrgTemplate($project));
-    mrgConfirmedLine($project);
+    ['row' => $row] = mrgPlace();
+    Activity::withoutRecording(fn () => $row->forceFill(['working_days' => [7, 1, 2, 3, 4]])->save());
+    mrgConfirm(mrgTemplate($row));
+    mrgConfirmedLine($row);
 
     $this->artisan('monthly-reports:prepare')->assertSuccessful();
 
     expect(MonthlyReportLine::query()->count())->toBe(1);
 });
 
-test('prepare builds the lines of a template with no project', function () {
+test('prepare builds the lines of a template no row stands behind', function () {
     $this->travelTo('2026-11-02 06:00:00');
-    ['project' => $project] = mrgProject();
-    $template = mrgTemplateWithoutProject($project, '2026-11-01', '2027-01-31');
+    ['row' => $row] = mrgPlace();
+    $template = mrgTemplateWithoutRow($row, '2026-11-01', '2027-01-31');
     mrgTemplateLine($template, '2026-11-01', '2027-01-01');
     mrgConfirm($template);
 

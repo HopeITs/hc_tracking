@@ -12,6 +12,7 @@ use App\Models\Indicator;
 use App\Models\IndicatorProgress;
 use App\Models\PlanIndicator;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\Result;
 use App\Models\Strategy;
@@ -40,6 +41,8 @@ use Livewire\Attributes\Computed;
  * @property-read Strategy|null $strategyFilter  #[Computed] FiltersByStrategy::strategyFilter()
  * @property-read list<int> $strategyProgramIds  #[Computed] FiltersByStrategy::strategyProgramIds()
  * @property-read Collection<int, Indicator> $allIndicators  #[Computed] allIndicators()
+ * @property-read array<int, string> $placeLabels  #[Computed] placeLabels()
+ * @property-read array<int, string> $targetPlaces  #[Computed] targetPlaces()
  * @property-read array<int, array<string, mixed>> $rows  #[Computed] rows()
  * @property-read BaseCollection<int, array<string, mixed>> $filteredRows  #[Computed] filteredRows()
  */
@@ -55,7 +58,7 @@ trait BuildsIndicatorRows
 
     /**
      * Every indicator with the whole chain hanging off it: the result it
-     * measures and that result's program, the project it is scoped to, the
+     * measures and that result's program, the place it is scoped to, the
      * readings behind it, the targets committed against it, the plan or
      * proposal each target was committed in, the donors behind that proposal,
      * and the reports filed.
@@ -74,7 +77,7 @@ trait BuildsIndicatorRows
     public function allIndicators(): Collection
     {
         return Indicator::query()
-            ->select(['id', 'name', 'result_id', 'project_id', 'proposal_location_id', 'measure', 'unit', 'baseline', 'target', 'frequency', 'updated_at', 'library_indicator_id'])
+            ->select(['id', 'name', 'result_id', 'proposal_location_id', 'measure', 'unit', 'baseline', 'target', 'frequency', 'updated_at', 'library_indicator_id'])
             ->with([
                 'libraryIndicator:id,name_ar,name_en',
                 // parent_id is selected so the statement's lineage can be walked.
@@ -84,15 +87,16 @@ trait BuildsIndicatorRows
                 // A logframe is three levels at most, so walking up costs a
                 // fixed couple of queries for the whole page.
                 'result.parentRecursive',
-                'project:id,name',
+                // The place an instance is scoped to; placeLabels() names it.
+                'location:id,proposal_id,city_id,program_id',
+                'location.program:id',
                 'approvedMonthlyMeasurements',
                 'progress' => fn ($query) => $query
                     ->select(['id', 'indicator_id', 'date', 'value', 'notes', 'source_of_verification', 'recorded_by'])
                     ->with('recorder:id,hr_user_id'),
                 'planIndicators' => fn ($query) => $query
-                    ->select(['id', 'indicator_id', 'source_type', 'source_id', 'target', 'project_id', 'proposal_location_id', 'period'])
+                    ->select(['id', 'indicator_id', 'source_type', 'source_id', 'target', 'proposal_location_id', 'city_id', 'program_id', 'center_id', 'city_wide', 'all_centers', 'period'])
                     ->with([
-                        'project:id,name,program_id',
                         // chainIssues() reads the row now (Y-16, D-93).
                         'location:id,proposal_id,program_id',
                         // The reported actuals themselves, not just how many
@@ -108,12 +112,36 @@ trait BuildsIndicatorRows
                 // resolve to null; the view renders that explicitly.
                 'planIndicators.source' => fn (MorphTo $morphTo) => $morphTo->morphWith([
                     AnnualPlan::class => [],
-                    Proposal::class => ['donorNames:id,name', 'projects:id'],
+                    Proposal::class => ['donorNames:id,name'],
                 ]),
             ])
             ->orderBy('name')
             ->orderBy('id')
             ->get();
+    }
+
+    /**
+     * "City · program" of every place an indicator is scoped to, read from
+     * the rows `allIndicators` already loaded (one HR query for the cities).
+     *
+     * @return array<int, string> location row id => label
+     */
+    #[Computed]
+    public function placeLabels(): array
+    {
+        return ProposalLocation::placeLabels($this->allIndicators->pluck('location')->filter()->unique('id'));
+    }
+
+    /**
+     * "City · Program · Centre" of every target on the page (Y-18), in one
+     * HR query.
+     *
+     * @return array<int, string> target id => label
+     */
+    #[Computed]
+    public function targetPlaces(): array
+    {
+        return PlanIndicator::placeLabels($this->allIndicators->flatMap(fn (Indicator $indicator) => $indicator->planIndicators));
     }
 
     /**
@@ -148,7 +176,8 @@ trait BuildsIndicatorRows
             'donors' => $source instanceof Proposal
                 ? $source->donorNames->pluck('name')->values()->all()
                 : [],
-            'project' => $target->project?->name,
+            // A target names its place (Y-18: it named the legacy project).
+            'project' => $this->targetPlaces[$target->id] ?? null,
             'reports' => $reports->count(),
             'approved' => $reports->where('status', ReportStatus::Approved)->count(),
             'committed' => (float) $target->target,
@@ -420,7 +449,7 @@ trait BuildsIndicatorRows
         return str_contains(mb_strtolower($indicator->name), $needle)
             || str_contains(mb_strtolower($indicator->result->statement), $needle)
             || str_contains(mb_strtolower((string) $indicator->result->program?->name), $needle)
-            || str_contains(mb_strtolower((string) $indicator->project?->name), $needle);
+            || str_contains(mb_strtolower($this->placeLabels[$indicator->proposal_location_id] ?? ''), $needle);
     }
 
     /**

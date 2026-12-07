@@ -114,10 +114,10 @@ final class OversightDigestScanner implements Scanner
 
         foreach ($activities as $activity) {
             $key = $digestKeys[$activity->event];
-            $projectId = $this->resolver->projectIdOf($activity);
-            $recipients[$key.'|'.$projectId] ??= $this->oversight->userIdsFor($key, $projectId);
+            $locationId = $this->resolver->locationIdOf($activity);
+            $recipients[$key.'|'.$locationId] ??= $this->oversight->userIdsFor($key, $locationId);
 
-            foreach ($recipients[$key.'|'.$projectId] as $userId) {
+            foreach ($recipients[$key.'|'.$locationId] as $userId) {
                 if ($userId === $activity->actor_id) {
                     continue;
                 }

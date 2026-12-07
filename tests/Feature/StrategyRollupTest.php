@@ -6,7 +6,6 @@ use App\Models\Indicator;
 use App\Models\IndicatorProgress;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
@@ -24,7 +23,6 @@ beforeEach(function () {
     $this->travelTo('2026-06-15 09:00:00');
     $this->strategy = Strategy::factory()->create(['name' => 'Country Strategy 2026-2030', 'start_year' => 2026, 'end_year' => 2030]);
     $this->program = Program::factory()->create(['strategy_id' => $this->strategy->id]);
-    $this->project = Project::factory()->create(['program_id' => $this->program->id]);
 });
 
 /**
@@ -43,12 +41,12 @@ function strategyIndicator(Program $program, float $reading): Indicator
 }
 
 /**
- * A location row of $proposal carrying the test's project (Y-16, D-93): how
+ * A location row of $proposal under the strategy's program (Y-16, D-93): how
  * the rollup reaches a proposal and a target's place now.
  */
 function strategyRow(Proposal $proposal): ProposalLocation
 {
-    return ProposalLocation::factory()->forProject(test()->project)->create(['proposal_id' => $proposal->id]);
+    return ProposalLocation::factory()->complete()->withCenters()->create(['proposal_id' => $proposal->id, 'program_id' => test()->program->id]);
 }
 
 /**
@@ -71,19 +69,16 @@ test('each current strategy adds up its targets on pace, high risks and late wor
     strategyIndicator($this->program, 100);
     strategyIndicator($this->program, 0);
     // Y-13 (D-93): a register risk reaches the strategy through its row's program.
-    $row = ProposalLocation::factory()->forProject($this->project)->create();
+    $row = placeRow(['program_id' => $this->program->id]);
     Risk::factory()->onRow($row)->rated(3, 3)->create();
     Risk::factory()->onRow($row)->rated(1, 2)->create();
     Report::factory()->create([
-        'plan_indicator_id' => PlanIndicator::factory()->create([
-            'project_id' => $this->project->id,
-            'proposal_location_id' => $row->id,
-        ])->id,
+        'plan_indicator_id' => PlanIndicator::factory()->create(['proposal_location_id' => $row->id, ...PlanIndicator::placeColumnsForRow($row)])->id,
         'planned_date' => '2026-05-31',
     ]);
 
     // Another strategy's work never counts here.
-    Risk::factory()->onRow(ProposalLocation::factory()->forProject(Project::factory()->create())->create())->rated(3, 3)->create();
+    Risk::factory()->onRow(placeRow())->rated(3, 3)->create();
 
     $user = User::factory()->role('Team Member')->create();
 
@@ -159,10 +154,7 @@ test('the attention list links a late report to the late reports register, and s
     expect($calm)->toContain(__('strategies.nothing_needs_attention'));
 
     Report::factory()->create([
-        'plan_indicator_id' => PlanIndicator::factory()->create([
-            'project_id' => $this->project->id,
-            'proposal_location_id' => ProposalLocation::factory()->forProject($this->project)->create()->id,
-        ])->id,
+        'plan_indicator_id' => PlanIndicator::factory()->create(PlanIndicator::placeColumnsForRow(placeRow(['program_id' => $this->program->id])))->id,
         'planned_date' => '2026-05-31',
     ]);
 
@@ -186,7 +178,6 @@ test('the attention list counts the programs with no plan for this year', functi
 
 test('funding shows the agreed amount and the share funded, only to roles that may see money', function () {
     $proposal = Proposal::factory()->create(['requested_budget' => 200000, 'requested_currency' => 'USD']);
-    $this->project->proposals()->attach($proposal->id);
     strategyRow($proposal);
     DonorProposal::factory()->create(['proposal_id' => $proposal->id, 'budget' => 120000, 'currency' => 'USD']);
 
@@ -212,7 +203,6 @@ test('funding shows the agreed amount and the share funded, only to roles that m
 test('funding in several currencies shows every currency inline, with no "+1"', function () {
     $dollars = Proposal::factory()->create(['requested_budget' => 500000, 'requested_currency' => 'USD']);
     $euros = Proposal::factory()->create(['requested_budget' => null]);
-    $this->project->proposals()->attach([$dollars->id, $euros->id]);
     strategyRow($dollars);
     strategyRow($euros);
     DonorProposal::factory()->create(['proposal_id' => $dollars->id, 'budget' => 420000, 'currency' => 'USD']);

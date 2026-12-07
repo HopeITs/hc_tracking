@@ -309,7 +309,7 @@ trait FindsFocusedTypeDates
                 'kind' => 'link',
                 'id' => $report->id,
                 'url' => route('monthly-reports.show', $report),
-                'title' => $report->project->name,
+                'title' => $this->monthlyReportPlace($report),
                 'subLabel' => $report->period->translatedFormat(__('formats.month_year')),
                 'date' => $this->monthlyReportDueOn($report),
             ])

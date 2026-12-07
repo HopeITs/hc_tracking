@@ -69,7 +69,6 @@ trait ManagesTargetForm
      * Both source types pick a row now: a proposal target one of its own
      * proposal's rows, an annual-plan target any row of the plan's program.
      * Empty means organisation-wide, which only an annual-plan target may be.
-     * `project_id` follows the row and is still written until Y-18.
      */
     public string $targetLocationId = '';
 
@@ -140,7 +139,7 @@ trait ManagesTargetForm
         Gate::authorize('targets.update');
 
         $target = $this->editableTargets()
-            ->select(['id', 'source_type', 'source_id', 'indicator_id', 'target', 'project_id', 'proposal_location_id', 'period'])
+            ->select(['id', 'source_type', 'source_id', 'indicator_id', 'target', 'proposal_location_id', 'period'])
             ->findOrFail($targetId);
 
         $this->resetValidation();
@@ -220,8 +219,6 @@ trait ManagesTargetForm
             }
         }
 
-        $projectId = $row?->project_id;
-
         // A percentage is read against 100; a target above it can never be met.
         if ($indicator->measure === IndicatorMeasure::Percentage && (float) $validated['targetValue'] > 100) {
             $this->addError('targetValue', __('targets.a_percentage_target_cannot_exceed_100'));
@@ -239,7 +236,6 @@ trait ManagesTargetForm
             'source_id' => $source->id,
             'indicator_id' => $indicator->id,
             'target' => $validated['targetValue'],
-            'project_id' => $projectId,
             'proposal_location_id' => $row?->id,
             'period' => $validated['targetPeriod'],
         ]);
@@ -288,7 +284,7 @@ trait ManagesTargetForm
             ->where('source_id', $target->source_id)
             ->where('indicator_id', $target->indicator_id)
             ->when($row !== null, fn ($query) => $query->where('proposal_location_id', $row?->id))
-            ->when($row === null, fn ($query) => $query->where(fn ($query) => $projectId === null ? $query->whereNull('project_id') : $query->where('project_id', $projectId)))
+            ->when($row === null, fn ($query) => $query->whereNull('proposal_location_id')->whereNull('city_id'))
             ->when($target->exists, fn ($query) => $query->whereKeyNot($target->id))
             ->exists();
 

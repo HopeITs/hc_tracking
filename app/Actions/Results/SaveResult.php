@@ -327,7 +327,7 @@ final class SaveResult
 
     /**
      * Whether moving these statements into a program would strand what hangs
-     * off them: an indicator scoped to a project in another program, or a
+     * off them: an indicator scoped to a place in another program, or a
      * target committed in another program's annual plan.
      *
      * @param  array<int>  $resultIds
@@ -338,7 +338,7 @@ final class SaveResult
 
         $strandedIndicator = Indicator::query()
             ->whereIn('result_id', $resultIds)
-            ->whereHas('project', fn ($query) => $query->where('program_id', '!=', $programId))
+            ->whereHas('location', fn ($query) => $query->where('program_id', '!=', $programId))
             ->exists();
 
         $strandedTarget = PlanIndicator::query()

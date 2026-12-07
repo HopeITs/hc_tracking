@@ -9,7 +9,6 @@ use App\Models\Indicator;
 use App\Models\IndicatorProgress;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Report;
 use App\Models\Result;
@@ -449,7 +448,7 @@ test('a program move is refused when it would strand an indicator or a plan targ
     $to = Program::factory()->create();
 
     $scoped = Result::factory()->type(ResultType::Outcome)->create(['program_id' => $from->id]);
-    Indicator::factory()->create(['result_id' => $scoped->id, 'project_id' => Project::factory()->create(['program_id' => $from->id])->id]);
+    Indicator::factory()->create(['result_id' => $scoped->id, 'proposal_location_id' => placeRowFrom(['program_id' => $from->id])->id]);
 
     $planned = Result::factory()->type(ResultType::Outcome)->create(['program_id' => $from->id]);
     PlanIndicator::factory()

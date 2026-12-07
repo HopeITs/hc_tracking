@@ -100,7 +100,7 @@ class ReportTemplatePolicy
     }
 
     /**
-     * Templates are never deleted; the project's cascade removes them.
+     * Templates are never deleted.
      */
     public function delete(User $user, ReportTemplate $reportTemplate): bool
     {

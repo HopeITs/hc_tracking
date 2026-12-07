@@ -11,9 +11,12 @@ use App\Enums\TaskStatus;
 use App\Models\DonorReport;
 use App\Models\FundingAgreementInstallment;
 use App\Models\MonthlyReport;
+use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\Task;
 use App\Models\TransfersTracking;
+use App\Support\Locations\MonthlyReportsAtRows;
+use App\Support\MonthlyReportNames;
 use App\Support\MonthlyReportPeriods;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -41,7 +44,6 @@ trait ReadsDeskAgenda
     {
         $user = auth()->user();
         $employeeId = $user->employee_id ?? 0;
-        $projectIds = $user->ownedProjectIds();
         $window = [$from->toDateString(), $to->toDateString()];
 
         $tasks = $this->visible(Task::query(), 'tasks')
@@ -61,22 +63,30 @@ trait ReadsDeskAgenda
                 'href' => route('tasks.show', $task),
             ]);
 
+        // My reports (Y-18): the templates I prepare as a row's responsible
+        // (MonthlyReportsAtRows::preparedTemplateIds), or the ones I prepared.
+        $preparedTemplateIds = app(MonthlyReportsAtRows::class)->preparedTemplateIds(ProposalLocation::query()
+            ->with('centers')
+            ->where('responsible_employee_id', $employeeId)
+            ->get(['id', 'proposal_id', 'city_id', 'program_id', 'city_wide']));
+
         $monthlyReports = $this->visible(MonthlyReport::query(), 'reports')
-            ->select(['id', 'slug', 'project_id', 'report_template_id', 'period', 'prepared_by', 'revised_due_on'])
-            ->with(['project', 'template'])
+            ->select(['id', 'slug', 'report_template_id', 'period', 'prepared_by', 'revised_due_on'])
+            ->with('template')
             ->where('status', MonthlyReportStatus::Draft)
-            ->where(fn (Builder $query) => $query->whereIn('project_id', $projectIds === [] ? [0] : $projectIds)->orWhere('prepared_by', $user->id))
+            ->where(fn (Builder $query) => $query->whereIn('report_template_id', $preparedTemplateIds === [] ? [0] : $preparedTemplateIds)->orWhere('prepared_by', $user->id))
             ->whereBetween('period', [$from->subMonths(2)->startOfMonth()->toDateString(), $to->toDateString()])
             ->get();
         $workingDays = MonthlyReportPeriods::workingDaysOf($monthlyReports->pluck('template')->unique('id')->values());
+        $places = app(MonthlyReportNames::class)->placesFor($monthlyReports->pluck('template'));
         $monthlyReports = $monthlyReports
             ->map(fn (MonthlyReport $report): array => [
                 'key' => 'monthly-report-'.$report->id,
                 'kind' => 'monthly-report',
                 'date' => MonthlyReportPeriods::fromLoaded($report->template, new EloquentCollection, $workingDays[$report->report_template_id] ?? null)->effectiveDueDate($report),
                 'title' => (string) __('desk.agenda_monthly_report', ['month' => $report->period->translatedFormat('F Y')]),
-                'context' => $report->project?->name ?? '—',
-                'project' => $report->project?->name,
+                'context' => $places[$report->report_template_id] ?? '—',
+                'project' => $places[$report->report_template_id] ?? null,
                 'href' => route('monthly-reports.show', $report),
             ])
             ->filter(fn (array $item): bool => $item['date']->betweenIncluded($from, $to));

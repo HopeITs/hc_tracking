@@ -192,7 +192,7 @@ function projectsForEachLens(): array
     $overdue = $fund(placeRowFrom(['name' => 'Overdue Clinic', 'start_date' => today()->subYears(2), 'end_date' => today()->subDay()], 'active'));
 
     $risky = $fund(placeRowFrom(['name' => 'Risky Bakery', 'end_date' => today()->addYear()], 'active'));
-    Risk::factory()->happened()->create(['project_id' => $risky->project_id, 'proposal_location_id' => $risky->id]);
+    Risk::factory()->happened()->create(['proposal_location_id' => $risky->id]);
 
     return ['unfunded' => $unfunded, 'overdue' => $overdue, 'risks' => $risky];
 }
@@ -403,13 +403,13 @@ test('the project directory renders within its query budget', function () {
 test('a list preview names only the relations a project has and flags a materialised risk', function () {
     $user = User::factory()->role('General Manager')->create();
     $row = placeRowFrom(['name' => 'Wells Of Hope'], 'active');
-    Risk::factory()->count(2)->create(['project_id' => $row->project_id, 'proposal_location_id' => $row->id, 'happened' => false]);
+    Risk::factory()->count(2)->create(['proposal_location_id' => $row->id, 'happened' => false]);
 
     Livewire::actingAs($user)->test('pages::projects.index')
         ->assertSeeText(trans_choice('programs.timeline_open_risks', 2, ['count' => 2]))
         ->assertDontSeeHtml('dk-pjl-link dk-bad');
 
-    Risk::factory()->create(['project_id' => $row->project_id, 'proposal_location_id' => $row->id, 'happened' => true]);
+    Risk::factory()->create(['proposal_location_id' => $row->id, 'happened' => true]);
 
     Livewire::actingAs($user)->test('pages::projects.index')
         ->assertSeeHtml('dk-pjl-link dk-bad');
@@ -480,7 +480,7 @@ test('every view opens a project through the same eye action instead of a clicka
 test('a place is archived rather than deleted, keeping every record it carries', function () {
     $user = User::factory()->role('General Manager')->create();
     $row = placeRowFrom(['name' => 'Wells Of Hope'], 'active');
-    Risk::factory()->create(['project_id' => $row->project_id, 'proposal_location_id' => $row->id]);
+    Risk::factory()->create(['proposal_location_id' => $row->id]);
 
     Livewire::actingAs($user)->test('pages::projects.index')
         ->call('confirmArchive', $row->id)
@@ -530,7 +530,7 @@ test('cancelling the archive confirmation leaves the project where it was', func
 test('the archive confirmation names the work the project keeps', function () {
     $user = User::factory()->role('General Manager')->create();
     $row = placeRowFrom(['name' => 'Wells Of Hope'], 'active');
-    Risk::factory()->count(3)->create(['project_id' => $row->project_id, 'proposal_location_id' => $row->id]);
+    Risk::factory()->count(3)->create(['proposal_location_id' => $row->id]);
 
     $component = Livewire::actingAs($user)->test('pages::projects.index')->call('confirmArchive', $row->id);
     $pending = $component->instance()->archivingProject;
@@ -548,7 +548,7 @@ test('archiving a project that vanished mid-confirmation closes cleanly instead 
 
     $component = Livewire::actingAs($user)->test('pages::projects.index')->call('confirmArchive', $row->id);
 
-    ProposalLocation::query()->whereKey($row->id)->update(['project_id' => null]);
+    ProposalLocation::query()->whereKey($row->id)->delete();
 
     $component->call('archiveProject')
         ->assertSet('archivingProjectId', null)

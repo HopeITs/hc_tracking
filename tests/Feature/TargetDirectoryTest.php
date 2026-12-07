@@ -7,7 +7,6 @@ use App\Models\Donor;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
@@ -125,7 +124,6 @@ test('a target with no project reads as organisation wide', function () {
         'source_type' => 'annual_plan',
         'source_id' => AnnualPlan::factory()->create()->id,
         'indicator_id' => Indicator::factory()->create()->id,
-        'project_id' => null,
     ]);
 
     Livewire::actingAs($user)->test('pages::targets.index')->assertSee('Organisation-wide');
@@ -360,11 +358,14 @@ test('a result with more targets than a page never splits across pages', functio
     $plan = AnnualPlan::factory()->create();
     $indicator = Indicator::factory()->create(['name' => 'Crowded indicator']);
 
-    PlanIndicator::factory()->count(20)->create([
-        'source_type' => 'annual_plan',
-        'source_id' => $plan->id,
-        'indicator_id' => $indicator->id,
-    ]);
+    // One target per place (contracts §12.1, `place_key`): twenty places.
+    PlanIndicator::factory()->count(20)
+        ->sequence(fn ($sequence): array => ['city_id' => 9000 + $sequence->index, 'program_id' => $plan->program_id])
+        ->create([
+            'source_type' => 'annual_plan',
+            'source_id' => $plan->id,
+            'indicator_id' => $indicator->id,
+        ]);
 
     $component = Livewire::actingAs($user)->test('pages::targets.index');
 
@@ -387,7 +388,6 @@ test('targets can be filtered by donor, program and year', function () {
         'source_type' => $type,
         'source_id' => $sourceId,
         'indicator_id' => Indicator::factory()->create(['name' => $name])->id,
-        'project_id' => null,
     ]);
 
     $make('Programme plan indicator', 'annual_plan', $plan2026->id);
@@ -510,9 +510,8 @@ test('a target that does not fit its chain is refused', function () {
 test('a proposal target picks a location row and takes its place and project (Y-10)', function () {
     $user = mealManager();
     $proposal = Proposal::factory()->create();
-    $project = Project::factory()->create();
-    $row = proposalRowForProject($proposal, $project);
-    $second = insertHrCenter((int) $project->city_id, 'Second '.Str::random(5));
+    $row = placeRow(['proposal_id' => $proposal->id]);
+    $second = insertHrCenter((int) $row->city_id, 'Second '.Str::random(5));
     $row->centers()->create(['center_id' => $second]);
     $indicator = Indicator::factory()->create();
 
@@ -527,9 +526,8 @@ test('a proposal target picks a location row and takes its place and project (Y-
 
     $form()->assertSee(__('targets.location'))->call('saveTarget')->assertHasNoErrors();
 
-    expect(PlanIndicator::query()->sole()->only(['proposal_location_id', 'project_id', 'center_id', 'all_centers']))->toBe([
+    expect(PlanIndicator::query()->sole()->only(['proposal_location_id', 'center_id', 'all_centers']))->toBe([
         'proposal_location_id' => $row->id,
-        'project_id' => $project->id,
         'center_id' => null,
         'all_centers' => true,
     ]);

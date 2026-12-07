@@ -11,7 +11,7 @@ function riskLibraryEntryInEveryState(): array
     $used = RiskLibrary::factory()->create(['title_en' => 'Used risk', 'sort_order' => 1]);
     $proposal = Proposal::factory()->create();
     $result = Result::factory()->create(['proposal_id' => $proposal->id]);
-    Risk::factory()->create(['project_id' => null, 'library_risk_id' => $used->id, 'proposal_id' => $proposal->id, 'result_id' => $result->id]);
+    Risk::factory()->create(['library_risk_id' => $used->id, 'proposal_id' => $proposal->id, 'result_id' => $result->id]);
 
     return [
         'inuse' => $used,

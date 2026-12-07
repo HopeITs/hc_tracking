@@ -19,7 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Y-16 slice 1 (D-93): the row-keyed twin of ScopeIndicatorToProject. Scoping
+ * Y-16 slice 1 (D-93): the row-keyed action that replaced the project one (removed by Y-18). Scoping
  * a program-framework indicator to one place of a proposal writes
  * `indicators.proposal_location_id`, with the same guards and the same
  * messages as its project twin.

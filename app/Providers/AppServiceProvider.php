@@ -17,7 +17,6 @@ use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ProposalStatusNote;
@@ -356,7 +355,6 @@ class AppServiceProvider extends ServiceProvider
             'annual_plan' => AnnualPlan::class,
             'proposal' => Proposal::class,
             'proposal_status_note' => ProposalStatusNote::class,
-            'project' => Project::class,
             'program' => Program::class,
             'department' => HrDepartment::class,
             'user' => User::class,

@@ -32,7 +32,7 @@ final class DeleteSector
 
             Gate::authorize('delete', $sector);
 
-            if ($sector->projects()->exists()) {
+            if ($sector->locations()->exists()) {
                 throw ValidationException::withMessages(['sector' => __('sectors.in_use')]);
             }
 

@@ -9,7 +9,6 @@ use App\Models\Activity;
 use App\Models\MonthlyReport;
 use App\Models\Proposal;
 use App\Models\ReportTemplate;
-use App\Support\Reporting\PlaceBridge;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
@@ -25,11 +24,10 @@ use Illuminate\Support\Str;
  * A system writer with no Gate: it runs from the template confirmation
  * listener, the backfill command and the seeders. The template row is
  * locked, so two runs on one template serialise, and the unique (template,
- * period) index backs the check. Each new report also gets the template's
- * legacy project (`project_id`, PlaceBridge::legacyProjectIdFor(), null when
- * there is none) for the readers that still need it. The months are written
+ * period) index backs the check. A report belongs to its template alone
+ * (`monthly_reports.project_id` was dropped by Y-18). The months are written
  * in one bulk insert, so the query count does not grow with the period; no
- * activity is recorded per month. This class never reads `projects` itself.
+ * activity is recorded per month. This class never reads `projects`.
  */
 final class MonthlyReportGenerator
 {
@@ -139,7 +137,6 @@ final class MonthlyReportGenerator
      */
     private function insert(ReportTemplate $template, array $months): array
     {
-        $projectId = app(PlaceBridge::class)->legacyProjectIdFor($template);
         $prefix = 'report-'.$template->id;
         $slugs = [];
 
@@ -155,7 +152,7 @@ final class MonthlyReportGenerator
             $slug = $slugs[$month->toDateString()];
 
             if (in_array($slug, $taken, true)) {
-                $this->saveThroughModel($template, $projectId, $month);
+                $this->saveThroughModel($template, $month);
 
                 continue;
             }
@@ -163,7 +160,6 @@ final class MonthlyReportGenerator
             $rows[] = [
                 'slug' => $slug,
                 'report_template_id' => $template->id,
-                'project_id' => $projectId,
                 'period' => $month->toDateString(),
                 'status' => MonthlyReportStatus::Draft->value,
                 'created_at' => $now,
@@ -187,11 +183,10 @@ final class MonthlyReportGenerator
     /**
      * Save one month through the model, so HasSlug suffixes a taken slug.
      */
-    private function saveThroughModel(ReportTemplate $template, ?int $projectId, CarbonImmutable $month): void
+    private function saveThroughModel(ReportTemplate $template, CarbonImmutable $month): void
     {
         $report = new MonthlyReport([
             'report_template_id' => $template->id,
-            'project_id' => $projectId,
             'period' => $month,
             'status' => MonthlyReportStatus::Draft,
         ]);

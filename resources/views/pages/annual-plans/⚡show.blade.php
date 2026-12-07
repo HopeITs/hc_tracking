@@ -178,6 +178,8 @@ new #[Layout('layouts::desk'), Title('titles.annual_plan')] class extends Compon
     $periodMix = $this->periodMix;
     $linkedPlaces = $this->linkedPlaces;
     $recentReports = $this->recentReports;
+    // D-44: a target names its place (Y-18: it named the legacy project).
+    $targetPlaces = \App\Models\PlanIndicator::placeLabels([...$this->targets, ...$recentReports->pluck('planIndicator')]);
 
     $reportSegments = [
         ['count' => $summary['reportsApproved'], 'class' => 'bg-status-good', 'label' => \App\Enums\ReportStatus::Approved->label()],
@@ -338,7 +340,7 @@ new #[Layout('layouts::desk'), Title('titles.annual_plan')] class extends Compon
                                         <x-ui.enum-badge :case="$report->status" />
                                     </span>
                                     <span class="mt-0.5 block type-meta text-secondary-medium dark:text-ink-muted">
-                                        {{ $report->planIndicator->project?->name ?? __('common.organisation_wide') }}
+                                        {{ $targetPlaces[$report->plan_indicator_id] ?? __('common.organisation_wide') }}
                                         · <span class="font-semibold tabular-nums text-secondary-dark dark:text-ink">{{ number_format((float) $report->value, 2) }}</span>
                                     </span>
                                     <span class="mt-0.5 block type-meta text-secondary-light">{{ $report->created_at?->translatedFormat(__('formats.date')) }}</span>

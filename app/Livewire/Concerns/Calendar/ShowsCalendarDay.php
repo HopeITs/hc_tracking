@@ -80,7 +80,7 @@ trait ShowsCalendarDay
         }
 
         foreach ($calendar['monthlyReportsByDay']->get($date, new Collection) as $monthlyReport) {
-            $rows->push(['type' => 'monthly_report', 'kind' => 'link', 'id' => $monthlyReport->id, 'url' => route('monthly-reports.show', $monthlyReport), 'title' => $monthlyReport->project->name, 'subLabel' => $monthlyReport->period->translatedFormat(__('formats.month_year'))]);
+            $rows->push(['type' => 'monthly_report', 'kind' => 'link', 'id' => $monthlyReport->id, 'url' => route('monthly-reports.show', $monthlyReport), 'title' => $this->monthlyReportPlace($monthlyReport), 'subLabel' => $monthlyReport->period->translatedFormat(__('formats.month_year'))]);
         }
 
         foreach ($calendar['proposalsByDay']->get($date, new Collection) as $proposal) {

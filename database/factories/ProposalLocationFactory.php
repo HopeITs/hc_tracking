@@ -5,7 +5,6 @@ namespace Database\Factories;
 use App\Enums\AssignmentStatus;
 use App\Enums\ProjectStatus;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use Database\Factories\Concerns\CreatesHrRecords;
@@ -132,9 +131,8 @@ class ProposalLocationFactory extends Factory
     }
 
     /**
-     * A row with a headline target but no disaggregation agreed. The twin of
-     * `ProjectFactory::withoutDemographics()`: the two are allowed to
-     * disagree, and this state makes that case reachable.
+     * A row with a headline target but no disaggregation agreed: the two are
+     * allowed to disagree, and this state makes that case reachable.
      */
     public function withoutDemographics(): static
     {
@@ -143,22 +141,6 @@ class ProposalLocationFactory extends Factory
             'target_women' => null,
             'target_boys' => null,
             'target_girls' => null,
-        ]);
-    }
-
-    /**
-     * A row standing for an existing project, with the project's placement.
-     *
-     * @deprecated Y-18 removes this state with the `projects` table.
-     */
-    public function forProject(Project $project): static
-    {
-        return $this->state([
-            'city_id' => $project->city_id,
-            'program_id' => $project->program_id,
-            'responsible_employee_id' => $project->user_id,
-            'project_id' => $project->id,
-            'is_new' => false,
         ]);
     }
 }

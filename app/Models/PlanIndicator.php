@@ -35,7 +35,8 @@ use InvalidArgumentException;
  * @property int $indicator_id
  * @property string $target
  * @property string|null $target_population
- * @property int|null $project_id
+ * @property int|null $proposal_location_id
+ * @property string $place_key generated (contracts §12.1): the row, else the place, else '0'
  * @property int|null $city_id
  * @property int|null $program_id
  * @property int|null $center_id
@@ -45,11 +46,19 @@ use InvalidArgumentException;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['source_type', 'source_id', 'indicator_id', 'target', 'target_population', 'project_id', 'proposal_location_id', 'city_id', 'program_id', 'center_id', 'city_wide', 'all_centers', 'period'])]
+#[Fillable(['source_type', 'source_id', 'indicator_id', 'target', 'target_population', 'proposal_location_id', 'city_id', 'program_id', 'center_id', 'city_wide', 'all_centers', 'period'])]
 class PlanIndicator extends Model implements TracksActivity
 {
     /** @use HasFactory<PlanIndicatorFactory> */
     use HasFactory, RecordsActivity;
+
+    /**
+     * HR city names read by placeLabels(), per application instance (so tests
+     * and queued jobs never see another request's names).
+     *
+     * @var array<int, array<int, string>>
+     */
+    private static array $cityNames = [];
 
     /**
      * Mirror the column defaults so a target that has not been round-tripped
@@ -83,16 +92,6 @@ class PlanIndicator extends Model implements TracksActivity
     public function indicator(): BelongsTo
     {
         return $this->belongsTo(Indicator::class);
-    }
-
-    /**
-     * The project this target is attributed to, if any.
-     *
-     * @return BelongsTo<Project, $this>
-     */
-    public function project(): BelongsTo
-    {
-        return $this->belongsTo(Project::class);
     }
 
     /**
@@ -132,9 +131,51 @@ class PlanIndicator extends Model implements TracksActivity
     }
 
     /**
-     * Rewrite the place and `project_id` of the row's targets from the row
-     * (Y-10). Called by ProposalLocationRows inside the transaction that
-     * changed the row's centers, field-work flag or project, so a target
+     * "City · Program · Centre" of each target, from its own place columns
+     * (Y-18: lists named a target by its legacy project). A field-work
+     * target ends in "Field work", a shared one names no centre, and a target
+     * with no place is left out. One HR query for the cities.
+     *
+     * @param  iterable<PlanIndicator>  $targets
+     * @return array<int, string> target id => label
+     */
+    public static function placeLabels(iterable $targets): array
+    {
+        $targets = collect($targets)->filter(fn (?PlanIndicator $target): bool => $target !== null && $target->city_id !== null);
+
+        if ($targets->isEmpty()) {
+            return [];
+        }
+
+        // City names are remembered for the request, so a caller naming one
+        // target at a time costs one HR query per city, not per target.
+        $app = spl_object_id(app());
+        self::$cityNames[$app] ??= [];
+        $missing = array_values(array_diff($targets->pluck('city_id')->unique()->map(intval(...))->all(), array_keys(self::$cityNames[$app])));
+
+        if ($missing !== []) {
+            foreach (HrCity::query()->whereKey($missing)->get() as $city) {
+                self::$cityNames[$app][(int) $city->id] = $city->name;
+            }
+        }
+
+        $cities = self::$cityNames[$app];
+
+        return $targets->mapWithKeys(fn (PlanIndicator $target): array => [$target->id => implode(' · ', array_filter([
+            $cities[$target->city_id] ?? '',
+            $target->program_id === null ? '' : Program::nameOf($target->program_id),
+            match (true) {
+                $target->city_wide => (string) __('monthly_reports.place_field_work'),
+                $target->center_id !== null => (string) (HrCenter::remembered($target->center_id)->name ?? ''),
+                default => '',
+            },
+        ], fn (string $part): bool => $part !== ''))])->all();
+    }
+
+    /**
+     * Rewrite the place of the row's targets from the row (Y-10). Called by
+     * ProposalLocationRows inside the transaction that changed the row's
+     * centers or field-work flag, so a target
      * turns shared the moment a second center is added. Template lines are
      * not touched. Returns the number of targets written.
      */
@@ -144,7 +185,7 @@ class PlanIndicator extends Model implements TracksActivity
 
         return static::query()
             ->where('proposal_location_id', $row->id)
-            ->update([...static::placeColumnsForRow($row), 'project_id' => $row->project_id]);
+            ->update(static::placeColumnsForRow($row));
     }
 
     /**
@@ -262,24 +303,8 @@ class PlanIndicator extends Model implements TracksActivity
     }
 
     /**
-     * The targets a project delivers in a period (contracts §12.1): proposal
-     * targets whose proposal runs inside the window (actual dates once both
-     * are set, else planned), and annual-plan targets whose plan year
-     * overlaps it. Read by T17, T18, T19 and T33.
-     *
-     * @param  Builder<self>  $query
-     */
-    #[Scope]
-    protected function forProjectInWindow(Builder $query, int $projectId, CarbonImmutable $from, CarbonImmutable $to): void
-    {
-        $query->where('plan_indicators.project_id', $projectId);
-
-        self::whereSourceRunsInWindow($query, $from, $to);
-    }
-
-    /**
      * The targets at a place in a period (Y-16, contracts.md §14): the
-     * place-keyed twin of forProjectInWindow().
+     * place-keyed scope (Y-18 removed its project-keyed twin).
      *
      * The window rule is the same one, shared rather than copied. The place
      * rule is `atPlace` and nothing else (Y-08), so an unset place matches
@@ -301,7 +326,7 @@ class PlanIndicator extends Model implements TracksActivity
      * period overlaps it (actual dates once both are set, else planned), or an
      * annual plan whose year falls in it.
      *
-     * The one definition behind forProjectInWindow() and forPlaceInWindow().
+     * The one definition behind forPlaceInWindow().
      *
      * @param  Builder<self>  $query
      */
@@ -661,62 +686,11 @@ class PlanIndicator extends Model implements TracksActivity
     }
 
     /**
-     * Where a target committed in this source, for this indicator and project,
-     * would not fit the chain.
-     *
-     * Five rules, each skipped when the side it compares is unset:
-     * - an indicator scoped to one project can only be targeted for that project;
-     * - an annual plan commits targets on the program framework only, never on
-     *   a proposal framework's indicator (T12);
-     * - an annual plan belongs to one program, so it can only commit targets on
-     *   results of that program;
-     * - a project delivering an annual-plan target must sit in the plan's program;
-     * - a project delivering a proposal target must be one the proposal funds.
-     *
-     * @return list<string>
-     */
-    public static function chainIssuesFor(?Model $source, Indicator $indicator, ?Project $project): array
-    {
-        $issues = [];
-        $resultProgramId = $indicator->relationLoaded('result') ? $indicator->result?->program_id : null;
-
-        if ($indicator->project_id !== null && $project?->id !== $indicator->project_id) {
-            $issues[] = 'targets.issue_project_differs_from_indicator';
-        }
-
-        if ($source instanceof AnnualPlan) {
-            if ($indicator->relationLoaded('result') && $indicator->result?->proposal_id !== null) {
-                $issues[] = 'targets.issue_plan_target_on_proposal_framework';
-            }
-
-            if ($resultProgramId !== null && $source->program_id !== $resultProgramId) {
-                $issues[] = 'targets.issue_plan_program_differs_from_result';
-            }
-
-            if ($project !== null && $project->program_id !== $source->program_id) {
-                $issues[] = 'targets.issue_project_outside_plan_program';
-            }
-        }
-
-        if ($source instanceof Proposal && $project !== null) {
-            $fundedProjectIds = $source->relationLoaded('projects')
-                ? $source->getRelation('projects')->modelKeys()
-                : $source->projects()->pluck('projects.id')->all();
-
-            if (! in_array($project->id, $fundedProjectIds, true)) {
-                $issues[] = 'targets.issue_project_not_on_proposal';
-            }
-        }
-
-        return $issues;
-    }
-
-    /**
      * Where a target committed in this source, for this indicator and
      * location row, would not fit the chain (Y-16, D-93).
      *
-     * The row-keyed twin of chainIssuesFor(), rule for rule and key for key,
-     * so the messages a user sees do not change:
+     * The messages a user sees are the ones the project-keyed rule set used
+     * (Y-18 removed it with `indicators.project_id`):
      * - an indicator scoped to one row can only be targeted for that row;
      * - an annual plan commits targets on the program framework only (T12);
      * - an annual plan can only commit targets on results of its program;
@@ -847,7 +821,7 @@ class PlanIndicator extends Model implements TracksActivity
 
     public function activityProgramId(): ?int
     {
-        return static::programIdFor($this->getKey(), $this->activityAttribute('project_id'), $this->activityAttribute('source_type'), $this->activityAttribute('source_id'), $this->activityAttribute('proposal_location_id'));
+        return static::programIdFor($this->getKey(), $this->activityAttribute('source_type'), $this->activityAttribute('source_id'), $this->activityAttribute('proposal_location_id'));
     }
 
     /**
@@ -855,38 +829,35 @@ class PlanIndicator extends Model implements TracksActivity
      */
     public function activityEvents(): array
     {
-        return ['target' => 'target_changed', 'period' => 'updated', 'project_id' => 'updated', 'indicator_id' => 'updated'];
+        return ['target' => 'target_changed', 'period' => 'updated', 'proposal_location_id' => 'updated', 'indicator_id' => 'updated'];
     }
 
     /**
      * Whoever the target's place is on, remembered for the deleted event: the
-     * row's responsible employee (Y-16, D-93), or the project's owner for a
-     * target that still carries only a project.
+     * row's responsible employee (Y-16, D-93).
      *
      * @return array<string, mixed>
      */
     protected function activityPropertiesBeforeDelete(): array
     {
-        $ownerId = ProposalLocation::ownerEmployeeIdFor($this->activityAttribute('proposal_location_id'))
-            ?? Project::ownerEmployeeIdFor($this->activityAttribute('project_id'));
+        $ownerId = ProposalLocation::ownerEmployeeIdFor($this->activityAttribute('proposal_location_id'));
 
         return ['employee_ids' => array_filter([$ownerId])];
     }
 
     /**
-     * The program a target rolls up to: its place's, else its annual plan's
-     * (Y-16, D-93). A target that still carries only a project falls back to
-     * that project's program. Pass the known columns to avoid a query; omit
-     * them to look the row up.
+     * The program a target rolls up to: its row's, else its annual plan's
+     * (Y-16, D-93). Pass the known columns to avoid a query; omit them to
+     * look the row up.
      */
-    public static function programIdFor(mixed $planIndicatorId, mixed $projectId = null, mixed $sourceType = null, mixed $sourceId = null, mixed $locationId = null): ?int
+    public static function programIdFor(mixed $planIndicatorId, mixed $sourceType = null, mixed $sourceId = null, mixed $locationId = null): ?int
     {
-        if ($projectId === null && $sourceType === null && $locationId === null) {
-            $row = static::query()->select(['project_id', 'proposal_location_id', 'source_type', 'source_id'])->whereKey($planIndicatorId)->first();
-            [$projectId, $locationId, $sourceType, $sourceId] = [$row?->project_id, $row?->proposal_location_id, $row?->source_type, $row?->source_id];
+        if ($sourceType === null && $locationId === null) {
+            $row = static::query()->select(['proposal_location_id', 'source_type', 'source_id'])->whereKey($planIndicatorId)->first();
+            [$locationId, $sourceType, $sourceId] = [$row?->proposal_location_id, $row?->source_type, $row?->source_id];
         }
 
-        $programId = ProposalLocation::programIdFor($locationId) ?? Project::programIdFor($projectId);
+        $programId = ProposalLocation::programIdFor($locationId);
 
         if ($programId !== null || $sourceType !== 'annual_plan') {
             return $programId;

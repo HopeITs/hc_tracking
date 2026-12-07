@@ -129,7 +129,6 @@ new class extends Component {
         }
 
         return MonthlyReport::query()
-            ->with('project')
             ->where('prepared_by', $userId)
             ->where('status', MonthlyReportStatus::Draft)
             ->where('period', '<', $today->startOfMonth()->toDateString())

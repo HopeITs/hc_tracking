@@ -224,12 +224,10 @@ final class MonthlyDigestScanner implements Scanner
         $asOf = $month->endOfMonth()->min(CarbonImmutable::now());
         $indicators = Indicator::query()->with(['progress', 'approvedMonthlyMeasurements'])->get();
         $resultPrograms = Result::query()->whereIn('id', $indicators->pluck('result_id')->filter()->unique()->all())->pluck('program_id', 'id');
-        // An instance scoped to a place rolls up to that place's program; one
-        // that still carries only a project is answered by its row (D-94).
-        $projectPrograms = ProposalLocation::query()
-            ->whereIn('project_id', $indicators->pluck('project_id')->filter()->unique()->all())
-            ->orderBy('id')
-            ->pluck('program_id', 'project_id');
+        // An instance scoped to a place rolls up to that place's program.
+        $locationPrograms = ProposalLocation::query()
+            ->whereIn('id', $indicators->pluck('proposal_location_id')->filter()->unique()->all())
+            ->pluck('program_id', 'id');
         $facts = [];
 
         foreach ($indicators as $indicator) {
@@ -237,7 +235,7 @@ final class MonthlyDigestScanner implements Scanner
                 continue;
             }
 
-            $programId = $resultPrograms[$indicator->result_id] ?? $projectPrograms[$indicator->project_id] ?? null;
+            $programId = $resultPrograms[$indicator->result_id] ?? $locationPrograms[$indicator->proposal_location_id] ?? null;
             $facts[] = ['id' => $indicator->id, 'program_id' => $programId === null ? null : (int) $programId, 'bucket' => 'off_track'];
         }
 
@@ -256,11 +254,10 @@ final class MonthlyDigestScanner implements Scanner
 
         return array_values(DB::table('donor_reports')
             ->join('donor_proposal', 'donor_proposal.id', '=', 'donor_reports.donor_proposal_id')
-            ->leftJoin('project_proposal', 'project_proposal.proposal_id', '=', 'donor_proposal.proposal_id')
-            ->leftJoin('projects', 'projects.id', '=', 'project_proposal.project_id')
+            ->leftJoin('proposal_locations', 'proposal_locations.proposal_id', '=', 'donor_proposal.proposal_id')
             ->whereNull('donor_reports.submitted_on')
             ->where('donor_reports.due_on', '<', $next->addMonth()->toDateString())
-            ->get(['donor_reports.id', 'projects.program_id', 'donor_reports.due_on'])
+            ->get(['donor_reports.id', 'proposal_locations.program_id', 'donor_reports.due_on'])
             ->map(fn (object $row): array => [
                 'id' => (int) $row->id,
                 'program_id' => $row->program_id === null ? null : (int) $row->program_id,

@@ -7,7 +7,6 @@ use App\Models\Activity;
 use App\Models\Donor;
 use App\Models\DonorProposal;
 use App\Models\FundingAgreementInstallment;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Task;
 use App\Models\TransfersTracking;

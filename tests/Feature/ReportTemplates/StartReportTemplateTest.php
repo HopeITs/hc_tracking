@@ -113,7 +113,7 @@ test('creating a separate report from a program template keeps the program templ
     $prefiller->prefillForProposal($fixture['proposals'][0]);
     $prefiller->prefillForProposal($fixture['proposals'][1]);
     $extra = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'project_team', 'measure' => 'numeric', 'denominator_basis' => null]);
-    donorReportTarget($fixture['proposals'][1], $fixture['project'], $extra);
+    donorReportTarget($fixture['proposals'][1], $fixture['row'], $extra);
     $from = ProgramTemplate::factory()->create(['program_id' => $fixture['program']->id]);
     $question = NarrativeQuestion::factory()->create();
     $from->questions()->attach([$question->id => ['sort_order' => 1]]);
@@ -129,7 +129,7 @@ test('creating a separate report from a program template keeps the program templ
 test('a later prefill never re-adds a line the MEAL Manager left unticked when starting or creating', function () {
     ['fixture' => $fixture, 'place' => $place, 'targetIds' => $targetIds] = startFixture();
     $extra = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'project_team', 'measure' => 'numeric', 'denominator_basis' => null]);
-    $leftOut = donorReportTarget($fixture['proposals'][0], $fixture['project'], $extra);
+    $leftOut = donorReportTarget($fixture['proposals'][0], $fixture['row'], $extra);
     $this->actingAs(mealManager());
 
     $template = app(StartReportTemplate::class)->handle($fixture['proposals'][0], $place, null, $targetIds);
@@ -142,7 +142,7 @@ test('a later prefill never re-adds a line the MEAL Manager left unticked when s
 test('joining gives the added lines the entered-by of the joined template program template', function () {
     ['fixture' => $fixture, 'place' => $place] = startFixture();
     $extra = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'project_team', 'measure' => 'numeric', 'denominator_basis' => null]);
-    $extraTarget = donorReportTarget($fixture['proposals'][1], $fixture['project'], $extra);
+    $extraTarget = donorReportTarget($fixture['proposals'][1], $fixture['row'], $extra);
     $from = ProgramTemplate::factory()->create(['program_id' => $fixture['program']->id]);
     $from->indicators()->attach([$fixture['library']->id => ['entered_by' => 'meal'], $extra->id => ['entered_by' => 'meal']]);
     $this->actingAs(mealManager());

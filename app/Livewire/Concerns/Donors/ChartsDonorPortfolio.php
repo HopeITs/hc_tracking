@@ -55,10 +55,10 @@ trait ChartsDonorPortfolio
             'donors' => $ids->count(),
             'funding' => (clone $agreements)->distinct()->count('donor_id'),
             'proposals' => (clone $agreements)->distinct()->count('proposal_id'),
-            'projects' => DB::table('project_proposal')
+            // The places funded: the location rows of those proposals (D-93).
+            'projects' => DB::table('proposal_locations')
                 ->whereIn('proposal_id', (clone $agreements)->select('proposal_id'))
-                ->distinct()
-                ->count('project_id'),
+                ->count(),
             // Sent money is in transit, not overdue, however late it is.
             'overdue' => $this->canViewTransfers() ? $pendingTransfers()->whereNull('transfer_date')->whereDate('scheduled_date', '<', today())->count() : 0,
             'followUps' => Donor::query()->whereIn('id', $ids)->whereDate('next_step_due_on', '<=', today())->count(),

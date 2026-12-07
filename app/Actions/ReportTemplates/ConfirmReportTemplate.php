@@ -68,7 +68,6 @@ final class ConfirmReportTemplate
 
         $confirmed = DB::transaction(function () use ($template, $lineIds): ReportTemplate {
             $locked = ReportTemplate::query()->whereKey($template->getKey())->lockForUpdate()->firstOrFail();
-            $project = $this->places->legacyProjectFor($locked);
 
             Gate::authorize('manage', $locked);
 
@@ -129,7 +128,9 @@ final class ConfirmReportTemplate
             }
 
             if (! $activated && $lines->isNotEmpty()) {
-                $this->recordLinesAdded($locked, $lines, $project?->id, $project?->end_date);
+                $row = $rows->first() ?? $this->places->rowFor($locked);
+                $end = $rows->isNotEmpty() ? $rows->max('end_date') : $row?->end_date;
+                $this->recordLinesAdded($locked, $lines, $row?->id, $end);
             }
 
             return $locked;
@@ -264,14 +265,14 @@ final class ConfirmReportTemplate
     }
 
     /**
-     * Tell the owner of an active project which proposals the new lines come
+     * Tell the owner of an active place which proposals the new lines come
      * from and the months they cover (`report_template.lines_added`).
      *
      * @param  Collection<int, ReportTemplateLine>  $lines
-     * @param  int|null  $projectId  the template's legacy project, when it has one
-     * @param  CarbonImmutable|null  $projectEnd  that project's end date
+     * @param  int|null  $locationId  the row the template reports for (oversight reads it)
+     * @param  CarbonImmutable|null  $rowEnd  the latest end date of those rows
      */
-    private function recordLinesAdded(ReportTemplate $template, Collection $lines, ?int $projectId, ?CarbonImmutable $projectEnd): void
+    private function recordLinesAdded(ReportTemplate $template, Collection $lines, ?int $locationId, ?CarbonImmutable $rowEnd): void
     {
         $proposalIds = $lines
             ->map(fn (ReportTemplateLine $line): ?int => $line->planIndicator?->source_type === 'proposal' ? $line->planIndicator->source_id : null)
@@ -290,11 +291,11 @@ final class ConfirmReportTemplate
 
         $from = $lines->min(fn (ReportTemplateLine $line): string => $line->effective_from->format('Y-m'));
         $to = $lines->contains(fn (ReportTemplateLine $line): bool => $line->effective_to === null)
-            ? $projectEnd?->format('Y-m') ?? $from
+            ? $rowEnd?->format('Y-m') ?? $from
             : $lines->max(fn (ReportTemplateLine $line): string => $line->effective_to?->format('Y-m') ?? '');
 
         $template->recordActivity('report_template.lines_added', properties: [
-            'project_id' => $projectId,
+            'location_id' => $locationId,
             'line_ids' => $lines->modelKeys(),
             'proposal_ids' => array_values(array_map(intval(...), $proposalIds)),
             'proposals' => array_values($proposalNames),

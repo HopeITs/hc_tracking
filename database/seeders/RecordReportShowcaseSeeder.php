@@ -453,7 +453,6 @@ class RecordReportShowcaseSeeder extends Seeder
     {
         $template = new ReportTemplate;
         $template->forceFill([
-            'project_id' => null,
             'city_id' => $place->cityId,
             'program_id' => $place->programId,
             'center_id' => $place->centerId,

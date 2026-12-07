@@ -964,7 +964,7 @@ final class Panels
             'templates' => ['icon' => 'file', 'size' => 'M', 'register' => null, 'allows' => $can('report-templates.manage')],
             'reviews' => ['icon' => 'search', 'size' => 'M', 'register' => 'reviews.index', 'allows' => $this->hasReviews(...)],
             'tasks' => ['icon' => 'check', 'size' => 'L', 'register' => 'tasks.index', 'allows' => $can('tasks.view')],
-            'plan-milestones' => ['icon' => 'flag', 'size' => 'L', 'register' => null, 'allows' => fn (User $user): bool => $user->can('annual-plans.view') && ($user->managedProgramIds() !== [] || $user->ownedProjectIds() !== [])],
+            'plan-milestones' => ['icon' => 'flag', 'size' => 'L', 'register' => null, 'allows' => fn (User $user): bool => $user->can('annual-plans.view') && ($user->managedProgramIds() !== [] || $user->ownedLocationIds() !== [])],
             /* The Department Tasks surface in panel form, so it follows the page's rule (W-14, D-65). */
             'deliverables' => ['icon' => 'board', 'size' => 'M', 'register' => 'department-tasks.index', 'allows' => fn (User $user): bool => $user->can('viewDepartmentQueue', Task::class)],
             'myteam' => ['icon' => 'users', 'size' => 'M', 'register' => null, 'allows' => fn (User $user): bool => $user->employee_id !== null || $user->isAdministrator()],

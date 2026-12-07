@@ -31,6 +31,7 @@ beforeEach(function () {
     $program = Program::factory()->create();
     $this->proposal = Proposal::factory()->create();
 
+    // Y-18: one number per location row of the proposal (D-93), not per project.
     $cityId = insertHrCity('Idlib', 'إدلب');
     $this->sarmada = ProposalLocation::factory()->create(['proposal_id' => $this->proposal->id, 'city_id' => $cityId, 'program_id' => $program->id, 'sort' => 0]);
     $this->sarmada->centers()->create(['center_id' => insertHrCenter($cityId, 'Hope Center Sarmada', 'مركز الأمل سرمدا')]);
@@ -73,8 +74,6 @@ test('without indicators.create an unlinked indicator says so instead of offerin
 });
 
 test('the dialog lists each location with its program by centre or field work, under one period, with no project', function () {
-    expect($this->proposal->projects()->count())->toBe(0);
-
     $box = centreTargetsBox($this->meal)->call('openCentreTargets', $this->indicator->id)
         ->assertSet('showCentreTargetsModal', true)
         ->assertSet('centreTargetsPeriod', 'quarterly')

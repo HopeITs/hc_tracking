@@ -112,6 +112,26 @@ final class MonthlyReportNames
     }
 
     /**
+     * place() of many templates with one city query, keyed by template id:
+     * how a card or a list names a report's place (Y-18).
+     *
+     * @param  iterable<ReportTemplate|null>  $templates
+     * @return array<int, string>
+     */
+    public function placesFor(iterable $templates): array
+    {
+        $templates = new Collection(collect($templates)->filter()->unique('id')->values()->all());
+
+        if ($templates->isEmpty()) {
+            return [];
+        }
+
+        $cities = $this->cityNames($templates);
+
+        return $templates->mapWithKeys(fn (ReportTemplate $template): array => [$template->id => $this->placeWith($template, $cities)])->all();
+    }
+
+    /**
      * The place of one template in the interface language.
      */
     public function place(ReportTemplate $template): string

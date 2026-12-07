@@ -7,7 +7,6 @@ use App\Models\AnnualPlan;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Result;
@@ -96,8 +95,8 @@ test('a proposal-framework indicator cannot be scoped from the project page', fu
 });
 
 test('scoping that would strand a target on another project is refused', function () {
-    $sibling = Project::factory()->create(['program_id' => $this->program->id]);
-    PlanIndicator::factory()->create(['indicator_id' => $this->programIndicator->id, 'project_id' => $sibling->id, 'source_type' => 'annual_plan', 'source_id' => insertAnnualPlanFor($this->program)]);
+    $sibling = placeRowFrom(['program_id' => $this->program->id]);
+    PlanIndicator::factory()->create(['indicator_id' => $this->programIndicator->id, 'proposal_location_id' => $sibling->id, 'source_type' => 'annual_plan', 'source_id' => insertAnnualPlanFor($this->program)]);
 
     try {
         scopeIndicator($this->project, $this->programIndicator);
@@ -106,7 +105,7 @@ test('scoping that would strand a target on another project is refused', functio
         expect($exception->errors())->toHaveKey('indicator');
     }
 
-    expect(DB::table('indicators')->where('id', $this->programIndicator->id)->value('project_id'))->toBeNull();
+    expect(DB::table('indicators')->where('id', $this->programIndicator->id)->value('proposal_location_id'))->toBeNull();
 });
 
 test('users without indicator rights see no scope button and are refused', function (string $role) {
@@ -120,7 +119,7 @@ test('users without indicator rights see no scope button and are refused', funct
         ->call('scopeIndicator', $this->programIndicator->id)
         ->assertForbidden();
 
-    expect(DB::table('indicators')->where('id', $this->programIndicator->id)->value('project_id'))->toBeNull();
+    expect(DB::table('indicators')->where('id', $this->programIndicator->id)->value('proposal_location_id'))->toBeNull();
 })->with(['Public Relations Manager', 'Financial']);
 
 test('the targets tab offers a New indicator link to the indicator directory scoped to this project', function () {

@@ -20,7 +20,6 @@ use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportLineShare;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplateQuestion;
@@ -48,21 +47,21 @@ beforeEach(function () {
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($this->city)->create(['employee_id' => $this->officerEmployee]));
     $this->officer = userWithRole('MEAL', $this->officerEmployee);
 
-    $this->project = Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
+    $this->row = placeRowFrom([
         'program_id' => Program::factory()->create()->id,
         'city_id' => $this->city,
-        'center_id' => null,
+        'city_wide' => true,
         'user_id' => $this->ownerEmployee,
         'start_date' => '2026-10-01',
         'end_date' => '2026-12-31',
-    ]));
-    $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->create(['project_id' => $this->project->id]));
+    ], 'active');
+    $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->forPlace($this->row->place(), $this->row->proposal)->create());
     $this->evidenceType = EvidenceType::factory()->create();
 });
 
-function mafReport(string $month = '2026-12-01', ?Project $project = null): MonthlyReport
+function mafReport(string $month = '2026-12-01'): MonthlyReport
 {
-    return Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create(['project_id' => ($project ?? test()->project)->id, 'period' => $month]));
+    return Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create(['report_template_id' => test()->template->id, 'period' => $month]));
 }
 
 /**
@@ -74,7 +73,7 @@ function mafLine(MonthlyReport $report, array $requiredTypeIds = [], IndicatorCo
 {
     return Activity::withoutRecording(function () use ($report, $requiredTypeIds, $enteredBy): MonthlyReportLine {
         $library = LibraryIndicator::factory()->create();
-        $target = PlanIndicator::factory()->forProposal()->create(['project_id' => $report->project_id]);
+        $target = PlanIndicator::factory()->forProposal(test()->row->proposal)->create(['proposal_location_id' => test()->row->id]);
         $templateLine = ReportTemplateLine::factory()->confirmed()->create(['report_template_id' => test()->template->id, 'plan_indicator_id' => $target->id]);
         $templateLine->evidenceTypes()->attach($requiredTypeIds);
         $line = MonthlyReportLine::factory()->create([
@@ -136,9 +135,8 @@ it('asks quarter-end questions only in quarter-end months', function () {
         ->toThrow(ModelNotFoundException::class);
 });
 
-it('rejects a question of another project and refuses a user outside the preparer side', function () {
-    $otherProject = Activity::withoutRecording(fn (): Project => Project::factory()->active()->create());
-    $foreign = ReportTemplateQuestion::factory()->create(['report_template_id' => ReportTemplate::factory()->create(['project_id' => $otherProject->id])->id]);
+it('rejects a question of another place and refuses a user outside the preparer side', function () {
+    $foreign = ReportTemplateQuestion::factory()->create(['report_template_id' => templateAtRow(placeRow())->id]);
     $report = mafReport();
 
     $this->actingAs($this->owner);
@@ -196,7 +194,7 @@ it('keeps the stored answers and question text of a submitted or validated repor
     $first = ReportTemplateQuestion::factory()->create(['report_template_id' => $this->template->id, 'text_ar' => 'السؤال الأول كما أُجيب', 'sort_order' => 1]);
     $second = ReportTemplateQuestion::factory()->create(['report_template_id' => $this->template->id, 'text_ar' => 'السؤال الثاني كما أُجيب', 'sort_order' => 2]);
     ReportTemplateQuestion::factory()->create(['report_template_id' => $this->template->id, 'text_ar' => 'سؤال بلا جواب', 'sort_order' => 3]);
-    $report = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->{$state}()->create(['project_id' => $this->project->id, 'period' => '2026-12-01']));
+    $report = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->{$state}()->create(['report_template_id' => $this->template->id, 'period' => '2026-12-01']));
     MonthlyReportAnswer::factory()->create(['monthly_report_id' => $report->id, 'report_template_question_id' => null, 'question_text' => 'سؤال حُذف لاحقاً', 'answer' => 'Answer to a removed question.']);
     MonthlyReportAnswer::factory()->create(['monthly_report_id' => $report->id, 'report_template_question_id' => $second->id, 'question_text' => 'السؤال الثاني كما أُجيب', 'answer' => 'Second answer.']);
     MonthlyReportAnswer::factory()->create(['monthly_report_id' => $report->id, 'report_template_question_id' => $first->id, 'question_text' => 'السؤال الأول كما أُجيب', 'answer' => 'First answer.']);

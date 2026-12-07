@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Support;
 
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\User;
 use Closure;
@@ -17,8 +16,8 @@ use Closure;
  * row its projects. The admin who links it holds `programs.update`, not
  * `proposals.approve` or `projects.create`, so while run() executes, the
  * gate lets that same user through only what the approval settled:
- * approving projects from a proposal, updating this proposal's links, and
- * creating its draft projects. Nothing else is granted, nobody else is
+ * approving projects from a proposal and updating this proposal's links.
+ * Nothing else is granted, nobody else is
  * granted it, and the grant ends with the callback. Activity is still
  * recorded under the linking user.
  */
@@ -64,7 +63,6 @@ final class ApprovalFollowUp
         $isSettled = match (true) {
             $subject instanceof Proposal && $ability === 'approve' => $subject->status->isApprovedByDonor(),
             $subject instanceof Proposal && $ability === 'update' => (int) $subject->getKey() === $this->proposalId,
-            $subject === Project::class && $ability === 'create' => true,
             default => false,
         };
 

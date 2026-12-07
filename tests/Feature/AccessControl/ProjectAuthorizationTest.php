@@ -11,11 +11,11 @@ beforeEach(function () {
     Storage::fake('local');
     $this->ownerEmployee = insertHrEmployee();
     $this->owner = userWithRole('Team Member', $this->ownerEmployee);
-    $this->project = projectWithRow(['user_id' => $this->ownerEmployee]);
-    $this->show = fn (User $user) => Livewire::actingAs($user)->test('pages::projects.show', ['project' => rowFor($this->project)->slug]);
+    $this->row = placeRowFrom(['user_id' => $this->ownerEmployee]);
+    $this->show = fn (User $user) => Livewire::actingAs($user)->test('pages::projects.show', ['project' => $this->row->slug]);
     $this->index = fn (User $user) => Livewire::actingAs($user)->test('pages::projects.index');
     // Y-16 (D-93): the directory's actions name the location row.
-    $this->rowId = rowFor($this->project)->id;
+    $this->rowId = $this->row->id;
 });
 
 test('a Team Member cannot edit someone else\'s project or file on it', function () {
@@ -54,9 +54,9 @@ test('an owner\'s edit offers no program or owner field, so it cannot move the p
         ->and(property_exists($page->instance(), 'programId'))->toBeFalse()
         ->and(property_exists($page->instance(), 'userId'))->toBeFalse();
 
-    expect(rowFor($this->project)->fresh())
+    expect($this->row->fresh())
         ->description->toBe('Rewritten by the owner')
-        ->program_id->toBe($this->project->program_id)
+        ->program_id->toBe($this->row->program_id)
         ->responsible_employee_id->toBe($this->ownerEmployee);
 });
 
@@ -65,13 +65,13 @@ test('an owner cannot archive a project', function () {
         ->call('confirmArchive', $this->rowId)
         ->assertForbidden();
 
-    expect(rowFor($this->project)->fresh()->status)->not->toBe(ProjectStatus::Archived);
+    expect($this->row->fresh()->status)->not->toBe(ProjectStatus::Archived);
 });
 
 test('a program manager edits any project in their program', function () {
     $managerEmployee = insertHrEmployee();
     $programManager = userWithRole('Team Member', $managerEmployee);
-    Program::query()->whereKey($this->project->program_id)->update(['manager_id' => $managerEmployee]);
+    Program::query()->whereKey($this->row->program_id)->update(['manager_id' => $managerEmployee]);
 
     ($this->index)($programManager)->call('openEditModal', $this->rowId)->assertOk();
 });
@@ -79,7 +79,7 @@ test('a program manager edits any project in their program', function () {
 test('managers archive and restore places', function () {
     $manager = userWithRole('Managers');
     // Y-17: archiving writes the location row, not the project.
-    $row = rowFor($this->project);
+    $row = $this->row;
 
     ($this->index)($manager)->call('confirmArchive', $this->rowId)->call('archiveProject');
     expect($row->fresh()->status)->toBe(ProjectStatus::Archived);

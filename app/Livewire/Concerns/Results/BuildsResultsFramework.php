@@ -58,7 +58,7 @@ trait BuildsResultsFramework
                 'proposal:id,name',
                 'contributesTo:id,statement',
                 'indicators' => fn ($query) => $query
-                    ->select(['id', 'name', 'result_id', 'project_id', 'proposal_location_id', 'measure', 'unit', 'baseline', 'target', 'frequency'])
+                    ->select(['id', 'name', 'result_id', 'proposal_location_id', 'measure', 'unit', 'baseline', 'target', 'frequency'])
                     ->with([
                         // Y-16 (D-93): a scoped instance names its place.
                         'location:id,proposal_id,city_id,city_wide,program_id',
@@ -69,9 +69,8 @@ trait BuildsResultsFramework
                         'progress:id,indicator_id,date,value',
                         'approvedMonthlyMeasurements',
                         'planIndicators' => fn ($query) => $query
-                            ->select(['id', 'indicator_id', 'source_type', 'source_id', 'target', 'project_id', 'proposal_location_id', 'center_id', 'period'])
+                            ->select(['id', 'indicator_id', 'source_type', 'source_id', 'target', 'proposal_location_id', 'city_id', 'program_id', 'center_id', 'city_wide', 'all_centers', 'period'])
                             ->with([
-                                'project:id,name',
                                 // Rows, not counts: achievement is measured from the
                                 // approved values themselves (PlanIndicator::achievedValue()).
                                 'reports:id,plan_indicator_id,status,planned_date,value',
@@ -174,7 +173,8 @@ trait BuildsResultsFramework
             'donors' => $source instanceof Proposal
                 ? $source->donorNames->pluck('name')->values()->all()
                 : [],
-            'project' => $target->project?->name,
+            // A target names its place (Y-18: it named the legacy project).
+            'project' => PlanIndicator::placeLabels([$target])[$target->id] ?? null,
             'reports' => $target->reports->count(),
             'approved' => $target->reports->where('status', ReportStatus::Approved)->count(),
             'percent' => $target->percentAchieved(),

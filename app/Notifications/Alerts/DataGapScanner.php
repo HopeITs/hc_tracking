@@ -49,7 +49,7 @@ final class DataGapScanner implements Scanner
             ->where('proposal_locations.status', ProjectStatus::Active->value)
             ->withCount('indicators')
             ->with(['centers', 'city:id,name_en,name_ar', 'program:id', 'proposal:id,name'])
-            ->get(['id', 'proposal_id', 'project_id', 'city_id', 'city_wide', 'program_id', 'responsible_employee_id', 'end_date']);
+            ->get(['id', 'proposal_id', 'city_id', 'city_wide', 'program_id', 'responsible_employee_id', 'end_date']);
 
         $owners = $this->employees->usersFor($active->pluck('responsible_employee_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values()->all());
 

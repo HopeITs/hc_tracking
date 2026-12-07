@@ -64,7 +64,7 @@ function arpTemplate(int $cityId, string $proposalName, array $months, ?int $res
                 MonthlyReportStatus::Submitted => MonthlyReport::factory()->submitted(),
                 MonthlyReportStatus::Validated => MonthlyReport::factory()->validated(),
             };
-            $reports[$period] = $factory->create(['project_id' => null, 'report_template_id' => $template->id, 'period' => $period]);
+            $reports[$period] = $factory->create(['report_template_id' => $template->id, 'period' => $period]);
             MonthlyReportLine::factory()->create(['monthly_report_id' => $reports[$period]->id]);
         }
 

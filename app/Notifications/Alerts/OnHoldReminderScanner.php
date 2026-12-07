@@ -6,8 +6,8 @@ namespace App\Notifications\Alerts;
 
 use App\Enums\EventImportance;
 use App\Enums\NotificationPriority;
-use App\Models\Project;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\User;
 use App\Notifications\EmployeeRecipients;
 use App\Notifications\EventCatalog;
@@ -50,20 +50,20 @@ final class OnHoldReminderScanner implements Scanner
         $proposals = Proposal::query()
             ->whereNotNull('on_hold_since')
             ->whereDate('status_remind_on', '<=', $today->toDateString())
-            ->with('projects:projects.id,projects.user_id')
+            ->with('locations:id,proposal_id,responsible_employee_id')
             ->get(['id', 'name', 'status_remind_on']);
 
         if ($proposals->isEmpty()) {
             return 0;
         }
 
-        $owners = $this->employees->usersFor($proposals->flatMap(fn (Proposal $proposal) => $proposal->projects->pluck('user_id'))->filter()->map(fn (mixed $id): int => (int) $id)->all());
+        $owners = $this->employees->usersFor($proposals->flatMap(fn (Proposal $proposal) => $proposal->locations->pluck('responsible_employee_id'))->filter()->map(fn (mixed $id): int => (int) $id)->all());
         $editors = $this->editorUserIds();
         $sent = 0;
 
         foreach ($proposals as $proposal) {
             $remindOn = CarbonImmutable::parse($proposal->status_remind_on)->toDateString();
-            $direct = array_values(array_unique(array_filter($proposal->projects->map(fn (Project $project): ?int => $owners[(int) $project->user_id] ?? null)->all())));
+            $direct = array_values(array_unique(array_filter($proposal->locations->map(fn (ProposalLocation $row): ?int => $owners[(int) $row->responsible_employee_id] ?? null)->all())));
             $oversight = $event['importance'] === EventImportance::Immediate ? $this->oversight->userIdsFor(self::Key) : [];
 
             $payload = $this->dispatcher->payload(

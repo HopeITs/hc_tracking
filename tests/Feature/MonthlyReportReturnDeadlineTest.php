@@ -8,8 +8,6 @@ use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportReopenRequest;
-use App\Models\Project;
-use App\Models\ReportTemplate;
 use App\Notifications\Alerts\DeadlineCatalog;
 use App\Support\MonthlyReportPeriods;
 use Carbon\CarbonImmutable;
@@ -36,17 +34,17 @@ beforeEach(function () {
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($this->city)->create(['employee_id' => $this->officerEmployee]));
     $this->officer = userWithRole('MEAL', $this->officerEmployee);
 
-    $this->project = Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
+    $this->row = placeRowFrom([
         'city_id' => $this->city,
         'center_id' => $this->center,
         'user_id' => $this->ownerEmployee,
         'start_date' => '2026-10-01',
         'end_date' => '2026-12-31',
         'working_days' => [1, 2, 3, 4, 5],
-    ]));
+    ], 'active');
     $this->report = Activity::withoutRecording(function (): MonthlyReport {
         $report = MonthlyReport::factory()->submitted()->create([
-            'project_id' => $this->project->id, 'period' => '2026-10-01', 'submitted_by' => $this->owner->id, 'prepared_by' => $this->owner->id,
+            'report_template_id' => templateAtRow($this->row)->id, 'period' => '2026-10-01', 'submitted_by' => $this->owner->id, 'prepared_by' => $this->owner->id,
         ]);
         MonthlyReportLine::factory()->create(['monthly_report_id' => $report->id]);
 
@@ -78,7 +76,7 @@ test('a report returned after its deadline is due the next working day', functio
 ]);
 
 test('an HR holiday of the project\'s center, city or program is skipped like a weekend', function (string $type, string $owner) {
-    $ids = ['center' => $this->center, 'city' => $this->city, 'program' => $this->project->program_id];
+    $ids = ['center' => $this->center, 'city' => $this->city, 'program' => $this->row->program_id];
     insertHrHoliday($type, $ids[$owner], '2026-11-16', '2026-11-17');
 
     expect(returnOctoberReport('2026-11-13 16:30:00')->revised_due_on?->toDateString())->toBe('2026-11-18');
@@ -173,18 +171,18 @@ test('the month\'s own deadline skips HR holidays', function () {
     insertHrHoliday('App\Models\Center', $this->center, '2026-11-03');
 
     // Three working days after 31 October without Tuesday 3 November: Mon 2, Wed 4, Thu 5 November.
-    expect(MonthlyReportPeriods::for(ReportTemplate::query()->where('project_id', $this->project->id)->orderBy('id')->firstOrFail())->dueDate(CarbonImmutable::parse('2026-10-01'))->toDateString())->toBe('2026-11-05');
+    expect(MonthlyReportPeriods::for(templatesOfRow($this->row)->orderBy('id')->firstOrFail())->dueDate(CarbonImmutable::parse('2026-10-01'))->toDateString())->toBe('2026-11-05');
 });
 
 test('a holiday on the month\'s last day moves its last working day, so the report may be submitted the day before', function (bool $holiday) {
     if ($holiday) {
         insertHrHoliday('App\Models\Center', $this->center, '2026-11-30');
     }
-    $november = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create(['project_id' => $this->project->id, 'period' => '2026-11-01']));
+    $november = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create(['report_template_id' => templateAtRow($this->row)->id, 'period' => '2026-11-01']));
     $this->travelTo('2026-11-27 10:00:00');
 
     // Friday 27 November; Monday 30 November is the month's last day.
-    expect(MonthlyReportPeriods::for(ReportTemplate::query()->where('project_id', $this->project->id)->orderBy('id')->firstOrFail())->canSubmit($november) === __('monthly_reports.submit_too_early'))->toBe(! $holiday);
+    expect(MonthlyReportPeriods::for(templatesOfRow($this->row)->orderBy('id')->firstOrFail())->canSubmit($november) === __('monthly_reports.submit_too_early'))->toBe(! $holiday);
 })->with(['a working Monday 30th' => false, 'a holiday on Monday 30th' => true]);
 
 /*
@@ -192,8 +190,8 @@ test('a holiday on the month\'s last day moves its last working day, so the repo
 | monthly report is due 3 working days after its month ends.
 */
 test('with the site defaults the December 2026 report is due on Tuesday 5 January 2027', function () {
-    Activity::withoutRecording(fn () => $this->project->forceFill(['working_days' => null])->save());
-    $template = ReportTemplate::query()->where('project_id', $this->project->id)->orderBy('id')->firstOrFail();
+    Activity::withoutRecording(fn () => $this->row->forceFill(['working_days' => null])->save());
+    $template = templatesOfRow($this->row)->orderBy('id')->firstOrFail();
 
     // Fri 1 and Sat 2 January are the weekend; Sun 3, Mon 4, Tue 5 are the three working days.
     expect(MonthlyReportPeriods::for($template)->dueDate(CarbonImmutable::parse('2026-12-01'))->toDateString())->toBe('2027-01-05');

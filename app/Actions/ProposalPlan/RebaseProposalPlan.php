@@ -114,7 +114,7 @@ final class RebaseProposalPlan
             'clipped_tasks' => $clippedTasks,
             // The sentence's count (ActivityParameters passes `value` through).
             'value' => (string) count($clippedTasks),
-            'project_id' => $this->firstProjectId($proposal),
+            'location_id' => $this->firstLocationId($proposal),
         ]);
 
         return [
@@ -193,13 +193,14 @@ final class RebaseProposalPlan
     }
 
     /**
-     * The first linked project, so oversight and links can place the activity.
+     * The proposal's first location row, so oversight can place the activity
+     * (Y-18: it was the first linked project).
      */
-    private function firstProjectId(Proposal $proposal): ?int
+    private function firstLocationId(Proposal $proposal): ?int
     {
-        $projectId = $proposal->projects()->orderBy('projects.id')->value('projects.id');
+        $locationId = $proposal->locations()->orderBy('id')->value('id');
 
-        return $projectId === null ? null : (int) $projectId;
+        return $locationId === null ? null : (int) $locationId;
     }
 
     /**

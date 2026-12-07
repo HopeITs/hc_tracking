@@ -20,9 +20,9 @@ class RiskFactory extends Factory
      * `happened` is left to the column default so a new risk starts unrealised.
      *
      * A risk sits on a location row (Y-18): a complete row of its own proposal,
-     * unless the caller puts it on a legacy project or a program, which carry
-     * no row. The risk's proposal is the row's, filled in `configure()`. The
-     * row is built without recording, so the only activity is the risk's own.
+     * unless the caller puts it on a program or a proposal's logframe, which
+     * carry no row. The risk's proposal is the row's, filled in `configure()`.
+     * The row is built without recording, so the only activity is the risk's own.
      *
      * @return array<string, mixed>
      */
@@ -30,7 +30,7 @@ class RiskFactory extends Factory
     {
         return [
             'name' => fake()->randomElement(['Access restrictions', 'Currency devaluation', 'Supplier delay', 'Staff turnover']),
-            'proposal_location_id' => fn (array $attributes): ?int => ($attributes['project_id'] ?? null) === null && ($attributes['program_id'] ?? null) === null && ($attributes['proposal_id'] ?? null) === null
+            'proposal_location_id' => fn (array $attributes): ?int => ($attributes['program_id'] ?? null) === null && ($attributes['proposal_id'] ?? null) === null
                 ? Activity::withoutRecording(fn (): int => ProposalLocation::factory()->complete()->create()->id)
                 : null,
             'impact' => fake()->sentence(),
@@ -52,38 +52,35 @@ class RiskFactory extends Factory
 
     /**
      * Put the risk on a location row (Y-13, D-93): the row owns it, and the
-     * risk carries the row's proposal and — until Y-18 — the row's project.
+     * risk carries the row's proposal.
      */
     public function onRow(ProposalLocation $row): static
     {
         return $this->state(fn (array $attributes): array => [
             'proposal_location_id' => $row->id,
             'proposal_id' => $row->proposal_id,
-            'project_id' => $row->project_id,
         ]);
     }
 
     /**
-     * Put the risk on a program's results framework (no project, no proposal).
+     * Put the risk on a program's results framework (no row, no proposal).
      */
     public function onProgram(Program $program): static
     {
         return $this->state(fn (array $attributes): array => [
             'program_id' => $program->id,
-            'project_id' => null,
             'proposal_id' => null,
         ]);
     }
 
     /**
-     * Put the risk on a proposal's logframe (no location row, no project).
+     * Put the risk on a proposal's logframe (no location row).
      */
     public function onProposalFramework(Proposal $proposal): static
     {
         return $this->state(fn (array $attributes): array => [
             'proposal_id' => $proposal->id,
             'proposal_location_id' => null,
-            'project_id' => null,
         ]);
     }
 

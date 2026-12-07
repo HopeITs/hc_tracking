@@ -351,18 +351,7 @@ class HrEmployee extends HrModel
     }
 
     /**
-     * The projects this employee is responsible for.
-     *
-     * @return HasMany<Project, $this>
-     */
-    public function projects(): HasMany
-    {
-        return $this->hasMany(Project::class, 'user_id');
-    }
-
-    /**
-     * The places this employee is responsible for (Y-16, D-93): the twin of
-     * `projects()`, which goes with the `projects` table in Y-18.
+     * The places this employee is responsible for (Y-16, D-93).
      *
      * @return HasMany<ProposalLocation, $this>
      */

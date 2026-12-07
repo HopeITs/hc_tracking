@@ -12,7 +12,6 @@ use App\Models\Assignment;
 use App\Models\DonorProposal;
 use App\Models\Media;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ProposalStatusNote;
@@ -398,8 +397,7 @@ test('a proposal approves every place it has, and creates no project', function 
 
     expect($proposal->fresh()->status)->toBe(ProposalStatus::Approved)
         ->and($result->approvedLocationIds)->toEqualCanonicalizing([$first->id, $second->id])
-        ->and($result->warnings)->not->toContain('location_linked_existing')
-        ->and(Project::query()->count())->toBe(0);
+        ->and($result->warnings)->not->toContain('location_linked_existing');
 });
 
 test('the donor approval needs a file or a note of at least ten characters', function () {

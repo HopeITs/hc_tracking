@@ -12,7 +12,6 @@ use App\Models\MonthlyReportBeneficiary;
 use App\Models\MonthlyReportFile;
 use App\Models\Program;
 use App\Models\ProgramTemplate;
-use App\Models\Project;
 use App\Models\ReportTemplate;
 use App\Support\Reporting\BeneficiaryLayout;
 use App\Support\Reporting\PlaceBridge;
@@ -35,20 +34,20 @@ beforeEach(function () {
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($city)->create(['employee_id' => $officerEmployee]));
     $this->officer = userWithRole('MEAL', $officerEmployee);
 
-    $this->project = Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
+    $this->row = placeRowFrom([
         'program_id' => Program::factory()->create()->id,
         'city_id' => $city,
         'center_id' => null,
         'user_id' => $ownerEmployee,
         'start_date' => '2026-10-01',
         'end_date' => '2026-12-31',
-    ]));
-    $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->create(['project_id' => $this->project->id]));
+    ], 'active');
+    $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->forPlace($this->row->place(), $this->row->proposal)->create());
 });
 
 function benReport(MonthlyReportStatus $status = MonthlyReportStatus::Draft): MonthlyReport
 {
-    $attributes = ['project_id' => test()->project->id, 'report_template_id' => test()->template->id, 'period' => '2026-10-01'];
+    $attributes = ['report_template_id' => test()->template->id, 'period' => '2026-10-01'];
 
     return Activity::withoutRecording(fn (): MonthlyReport => match ($status) {
         MonthlyReportStatus::Draft => MonthlyReport::factory()->create($attributes),

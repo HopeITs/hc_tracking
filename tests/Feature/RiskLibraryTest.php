@@ -26,7 +26,6 @@ function usedRiskLibraryEntry(array $attributes = []): RiskLibrary
     $proposal = Proposal::factory()->create();
     $result = Result::factory()->create(['proposal_id' => $proposal->id]);
     Risk::factory()->create([
-        'project_id' => null,
         'library_risk_id' => $entry->id,
         'proposal_id' => $proposal->id,
         'result_id' => $result->id,

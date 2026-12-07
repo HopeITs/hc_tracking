@@ -34,7 +34,7 @@
                         <div class="divide-y divide-board-line">
                             @foreach ($group['targets'] as $target)
                                 @php
-                                    $targetHref = $target->project !== null ? route('projects.show', ['project' => $target->project, 'tab' => 'targets']) : route('results.index', ['program' => $result->program_id ?? 'none']).'#framework-result-'.$result->id;
+                                    $targetHref = route('results.index', ['program' => $result->program_id ?? 'none']).'#framework-result-'.$result->id;
                                 @endphp
                                 <a
                                     href="{{ $targetHref }}" wire:navigate
@@ -44,11 +44,7 @@
                                     <span class="min-w-0">
                                         <span class="block truncate text-sm font-semibold">{{ $target->indicator->name }}</span>
                                         <span class="block truncate type-meta text-secondary-medium dark:text-ink-muted">
-                                            @if ($target->project === null)
-                                                {{ __('common.organisation_wide') }}
-                                            @else
-                                                {{ $target->project->name }} · {{ $target->project->city?->name ?? __('common.unknown_city') }}
-                                            @endif
+                                            {{ $targetPlaces[$target->id] ?? __('common.organisation_wide') }}
                                         </span>
                                     </span>
 

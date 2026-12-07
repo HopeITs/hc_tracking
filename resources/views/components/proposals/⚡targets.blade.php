@@ -85,7 +85,6 @@ new class extends Component {
         return Proposal::query()
             ->select(['id', 'name', 'slug', 'status', 'previous_proposal_id'])
             ->with([
-                'projects' => fn ($query) => $query->select(['projects.id', 'projects.name', 'projects.program_id', 'projects.center_id', 'projects.city_id']),
                 'locations' => fn ($query) => $query->with(['program', 'centers'])->orderBy('sort')->orderBy('id'),
             ])
             ->findOrFail($this->proposalId);
@@ -117,8 +116,8 @@ new class extends Component {
     }
 
     /**
-     * Distinct programs of the proposal's location rows and linked projects,
-     * read off the loaded relations.
+     * Distinct programs of the proposal's location rows, read off the
+     * loaded relation (D-93: a row is of one proposal).
      *
      * @return list<int>
      */
@@ -126,7 +125,6 @@ new class extends Component {
     public function programIds(): array
     {
         return $this->proposal->locations->pluck('program_id')
-            ->merge($this->proposal->projects->pluck('program_id'))
             ->filter()->map(fn (mixed $id): int => (int) $id)->unique()->sort()->values()->all();
     }
 
@@ -176,19 +174,18 @@ new class extends Component {
     public function savedTargets(): Collection
     {
         return PlanIndicator::query()
-            ->select(['id', 'source_type', 'source_id', 'indicator_id', 'project_id', 'proposal_location_id', 'target', 'target_population', 'period', 'updated_at'])
+            ->select(['id', 'source_type', 'source_id', 'indicator_id', 'proposal_location_id', 'city_id', 'program_id', 'center_id', 'city_wide', 'all_centers', 'target', 'target_population', 'period', 'updated_at'])
             ->where('source_type', SaveProposalTargetsGrid::SourceType)
             ->where('source_id', $this->proposalId)
             ->withCount('reports')
             ->with([
-                'indicator:id,name,result_id,project_id,proposal_location_id,measure,unit,library_indicator_id',
+                'indicator:id,name,result_id,proposal_location_id,measure,unit,library_indicator_id',
                 'indicator.result:id,statement,type,program_id,proposal_id',
-                'project:id,name,program_id',
                 // chainIssues() reads the row now (Y-16, D-93).
                 'location:id,proposal_id,program_id',
             ])
             ->get()
-            ->keyBy(fn (PlanIndicator $target): string => $target->indicator_id.'_'.($target->proposal_location_id ?? 'p'.$target->project_id));
+            ->keyBy(fn (PlanIndicator $target): string => $target->indicator_id.'_'.($target->proposal_location_id ?? 'p'.$target->id));
     }
 
     /**
@@ -221,22 +218,22 @@ new class extends Component {
      * with the reason in words. The row's project, when it has one, keys the
      * renewal suggestion, the other donors' targets and the beneficiaries.
      *
-     * @return list<array{id: int, label: string, city: ?string, beneficiaries: ?int, programId: ?int, projectId: ?int, centers: list<string>, fieldWork: bool, shared: bool, waiting: ?string}>
+     * @return list<array{id: int, label: string, city: ?string, beneficiaries: ?int, programId: ?int, placeKey: string, centers: list<string>, fieldWork: bool, shared: bool, waiting: ?string}>
      */
     #[Computed]
     public function columns(): array
     {
         $rows = $this->proposal->locations;
         $labels = ProposalLocation::placeLabels($rows);
-        $projects = $this->proposal->projects->keyBy('id');
         $centerNames = HrCenter::query()
             ->whereKey($rows->flatMap(fn (ProposalLocation $row): array => $row->centerIds())->unique()->values()->all())
             ->get()
             ->mapWithKeys(fn (HrCenter $center): array => [$center->id => $center->name]);
 
         return $rows
-            ->map(function (ProposalLocation $row) use ($labels, $projects, $centerNames): array {
-                $beneficiaries = $row->project_id === null ? null : $projects->get($row->project_id)?->pivot?->getAttribute('target_beneficiaries');
+            ->map(function (ProposalLocation $row) use ($labels, $centerNames): array {
+                // Y-17: the figure lives on the row (`proposal_locations.target_beneficiaries`).
+                $beneficiaries = $row->target_beneficiaries;
                 $centers = $row->city_wide ? [] : array_map(fn (int $id): string => $centerNames->get($id) ?? '#'.$id, $row->centerIds());
 
                 return [
@@ -245,7 +242,7 @@ new class extends Component {
                     'city' => null,
                     'beneficiaries' => $beneficiaries === null ? null : (int) $beneficiaries,
                     'programId' => $row->program_id,
-                    'projectId' => $row->project_id,
+                    'placeKey' => self::placeKey((int) $row->city_id, $row->program_id, count($centers) === 1 ? $row->centerIds()[0] : null),
                     'centers' => $centers,
                     'fieldWork' => $row->city_wide,
                     'shared' => count($centers) > 1,
@@ -266,10 +263,12 @@ new class extends Component {
     }
 
     /**
-     * Last year's achievement per (library entry, project) on a renewal
-     * (D-11): suggestions only, never saved until MEAL accepts one.
+     * Last year's achievement per (library entry, place) on a renewal (D-11):
+     * suggestions only, never saved until MEAL accepts one. A renewal is a
+     * new proposal with new rows at the same places (D-93), so the place
+     * (city, program, centre) ties the two years (Y-18: it was the project).
      *
-     * @return array<string, float> "{libraryIndicatorId}_{projectId}" => achieved
+     * @return array<string, float> "{libraryIndicatorId}_{placeKey}" => achieved
      */
     #[Computed]
     public function previousAchievements(): array
@@ -277,22 +276,22 @@ new class extends Component {
         $previousId = $this->proposal->previous_proposal_id;
 
         return PlanIndicator::query()
-            ->select(['id', 'indicator_id', 'project_id', 'target'])
+            ->select(['id', 'indicator_id', 'city_id', 'program_id', 'center_id', 'target'])
             ->where('source_type', SaveProposalTargetsGrid::SourceType)
             ->where('source_id', $previousId ?? 0)
-            ->whereIn('project_id', $this->proposal->projects->modelKeys())
+            ->whereNotNull('city_id')
             ->with(['indicator:id,library_indicator_id,measure', 'reports:id,plan_indicator_id,status,value,planned_date'])
             ->get()
             ->filter(fn (PlanIndicator $target): bool => $target->indicator?->library_indicator_id !== null)
-            ->mapWithKeys(fn (PlanIndicator $target): array => [$target->indicator->library_indicator_id.'_'.$target->project_id => $target->achievedValue()])
+            ->mapWithKeys(fn (PlanIndicator $target): array => [$target->indicator->library_indicator_id.'_'.self::placeKey((int) $target->city_id, $target->program_id, $target->center_id) => $target->achievedValue()])
             ->all();
     }
 
     /**
-     * Other donors' targets on the same center and library entry, for the
+     * Other donors' targets at the same place and library entry, for the
      * center total (D-46: shared → highest, split → sum). Display only.
      *
-     * @return array<string, list<float>> "{libraryIndicatorId}_{projectId}" => targets
+     * @return array<string, list<float>> "{libraryIndicatorId}_{placeKey}" => targets
      */
     #[Computed]
     public function otherDonorTargets(): array
@@ -304,10 +303,10 @@ new class extends Component {
             ->join('indicators', 'indicators.id', '=', 'plan_indicators.indicator_id')
             ->where('plan_indicators.source_type', SaveProposalTargetsGrid::SourceType)
             ->where('plan_indicators.source_id', '!=', $this->proposalId)
-            ->whereIn('plan_indicators.project_id', $this->proposal->projects->modelKeys())
+            ->whereIn('plan_indicators.city_id', $this->proposal->locations->pluck('city_id')->unique()->values()->all() ?: [0])
             ->whereIn('indicators.library_indicator_id', $libraryIds)
-            ->get(['plan_indicators.project_id', 'plan_indicators.target', 'indicators.library_indicator_id'])
-            ->groupBy(fn (object $row): string => $row->library_indicator_id.'_'.$row->project_id)
+            ->get(['plan_indicators.city_id', 'plan_indicators.program_id', 'plan_indicators.center_id', 'plan_indicators.target', 'indicators.library_indicator_id'])
+            ->groupBy(fn (object $row): string => $row->library_indicator_id.'_'.self::placeKey((int) $row->city_id, $row->program_id === null ? null : (int) $row->program_id, $row->center_id === null ? null : (int) $row->center_id))
             ->map(fn ($rows): array => $rows->map(fn (object $row): float => (float) $row->target)->values()->all())
             ->all();
     }
@@ -386,10 +385,10 @@ new class extends Component {
         $usage = PlanIndicator::query()
             ->toBase()
             ->join('indicators', 'indicators.id', '=', 'plan_indicators.indicator_id')
-            ->join('projects', 'projects.id', '=', 'plan_indicators.project_id')
+            ->whereNotNull('plan_indicators.program_id')
             ->whereIn('indicators.library_indicator_id', $entries->modelKeys())
-            ->groupBy('indicators.library_indicator_id', 'projects.program_id')
-            ->selectRaw('indicators.library_indicator_id as entry_id, projects.program_id as program_id, count(*) as uses')
+            ->groupBy('indicators.library_indicator_id', 'plan_indicators.program_id')
+            ->selectRaw('indicators.library_indicator_id as entry_id, plan_indicators.program_id as program_id, count(*) as uses')
             ->get();
 
         $usageOf = fn (LibraryIndicator $entry): int => (int) $usage
@@ -502,9 +501,9 @@ new class extends Component {
         Gate::authorize('targets.create');
 
         [$indicatorId, $rowId] = array_map('intval', explode('_', $key) + [1 => 0]);
-        $projectId = collect($this->columns)->firstWhere('id', $rowId)['projectId'] ?? null;
+        $placeKey = collect($this->columns)->firstWhere('id', $rowId)['placeKey'] ?? '';
         $indicator = $this->instances->firstWhere('id', $indicatorId);
-        $suggestion = $indicator === null ? null : ($this->previousAchievements[$indicator->library_indicator_id.'_'.$projectId] ?? null);
+        $suggestion = $indicator === null ? null : ($this->previousAchievements[$indicator->library_indicator_id.'_'.$placeKey] ?? null);
 
         if ($suggestion === null || ! array_key_exists($key, $this->grid)) {
             return;
@@ -688,7 +687,7 @@ new class extends Component {
     /**
      * What one cell shows besides its input.
      *
-     * @param  array{id: int, label: string, city: ?string, beneficiaries: ?int, programId: ?int, projectId: ?int, centers: list<string>, fieldWork: bool, shared: bool, waiting: ?string}  $column
+     * @param  array{id: int, label: string, city: ?string, beneficiaries: ?int, programId: ?int, placeKey: string, centers: list<string>, fieldWork: bool, shared: bool, waiting: ?string}  $column
      * @return array{key: string, saved: bool, reported: bool, beneficiaries: ?int, derived: ?string, suggestion: ?string, centerTotal: ?string, attribution: ?DonorAttribution}
      */
     private function cellFacts(Indicator $indicator, array $column): array
@@ -710,7 +709,7 @@ new class extends Component {
             ]);
         }
 
-        $libraryKey = $indicator->library_indicator_id.'_'.($column['projectId'] ?? 0);
+        $libraryKey = $indicator->library_indicator_id.'_'.($column['placeKey'] ?? '');
         $suggestion = $value === '' && $indicator->library_indicator_id !== null ? ($this->previousAchievements[$libraryKey] ?? null) : null;
 
         $others = $indicator->library_indicator_id === null ? [] : ($this->otherDonorTargets[$libraryKey] ?? []);
@@ -742,6 +741,15 @@ new class extends Component {
             ->whereIn('result_id', Result::query()->proposalFramework($this->proposalId)->select('id'))
             ->whereKey($indicatorId)
             ->firstOrFail();
+    }
+
+    /**
+     * The place a renewal suggestion and another donor's target are matched
+     * on: city, program and centre (Y-18: they were matched on the project).
+     */
+    private static function placeKey(int $cityId, ?int $programId, ?int $centerId): string
+    {
+        return $cityId.'-'.($programId ?? '').'-'.($centerId ?? '');
     }
 
     /**
@@ -946,7 +954,7 @@ new class extends Component {
                         <div class="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                             <div class="min-w-0">
                                 <p class="text-sm font-semibold {{ $inkText }}" dir="auto">{{ $target->indicator->name }}</p>
-                                <p class="mt-0.5 text-xs {{ $mutedText }}" dir="auto">{{ $target->project?->name ?? __('common.organisation_wide') }}</p>
+                                <p class="mt-0.5 text-xs {{ $mutedText }}" dir="auto">{{ \App\Models\PlanIndicator::placeLabels([$target])[$target->id] ?? __('common.organisation_wide') }}</p>
                             </div>
                             <p class="flex shrink-0 items-baseline gap-2">
                                 <x-ui.enum-badge :case="$target->period" />

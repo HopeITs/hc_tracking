@@ -16,7 +16,6 @@ use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportActivityEntry;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ProjectActivityStatus;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
@@ -43,31 +42,35 @@ beforeEach(function () {
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($this->city)->create(['employee_id' => $this->officerEmployee]));
     $this->officer = userWithRole('MEAL', $this->officerEmployee);
 
-    $this->project = Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
+    $this->proposal = Activity::withoutRecording(fn (): Proposal => Proposal::factory()->create(['status' => ProposalStatus::Approved, 'name' => 'Proposal Alpha', 'planned_date_begin' => '2026-10-01', 'planned_date_end' => '2027-03-31']));
+    // The proposal's location row at the template's place: statuses are confirmed on it (Y-15).
+    $this->row = placeRowFrom([
         'program_id' => Program::factory()->create()->id,
         'city_id' => $this->city,
-        'center_id' => null,
+        'city_wide' => true,
         'user_id' => $this->ownerEmployee,
         'start_date' => '2026-10-01',
         'end_date' => '2026-12-31',
-    ]));
-    $this->proposal = Activity::withoutRecording(fn (): Proposal => Proposal::factory()->create(['status' => ProposalStatus::Approved, 'name' => 'Proposal Alpha', 'planned_date_begin' => '2026-10-01', 'planned_date_end' => '2027-03-31']));
-    $this->project->proposals()->attach($this->proposal->id, ['target_beneficiaries' => 100]);
+        'target_beneficiaries' => 100,
+    ], 'active', $this->proposal);
     // The report's activities come from its template's proposals (D-76).
-    Activity::withoutRecording(fn () => ReportTemplate::factory()->create(['project_id' => $this->project->id]))
-        ->proposals()->attach($this->proposal->id, ['joined_at' => now()]);
-    // The proposal's location row at the template's place: statuses are confirmed on it (Y-15).
-    $this->row = proposalRowForProject($this->proposal, $this->project, false);
+    templateAtRow($this->row);
     $this->output = Activity::withoutRecording(fn (): Result => Result::factory()->type(ResultType::Output)->create(['proposal_id' => $this->proposal->id]));
 });
 
 /**
- * A template at the project's place that carries the given proposals (Y-02, D-76).
+ * A template at the row's place that carries the given proposals (Y-02, D-76).
  */
 function mraTemplate(Proposal ...$proposals): ReportTemplate
 {
     return Activity::withoutRecording(function () use ($proposals): ReportTemplate {
-        $template = ReportTemplate::factory()->create(['project_id' => test()->project->id]);
+        $place = test()->row->place();
+        $template = ReportTemplate::factory()->create([
+            'city_id' => $place->cityId,
+            'program_id' => $place->programId,
+            'center_id' => $place->centerId,
+            'city_wide' => $place->cityWide,
+        ]);
 
         foreach ($proposals as $proposal) {
             $template->proposals()->attach($proposal->id, ['joined_at' => now()]);
@@ -99,21 +102,15 @@ function mraActivity(ActivityKind $kind = ActivityKind::Continuous, ?int $propos
 }
 
 /**
- * A month of the proposal calendar, or with $projectId a month of the override
- * of the activity's proposal's location row carrying that project at the
- * template's place (Y-15: overrides are keyed on the row).
+ * A month of the proposal calendar, or with $override a month of the override
+ * of the activity's proposal's location row at the template's place (Y-15:
+ * overrides are keyed on the row).
  *
  * @param  list<int>|null  $weeks
  */
-function mraSchedule(Result $activity, string $month, ?array $weeks = null, ?int $projectId = null): void
+function mraSchedule(Result $activity, string $month, ?array $weeks = null, bool $override = false): void
 {
-    $row = null;
-
-    if ($projectId !== null) {
-        $project = Project::query()->findOrFail($projectId);
-        $row = ProposalLocation::query()->where('proposal_id', $activity->proposal_id)->where('project_id', $projectId)->first()
-            ?? proposalRowForProject(Proposal::query()->findOrFail($activity->proposal_id), $project, false);
-    }
+    $row = $override ? mraRowOf($activity) : null;
 
     ActivitySchedule::query()->create([
         'result_id' => $activity->id,
@@ -124,21 +121,27 @@ function mraSchedule(Result $activity, string $month, ?array $weeks = null, ?int
 }
 
 /**
- * The location row of the activity's proposal carrying the project at the
- * template's place, made when the proposal has none yet (Y-15).
+ * The location row of the activity's proposal at the template's place, made
+ * when the proposal has none yet (Y-15).
  */
 function mraRowOf(Result $activity): ProposalLocation
 {
-    return ProposalLocation::query()->where('proposal_id', $activity->proposal_id)->where('project_id', test()->project->id)->first()
-        ?? proposalRowForProject(Proposal::query()->findOrFail($activity->proposal_id), test()->project, false);
+    $row = test()->row;
+
+    return ProposalLocation::query()
+        ->where('proposal_id', $activity->proposal_id)
+        ->where('city_id', $row->city_id)
+        ->where('program_id', $row->program_id)
+        ->where('city_wide', true)
+        ->first()
+        ?? placeRowFrom(['program_id' => $row->program_id, 'city_id' => $row->city_id, 'city_wide' => true], null, Proposal::query()->findOrFail($activity->proposal_id));
 }
 
 function mraReport(string $month, MonthlyReportStatus $status = MonthlyReportStatus::Draft): MonthlyReport
 {
-    // The report follows the project's newest template, so one made by mraTemplate() wins (Y-03).
+    // The report follows the place's newest template, so one made by mraTemplate() wins (Y-03).
     $attributes = [
-        'project_id' => test()->project->id,
-        'report_template_id' => ReportTemplate::query()->where('project_id', test()->project->id)->max('id'),
+        'report_template_id' => templatesOfRow(test()->row)->max('id'),
         'period' => $month,
     ];
 
@@ -239,7 +242,7 @@ it('lets a center override win over the proposal calendar of a joined proposal',
     mraTemplate($this->proposal, $beta);
     $activity = mraActivity(proposalId: $beta->id);
     mraSchedule($activity, '2026-12-01');
-    mraSchedule($activity, '2027-01-01', projectId: test()->project->id);
+    mraSchedule($activity, '2027-01-01', override: true);
 
     expect(mraRows(mraReport('2026-12-01')))->toBeEmpty()
         ->and(mraRows(mraReport('2027-01-01')))->toHaveKey($activity->id);
@@ -261,7 +264,7 @@ it('still lists a continuing activity of a joined proposal with its carry-over',
 it('uses the project override calendar instead of the proposal calendar', function () {
     $activity = mraActivity();
     mraSchedule($activity, '2026-12-01');
-    mraSchedule($activity, '2026-11-01', projectId: test()->project->id);
+    mraSchedule($activity, '2026-11-01', override: true);
 
     expect(mraRows(mraReport('2026-12-01')))->toBeEmpty()
         ->and(mraRows(mraReport('2026-11-01')))->toHaveKey($activity->id);

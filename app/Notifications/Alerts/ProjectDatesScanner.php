@@ -150,7 +150,7 @@ final class ProjectDatesScanner implements Scanner
                 }
             })
             ->with(['centers', 'city:id,name_en,name_ar', 'program:id', 'proposal:id,name'])
-            ->get(['id', 'proposal_id', 'project_id', 'city_id', 'city_wide', 'program_id', 'responsible_employee_id', 'start_date', 'end_date', 'working_days']);
+            ->get(['id', 'proposal_id', 'city_id', 'city_wide', 'program_id', 'responsible_employee_id', 'start_date', 'end_date', 'working_days']);
     }
 
     /**

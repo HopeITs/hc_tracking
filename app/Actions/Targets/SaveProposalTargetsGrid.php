@@ -32,8 +32,8 @@ use Illuminate\Validation\ValidationException;
  *   rejects the whole batch. A cell naming `project_id` is refused (Y-10).
  *   A row still waiting for its program takes no new or changed value.
  * - Place: a new target takes its row's place (PlanIndicator::placeColumnsForRow:
- *   one center, field work, or shared by several centers) and the row's
- *   `project_id`. Later row changes reach it through syncPlaceFromRow().
+ *   one center, field work, or shared by several centers). Later row
+ *   changes reach it through syncPlaceFromRow().
  * - Cells: an empty value is no target, `0` a real zero target; a value
  *   needs a period; percentages are 0–100, averages uncapped. An indicator
  *   not linked to the library is linked first (AddIndicatorToLibrary: the
@@ -206,10 +206,9 @@ final class SaveProposalTargetsGrid
             return __('targets.percentage_over_100');
         }
 
-        // The one chain rule that still applies to a row target, compared by
-        // id so no project is read (D-74): an indicator tied to a project
-        // takes targets only on the row that carries that project.
-        if ($target === null && $indicator->project_id !== null && $indicator->project_id !== $row->project_id) {
+        // The one chain rule that still applies to a row target: an indicator
+        // tied to a place takes targets only on that row (D-93).
+        if ($target === null && $indicator->proposal_location_id !== null && $indicator->proposal_location_id !== $row->id) {
             $issue = __('targets.issue_project_differs_from_indicator');
 
             return __('targets.cell_chain_issue', ['issue' => is_string($issue) ? $issue : 'targets.issue_project_differs_from_indicator']);
@@ -238,9 +237,7 @@ final class SaveProposalTargetsGrid
             Gate::authorize($operation);
         }
 
-        $beneficiaries = $this->beneficiariesByProject($proposal, $plan);
-
-        Activity::withoutRecording(function () use ($proposal, $plan, $beneficiaries, &$counts): void {
+        Activity::withoutRecording(function () use ($proposal, $plan, &$counts): void {
             foreach ($plan as [$cell, $indicator, $row, $target]) {
                 if ($cell['value'] === null) {
                     if ($target !== null) {
@@ -256,15 +253,15 @@ final class SaveProposalTargetsGrid
                     'source_id' => $proposal->id,
                     'indicator_id' => $indicator->id,
                     'proposal_location_id' => $row->id,
-                    'project_id' => $row->project_id,
                     ...PlanIndicator::placeColumnsForRow($row),
                 ]);
 
                 $population = $cell['target_population'];
 
-                if ($population === null && ! $target->exists && $indicator->measure === IndicatorMeasure::Percentage && $row->project_id !== null) {
-                    $default = $beneficiaries[$row->project_id] ?? null;
-                    $population = $default === null ? null : (string) $default;
+                // The default display base of a new percentage target (D-25):
+                // the row's own beneficiaries (Y-17 moved them onto the row).
+                if ($population === null && ! $target->exists && $indicator->measure === IndicatorMeasure::Percentage && $row->target_beneficiaries !== null) {
+                    $population = (string) $row->target_beneficiaries;
                 }
 
                 $target->fill([
@@ -287,33 +284,6 @@ final class SaveProposalTargetsGrid
         }
 
         return $counts;
-    }
-
-    /**
-     * `project_proposal.target_beneficiaries` by project: the default display
-     * base of a new percentage target (D-25). Read once per save, only when a
-     * new percentage cell needs it. Moves to the location row in Y-11.
-     *
-     * @param  list<array{0: array{indicator_id: int, location_id: int, value: ?string, period: ?string, target_population: ?string, version: ?string, has_project_id: bool}, 1: Indicator, 2: ProposalLocation, 3: ?PlanIndicator}>  $plan
-     * @return array<int, int|null>
-     */
-    private function beneficiariesByProject(Proposal $proposal, array $plan): array
-    {
-        $needed = collect($plan)->contains(fn (array $step): bool => $step[0]['value'] !== null
-            && $step[0]['target_population'] === null
-            && $step[3] === null
-            && $step[1]->measure === IndicatorMeasure::Percentage
-            && $step[2]->project_id !== null);
-
-        if (! $needed) {
-            return [];
-        }
-
-        return DB::table('project_proposal')
-            ->where('proposal_id', $proposal->id)
-            ->pluck('target_beneficiaries', 'project_id')
-            ->map(fn (mixed $value): ?int => $value === null ? null : (int) $value)
-            ->all();
     }
 
     /**

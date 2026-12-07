@@ -21,12 +21,6 @@ use Illuminate\Support\Collection;
  * and the funding agreement page:
  *
  * - portfolio: project groups (by program, status or owner) → project;
- * - connected: the portfolio with the money around it — the proposals that
- *   fund those projects on top, their transfers and donor reports below, and
- *   `relations` tying each proposal to the projects it funds and each
- *   obligation to its proposal, so the chart can trace money to work;
- * - pipeline: every proposal grouped by lifecycle phase, with the projects it
- *   funds under it (award → delivery);
  * - agreement: one funding agreement's proposal, funded delivery and its own
  *   transfers and donor reports.
  *
@@ -53,117 +47,6 @@ trait BuildsPortfolioGantt
 
         $rows = $this->newGanttRows();
         $this->pushProjectGroups($projects, $groupBy, $rows);
-
-        return $this->readOnlyPayload($rows, []);
-    }
-
-    /**
-     * The portfolio with its money: fundraising on top, delivery in the
-     * middle, donor obligations at the bottom, and the relations between them.
-     *
-     * Proposal rows need proposals.view, and the obligations hang off those
-     * proposals, so a viewer without it gets the plain portfolio.
-     *
-     * @return array<string, mixed>
-     */
-    protected function connectedGanttPayload(?int $programId = null, ?string $status = null, string $groupBy = 'program'): array
-    {
-        $projects = $this->timelineProjects($programId, $status);
-        $projectIds = $projects->modelKeys();
-
-        $proposals = ! $this->ganttViewerCan('proposals.view') ? new EloquentCollection : Proposal::query()
-            ->select(['id', 'name', 'status', 'planned_date_begin', 'planned_date_end', 'actual_date_begin', 'actual_date_end', 'extended_date_end'])
-            ->whereHas('projects', fn ($query) => $query->whereIn('projects.id', $projectIds))
-            ->with([$this->proposalDonorRelation(), 'projects:id'])
-            ->orderBy('planned_date_begin')
-            ->orderBy('id')
-            ->get();
-
-        $rows = $this->newGanttRows();
-        $relations = $this->newGanttRelations();
-
-        if ($proposals->isNotEmpty()) {
-            $rows->push($this->ganttGroupRow('fundraising', '1', __('gantt.fundraising')));
-
-            foreach ($proposals->values() as $index => $proposal) {
-                $rows->push($this->proposalRow($proposal, 'fundraising', 1, '1.'.($index + 1)));
-
-                foreach ($proposal->projects->whereIn('id', $projectIds) as $project) {
-                    $relations->push(['from' => 'proposal-'.$proposal->id, 'to' => 'project-'.$project->id, 'type' => 'funds']);
-                }
-            }
-
-            $this->rollUp($rows, 0);
-        }
-
-        $this->pushProjectGroups($projects, $groupBy, $rows);
-        $this->pushObligationRows(array_values($proposals->map(fn (Proposal $proposal): int => $proposal->id)->all()), $rows, $relations);
-
-        return $this->readOnlyPayload($rows, [], array_values($relations->all()));
-    }
-
-    /**
-     * @return array<string, mixed>
-     */
-    protected function pipelineGanttPayload(?string $phase = null): array
-    {
-        if (! $this->ganttViewerCan('proposals.view')) {
-            return $this->readOnlyPayload($this->newGanttRows(), []);
-        }
-
-        $proposals = Proposal::query()
-            ->select(['id', 'name', 'status', 'planned_date_begin', 'planned_date_end', 'actual_date_begin', 'actual_date_end', 'extended_date_end'])
-            ->when($phase !== null && ProposalPhase::tryFrom($phase) !== null, fn ($query) => $query->whereIn('status', ProposalPhase::from($phase)->statuses()))
-            ->with([
-                $this->proposalDonorRelation(),
-                'projects:id,name,status,start_date,end_date',
-            ])
-            ->orderBy('planned_date_begin')
-            ->orderBy('id')
-            ->get();
-
-        $rows = $this->newGanttRows();
-        $groupIndex = 0;
-
-        foreach (ProposalPhase::cases() as $proposalPhase) {
-            $inPhase = $proposals->filter(fn (Proposal $proposal): bool => $proposal->status->phase() === $proposalPhase)->values();
-
-            if ($inPhase->isEmpty()) {
-                continue;
-            }
-
-            $groupIndex++;
-            $groupId = 'phase-'.$proposalPhase->value;
-            $groupAt = $rows->count();
-            $rows->push($this->ganttGroupRow($groupId, (string) $groupIndex, $proposalPhase->label()));
-
-            foreach ($inPhase as $index => $proposal) {
-                $wbs = $groupIndex.'.'.($index + 1);
-
-                // A proposal row keeps its own span; the projects it funds are listed, not rolled into it.
-                $rows->push([...$this->proposalRow($proposal, $groupId, 1, $wbs), 'summary' => false]);
-
-                // Y-16 (D-93): the places the proposal funds, each named by it.
-                foreach ($proposal->locations->sortBy('start_date')->values() as $projectIndex => $project) {
-                    $rows->push($this->ganttRow(
-                        id: 'funded-'.$proposal->id.'-'.$project->id,
-                        parent: 'proposal-'.$proposal->id,
-                        depth: 2,
-                        kind: 'project',
-                        wbs: $wbs.'.'.($projectIndex + 1),
-                        name: $project->label(),
-                        start: $project->start_date,
-                        end: $project->end_date ?? $project->start_date,
-                        status: $project->status->value,
-                        statusLabel: $project->status->label(),
-                        tone: $this->projectTone($project),
-                        url: route('projects.show', $project),
-                    ));
-                }
-            }
-
-            $this->rollUp($rows, $groupAt);
-        }
 
         return $this->readOnlyPayload($rows, []);
     }
@@ -202,7 +85,7 @@ trait BuildsPortfolioGantt
             // project pivot here showed nothing for a proposal whose places
             // have no project, which is every proposal from Y-17 on.
             $projects = $proposal->locations()
-                ->select(['id', 'proposal_id', 'project_id', 'slug', 'status', 'start_date', 'end_date', 'program_id', 'city_id', 'city_wide', 'responsible_employee_id', 'schedule_weekend'])
+                ->select(['id', 'proposal_id', 'slug', 'status', 'start_date', 'end_date', 'program_id', 'city_id', 'city_wide', 'responsible_employee_id', 'schedule_weekend'])
                 ->with(['program:id', 'responsible:id,first_name_en,last_name_en,first_name_ar,last_name_ar', 'city:id,name_en,name_ar', 'centers', 'proposal:id,name'])
                 ->orderBy('start_date')
                 ->orderBy('id')
@@ -233,7 +116,7 @@ trait BuildsPortfolioGantt
     private function timelineProjects(?int $programId, ?string $status): EloquentCollection
     {
         return ProposalLocation::query()
-            ->select(['id', 'proposal_id', 'project_id', 'slug', 'status', 'start_date', 'end_date', 'program_id', 'city_id', 'city_wide', 'responsible_employee_id', 'schedule_weekend'])
+            ->select(['id', 'proposal_id', 'slug', 'status', 'start_date', 'end_date', 'program_id', 'city_id', 'city_wide', 'responsible_employee_id', 'schedule_weekend'])
             ->when($programId !== null, fn ($query) => $query->where('program_id', $programId))
             ->when($status !== null && $status !== '', fn ($query) => $query->where('proposal_locations.status', $status))
             ->with(['program:id', 'responsible:id,first_name_en,last_name_en,first_name_ar,last_name_ar', 'city:id,name_en,name_ar', 'centers', 'proposal:id,name'])
@@ -268,8 +151,8 @@ trait BuildsPortfolioGantt
     }
 
     /**
-     * @param  EloquentCollection<int, Project>  $projects
-     * @return list<array{id: string, name: string, projects: Collection<int, Project>}>
+     * @param  EloquentCollection<int, ProposalLocation>  $projects
+     * @return list<array{id: string, name: string, projects: Collection<int, ProposalLocation>}>
      */
     private function groupProjects(EloquentCollection $projects, string $groupBy): array
     {

@@ -38,8 +38,8 @@ function ltdFormIndex(array $locations, ProposalLocation $row): int
 
 describe('removing a location row in the proposal form', function (): void {
     beforeEach(function (): void {
-        $this->withTargets = ProposalLocation::factory()->create(['proposal_id' => $this->proposal->id, 'project_id' => null, 'sort' => 0]);
-        $this->bare = ProposalLocation::factory()->create(['proposal_id' => $this->proposal->id, 'project_id' => null, 'sort' => 1]);
+        $this->withTargets = ProposalLocation::factory()->create(['proposal_id' => $this->proposal->id, 'sort' => 0]);
+        $this->bare = ProposalLocation::factory()->create(['proposal_id' => $this->proposal->id, 'sort' => 1]);
         ltdTargets($this->proposal, $this->withTargets);
     });
 

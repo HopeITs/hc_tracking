@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Support;
 
-use App\Models\Project;
 use App\Support\Reporting\ReportPlace;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -28,20 +27,6 @@ use Illuminate\Support\Facades\Schema;
  */
 final class HrHolidays
 {
-    /**
-     * The test for the project's holidays.
-     *
-     * @return Closure(CarbonInterface): bool
-     */
-    public static function forProject(Project $project): Closure
-    {
-        return self::forTargets([
-            'center' => $project->center_id,
-            'city' => $project->city_id,
-            'program' => $project->program_id,
-        ]);
-    }
-
     /**
      * The test for the holidays of a place (Y-03): its center (none for a
      * city-wide or unset place), city and program.

@@ -31,7 +31,7 @@ use Livewire\Attributes\Computed;
  *
  * Y-16 (D-93): the place filter is the location row. Its URL name is
  * `location`; an old `?project=<id>` link is answered by the row that took
- * that project over (ProjectSuccessor, D-94), translated once on mount.
+ * that project over (`project_redirects`, Y-18), translated once on mount.
  *
  * @property string $search
  * @property string $sourceType

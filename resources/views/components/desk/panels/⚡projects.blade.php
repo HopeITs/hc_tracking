@@ -71,7 +71,7 @@ new class extends Component
         $money = $this->canViewFundingPosition();
 
         return DeskWork::locationsOnCard(auth()->user())
-            ->select(['id', 'proposal_id', 'slug', 'status', 'start_date', 'end_date', 'city_id', 'city_wide', 'program_id', 'project_id', 'responsible_employee_id'])
+            ->select(['id', 'proposal_id', 'slug', 'status', 'start_date', 'end_date', 'city_id', 'city_wide', 'program_id', 'responsible_employee_id'])
             ->with([
                 'city:id,name_en,name_ar',
                 'program:id',
@@ -80,7 +80,7 @@ new class extends Component
                 'proposal:id,name,status,donor_id',
                 'proposal.donor:id,name',
                 'proposal.donorNames',
-                'indicators' => fn ($query) => $query->select(['id', 'project_id', 'proposal_location_id', 'baseline', 'target', 'measure'])->whereNotNull('target'),
+                'indicators' => fn ($query) => $query->select(['id', 'proposal_location_id', 'baseline', 'target', 'measure'])->whereNotNull('target'),
                 'indicators.progress:id,indicator_id,date,value',
                 'indicators.approvedMonthlyMeasurements',
                 ...($money ? ['proposal.donorProposals:id,proposal_id,budget,currency', 'proposal.donorProposals.transfers'] : []),
@@ -101,7 +101,7 @@ new class extends Component
         $lines = [];
         $thisMonth = CarbonImmutable::today()->startOfMonth();
         // One read of the monthly reports at every row's place (Y-16).
-        $reports = app(MonthlyReportsAtRows::class)->reportsByRow($this->projects, ['id', 'project_id', 'report_template_id', 'period', 'status', 'returned_at']);
+        $reports = app(MonthlyReportsAtRows::class)->reportsByRow($this->projects, ['id', 'report_template_id', 'period', 'status', 'returned_at']);
 
         foreach ($this->projects as $project) {
             $project->setMonthlyReports($reports[$project->id] ?? new Collection);

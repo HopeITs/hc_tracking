@@ -32,7 +32,7 @@ final readonly class DeadlineItem
         public array $watcherRoles = [],
         public ?string $eventKey = null,
         public array $overdueUserIds = [],
-        public ?int $projectId = null,
+        public ?int $locationId = null,
         public ?array $dueSoonStages = null,
         public array $unassignedUserIds = [],
         public array $exemptUserIds = [],

@@ -6,7 +6,6 @@ namespace App\Livewire\Concerns\Projects;
 
 use App\Actions\Locations\ArchiveLocation;
 use App\Actions\Locations\RestoreLocation;
-use App\Models\Project;
 use App\Models\ProposalLocation;
 use Flux\Flux;
 use Illuminate\Support\Facades\Gate;
@@ -20,10 +19,8 @@ use Livewire\Attributes\Locked;
  *
  * Used by projects/index and projects/show. The page provides WithPagination's resetPage().
  *
- * Y-16 (D-93): the dialog is opened on a **location row** and authorised on
- * it. The two actions still write the project, which the mirror copies back
- * to the row until Y-17 moves the writers; the row's project is reached
- * through `project_id` (never the row's own id — they are different keys).
+ * Y-16 (D-93): the dialog is opened on a **location row**, authorised on it,
+ * and the two actions write the row (Y-17).
  */
 trait ArchivesProjects
 {
@@ -64,7 +61,7 @@ trait ArchivesProjects
         }
 
         $row = ProposalLocation::query()
-            ->select(['id', 'proposal_id', 'project_id', 'city_id', 'program_id', 'city_wide', 'status'])
+            ->select(['id', 'proposal_id', 'city_id', 'program_id', 'city_wide', 'status'])
             ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])
             ->withCount(['risks'])
             ->find($this->archivingProjectId);

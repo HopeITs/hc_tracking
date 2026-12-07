@@ -17,7 +17,6 @@ use App\Models\LibraryIndicator;
 use App\Models\Media;
 use App\Models\MonthlyReport;
 use App\Models\PlanIndicator;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ProposalReviewer;
@@ -25,6 +24,7 @@ use App\Models\ReportTemplateLine;
 use App\Models\Task;
 use App\Support\Desk\Money;
 use App\Support\Desk\ProjectStage;
+use App\Support\Reporting\PlaceBridge;
 use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
@@ -131,7 +131,7 @@ trait ReadsProjectStory
         $row = ProposalLocation::query()
             // city_id, city_wide and the centers are the row's place, which is
             // how it reaches its monthly reports (Y-16).
-            ->select(['id', 'proposal_id', 'project_id', 'program_id', 'city_id', 'city_wide', 'status', 'start_date', 'end_date', 'responsible_employee_id', 'created_at'])
+            ->select(['id', 'proposal_id', 'program_id', 'city_id', 'city_wide', 'status', 'start_date', 'end_date', 'responsible_employee_id', 'created_at'])
             ->with([
                 'proposal:id,name,status,created_at',
                 'proposal.donorNames',
@@ -423,7 +423,9 @@ trait ReadsProjectStory
     {
         return array_values(ReportTemplateLine::query()
             ->select(['report_template_lines.id', 'report_template_lines.report_template_id', 'report_template_lines.plan_indicator_id'])
-            ->whereHas('template', fn ($query) => $query->where('project_id', $this->locationId))
+            // The row's own templates (Y-18: it compared the template's dropped
+            // project_id with the row id).
+            ->whereIn('report_template_lines.report_template_id', app(PlaceBridge::class)->templateIdsOfRow($this->location))
             ->with(['planIndicator:id,indicator_id', 'planIndicator.indicator:id,code,name,library_indicator_id', 'planIndicator.indicator.libraryIndicator:id,is_disaggregated'])
             ->orderBy('report_template_lines.id')
             ->get()

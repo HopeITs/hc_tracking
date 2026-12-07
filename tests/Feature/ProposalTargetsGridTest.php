@@ -8,7 +8,6 @@ use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Result;
@@ -29,15 +28,8 @@ beforeEach(function () {
 
     $this->program = Program::factory()->create();
     $this->proposal = Proposal::factory()->create();
-    $this->centerA = Project::factory()->create(['program_id' => $this->program->id]);
-    $this->centerB = Project::factory()->create(['program_id' => $this->program->id]);
-    DB::table('project_proposal')->insert([
-        ['project_id' => $this->centerA->id, 'proposal_id' => $this->proposal->id, 'target_beneficiaries' => 180],
-        ['project_id' => $this->centerB->id, 'proposal_id' => $this->proposal->id, 'target_beneficiaries' => null],
-    ]);
-
-    $this->rowA = proposalRowForProject($this->proposal, $this->centerA);
-    $this->rowB = proposalRowForProject($this->proposal, $this->centerB);
+    $this->rowA = ProposalLocation::factory()->withCenters()->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id, 'target_beneficiaries' => 180]);
+    $this->rowB = ProposalLocation::factory()->withCenters()->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id, 'target_beneficiaries' => null]);
 
     $this->output = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $this->proposal->id]);
     $this->indicator = gridIndicator($this->output);
@@ -98,7 +90,7 @@ test('one target per center; an empty cell writes no row and zero is a real targ
     ]);
 
     expect($result)->toBe(['created' => 2, 'updated' => 0, 'deleted' => 0]);
-    expect(DB::table('plan_indicators')->where('project_id', $this->centerB->id)->value('target'))->toBe('0.00');
+    expect(DB::table('plan_indicators')->whereIn('proposal_location_id', [$this->rowB->id])->value('target'))->toBe('0.00');
 
     $empty = gridIndicator($this->output);
     saveGrid($this->proposal, [gridCell($empty, $this->rowA, null)]);
@@ -119,7 +111,7 @@ test('an existing cell updates with its version and clears when emptied', functi
 });
 
 test('a row of another proposal rejects the whole batch', function () {
-    $outsider = proposalRowForProject(Proposal::factory()->create(), Project::factory()->create(['program_id' => $this->program->id]));
+    $outsider = ProposalLocation::factory()->withCenters()->create(['proposal_id' => Proposal::factory()->create()->id, 'program_id' => $this->program->id]);
 
     $errors = gridRefusal(fn () => saveGrid($this->proposal, [
         gridCell($this->indicator, $this->rowA, '120'),
@@ -133,7 +125,7 @@ test('a row of another proposal rejects the whole batch', function () {
 test('a cell that names a project is refused (Y-10)', function () {
     $errors = gridRefusal(fn () => saveGrid($this->proposal, [
         gridCell($this->indicator, $this->rowA, '120'),
-        ['indicator_id' => $this->indicator->id, 'project_id' => $this->centerB->id, 'value' => '5', 'period' => 'annual', 'version' => null],
+        ['indicator_id' => $this->indicator->id, 'project_id' => $this->rowB->id, 'value' => '5', 'period' => 'annual', 'version' => null],
     ]));
 
     expect($errors)->toHaveKey('cells.1', [__('targets.cell_project_not_accepted')]);
@@ -141,7 +133,7 @@ test('a cell that names a project is refused (Y-10)', function () {
 });
 
 test('a cell on a two-center row saves one shared target that covers both centers (D-90)', function () {
-    $second = insertHrCenter((int) $this->centerA->city_id, 'Second '.Str::random(5));
+    $second = insertHrCenter((int) $this->rowA->city_id, 'Second '.Str::random(5));
     $this->rowA->centers()->create(['center_id' => $second]);
     $first = $this->rowA->centerIds()[0] === $second ? $this->rowA->fresh()->centerIds()[1] : $this->rowA->fresh()->centerIds()[0];
 
@@ -149,21 +141,18 @@ test('a cell on a two-center row saves one shared target that covers both center
 
     $target = PlanIndicator::query()->sole();
 
-    expect($target->only(['proposal_location_id', 'project_id', 'center_id', 'city_wide', 'all_centers']))->toBe([
+    expect($target->only(['proposal_location_id', 'center_id', 'city_wide', 'all_centers']))->toBe([
         'proposal_location_id' => $this->rowA->id,
-        'project_id' => $this->centerA->id,
         'center_id' => null,
         'city_wide' => false,
         'all_centers' => true,
     ])
-        ->and($target->coversPlace(new ReportPlace((int) $this->centerA->city_id, $this->program->id, $first, false)))->toBeTrue()
-        ->and($target->coversPlace(new ReportPlace((int) $this->centerA->city_id, $this->program->id, $second, false)))->toBeTrue();
+        ->and($target->coversPlace(new ReportPlace((int) $this->rowA->city_id, $this->program->id, $first, false)))->toBeTrue()
+        ->and($target->coversPlace(new ReportPlace((int) $this->rowA->city_id, $this->program->id, $second, false)))->toBeTrue();
 });
 
 test('a cell on a field-work row saves a city-wide target', function () {
-    $project = Project::factory()->create(['program_id' => $this->program->id]);
-    DB::table('project_proposal')->insert(['project_id' => $project->id, 'proposal_id' => $this->proposal->id]);
-    $field = proposalRowForProject($this->proposal, $project, false);
+    $field = ProposalLocation::factory()->cityWide()->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id]);
 
     saveGrid($this->proposal, [gridCell($this->indicator, $field, '40')]);
 
@@ -175,12 +164,12 @@ test('a cell on a field-work row saves a city-wide target', function () {
     ]);
 });
 
-test('a row with no project yet takes a target with no project_id', function () {
-    $row = ProposalLocation::factory()->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id, 'project_id' => null]);
+test('a row with no project yet takes a target on that row', function () {
+    $row = ProposalLocation::factory()->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id]);
 
     saveGrid($this->proposal, [gridCell($this->indicator, $row, '12')]);
 
-    expect(PlanIndicator::query()->sole()->only(['proposal_location_id', 'project_id']))->toBe(['proposal_location_id' => $row->id, 'project_id' => null]);
+    expect(PlanIndicator::query()->sole()->only(['proposal_location_id']))->toBe(['proposal_location_id' => $row->id]);
 });
 
 test('a row waiting for its program refuses a new value but lets a saved one be cleared (Y-10)', function () {
@@ -281,7 +270,7 @@ test('a stale version rejects the whole batch and flags the cell', function () {
     ]));
 
     expect($errors)->toHaveKey('cells.1', [__('targets.cell_stale')]);
-    expect(DB::table('plan_indicators')->where('project_id', $this->centerA->id)->value('target'))->toBe('120.00')
+    expect(DB::table('plan_indicators')->whereIn('proposal_location_id', [$this->rowA->id])->value('target'))->toBe('120.00')
         ->and(proposalTargets($this->proposal))->toBe(1);
 });
 
@@ -323,8 +312,8 @@ test('target population defaults from the center beneficiaries for percentages',
         gridCell($this->indicator, $this->rowA, '7'),
     ]);
 
-    expect(DB::table('plan_indicators')->where('indicator_id', $percentage->id)->where('project_id', $this->centerA->id)->value('target_population'))->toBe('180.00')
-        ->and(DB::table('plan_indicators')->where('indicator_id', $percentage->id)->where('project_id', $this->centerB->id)->value('target_population'))->toBe('40.00')
+    expect(DB::table('plan_indicators')->where('indicator_id', $percentage->id)->whereIn('proposal_location_id', [$this->rowA->id])->value('target_population'))->toBe('180.00')
+        ->and(DB::table('plan_indicators')->where('indicator_id', $percentage->id)->whereIn('proposal_location_id', [$this->rowB->id])->value('target_population'))->toBe('40.00')
         ->and(DB::table('plan_indicators')->where('indicator_id', $this->indicator->id)->value('target_population'))->toBeNull();
 });
 
@@ -350,24 +339,25 @@ test('only MEAL may save the grid', function (string $role) {
     saveGrid($this->proposal, [gridCell($this->indicator, $this->rowA, '1')]);
 })->with(['General Manager', 'Managers', 'Financial'])->throws(AuthorizationException::class);
 
-test('the window scope reads a project\'s proposal targets in a period', function () {
+test('the window scope reads a place\'s proposal targets in a period', function () {
     DB::table('proposals')->where('id', $this->proposal->id)->update(['planned_date_begin' => '2026-01-01', 'planned_date_end' => '2026-12-31']);
     saveGrid($this->proposal, [gridCell($this->indicator, $this->rowA, '1'), gridCell($this->indicator, $this->rowB, '1')]);
+    // Y-18 removed the project-keyed scope; the place-keyed one reads the row's place.
+    $place = PlanIndicator::query()->where('proposal_location_id', $this->rowA->id)->sole()->place();
 
-    $inside = PlanIndicator::query()->forProjectInWindow($this->centerA->id, CarbonImmutable::parse('2026-06-01'), CarbonImmutable::parse('2026-06-30'))->count();
-    $outside = PlanIndicator::query()->forProjectInWindow($this->centerA->id, CarbonImmutable::parse('2027-02-01'), CarbonImmutable::parse('2027-02-28'))->count();
+    $inside = PlanIndicator::query()->forPlaceInWindow($place, CarbonImmutable::parse('2026-06-01'), CarbonImmutable::parse('2026-06-30'))->count();
+    $outside = PlanIndicator::query()->forPlaceInWindow($place, CarbonImmutable::parse('2027-02-01'), CarbonImmutable::parse('2027-02-28'))->count();
 
     expect($inside)->toBe(1)->and($outside)->toBe(0);
 });
 
-test('a saved cell carries the place of its row, not of its project (Y-10)', function () {
-    $this->centerA->forceFill(['center_id' => 9101])->save();
+test('a saved cell carries the place of its row (Y-10)', function () {
     $rowCenter = $this->rowA->centerIds()[0];
 
     saveGrid($this->proposal, [gridCell($this->indicator, $this->rowA, '120')]);
 
     expect((array) DB::table('plan_indicators')->first(['city_id', 'program_id', 'center_id', 'city_wide', 'all_centers']))->toBe([
-        'city_id' => $this->centerA->city_id,
+        'city_id' => $this->rowA->city_id,
         'program_id' => $this->program->id,
         'center_id' => $rowCenter,
         'city_wide' => 0,
@@ -398,8 +388,7 @@ test('the grid reads a fixed number of queries per save (6 rows × 40 indicators
     $rows = [$this->rowA, $this->rowB];
 
     foreach (range(1, 4) as $i) {
-        $project = Project::factory()->create(['program_id' => $this->program->id]);
-        $rows[] = proposalRowForProject($this->proposal, $project);
+        $rows[] = ProposalLocation::factory()->withCenters()->create(['proposal_id' => $this->proposal->id, 'program_id' => $this->program->id]);
     }
 
     $count([$this->rowB], 1); // warms the permission cache

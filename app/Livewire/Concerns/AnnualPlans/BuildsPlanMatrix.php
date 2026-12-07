@@ -120,7 +120,7 @@ trait BuildsPlanMatrix
             ->groupBy('plan_indicators.source_id')
             ->selectRaw('plan_indicators.source_id as plan_id')
             ->selectRaw('count(distinct plan_indicators.id) as targets')
-            ->selectRaw('count(distinct case when plan_indicators.project_id is not null then plan_indicators.id end) as attributed')
+            ->selectRaw('count(distinct case when plan_indicators.proposal_location_id is not null or plan_indicators.city_id is not null then plan_indicators.id end) as attributed')
             ->selectRaw('count(distinct reports.id) as reports')
             ->selectRaw('count(distinct case when reports.status = ? then reports.id end) as approved', [ReportStatus::Approved->value])
             ->toBase()

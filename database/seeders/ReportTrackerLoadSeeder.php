@@ -141,7 +141,6 @@ class ReportTrackerLoadSeeder extends Seeder
             };
 
             MonthlyReport::query()->create([
-                'project_id' => null,
                 'report_template_id' => $template->id,
                 'period' => $period->toDateString(),
                 'status' => $status,

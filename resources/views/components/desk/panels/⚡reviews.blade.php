@@ -30,7 +30,7 @@ new class extends Component {
         return ProposalReviewer::query()
             ->forEmployee((int) $employeeId)
             ->awaitingReview()
-            ->with(['proposal:id,slug,name,status', 'proposal.projects:projects.id,projects.slug'])
+            ->with(['proposal:id,slug,name,status'])
             ->oldest('created_at')
             ->get()
             ->unique('proposal_id')

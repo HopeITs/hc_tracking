@@ -19,7 +19,6 @@ use App\Models\MonthlyReportLineShare;
 use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\ProgramTemplate;
-use App\Models\Project;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Support\Reporting\PlaceBridge;
@@ -44,16 +43,16 @@ beforeEach(function () {
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($city)->create(['employee_id' => $officerEmployee]));
     $this->officer = userWithRole('MEAL', $officerEmployee);
 
-    $project = Activity::withoutRecording(fn (): Project => Project::factory()->active()->create([
+    $this->row = $row = placeRowFrom([
         'program_id' => Program::factory()->create()->id,
         'city_id' => $city,
         'center_id' => null,
         'user_id' => $ownerEmployee,
         'start_date' => '2026-10-01',
         'end_date' => '2026-12-31',
-    ]));
-    $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->create(['project_id' => $project->id]));
-    $this->report = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create(['project_id' => $project->id, 'report_template_id' => $this->template->id, 'period' => '2026-12-01']));
+    ], 'active');
+    $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->confirmed()->forPlace($row->place(), $row->proposal)->create());
+    $this->report = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create(['report_template_id' => $this->template->id, 'period' => '2026-12-01']));
     $this->attendance = EvidenceType::factory()->create(['name_en' => 'Attendance sheet']);
     $this->photos = EvidenceType::factory()->create(['name_en' => 'Photos']);
 });
@@ -86,7 +85,7 @@ function rfLineFile(EvidenceType $type): MonthlyReportFile
 {
     $line = Activity::withoutRecording(function (): MonthlyReportLine {
         $line = MonthlyReportLine::factory()->create(['monthly_report_id' => test()->report->id, 'value' => 5]);
-        MonthlyReportLineShare::factory()->create(['monthly_report_line_id' => $line->id, 'plan_indicator_id' => PlanIndicator::factory()->forProposal()->create(['project_id' => test()->report->project_id])->id, 'value' => 5]);
+        MonthlyReportLineShare::factory()->create(['monthly_report_line_id' => $line->id, 'plan_indicator_id' => PlanIndicator::factory()->forProposal(test()->row->proposal)->create(['proposal_location_id' => test()->row->id])->id, 'value' => 5]);
 
         return $line;
     });

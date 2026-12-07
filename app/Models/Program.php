@@ -389,18 +389,7 @@ class Program extends Model implements TracksActivity
     }
 
     /**
-     * The projects delivered under this program.
-     *
-     * @return HasMany<Project, $this>
-     */
-    public function projects(): HasMany
-    {
-        return $this->hasMany(Project::class);
-    }
-
-    /**
-     * The places delivered under this program (Y-16, D-93): the twin of
-     * `projects()`, which goes with the `projects` table in Y-18.
+     * The places delivered under this program (Y-16, D-93).
      *
      * @return HasMany<ProposalLocation, $this>
      */

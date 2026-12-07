@@ -18,7 +18,6 @@ use App\Models\Task;
 use App\Models\TransfersTracking;
 use App\Models\User;
 use App\Models\UserNotification;
-use App\Support\Locations\ProjectSuccessor;
 use App\Support\TaskWorkflow;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -46,14 +45,12 @@ final class QuickActions
         $types = match ($subjectType) {
             'task' => $this->taskActions($subjectId, $user),
             'report' => $this->reportActions($subjectId, $user),
-            // Y-16 (D-93): a place is the subject. A notification stored
-            // before the backfill still names the project; it is answered
-            // through the row that took it over (D-94).
+            // Y-16 (D-93): a place is the subject (Y-18 re-pointed and then
+            // retired every stored `project` subject).
             'proposal_location' => [
-                ...$this->ownerAssignmentActions($subjectId, $user),
+                ...$this->assignmentActions('proposal_location', $subjectId, $user),
                 ...($this->ownerHasLeft($subjectId, $user) ? ['project.reassign'] : []),
             ],
-            'project' => $this->actionsForLegacyProject($subjectId, $user),
             'proposal' => array_values(array_filter([
                 $this->canRecordAgreementFor($subjectId, $user) ? 'agreement.record' : null,
                 $this->canExtend($subjectId, $user) ? 'proposal.request_extension' : null,
@@ -72,52 +69,6 @@ final class QuickActions
      *
      * @return list<string>
      */
-    /**
-     * The actions of a notification stored against a project before the
-     * backfill re-pointed it (Y-16, D-94): the successor row's.
-     *
-     * @return list<string>
-     */
-    private function actionsForLegacyProject(int $projectId, User $user): array
-    {
-        $row = app(ProjectSuccessor::class)->rowFor($projectId);
-
-        // A project with no row yet (one is created when a proposal takes it
-        // on) still has an owner who was asked, and the ask is answered on
-        // the project itself until Y-18 moves the column.
-        if ($row === null) {
-            return $this->assignmentActions('project', $projectId, $user);
-        }
-
-        return [
-            ...$this->ownerAssignmentActions($row->id, $user),
-            ...($this->ownerHasLeft($row->id, $user) ? ['project.reassign'] : []),
-        ];
-    }
-
-    /**
-     * Acknowledge / reject for the place's owner.
-     *
-     * The subject is the row (Y-16, D-93), but an owner assignment is still
-     * filed against the project the row carries until Y-18 moves the column.
-     * Reading only the row would drop both buttons from the bell, so the
-     * project is asked whenever the row holds nothing of its own.
-     *
-     * @return list<string>
-     */
-    private function ownerAssignmentActions(int $locationId, User $user): array
-    {
-        $onRow = $this->assignmentActions('proposal_location', $locationId, $user);
-
-        if ($onRow !== []) {
-            return $onRow;
-        }
-
-        $projectId = ProposalLocation::query()->whereKey($locationId)->toBase()->value('project_id');
-
-        return $projectId === null ? [] : $this->assignmentActions('project', (int) $projectId, $user);
-    }
-
     /**
      * Opens the place so its owner can be changed. Nothing is reassigned
      * here: D-62 asks a person to choose, it does not choose for them.
@@ -179,35 +130,12 @@ final class QuickActions
     }
 
     /**
-     * The pending assignment a notification's subject stands for.
-     *
-     * A place and the project it carries are one record until Y-18 moves the
-     * owner column, and an assignment may sit on either: on the row for work
-     * filed since Y-11, on the project for everything older. Asking only the
-     * one the subject names would answer "already done" to a person who has
-     * been asked and not yet replied.
+     * The pending assignment a notification's subject stands for (Y-18: the
+     * row alone, every older ask on a project having been re-pointed).
      */
     private function pendingOwnerAssignment(User $user, string $subjectType, int $subjectId): ?Assignment
     {
-        $direct = Assignment::pendingFor($user, $subjectType, $subjectId);
-
-        if ($direct !== null) {
-            return $direct;
-        }
-
-        if ($subjectType === 'proposal_location') {
-            $projectId = ProposalLocation::query()->whereKey($subjectId)->toBase()->value('project_id');
-
-            return $projectId === null ? null : Assignment::pendingFor($user, 'project', (int) $projectId);
-        }
-
-        if ($subjectType === 'project') {
-            $row = app(ProjectSuccessor::class)->rowFor($subjectId);
-
-            return $row === null ? null : Assignment::pendingFor($user, 'proposal_location', $row->id);
-        }
-
-        return null;
+        return Assignment::pendingFor($user, $subjectType, $subjectId);
     }
 
     /**

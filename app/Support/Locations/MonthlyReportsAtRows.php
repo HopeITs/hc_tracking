@@ -16,9 +16,8 @@ use Illuminate\Support\Facades\DB;
  * A monthly report belongs to a **template**, and a template names a place
  * (city, program, centre or field work), not a row: no foreign key joins the
  * two. Matching them is the only honest way for a row to reach its reports,
- * and it is the path Y-18 keeps once `projects` is gone. Reading
- * `monthly_reports.project_id` instead would hand the same report to every
- * row of that project, and two proposals may share a place (D-77).
+ * and it is the path Y-18 keeps now that `monthly_reports.project_id` is
+ * gone; two proposals may share a place (D-77).
  *
  * One query for the templates and one for the reports, however many rows.
  */
@@ -66,6 +65,45 @@ final class MonthlyReportsAtRows
     }
 
     /**
+     * The templates a row's responsible prepares (contracts §13.1 item 9,
+     * D-84): at the row's place **and** joined by the row's own proposal, as
+     * MonthlyReportPreparers reads it. Used to list "my" reports on the desk
+     * and the calendar (Y-18: they read `monthly_reports.project_id`).
+     *
+     * Load each row's `centers` before calling.
+     *
+     * @param  Collection<int, ProposalLocation>  $rows
+     * @return list<int> template ids, lowest first
+     */
+    public function preparedTemplateIds(Collection $rows): array
+    {
+        $byRow = $this->templateIdsByRow($rows);
+        $candidates = array_values(array_unique(array_merge(...array_values($byRow)) ?: []));
+
+        if ($candidates === []) {
+            return [];
+        }
+
+        $links = DB::table('proposal_report_template')
+            ->whereIn('report_template_id', $candidates)
+            ->get(['report_template_id', 'proposal_id']);
+        $ids = [];
+
+        foreach ($rows as $row) {
+            foreach ($byRow[$row->id] ?? [] as $templateId) {
+                if ($links->contains(fn (object $link): bool => (int) $link->report_template_id === $templateId && (int) $link->proposal_id === (int) $row->proposal_id)) {
+                    $ids[] = $templateId;
+                }
+            }
+        }
+
+        $ids = array_values(array_unique($ids));
+        sort($ids);
+
+        return $ids;
+    }
+
+    /**
      * The monthly reports at each row's place, oldest first.
      *
      * Load each row's `centers` before calling: the place match reads them.
@@ -74,7 +112,7 @@ final class MonthlyReportsAtRows
      * @param  list<string>  $columns
      * @return array<int, Collection<int, MonthlyReport>> row id => reports
      */
-    public function reportsByRow(Collection $rows, array $columns = ['id', 'slug', 'project_id', 'report_template_id', 'period', 'status', 'returned_at']): array
+    public function reportsByRow(Collection $rows, array $columns = ['id', 'slug', 'report_template_id', 'period', 'status', 'returned_at']): array
     {
         $byRow = $this->templateIdsByRow($rows);
         $templateIds = array_values(array_unique(array_merge(...array_values($byRow)) ?: []));
@@ -104,7 +142,7 @@ final class MonthlyReportsAtRows
      * @param  list<string>  $columns
      * @return Collection<int, MonthlyReport>
      */
-    public function forRow(ProposalLocation $row, array $columns = ['id', 'slug', 'project_id', 'report_template_id', 'period', 'status', 'returned_at']): Collection
+    public function forRow(ProposalLocation $row, array $columns = ['id', 'slug', 'report_template_id', 'period', 'status', 'returned_at']): Collection
     {
         return $this->reportsByRow(new Collection([$row]), $columns)[$row->id] ?? new Collection;
     }

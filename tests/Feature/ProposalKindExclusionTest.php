@@ -10,8 +10,6 @@ use App\Enums\MonthlyReportStatus;
 use App\Enums\ProposalStatus;
 use App\Models\Activity;
 use App\Models\Indicator;
-use App\Models\MonthlyReport;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\Result;
 use App\Support\DonorReportAggregator;
@@ -86,8 +84,7 @@ test('the reporting matrix and the targets panel read the same with a payroll pr
     $actor = userWithRole('General Manager', insertHrEmployee());
 
     Activity::withoutRecording(function (): void {
-        $project = Project::factory()->create(['name' => 'Late Wells']);
-        MonthlyReport::factory()->create(['project_id' => $project->id, 'period' => '2026-09-01', 'status' => MonthlyReportStatus::Draft]);
+        reportAtRow(placeRowFrom(['name' => 'Late Wells']), ['period' => '2026-09-01', 'status' => MonthlyReportStatus::Draft]);
     });
 
     $matrixBefore = Livewire::actingAs($actor)->test('desk.panels.matrix', ['size' => 'XL'])->instance()->rows()->modelKeys();
@@ -96,6 +93,5 @@ test('the reporting matrix and the targets panel read the same with a payroll pr
     activePayrollProposal();
 
     expect(Livewire::actingAs($actor)->test('desk.panels.matrix', ['size' => 'XL'])->instance()->rows()->modelKeys())->toBe($matrixBefore)
-        ->and(Livewire::actingAs($actor)->test('desk.panels.targets', ['size' => 'XL'])->instance()->rows()->count())->toBe($targetsBefore)
-        ->and(Project::query()->count())->toBe(1);
+        ->and(Livewire::actingAs($actor)->test('desk.panels.targets', ['size' => 'XL'])->instance()->rows()->count())->toBe($targetsBefore);
 });
