@@ -965,7 +965,7 @@ test('Y-05: "To validate" takes a fixed number of queries whatever the number of
 });
 
 test('a Team Member sees no matrix link, who cannot open the matrix, while MEAL still does', function () {
-    mrpPreparerMonths(mrpProject($this->aleppo));
+    mrpPreparerMonths(mrpRow($this->aleppo));
 
     Livewire::actingAs(userWithRole('Team Member', $this->ownerEmployee))->test('pages::monthly-reports.index')
         ->assertSeeHtml('data-month="2026-11"')
@@ -977,7 +977,7 @@ test('a Team Member sees no matrix link, who cannot open the matrix, while MEAL 
 
 test('Record report on the Reports page picks a program, a month and a template, then opens that month to fill', function () {
     $this->travelTo('2026-11-20 10:00:00');
-    $november = mrpMonth(mrpProject($this->aleppo), '2026-11-01');
+    $november = mrpMonth(mrpRow($this->aleppo), '2026-11-01');
     $template = $november->template;
 
     $picker = Livewire::actingAs($this->owner)->test('pages::reports.index')

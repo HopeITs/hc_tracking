@@ -561,7 +561,6 @@ class RecordProgramShowcaseSeeder extends Seeder
             ->whereIn('result_id', Result::query()->proposalFramework($proposal->id)
                 ->where(fn ($query) => $query->whereNull('program_id')->orWhere('program_id', $programId))->select('id'))
             ->whereNotNull('library_indicator_id')
-            ->whereNull('project_id')
             ->orderBy('id')
             ->get()
             ->toBase();

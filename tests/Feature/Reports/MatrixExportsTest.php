@@ -57,7 +57,7 @@ beforeEach(function () {
         ]);
 
         foreach (['2026-07' => 10, '2026-08' => 20] as $month => $value) {
-            $report = MonthlyReport::factory()->validated()->create(['project_id' => null, 'report_template_id' => $template->id, 'period' => $month.'-01']);
+            $report = MonthlyReport::factory()->validated()->create(['report_template_id' => $template->id, 'period' => $month.'-01']);
             MonthlyReportBeneficiary::factory()->create(['monthly_report_id' => $report->id, 'kind' => BeneficiaryKind::Completed, 'male' => 4, 'female' => 6, 'with_disability' => 2]);
             MonthlyReportBeneficiary::factory()->create(['monthly_report_id' => $report->id, 'kind' => BeneficiaryKind::Reached, 'male' => 7, 'female' => 9, 'with_disability' => 1]);
             $line = MonthlyReportLine::factory()->create(['monthly_report_id' => $report->id, 'library_indicator_id' => $library->id, 'value' => $value]);
@@ -206,7 +206,7 @@ test('a program manager exports the beneficiaries of their own program only', fu
             'indicator_id' => Indicator::factory()->create(['library_indicator_id' => $this->mxx['library']->id, 'measure' => $this->mxx['library']->measure])->id,
             'target' => '50', 'city_id' => $homs, 'program_id' => $programB->id, 'center_id' => $centerB, 'city_wide' => false,
         ]);
-        $report = MonthlyReport::factory()->validated()->create(['project_id' => null, 'report_template_id' => $templateB->id, 'period' => '2026-07-01']);
+        $report = MonthlyReport::factory()->validated()->create(['report_template_id' => $templateB->id, 'period' => '2026-07-01']);
         MonthlyReportBeneficiary::factory()->create(['monthly_report_id' => $report->id, 'kind' => BeneficiaryKind::Completed, 'male' => 111, 'female' => 222, 'with_disability' => 3]);
         MonthlyReportBeneficiary::factory()->create(['monthly_report_id' => $report->id, 'kind' => BeneficiaryKind::Reached, 'male' => 5, 'female' => 5, 'with_disability' => 0]);
     });
@@ -230,7 +230,7 @@ test('the section is left out when the matrix has no rows, even with beneficiary
         $place = new ReportPlace($this->mxx['city'], Program::query()->where('name_en', 'Education')->value('id'), $centerB, false);
         $proposal = Proposal::factory()->create(['status' => ProposalStatus::Active, 'actual_date_begin' => '2026-01-01', 'actual_date_end' => '2026-12-31']);
         $template = ReportTemplate::factory()->confirmed()->forPlace($place, $proposal)->create();
-        $report = MonthlyReport::factory()->validated()->create(['project_id' => null, 'report_template_id' => $template->id, 'period' => '2026-07-01']);
+        $report = MonthlyReport::factory()->validated()->create(['report_template_id' => $template->id, 'period' => '2026-07-01']);
         MonthlyReportBeneficiary::factory()->create(['monthly_report_id' => $report->id, 'kind' => BeneficiaryKind::Completed, 'male' => 3, 'female' => 4, 'with_disability' => 1]);
 
         return $centerB;
