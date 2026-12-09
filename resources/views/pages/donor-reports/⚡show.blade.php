@@ -16,8 +16,8 @@ use Flux\Flux;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Computed;
-use Livewire\Attributes\Locked;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
@@ -29,7 +29,8 @@ use Livewire\WithFileUploads;
 | files and the submission. Rendered from the snapshot alone; finance only
 | for funding-agreements.view holders. The route checks the view policy.
 */
-new #[Layout('layouts::desk'), Title('titles.donor_report')] class extends Component {
+new #[Layout('layouts::desk'), Title('titles.donor_report')] class extends Component
+{
     use SubmitsDonorReport;
     use WithFileUploads;
 
@@ -250,9 +251,11 @@ new #[Layout('layouts::desk'), Title('titles.donor_report')] class extends Compo
     $muted = 'text-secondary-medium dark:text-ink-muted';
     $responsible = $this->responsible;
     $canSeeAgreement = auth()->user()->can('funding-agreements.view');
-    // The way back is the Donor reports list for everyone who may open a report (page review 6 Nov 2026: it led to the builder).
+    // The way back is the Report Tracker's Donor view (the Donor reports list is gone), or the Desk for someone who may not open the Tracker.
+    $canOpenTracker = auth()->user()->can('reports.view');
+    $backUrl = $canOpenTracker ? route('active-reports.index', ['kind' => 'donor']) : route('dashboard');
     $breadcrumbs = [
-        ['label' => __('navigation.donor_reports'), 'url' => route('donor-reports.index')],
+        ['label' => $canOpenTracker ? __('titles.active_reports') : __('desk.your_desk'), 'url' => $backUrl],
         ['label' => $report->title],
     ];
     $donorName = $report->donorProposal?->donor?->name ?? ($header['donor_name'] ?? null);
@@ -260,7 +263,7 @@ new #[Layout('layouts::desk'), Title('titles.donor_report')] class extends Compo
 @endphp
 
 <section class="@container/detail flex w-full flex-1 flex-col gap-8 text-secondary-dark dark:text-ink" data-donor-report-page>
-    <x-ui.detail-header :back="\App\Support\BackUrl::for(route('donor-reports.index'))" :breadcrumbs="$breadcrumbs" :title="$report->title">
+    <x-ui.detail-header :back="\App\Support\BackUrl::for($backUrl)" :breadcrumbs="$breadcrumbs" :title="$report->title">
         <x-slot:meta>
             {{-- Whose report it is, first: several reports share a title. --}}
             @if (filled($donorName) || $reportProposal !== null)

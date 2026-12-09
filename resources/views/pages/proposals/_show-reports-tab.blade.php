@@ -8,12 +8,6 @@
 @use('App\Models\Report')
             <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
                 <p class="max-w-prose text-xs {{ $mutedText }}">{{ __('proposals.reports_filed_against_the_targets_this_proposal_commits') }}</p>
-                @if ($this->targets->isNotEmpty())
-                    <a href="{{ route('reports.index', ['create' => 1]) }}" wire:navigate class="inline-flex min-h-10 touch-manipulation items-center gap-1.5 rounded-lg bg-primary dark:bg-brand dark:hover:bg-brand-hover px-3 text-sm font-semibold text-white hover:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary-medium" data-test="record-report">
-                        <flux:icon.plus variant="micro" class="size-4" aria-hidden="true" />
-                        {{ __('proposals.record_a_report') }}
-                    </a>
-                @endif
             </div>
 
             @if ($this->reports->isEmpty())

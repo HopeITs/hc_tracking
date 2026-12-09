@@ -39,7 +39,7 @@ final class StrategyAttention
         $lateReports = $rollup['late']['reports'] ?? null;
 
         if ($lateReports !== null && $lateReports > 0) {
-            $items[] = ['text' => $sentence('strategies.attention_late_reports', $lateReports), 'label' => __('strategies.see_late_reports'), 'href' => $narrowed('reports.index', ['overdue' => 1]), 'tone' => 'critical'];
+            $items[] = ['text' => $sentence('strategies.attention_late_reports', $lateReports), 'label' => __('strategies.see_late_reports'), 'href' => route('active-reports.index', ['kind' => 'monthly', 'show' => 'late']), 'tone' => 'critical'];
         }
 
         if ($rollup['risks'] !== null && $rollup['risks'] > 0) {

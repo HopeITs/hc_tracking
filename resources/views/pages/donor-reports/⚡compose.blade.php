@@ -18,8 +18,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
-use Livewire\Attributes\Locked;
 use Livewire\Attributes\Layout;
+use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
@@ -31,7 +31,8 @@ use Livewire\Component;
 | travels in the component state. Finance shows only for
 | funding-agreements.view holders; Save needs a recorded agreement.
 */
-new #[Layout('layouts::desk'), Title('titles.donor_report_builder')] class extends Component {
+new #[Layout('layouts::desk'), Title('titles.donor_report_builder')] class extends Component
+{
     #[Url(as: 'proposal', except: '')]
     public string $proposalId = '';
 
@@ -218,14 +219,17 @@ new #[Layout('layouts::desk'), Title('titles.donor_report_builder')] class exten
     $proposal = $this->selectedProposal;
     $assignmentOnly = $this->selectedProposal !== null && auth()->user()->cannot('view', $this->selectedProposal);
     $slotHint = DonorReportResponsibles::slotFor(DonorReportType::tryFrom($type) ?? DonorReportType::Narrative);
+    // Back to the Report Tracker's Donor view, or the Desk for someone who may not open the Tracker.
+    $canOpenTracker = auth()->user()->can('reports.view');
+    $backUrl = $canOpenTracker ? route('active-reports.index', ['kind' => 'donor']) : route('dashboard');
 @endphp
 
 <section class="@container flex w-full flex-1 flex-col gap-8 text-secondary-dark dark:text-ink" data-donor-report-builder>
     <x-ui.detail-header
-        :back="\App\Support\BackUrl::for(route('donor-reports.index'))"
+        :back="\App\Support\BackUrl::for($backUrl)"
         id="donor-report-builder-heading"
         :breadcrumbs="[
-            ['label' => __('navigation.donor_reports'), 'url' => route('donor-reports.index')],
+            ['label' => $canOpenTracker ? __('titles.active_reports') : __('desk.your_desk'), 'url' => $backUrl],
             ['label' => __('navigation.donor_report_builder')],
         ]"
         :title="__('titles.donor_report_builder')"

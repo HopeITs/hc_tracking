@@ -10,7 +10,7 @@ beforeEach(function () {
     $this->author = userWithRole('Media Team');
     $this->draft = Report::factory()->create(['user_id' => $this->author->id]);
     $this->show = fn (User $user, ?Report $report = null) => Livewire::actingAs($user)->test('pages::reports.show', ['report' => $report ?? $this->draft]);
-    $this->index = fn (User $user) => Livewire::actingAs($user)->test('pages::reports.index');
+    $this->index = fn (User $user) => Livewire::actingAs($user)->test('pages::reports.show', ['report' => $this->draft]);
 });
 
 test('the author edits and submits their own draft', function () {

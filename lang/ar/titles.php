@@ -30,7 +30,7 @@ return [
     'monthly_reports' => 'التقارير الشهرية',
     'report_templates' => 'قوالب التقارير',
     'report_template' => 'قالب التقرير',
-    'library' => 'المكتبة',
+    'library' => 'مكتبة القوالب',
     'program_template' => 'قالب البرنامج',
     'results_framework' => 'إطار النتائج',
     'risks' => 'المخاطر',

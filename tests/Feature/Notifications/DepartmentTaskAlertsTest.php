@@ -166,6 +166,8 @@ test('a finished department task is quiet', function () {
 });
 
 test('a new department task tells its department; a delivery tells the requester; a return tells the assignee and department', function () {
+    // A fixed "today" before the fixed due date below, so the test never ages out.
+    $this->travelTo(CarbonImmutable::parse('2026-11-20 09:00'));
     $manager = userWithRole('Public Relations Manager', insertHrEmployee());
     Proposal::query()->whereKey($this->proposal->id)->update(['status' => ProposalStatus::ConceptNote->value]);
     $this->actingAs($manager);

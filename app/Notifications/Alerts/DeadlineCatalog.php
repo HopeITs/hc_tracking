@@ -287,10 +287,13 @@ final class DeadlineCatalog
     /**
      * Unsubmitted donor reports (contracts §14.3, §15.2 `donor_report.due` /
      * `.overdue`), due on their manual `due_on` (D-32). The responsible
-     * person hears without funding-agreements.view and is sent to My
-     * Reporting Duties. When they are inactive in HR or have no login, the
+     * person hears without funding-agreements.view; like every notification
+     * about one report, it opens the report itself (whose Back leads to the
+     * Report Tracker). When they are inactive in HR or have no login, the
      * default slot holder of the report's type hears instead; with neither,
-     * Financial and the Public Relations Manager. Four queries.
+     * Financial and the Public Relations Manager. Three queries (the reports,
+     * their responsibles' HR records and logins), plus the slot holder's for
+     * each report type whose responsible cannot act.
      *
      * @return list<DeadlineItem>
      */
@@ -329,7 +332,7 @@ final class DeadlineCatalog
                 'donor_report', $report->id, 'donor-reports', $report->title, $report->due_on, $direct, self::FinanceWatchers,
                 eventKey: 'donor_report',
                 exemptUserIds: $direct,
-                link: $reachable ? ['route' => 'donor-reports.index'] : [],
+                link: [],
             );
         })->all());
     }

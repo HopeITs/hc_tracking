@@ -645,13 +645,13 @@ test('the program filter reaches an organisation-wide proposal target through it
         ->assertSee('Program logframe indicator');
 });
 
-test('each target links to recording a report against it', function () {
+test('a target no longer links to recording a report against it', function () {
     $user = User::factory()->role('General Manager')->create();
     $target = PlanIndicator::factory()->create();
 
     Livewire::actingAs($user)
         ->test('pages::targets.index')
-        ->assertSeeHtml('href="'.e(route('reports.index', ['create' => 1, 'target' => $target->id])).'"');
+        ->assertDontSeeHtml('/reports?create=1');
 });
 
 test('each row says its status in one plain word and the headline buttons carry the same counts', function () {

@@ -186,7 +186,8 @@ trait ReadsMatrixProgress
 
     /**
      * Where a month box leads: that month's report when the row is one place
-     * and the report is known, else the monthly-reports list of that month.
+     * and the report is known, else the Report Tracker's Monthly view of that
+     * month (cellListUrl).
      *
      * @param  array<string, mixed>  $row
      */

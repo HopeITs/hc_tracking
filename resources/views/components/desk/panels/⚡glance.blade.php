@@ -66,8 +66,10 @@ new class extends Component {
             $validated = fn (CarbonImmutable $month): int => MonthlyReport::query()->whereDate('period', $month)->where('status', MonthlyReportStatus::Validated)->count();
             $total = MonthlyReport::query()->whereDate('period', $lastMonth)->count();
             $figures[] = [
-                ...$this->figure('reports', $validated($lastMonth).'/'.$total, $validated($lastMonth) - $validated($lastMonth->subMonth()), upIsGood: true, href: Gate::allows('reports.combined') ? 'reports.monthly-matrix' : 'monthly-reports.index'),
+                ...$this->figure('reports', $validated($lastMonth).'/'.$total, $validated($lastMonth) - $validated($lastMonth->subMonth()), upIsGood: true, href: null),
                 'label' => __('desk.glance.reports', ['month' => $lastMonth->translatedFormat('F')]),
+                // Every place's months for whoever reads them combined, else the Report Tracker's Monthly view.
+                'href' => Gate::allows('reports.combined') ? route('reports.monthly-matrix') : route('active-reports.index', ['kind' => 'monthly']),
             ];
         }
 

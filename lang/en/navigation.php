@@ -26,7 +26,7 @@ return [
     'active_reports' => 'Report Tracker',
     'monthly_reports' => 'Monthly Reports',
     'report_templates' => 'Report templates',
-    'library' => 'Library',
+    'library' => 'Template Library',
     'narrative_questions' => 'Narrative questions',
     'platform' => 'Platform',
     'primary_navigation' => 'Primary navigation',

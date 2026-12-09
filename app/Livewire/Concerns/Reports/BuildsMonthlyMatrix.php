@@ -414,10 +414,10 @@ trait BuildsMonthlyMatrix
     }
 
     /**
-     * The monthly-reports list at one month of a row (Y-05): the page's
-     * proposal, the row's place (or the page's place filters when the row
-     * spans several places or has none) and every status; null when the cell
-     * shows no monthly report. Built from the row alone: no query.
+     * The Report Tracker's monthly view at one month of a row: the row's
+     * program (or the page's program filter when the row spans several
+     * places or has none); null when the cell shows no monthly report.
+     * Built from the row alone: no query.
      *
      * @param  array<string, mixed>  $row
      */
@@ -430,16 +430,12 @@ trait BuildsMonthlyMatrix
         }
 
         $place = count($row['place_keys']) === 1 ? self::placeOfKey($row['place_keys'][0]) : null;
-        $place = $place === null
-            ? ['city' => $this->resolvedFilters['city'], 'program' => $this->resolvedFilters['program'], 'center' => $this->centerArguments() === [] ? null : $this->center]
-            : ['city' => $place->cityId, 'program' => $place->programId, 'center' => $this->centerValueOf($place)];
 
-        return route('monthly-reports.index', array_filter([
-            'proposal' => $this->resolvedFilters['proposal'],
-            ...$place,
+        return route('active-reports.index', array_filter([
+            'kind' => 'monthly',
+            'program' => $place === null ? $this->resolvedFilters['program'] : $place->programId,
             'from' => $month->format('Y-m'),
             'to' => $month->format('Y-m'),
-            'status' => 'all',
         ], fn (mixed $value): bool => $value !== null && $value !== ''));
     }
 

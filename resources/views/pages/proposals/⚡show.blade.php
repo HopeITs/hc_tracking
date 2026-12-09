@@ -5,6 +5,7 @@ use App\Livewire\Concerns\ChecksFinanceVisibility;
 use App\Livewire\Concerns\ManagesAgreementForm;
 use App\Livewire\Concerns\ManagesTransferForm;
 use App\Livewire\Concerns\PreviewsFiles;
+use App\Livewire\Concerns\RespondsToPlaceAssignments;
 use App\Livewire\Concerns\Proposals\BuildsProposalHead;
 use App\Livewire\Concerns\Proposals\ChartsProposalChronology;
 use App\Livewire\Concerns\Proposals\DecidesProposalChange;
@@ -74,8 +75,19 @@ new #[Layout('layouts::desk'), Title('titles.proposal')] class extends Component
     use ReadsProposalHealth;
     use ReadsProposalVitals;
     use RequestsProposalChange;
+    use RespondsToPlaceAssignments;
     use SwitchesFundingView;
     use WithFileUploads;
+
+    /**
+     * This proposal's places wait on their responsible to accept.
+     *
+     * @return list<int>
+     */
+    protected function placeAssignmentProposalIds(): array
+    {
+        return [$this->proposalId];
+    }
 
     #[Locked]
     public int $proposalId;
@@ -491,6 +503,10 @@ new #[Layout('layouts::desk'), Title('titles.proposal')] class extends Component
                 <x-ui.button size="sm" icon="document-magnifying-glass" class="min-h-10 touch-manipulation" wire:click="openChangeRequestModal" data-test="change-pending-open">{{ __('proposals.change.open_button') }}</x-ui.button>
             </div>
         @endif
+
+        <div class="mt-6">
+            @include('partials.place-assignment-ask')
+        </div>
 
         @if ($embedded)
             @include('pages.proposals._show-renewal-chain')

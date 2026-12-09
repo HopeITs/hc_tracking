@@ -1,13 +1,12 @@
 @use('App\Enums\ResultType')
 @use('App\Models\AnnualPlan')
-@use('App\Models\Report')
 @php
     /*
      * The program's Annual plans tab: a strip of fiscal years on top, then
      * the picked year's plan (who runs it, how much of the year has gone, how
      * far its targets are), stat cards that filter its targets, and a grid of
      * group cards (project, level, reporting or indicator) that each open to
-     * list their targets with progress, reports and a Record report button.
+     * list their targets with progress, and reports.
      */
     $user = auth()->user();
     $slots = $this->planStripYears;
@@ -17,7 +16,6 @@
     $currentYear = (int) now()->year;
     $elapsed = $this->planYearElapsed($shownYear);
     $canCreatePlan = $user?->can('create', AnnualPlan::class) === true;
-    $canReport = $user?->can('create', Report::class) === true;
     $createUrl = fn (?int $year): string => route('annual-plans.targets', array_filter(['create' => 1, 'program' => $program->id, 'year' => $year]));
 
     // The shared result-level marks (.ai/rules/components-ui.md).

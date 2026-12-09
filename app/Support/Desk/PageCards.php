@@ -16,7 +16,6 @@ use App\Support\Desk\Cards\LibraryCard;
 use App\Support\Desk\Cards\NarrativeQuestionsCard;
 use App\Support\Desk\Cards\PageCard;
 use App\Support\Desk\Cards\ProgramsCard;
-use App\Support\Desk\Cards\ReportsCard;
 use App\Support\Desk\Cards\ResultsCard;
 use App\Support\Desk\Cards\RiskLibraryCard;
 use App\Support\Desk\Cards\SectorsCard;
@@ -43,7 +42,6 @@ final class PageCards
         'annual-plans.index' => AnnualPlansCard::class,
         'results.index' => ResultsCard::class,
         'indicator-library.index' => LibraryCard::class,
-        'reports.index' => ReportsCard::class,
         'donor-reports.index' => DonorReportsCard::class,
         'funding-agreements.index' => AgreementsCard::class,
         'admin.accounts.index' => AccountsCard::class,
@@ -63,7 +61,7 @@ final class PageCards
      */
     private const array Icons = [
         'strategies.index' => 'chart', 'programs.index' => 'folder', 'annual-plans.index' => 'cal', 'results.index' => 'chart',
-        'indicator-library.index' => 'file', 'reports.index' => 'file', 'donor-reports.index' => 'file',
+        'indicator-library.index' => 'file', 'donor-reports.index' => 'file',
         'funding-agreements.index' => 'coins', 'admin.accounts.index' => 'coins', 'admin.users.index' => 'users', 'activity.index' => 'undo',
         'admin.cities.index' => 'map', 'admin.sectors.index' => 'grid', 'admin.risk-library.index' => 'info', 'admin.evidence-types.index' => 'file',
         'admin.narrative-questions.index' => 'info',

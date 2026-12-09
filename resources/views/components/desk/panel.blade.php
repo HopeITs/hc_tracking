@@ -7,6 +7,7 @@
     'total',
     'count' => null,
     'register' => null,
+    'registerUrl' => null,
     'facets' => [],
     'filtered' => false,
     'filterable' => true,
@@ -21,6 +22,8 @@
 @php
     /* A page card (App\Support\Desk\PageCards) brings its page's own title and line; a hand-made panel reads its own keys. */
     $title = $title ?? __("desk.panel.{$id}.title");
+    /* "Open in full": the register's route, or an address of its own (a view of a page, e.g. a Report Tracker kind). */
+    $registerHref = $registerUrl ?? ($register === null ? null : route($register));
     $sizes = \App\Support\Desk\Panels::Sizes;
     $panels = app(\App\Support\Desk\Panels::class);
     /* The free cell grid: the entry's exact columns and row units, or the size's columns and the panel's own height for older layouts. */
@@ -68,8 +71,8 @@
             <flux:icon.funnel variant="outline" class="size-4" />
         </button>
         @endif
-        @if ($register !== null)
-            <a href="{{ route($register) }}" wire:navigate class="dk-iconbtn dk-sm" data-panel-register aria-label="{{ __('desk.panel_open_full', ['panel' => $title]) }}" title="{{ __('desk.panel_open_full_short') }}">
+        @if ($registerHref !== null)
+            <a href="{{ $registerHref }}" wire:navigate class="dk-iconbtn dk-sm" data-panel-register aria-label="{{ __('desk.panel_open_full', ['panel' => $title]) }}" title="{{ __('desk.panel_open_full_short') }}">
                 <x-desk.icon name="expand" />
             </a>
         @endif

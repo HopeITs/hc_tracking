@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
+use App\Enums\AssignmentStatus;
 use App\Models\ActivitySchedule;
 use App\Models\PlanIndicator;
 use App\Models\Proposal;
@@ -73,10 +74,12 @@ final class ProposalLocationRows
         $sentKeys = $this->keyed($rows);
         $counts = ['added' => 0, 'removed' => 0, 'changed' => 0];
         $kept = [];
+        $accepted = [];
 
         foreach ($existing as $key => $row) {
             if (! array_key_exists($key, $sentKeys)) {
                 $this->refuseWhenRowInUse($row);
+                $accepted += $this->acceptanceOf($row);
                 $row->delete();
                 $counts['removed']++;
                 unset($existing[$key]);
@@ -89,6 +92,7 @@ final class ProposalLocationRows
 
             if ($row === null) {
                 $row = $this->insert($locked, $sent, $sort);
+                $this->carryAcceptance($row, $accepted);
                 $counts['added']++;
             } elseif ($this->update($row, $sent, $sort)) {
                 $counts['changed']++;
@@ -146,6 +150,47 @@ final class ProposalLocationRows
         }
 
         return $counts;
+    }
+
+    /**
+     * The acceptance a removed row's responsible gave, keyed by city and
+     * employee, so a row rebuilt in the same city for the same person keeps
+     * it (user report 2026-12-07: changing a place's program deleted the
+     * row with the owner's acceptance, and the rebuilt place waited again).
+     *
+     * @return array<string, array{responded_at: mixed, responded_by: int|null}>
+     */
+    private function acceptanceOf(ProposalLocation $row): array
+    {
+        $assignment = $row->currentAssignment('responsible_employee_id');
+
+        if ($row->responsible_employee_id === null || $assignment === null || $assignment->status !== AssignmentStatus::Acknowledged) {
+            return [];
+        }
+
+        return [$row->city_id.':'.$row->responsible_employee_id => ['responded_at' => $assignment->responded_at, 'responded_by' => $assignment->responded_by]];
+    }
+
+    /**
+     * Give a rebuilt row the acceptance its responsible already gave in
+     * this city, instead of asking them again.
+     *
+     * @param  array<string, array{responded_at: mixed, responded_by: int|null}>  $accepted
+     */
+    private function carryAcceptance(ProposalLocation $row, array $accepted): void
+    {
+        $previous = $accepted[$row->city_id.':'.$row->responsible_employee_id] ?? null;
+
+        if ($row->responsible_employee_id === null || $previous === null) {
+            return;
+        }
+
+        $values = ['status' => AssignmentStatus::Acknowledged, 'responded_at' => $previous['responded_at'], 'responded_by' => $previous['responded_by']];
+        $current = $row->currentAssignment('responsible_employee_id');
+
+        $current === null
+            ? $row->assignments()->create(['field' => 'responsible_employee_id', 'employee_id' => $row->responsible_employee_id, 'assigned_by' => null, ...$values])
+            : $current->forceFill($values)->save();
     }
 
     /**

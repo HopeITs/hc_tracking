@@ -21,6 +21,9 @@ final class ReportTrackerDoors
     /** The oldest month the default window may reach back to. */
     public const int MaxMonths = 12;
 
+    /** How far back, by due date, the Donor view's Submitted lane reaches (the Donor reports desk card counts the same). */
+    public const int SubmittedMonths = 12;
+
     /**
      * Monthly for anyone with reports.view, donor as DonorReportPolicy::viewAny decides.
      *
@@ -97,7 +100,7 @@ final class ReportTrackerDoors
             'soon' => $lane(fn (ActiveReportRow $row): bool => ! $row->overdue && $row->due !== null && $row->due->lessThanOrEqualTo($soon)),
             'later' => $lane(fn (ActiveReportRow $row): bool => ! $row->overdue && ($row->due === null || $row->due->greaterThan($soon))),
             'submitted' => array_values($closed->filter($byDonor)
-                ->filter(fn (ActiveReportRow $row): bool => $row->due !== null && $row->due->greaterThanOrEqualTo($today->subMonths(12)))
+                ->filter(fn (ActiveReportRow $row): bool => $row->due !== null && $row->due->greaterThanOrEqualTo($today->subMonths(self::SubmittedMonths)))
                 ->sortByDesc(fn (ActiveReportRow $row): int => $row->due?->getTimestamp() ?? 0)
                 ->all()),
         ];

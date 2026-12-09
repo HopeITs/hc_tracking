@@ -59,8 +59,8 @@ test('the catalog lists open dated items with their direct people and closes the
 
 /*
 | Donor reports (T19, contracts §14.3, §15.2 `donor_report.due` / `.overdue`):
-| the responsible person hears without funding-agreements.view and is sent
-| to My Reporting Duties; when they cannot act, the slot holder of the
+| the responsible person hears without funding-agreements.view and the
+| reminder opens the report itself; when they cannot act, the slot holder of the
 | report's type does; with neither, Financial and the PR Manager.
 | 2026-11-16 is a Monday.
 */
@@ -75,7 +75,7 @@ function donorReportNotifications(int $userId, int $reportId): Collection
     return UserNotification::query()->where('notifiable_type', (new User)->getMorphClass())->where('notifiable_id', $userId)->where('subject_type', 'donor_report')->where('subject_id', $reportId)->get();
 }
 
-test('a donor report reminder reaches its responsible person without the money permission and leads to My Reporting Duties', function () {
+test('a donor report reminder reaches its responsible person without the money permission and opens the report itself', function () {
     $employeeId = insertHrEmployee();
     $responsible = userWithRole('Team Member', $employeeId);
     $report = donorReportAlert(['due_on' => '2026-11-18', 'responsible_employee_id' => $employeeId]);
@@ -86,7 +86,8 @@ test('a donor report reminder reaches its responsible person without the money p
         ->and($item->module)->toBe('donor-reports')
         ->and($item->eventKey)->toBe('donor_report')
         ->and($item->directUserIds)->toBe([$responsible->id])
-        ->and($item->exemptUserIds)->toBe([$responsible->id]);
+        ->and($item->exemptUserIds)->toBe([$responsible->id])
+        ->and($item->link)->toBe([]);
 
     $this->travelTo('2026-11-16 09:00');
     app(DueSoonScanner::class)->scan(CarbonImmutable::now());
@@ -94,8 +95,8 @@ test('a donor report reminder reaches its responsible person without the money p
     $due = donorReportNotifications($responsible->id, $report->id);
 
     expect($due)->toHaveCount(1)
-        ->and($due->first()->data['link'])->toBe(['route' => 'donor-reports.index'])
-        ->and(app(SubjectLinks::class)->urlFor($due->first()))->toBe(route('donor-reports.index'))
+        ->and($due->first()->data['link'] ?? [])->toBe([])
+        ->and(app(SubjectLinks::class)->urlFor($due->first()))->toBe(route('donor-reports.show', $report))
         ->and(DB::table('notification_alert_ledger')->where('subject_type', 'donor_report')->where('subject_id', $report->id)->pluck('stage')->all())
         ->each->toEndWith(':2026-11-18');
 

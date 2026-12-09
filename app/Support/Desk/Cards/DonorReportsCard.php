@@ -7,14 +7,15 @@ namespace App\Support\Desk\Cards;
 use App\Enums\DonorReportState;
 use App\Models\DonorReport;
 use App\Models\User;
+use App\Support\Reporting\ReportTrackerDoors;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 
 /**
  * Donor reports in card form: what is late, what falls due next and what
- * went out, over the reports the viewer may open (DonorReportPolicy::view,
- * as the donor reports page reads it).
+ * went out lately, over the reports the viewer may open (DonorReportPolicy::view,
+ * the same rule the Report Tracker's donor view applies; the card's page is that view).
  */
 final class DonorReportsCard extends PageCard
 {
@@ -30,7 +31,7 @@ final class DonorReportsCard extends PageCard
         return [
             $this->figure(DonorReportState::Overdue->label(), $this->visible($user)->whereNull('submitted_on')->whereDate('due_on', '<', $today)->count(), 'critical'),
             $this->figure(__('desk-workspace.card.figure.due_30'), $this->visible($user)->whereNull('submitted_on')->whereBetween('due_on', [$today, $today->addDays(30)])->count(), 'warn'),
-            $this->figure(DonorReportState::Submitted->label(), $this->visible($user)->whereNotNull('submitted_on')->count(), 'good'),
+            $this->figure(DonorReportState::Submitted->label(), $this->submitted($user)->count(), 'good'),
         ];
     }
 
@@ -39,7 +40,7 @@ final class DonorReportsCard extends PageCard
         $today = CarbonImmutable::today()->toDateString();
         $overdue = $this->visible($user)->whereNull('submitted_on')->whereDate('due_on', '<', $today)->count();
         $due = $this->visible($user)->whereNull('submitted_on')->whereDate('due_on', '>=', $today)->count();
-        $sent = $this->visible($user)->whereNotNull('submitted_on')->count();
+        $sent = $this->submitted($user)->count();
 
         return $this->parts([
             ['label' => DonorReportState::Overdue->label(), 'count' => $overdue, 'tone' => DonorReportState::Overdue->tone()->value],
@@ -94,6 +95,20 @@ final class DonorReportsCard extends PageCard
                     lead: ['kind' => 'date', 'big' => $report->due_on->translatedFormat('j'), 'small' => $report->due_on->translatedFormat('M y'), 'tone' => $badge['tone']],
                 );
             });
+    }
+
+    /**
+     * The submitted reports the Report Tracker's Submitted lane holds: due
+     * within its last months (ReportTrackerDoors::SubmittedMonths), so the
+     * card counts what its page shows.
+     *
+     * @return Builder<DonorReport>
+     */
+    private function submitted(User $user): Builder
+    {
+        return $this->visible($user)
+            ->whereNotNull('submitted_on')
+            ->whereDate('due_on', '>=', CarbonImmutable::today()->subMonths(ReportTrackerDoors::SubmittedMonths)->toDateString());
     }
 
     /**

@@ -140,9 +140,6 @@
                         </div>
 
                         <div class="dk-ppl-acts">
-                            @if ($canReport)
-                                <a href="{{ route('reports.index', ['create' => 1, 'target' => $row['id']]) }}" wire:navigate class="dk-ppl-act" data-test="plan-record-report"><x-desk.icon name="plus" /><span>{{ __('programs.plans_record_report') }}</span></a>
-                            @endif
                             <a href="{{ $targetUrl }}" wire:navigate class="dk-ptk-icon-btn" title="{{ __('programs.plans_open_target') }}" aria-label="{{ __('programs.plans_open_target') }}"><x-desk.icon name="arrow" class="dk-flip" /></a>
                         </div>
                     </div>

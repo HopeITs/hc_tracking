@@ -2,9 +2,7 @@
 
 use App\Models\DonorProposal;
 use App\Models\Indicator;
-use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\Report;
 use App\Models\Result;
 use App\Models\Risk;
 use App\Models\Strategy;
@@ -58,15 +56,6 @@ test('the indicators register keeps only indicators under the strategy\'s progra
     openedFromStrategy('pages::indicators.index')
         ->assertSeeText('Ours indicator')
         ->assertDontSeeText('Theirs indicator');
-});
-
-test('the reports register keeps only the strategy\'s overdue reports', function () {
-    $ours = Report::factory()->create(['plan_indicator_id' => PlanIndicator::factory()->create(['proposal_location_id' => $this->ourRow->id, ...PlanIndicator::placeColumnsForRow($this->ourRow)])->id, 'planned_date' => '2026-05-31', 'narrative_report_notes' => 'Ours late']);
-    Report::factory()->create(['plan_indicator_id' => PlanIndicator::factory()->create(['proposal_location_id' => $this->theirRow->id, ...PlanIndicator::placeColumnsForRow($this->theirRow)])->id, 'planned_date' => '2026-05-31', 'narrative_report_notes' => 'Theirs late']);
-
-    $reports = openedFromStrategy('pages::reports.index', ['overdue' => '1'])->instance()->reports;
-
-    expect($reports->pluck('id')->all())->toBe([$ours->id]);
 });
 
 test('the funding agreements register keeps only agreements funding the strategy\'s projects', function () {

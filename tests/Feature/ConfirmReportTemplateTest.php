@@ -19,6 +19,7 @@ use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\MealCoverageAssignment;
 use App\Models\PlanIndicator;
+use App\Models\Program;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
@@ -26,6 +27,7 @@ use App\Models\ReportTemplateFiller;
 use App\Models\ReportTemplateLine;
 use App\Models\User;
 use App\Models\UserNotification;
+use App\Support\ProposalLocationRows;
 use App\Support\Reporting\ReportPlace;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -577,4 +579,63 @@ test('the MEAL Manager reminds a responsible who has not accepted the place yet,
     $page->call('remindPlaceResponsible', $row->id);
 
     expect(UserNotification::query()->forUser($responsible)->count())->toBe(1);
+});
+
+test('the responsible accepts the place from the template and the proposal page, and the place no longer blocks the template', function () {
+    ['row' => $row, 'proposal' => $proposal, 'template' => $template] = rtFixture(ProjectStatus::Draft);
+    $row->currentAssignment('responsible_employee_id')->forceFill(['status' => AssignmentStatus::Pending])->save();
+    $template->proposals()->syncWithoutDetaching([$row->proposal_id => ['joined_at' => now()]]);
+    $responsible = userWithRole('Managers', $row->responsible_employee_id);
+
+    Livewire::actingAs($responsible)->test('pages::proposals.show', ['proposal' => $proposal])
+        ->assertSeeHtml('data-test="accept-place-'.$row->id.'"')
+        ->assertSeeHtml('data-test="decline-place-'.$row->id.'"');
+
+    Livewire::actingAs(mealManager())->test('pages::report-templates.show', ['reportTemplate' => $template])
+        ->assertDontSeeHtml('data-test="accept-place-'.$row->id.'"');
+
+    Livewire::actingAs($responsible)->test('pages::report-templates.show', ['reportTemplate' => $template])
+        ->assertSeeHtml('data-test="place-assignment-ask"')
+        ->call('acceptPlaceAssignment', $row->id)
+        ->assertDontSeeHtml('data-test="accept-place-'.$row->id.'"');
+
+    $stillBlocking = collect(app(ConfirmReportTemplate::class)->blockingPlaces($template->fresh()))->map(fn (array $blocker): int => $blocker['row']->id);
+
+    expect($row->fresh()->status)->toBe(ProjectStatus::Approved)
+        ->and($stillBlocking)->not->toContain($row->id);
+});
+
+test('a place whose responsible has no request on record can still be accepted', function () {
+    ['row' => $row, 'template' => $template] = rtFixture(ProjectStatus::Draft);
+    $row->assignments()->delete();
+    $template->proposals()->syncWithoutDetaching([$row->proposal_id => ['joined_at' => now()]]);
+    $responsible = userWithRole('Managers', $row->responsible_employee_id);
+
+    Livewire::actingAs($responsible)->test('pages::report-templates.show', ['reportTemplate' => $template])
+        ->assertSeeHtml('data-test="accept-place-'.$row->id.'"')
+        ->assertDontSeeHtml('data-test="decline-place-'.$row->id.'"')
+        ->call('acceptPlaceAssignment', $row->id)
+        ->assertDontSeeHtml('data-test="accept-place-'.$row->id.'"');
+
+    expect($row->fresh()->isAssignmentAcknowledged('responsible_employee_id'))->toBeTrue()
+        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
+});
+
+test('changing the program of a place keeps the acceptance its responsible already gave', function () {
+    $proposal = Proposal::factory()->create();
+    $employeeId = insertHrEmployee();
+    $first = Program::factory()->create();
+    $second = Program::factory()->create();
+    $cityId = insertHrCity('Aleppo');
+    $rows = app(ProposalLocationRows::class);
+
+    $rows->replace($proposal, [['city_id' => $cityId, 'program_id' => $first->id, 'responsible_employee_id' => $employeeId, 'center_ids' => [], 'is_new' => true, 'city_wide' => true]]);
+    $old = $proposal->locations()->sole();
+    $old->currentAssignment('responsible_employee_id')->forceFill(['status' => AssignmentStatus::Acknowledged, 'responded_at' => now()])->save();
+
+    $rows->replace($proposal, [['city_id' => $cityId, 'program_id' => $second->id, 'responsible_employee_id' => $employeeId, 'center_ids' => [], 'is_new' => true, 'city_wide' => true]]);
+    $rebuilt = $proposal->locations()->sole();
+
+    expect($rebuilt->id)->not->toBe($old->id)
+        ->and($rebuilt->isAssignmentAcknowledged('responsible_employee_id'))->toBeTrue();
 });

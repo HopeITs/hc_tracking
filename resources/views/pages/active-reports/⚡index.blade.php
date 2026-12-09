@@ -597,6 +597,10 @@ new #[Layout('layouts::desk'), Title('titles.active_reports')] class extends Com
     @if ($kind !== '')
         <x-slot:actions>
             @include('pages.active-reports._switcher')
+            @if ($kind === 'donor' && auth()->user()->can('reports.aggregate'))
+                {{-- The Donor reports list is gone (2026-12-07): its builder button lives beside the kinds. --}}
+                <x-ui.button tone="primary" icon="document-chart-bar" class="pointer-coarse:min-h-11" :href="route('donor-reports.compose')" wire:navigate data-test="new-donor-report">{{ __('titles.donor_report_builder') }}</x-ui.button>
+            @endif
         </x-slot:actions>
 
         <x-slot:search>

@@ -140,12 +140,6 @@
                                         </div>
 
                                         <div class="flex items-center gap-1 justify-self-start @4xl/directory:justify-self-end">
-                                            @if ($sourceLabel !== null)
-                                                <x-ui.button size="sm" icon="document-plus" class="min-h-11 md:min-h-9" :href="route('reports.index', ['create' => 1, 'target' => $target->id])" wire:navigate :aria-label="__('targets.record_a_report_for', ['indicator' => $targetIndicator->name])" data-test="record-report-{{ $target->id }}">
-                                                    {{ __('targets.record_a_report') }}
-                                                </x-ui.button>
-                                            @endif
-
                                             <x-ui.button
                                                 tone="ghost"
                                                 size="sm"

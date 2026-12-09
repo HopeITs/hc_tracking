@@ -1,6 +1,7 @@
 {{--
-    The head of proposals/show: breadcrumb, status, one primary button for
-    the next step and a More actions menu (BuildsProposalHead::headActions).
+    The head of proposals/show: breadcrumb, status, the unread dot while the
+    proposal has unread notifications, one primary button for the next step
+    and a More actions menu (BuildsProposalHead::headActions).
 --}}
 @php
     $headActions = $this->headActions;
@@ -28,6 +29,9 @@
         </span>
         @if ($this->proposal->isPayroll())
             <span class="pp-pill pp-pill-ink" data-test="payroll-kind-chip">{{ $this->proposal->kind->label() }}</span>
+        @endif
+        @if (app(\App\Notifications\UnreadSubjects::class)->has(auth()->user(), 'proposal', $this->proposal->id))
+            <span class="inline-block size-2.5 rounded-full bg-primary align-middle dark:bg-ink" data-unread-dot title="{{ __('notifications.has_unread') }}"><span class="sr-only">{{ __('notifications.has_unread') }}</span></span>
         @endif
     </nav>
 

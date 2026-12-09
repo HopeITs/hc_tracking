@@ -87,14 +87,6 @@
     </div>
 @endif
 
-@if ($this->targets->isNotEmpty())
-    <div>
-        <a href="{{ route('reports.index', ['create' => 1]) }}" wire:navigate class="pp-btn pp-btn-sm">
-            <flux:icon.plus variant="micro" class="size-4" aria-hidden="true" />{{ __('proposals.record_a_report') }}
-        </a>
-    </div>
-@endif
-
 @if ($this->donorReports->isNotEmpty())
     <details class="pp-sub" wire:ignore.self data-donor-reports>
         <summary>

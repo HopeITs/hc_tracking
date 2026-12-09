@@ -1,6 +1,7 @@
 <?php
 
 use App\Livewire\Concerns\ReportTemplates\EditsTemplateSections;
+use App\Livewire\Concerns\RespondsToPlaceAssignments;
 use App\Livewire\Concerns\ReportTemplates\ManagesTemplateFillers;
 use App\Livewire\Concerns\ReportTemplates\ManagesTemplateLines;
 use App\Livewire\Concerns\ReportTemplates\ManagesTemplateQuestions;
@@ -36,6 +37,22 @@ new #[Layout('layouts::desk'), Title('titles.report_template')] class extends Co
     use ManagesTemplateSettings;
     use ManagesTemplateTalk;
     use ShowsTemplateTabs;
+    use RespondsToPlaceAssignments;
+
+    /**
+     * The template's proposals: their place at this template waits on its responsible.
+     *
+     * @return list<int>
+     */
+    protected function placeAssignmentProposalIds(): array
+    {
+        return array_values(array_map(intval(...), $this->reportTemplate->proposals()->pluck('proposals.id')->all()));
+    }
+
+    protected function placeAssignmentAnswered(): void
+    {
+        unset($this->templateConfirmBlockers, $this->reportTemplateItems);
+    }
 
     #[Locked]
     public int $reportTemplateId;
@@ -88,6 +105,7 @@ new #[Layout('layouts::desk'), Title('titles.report_template')] class extends Co
 
 <div class="flex flex-col gap-4" data-report-template-show>
     @include('pages.report-templates._show-header')
+    @include('partials.place-assignment-ask')
     @php
         $activeTab = $this->activeTemplateTab();
     @endphp
