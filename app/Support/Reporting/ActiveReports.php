@@ -201,8 +201,7 @@ final class ActiveReports
                 $user->can('funding-agreements.view') || $user->can('reports.aggregate'),
                 fn (Builder $query) => $query->where('responsible_employee_id', $user->employee_id ?? 0),
             )
-            ->with(['donorProposal:id,proposal_id,donor_id', 'donorProposal.proposal:id,name,slug', 'donorProposal.donor:id,name'])
-            ->withCount('agreements')
+            ->with(['donorProposal:id,proposal_id,donor_id', 'donorProposal.proposal:id,name,slug', 'donorProposal.donor:id,name', 'agreements:id,proposal_id', 'agreements.proposal:id,name'])
             ->get();
 
         if ($reports->isEmpty()) {
@@ -216,10 +215,12 @@ final class ActiveReports
             $proposalName = (string) $agreement?->proposal?->name;
             $donorName = (string) $agreement?->donor?->name;
             $state = DonorReportState::of($report);
-            // A special report (2026-12-09) covers its pivot's proposals and files under its program.
-            $context = $report->isSpecial() && $report->agreements_count > 1
-                ? trans_choice('donor_reports.special.proposals_count', $report->agreements_count, ['count' => $report->agreements_count, 'name' => $proposalName])
+            // A special report (2026-12-09) covers its pivot's proposals, files under its program and is found by any of their names.
+            $covered = $report->agreements->count();
+            $context = $report->isSpecial() && $covered > 1
+                ? trans_choice('donor_reports.special.proposals_count', $covered, ['count' => $covered, 'name' => $proposalName])
                 : $proposalName;
+            $otherNames = $report->agreements->map(fn ($covers): string => (string) $covers->proposal?->name)->implode(' ');
 
             return new ActiveReportRow(
                 type: ActiveReportType::Donor,
@@ -235,7 +236,7 @@ final class ActiveReports
                 needsMe: ! $closed && $user->employee_id !== null && $report->responsible_employee_id === $user->employee_id,
                 programId: $report->program_id,
                 donorId: $agreement?->donor_id,
-                search: mb_strtolower($report->title.' '.$proposalName.' '.$donorName),
+                search: mb_strtolower($report->title.' '.$proposalName.' '.$otherNames.' '.$donorName),
                 donorName: $donorName === '' ? null : $donorName,
             );
         })->all());
