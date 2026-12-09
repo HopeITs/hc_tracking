@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
@@ -129,6 +130,17 @@ class DonorProposal extends Model implements TracksActivity
     public function reports(): HasMany
     {
         return $this->hasMany(DonorReport::class);
+    }
+
+    /**
+     * Special donor reports (2026-12-09) that cover this agreement, whether
+     * as their lead or as one of their other proposals.
+     *
+     * @return BelongsToMany<DonorReport, $this>
+     */
+    public function specialReports(): BelongsToMany
+    {
+        return $this->belongsToMany(DonorReport::class, 'donor_proposal_donor_report', 'donor_proposal_id', 'donor_report_id')->withTimestamps();
     }
 
     /**

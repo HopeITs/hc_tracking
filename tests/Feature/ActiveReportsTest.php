@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\Donor;
 use App\Models\DonorProposal;
 use App\Models\DonorReport;
+use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportLine;
 use App\Models\Program;
@@ -44,11 +45,11 @@ beforeEach(function () {
  * @param  array<string, MonthlyReportStatus>  $months  'Y-m-d' => status
  * @return array{template: ReportTemplate, proposal: Proposal, reports: array<string, MonthlyReport>}
  */
-function arpTemplate(int $cityId, string $proposalName, array $months, ?int $responsibleEmployeeId = null): array
+function arpTemplate(int $cityId, string $proposalName, array $months, ?int $responsibleEmployeeId = null, ?Program $program = null, string $proposalBegins = '2026-07-01'): array
 {
-    return Activity::withoutRecording(function () use ($cityId, $proposalName, $months, $responsibleEmployeeId): array {
-        $place = new ReportPlace($cityId, Program::factory()->create()->id, insertHrCenter($cityId, $proposalName.' Center'), false);
-        $proposal = Proposal::factory()->create(['name' => $proposalName, 'planned_date_begin' => '2026-07-01', 'planned_date_end' => '2027-01-31']);
+    return Activity::withoutRecording(function () use ($cityId, $proposalName, $months, $responsibleEmployeeId, $program, $proposalBegins): array {
+        $place = new ReportPlace($cityId, ($program ?? Program::factory()->create())->id, insertHrCenter($cityId, $proposalName.' Center'), false);
+        $proposal = Proposal::factory()->create(['name' => $proposalName, 'planned_date_begin' => $proposalBegins, 'planned_date_end' => '2027-01-31']);
 
         if ($responsibleEmployeeId !== null) {
             $row = ProposalLocation::factory()->create(['proposal_id' => $proposal->id, 'city_id' => $place->cityId, 'program_id' => $place->programId, 'responsible_employee_id' => $responsibleEmployeeId]);
@@ -245,8 +246,34 @@ test('the monthly grid shows each place by month with its state', function () {
         ->assertSeeHtml('data-state="draft" data-tracker-cell="monthly-'.$newPlace['reports']['2026-11-01']->id.'"')
         ->assertSeeHtml('data-state="none"')
         ->assertSee(route('monthly-reports.show', $seed['monthlyOpen']), false)
-        // A draft of somebody else's template is not the validator's to see.
-        ->assertDontSeeHtml('data-tracker-cell="monthly-'.$seed['monthlyDraftElsewhere']->id.'"');
+        // An unsent draft of a place MEAL covers shows read-only (2026-12-09): never "needs me".
+        ->assertSeeHtml('data-state="draft" data-tracker-cell="monthly-'.$seed['monthlyDraftElsewhere']->id.'"');
+
+    expect(app(ActiveReports::class)->for($this->meal)->firstWhere('id', $seed['monthlyDraftElsewhere']->id)?->needsMe)->toBeFalse();
+});
+
+test('MEAL sees the late drafts of the places it covers as read-only rows that count as Late', function () {
+    $officerEmployee = insertHrEmployee(firstNameEn: 'Olga', lastNameEn: 'Officer');
+    $officer = userWithRole('MEAL', $officerEmployee);
+    mealManager();
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($this->aleppo)->create(['employee_id' => $officerEmployee]));
+    $covered = arpTemplate($this->aleppo, 'Covered Place', ['2026-09-01' => MonthlyReportStatus::Draft, '2026-11-01' => MonthlyReportStatus::Draft], $this->preparerEmployee);
+    $elsewhere = arpTemplate(insertHrCity('Homs'), 'Elsewhere', ['2026-09-01' => MonthlyReportStatus::Draft]);
+
+    $page = Livewire::actingAs($officer)->test('pages::active-reports.index')->call('chooseKind', 'monthly')
+        ->assertSeeHtml('data-state="late" data-tracker-cell="monthly-'.$covered['reports']['2026-09-01']->id.'"')
+        ->assertSeeHtml('data-state="draft" data-tracker-cell="monthly-'.$covered['reports']['2026-11-01']->id.'"')
+        ->assertDontSeeHtml('data-tracker-place="'.$elsewhere['template']->id.'"');
+
+    expect($page->instance()->grid['counts']['late'])->toBe(1)
+        ->and($page->instance()->grid['counts']['needs'])->toBe(0)
+        ->and($page->instance()->doorCounts['monthly']['late'])->toBe(1)
+        ->and($page->instance()->duties['total'])->toBe(0);
+    $page->call('setChip', 'late');
+    expect($page->instance()->placePage['total'])->toBe(1);
+
+    // Read-only: the officer may open the draft but never fill it.
+    expect($officer->can('update', $covered['reports']['2026-09-01']))->toBeFalse();
 });
 
 test('a late month says how late it is and a place two months behind says so', function () {
@@ -476,7 +503,7 @@ test('a monthly row knows its template, whether it was returned and its tracker 
         ->keyBy('periodKey');
 
     expect($rows['2026-07']->state())->toBe('done')
-        ->and($rows['2026-08']->state())->toBe('wait')
+        ->and($rows['2026-08']->state())->toBe('officer')
         ->and($rows['2026-08']->needsCheck)->toBeTrue()
         ->and($rows['2026-09']->returned)->toBeTrue()
         ->and($rows['2026-09']->state())->toBe('returned')
@@ -598,3 +625,162 @@ test('Report Tracker goes on the Desk as its own panel, not a quick access butto
     expect(app(Panels::class)->itemForRoute($this->meal, 'active-reports.index'))->toBe('tracker')
         ->and(app(Panels::class)->itemForRoute(User::factory()->create(), 'active-reports.index'))->toBeNull();
 });
+
+test('the Late count equals the places the Late chip lists, and the chip shows a backlog older than six months', function () {
+    $employee = insertHrEmployee(firstNameEn: 'Rami', lastNameEn: 'Responsible');
+    $preparer = userWithRole('Managers', $employee);
+    $place = arpTemplate($this->aleppo, 'Backlog', ['2026-03-01' => MonthlyReportStatus::Draft], $employee, proposalBegins: '2026-01-01');
+
+    $page = Livewire::actingAs($preparer)->test('pages::active-reports.index')->call('chooseKind', 'monthly');
+
+    expect($page->instance()->grid['counts']['late'])->toBe(1);
+
+    $page->call('setChip', 'late');
+
+    expect($page->instance()->placePage['total'])->toBe(1)
+        ->and($page->instance()->visibleMonths[0])->toBe('2026-03');
+    $page->assertSeeHtml('data-tracker-cell="monthly-'.$place['reports']['2026-03-01']->id.'"');
+});
+
+test('combined-report readers who neither prepare nor validate reach the reports a matrix cell links to', function (string $who) {
+    $pmEmployee = insertHrEmployee(firstNameEn: 'Pam', lastNameEn: 'Manager');
+    $program = Program::factory()->create(['manager_id' => $pmEmployee]);
+    $place = arpTemplate($this->aleppo, 'Linked Place', ['2026-10-01' => MonthlyReportStatus::Validated], program: $program);
+    $otherProgram = arpTemplate($this->aleppo, 'Other Program', ['2026-10-01' => MonthlyReportStatus::Validated]);
+    $viewer = $who === 'program manager' ? userWithRole('Managers', $pmEmployee) : userWithRole($who, insertHrEmployee());
+
+    // The URL BuildsMonthlyMatrix::cellListUrl() builds.
+    $page = Livewire::actingAs($viewer)
+        ->withQueryParams(['kind' => 'monthly', 'program' => (string) $program->id, 'from' => '2026-10', 'to' => '2026-10'])
+        ->test('pages::active-reports.index')
+        ->assertSeeHtml('data-tracker-cell="monthly-'.$place['reports']['2026-10-01']->id.'"');
+
+    expect($page->instance()->doorCounts['monthly']['needs'])->toBe(0);
+
+    if ($who === 'program manager') {
+        // A program manager follows his own programs only.
+        Livewire::actingAs($viewer)->withQueryParams(['kind' => 'monthly'])->test('pages::active-reports.index')
+            ->assertDontSeeHtml('data-tracker-place="'.$otherProgram['template']->id.'"');
+    }
+})->with(['General Manager', 'program manager', 'Public Relations Manager']);
+
+test('a MEAL officer never sees another governorate in the grid', function () {
+    $homs = insertHrCity('Homs', 'حمص');
+    mealManager();
+    $officerEmployee = insertHrEmployee(firstNameEn: 'Olga', lastNameEn: 'Officer');
+    $officer = userWithRole('MEAL', $officerEmployee);
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($this->aleppo)->create(['employee_id' => $officerEmployee]));
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($homs)->create(['employee_id' => insertHrEmployee()]));
+
+    $mine = arpTemplate($this->aleppo, 'Mine', ['2026-10-01' => MonthlyReportStatus::Submitted, '2026-09-01' => MonthlyReportStatus::Validated]);
+    $other = arpTemplate($homs, 'Other', ['2026-10-01' => MonthlyReportStatus::Submitted, '2026-09-01' => MonthlyReportStatus::Validated]);
+
+    Livewire::actingAs($officer)->test('pages::active-reports.index')
+        ->call('chooseKind', 'monthly')
+        ->assertSeeHtml('data-tracker-place="'.$mine['template']->id.'"')
+        ->assertDontSeeHtml('data-tracker-place="'.$other['template']->id.'"');
+});
+
+test('a page past the end and an unknown page size fall back safely', function () {
+    $meal = mealManager();
+    foreach (range(1, 16) as $n) {
+        arpTemplate($this->aleppo, sprintf('Paged %02d', $n), ['2026-10-01' => MonthlyReportStatus::Submitted]);
+    }
+
+    $page = Livewire::actingAs($meal)
+        ->withQueryParams(['kind' => 'monthly', 'p' => '9', 'per' => '999'])
+        ->test('pages::active-reports.index');
+
+    expect($page->instance()->placePage)->toMatchArray(['total' => 16, 'page' => 2, 'pages' => 2, 'first' => 16, 'last' => 16]);
+    $page->call('goToPage', 0)->assertSet('page', 1)
+        ->call('goToPage', 50)->assertSet('page', 2);
+});
+
+test('the tracker renders every view in Arabic without raw translation keys', function (string $kind) {
+    $meal = mealManager();
+    arpTemplate($this->aleppo, 'Arabic Place', ['2026-10-01' => MonthlyReportStatus::Submitted, '2026-08-01' => MonthlyReportStatus::Draft], $meal->employee_id);
+    app()->setLocale('ar');
+
+    $html = Livewire::actingAs($meal)->withQueryParams(['kind' => $kind])->test('pages::active-reports.index')->html();
+
+    expect($html)->not->toMatch('/\bactive_reports\.[a-z_]+/')
+        ->and($html)->not->toMatch('/\bcommon\.[a-z_]+/');
+})->with(['monthly', 'duties', '']);
+
+test('a notification link to /reporting-duties shows a viewer with only monthly reports what waits on them', function () {
+    $preparer = userWithRole('Team Member', insertHrEmployee(firstNameEn: 'Omar', lastNameEn: 'Only'));
+
+    $this->actingAs($preparer)->get('/reporting-duties')->assertRedirect('/active-reports?kind=duties');
+
+    Livewire::actingAs($preparer)->withQueryParams(['kind' => 'duties'])->test('pages::active-reports.index')
+        ->assertSet('kind', 'monthly')
+        ->assertSet('show', 'needs');
+});
+
+test('with a program, months or a search set the monthly view offers Reset, which clears them', function () {
+    $place = arpTemplate($this->aleppo, 'Water', ['2026-10-01' => MonthlyReportStatus::Submitted]);
+    arpTemplate($this->aleppo, 'Schools', ['2026-10-01' => MonthlyReportStatus::Submitted]);
+    $program = (string) $place['template']->program_id;
+
+    Livewire::actingAs($this->meal)->test('pages::active-reports.index')
+        ->call('chooseKind', 'monthly')
+        ->assertDontSeeHtml('data-tracker-reset');
+
+    Livewire::actingAs($this->meal)
+        ->withQueryParams(['kind' => 'monthly', 'program' => $program, 'from' => '2026-10', 'to' => '2026-10', 'search' => 'water'])
+        ->test('pages::active-reports.index')
+        ->assertSeeHtml('wire:click="clearFilters"')
+        ->call('clearFilters')
+        ->assertSet('program', '')
+        ->assertSet('from', '')
+        ->assertSet('to', '')
+        ->assertSet('search', '')
+        ->assertDontSeeHtml('data-tracker-reset');
+});
+
+test('emptying both month fields returns to the default window instead of an error', function () {
+    Livewire::actingAs($this->meal)
+        ->withQueryParams(['kind' => 'monthly', 'from' => '2026-10', 'to' => '2026-10'])
+        ->test('pages::active-reports.index')
+        ->call('setRange', '', '')
+        ->assertHasNoErrors()
+        ->assertSet('from', '')
+        ->assertSet('to', '');
+});
+
+test('a reopened report that was once returned shows as a draft, not as returned', function () {
+    $place = arpTemplate($this->aleppo, 'Reopened', ['2026-10-01' => MonthlyReportStatus::Draft], $this->mealEmployee);
+    $place['reports']['2026-10-01']->forceFill(['returned_at' => '2026-11-03 09:00:00', 'submitted_at' => '2026-11-05 09:00:00'])->save();
+
+    $row = app(ActiveReports::class)->for($this->meal)->firstWhere('id', $place['reports']['2026-10-01']->id);
+
+    expect($row?->returned)->toBeFalse()
+        ->and($row?->state())->not->toBe('returned');
+});
+
+test('the rows are forgotten when who prepares, validates or follows them changes', function (string $change) {
+    $place = arpTemplate($this->aleppo, 'Cache Place', ['2026-10-01' => MonthlyReportStatus::Submitted, '2026-11-01' => MonthlyReportStatus::Draft]);
+    mealManager();
+    $employee = insertHrEmployee(firstNameEn: 'Nadia', lastNameEn: 'New');
+    $user = userWithRole($change === 'role' ? 'Team Member' : ($change === 'filler' ? 'Managers' : 'MEAL'), $employee);
+    $watched = $change === 'filler' ? $place['reports']['2026-11-01'] : $place['reports']['2026-10-01'];
+    ActiveReports::forget();
+
+    if ($change === 'role') {
+        Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($this->aleppo)->create(['employee_id' => $employee]));
+        ActiveReports::forget();
+    }
+
+    expect(app(ActiveReports::class)->for($user)->pluck('id')->all())->not->toContain($watched->id);
+
+    match ($change) {
+        'coverage' => Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($this->aleppo)->create(['employee_id' => $employee])),
+        'filler' => $place['template']->fillers()->create(['user_id' => $user->id, 'is_main' => true]),
+        'role' => (function () use ($user): void {
+            $user->syncRoles(['MEAL']);
+            $user->recordRoleChange(['Team Member'], ['MEAL']);
+        })(),
+    };
+
+    expect(app(ActiveReports::class)->for($user)->pluck('id')->all())->toContain($watched->id);
+})->with(['coverage', 'filler', 'role']);

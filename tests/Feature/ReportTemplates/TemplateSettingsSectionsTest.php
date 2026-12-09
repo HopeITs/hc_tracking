@@ -8,6 +8,7 @@ use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
+use App\Models\MonthlyReportFieldValue;
 use App\Models\PlanIndicator;
 use App\Models\ProgramTemplate;
 use App\Models\ReportTemplate;
@@ -15,6 +16,7 @@ use App\Models\ReportTemplateField;
 use App\Models\ReportTemplateLine;
 use App\Models\User;
 use App\Support\MonthlyReportSupportingFiles;
+use App\Support\Reporting\BeneficiaryLayout;
 use App\Support\Reporting\QuarterEnds;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -530,4 +532,120 @@ test('a percentage line shows its denominator on its card, and an alert when it 
         ->assertSee(__('report_templates.tab.denominator_entered_named', ['label' => 'Trained people']))
         ->assertSeeHtml('data-template-flag="denominator-basis-'.$noBasis->id.'"')
         ->assertDontSeeHtml('data-template-flag="denominator-basis-'.$fixed->id.'"');
+});
+
+test('an age group typed with a hyphen or spaced dash is the standard group, not a second copy', function () {
+    $template = tssTemplate(confirmed: true);
+    $template->forceFill(['splits_by_age' => true])->save();
+
+    tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'beneficiaries')
+        ->set('newAgeGroup', '0-5')
+        ->call('addAgeGroup')
+        ->set('newAgeGroup', '13 — 17')
+        ->call('addAgeGroup')
+        ->assertSet('draftAgeGroups', BeneficiaryLayout::DEFAULT_AGE_GROUPS)
+        ->set('draftAgeGroups', ['0-5', '15 - 19'])
+        ->call('askSaveTemplateSection')
+        ->call('confirmTemplateSave')
+        ->assertHasNoErrors();
+
+    expect($template->fresh()->age_groups)->toBe(['0–5', '15–19']);
+});
+
+test('the field dialog never opens for a type or timing change a field with values refuses', function () {
+    $template = tssTemplate(confirmed: true);
+    $field = tssField($template, ['type' => 'number']);
+    $report = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create(['report_template_id' => $template->id]));
+    Activity::withoutRecording(fn () => MonthlyReportFieldValue::factory()->create(['monthly_report_id' => $report->id, 'report_template_field_id' => $field->id, 'value' => '4']));
+
+    tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'fields')
+        ->call('editTemplateField', $field->id)
+        ->set('fieldType', 'short_text')
+        ->call('askSaveTemplateField')
+        ->assertHasErrors(['fieldType' => __('extra_fields.locked')])
+        ->assertSet('showTemplateSaveModal', false);
+
+    expect($field->fresh()->type->value)->toBe('number');
+});
+
+test('a field edited in another tab meanwhile is not overwritten, even within the same second', function () {
+    $template = tssTemplate(confirmed: true);
+    $field = tssField($template, ['label_en' => 'Visits', 'is_required' => false]);
+    $manager = mealManager();
+
+    $first = tssPage($manager, $template)->call('editTemplateSection', 'fields')->call('editTemplateField', $field->id);
+
+    tssPage($manager, $template)->call('editTemplateSection', 'fields')->call('editTemplateField', $field->id)
+        ->set('fieldLabelEn', 'Home visits')
+        ->call('askSaveTemplateField')
+        ->call('confirmTemplateSave');
+
+    $first->set('fieldRequired', true)
+        ->call('askSaveTemplateField')
+        ->assertSet('showTemplateSaveModal', false)
+        ->assertSet('editingTemplateFieldId', null);
+
+    expect($field->fresh()->label_en)->toBe('Home visits')
+        ->and($field->fresh()->is_required)->toBeFalse();
+});
+
+test('a switched off kind is neither counted nor previewed as required, as Send does not owe it', function () {
+    $template = tssTemplate(confirmed: true);
+    [$active, $off] = Activity::withoutRecording(fn (): array => [
+        EvidenceType::factory()->create(['name_en' => 'Attendance sheet']),
+        EvidenceType::factory()->create(['name_en' => 'Old photo kind']),
+    ]);
+    $template->requiredFileTypes()->sync([$active->id => ['is_required' => true], $off->id => ['is_required' => true]]);
+    $off->forceFill(['is_active' => false])->save();
+
+    $page = tssPage(mealManager(), $template)->assertSee(trans_choice('report_templates.files.summary', 2, ['count' => 2, 'required' => 1]));
+    $page->call('setTemplateTab', 'preview')->set('previewMonth', '2026-12');
+
+    expect(collect($page->get('monthPreview')['files'])->pluck('name')->all())->toBe(['Attendance sheet']);
+});
+
+test('whole-array sets of the files card and the age groups save (Livewire may send the parent array)', function () {
+    $template = tssTemplate(confirmed: true);
+    [$photo, $list] = Activity::withoutRecording(fn (): array => [EvidenceType::factory()->create(), EvidenceType::factory()->create()]);
+
+    $page = tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'files')
+        ->set('draftFileTypeIds', [(string) $photo->id, (string) $list->id])
+        ->set('draftFileRequired', [$photo->id => '1', $list->id => '0'])
+        ->set('draftFileInstructions', [$photo->id => 'Front of the center', $list->id => ''])
+        ->call('askSaveTemplateSection')
+        ->assertSet('showTemplateSaveModal', true)
+        ->call('confirmTemplateSave')
+        ->assertHasNoErrors();
+
+    expect($template->fresh()->fileKindSettings())->toBe([
+        $photo->id => ['is_required' => true, 'instruction' => 'Front of the center'],
+        $list->id => ['is_required' => false, 'instruction' => null],
+    ]);
+
+    $page->call('editTemplateSection', 'beneficiaries')
+        ->set('draftSplitsByAge', true)
+        ->set('draftAgeGroups', ['0–5', '60+', '15–19'])
+        ->call('askSaveTemplateSection')
+        ->call('confirmTemplateSave')
+        ->assertHasNoErrors();
+
+    expect($template->fresh()->age_groups)->toBe(['0–5', '60+', '15–19']);
+});
+
+test('a draft that already saved beneficiary numbers keeps its table when the template changes', function () {
+    $template = tssTemplate(confirmed: true);
+    $draft = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create(['report_template_id' => $template->id, 'period' => '2026-12-01', 'beneficiary_layout' => ['people_reached' => true, 'age_groups' => null]]));
+
+    tssPage(mealManager(), $template)
+        ->call('editTemplateSection', 'beneficiaries')
+        ->set('draftTracksPeopleReached', false)
+        ->set('draftSplitsByAge', true)
+        ->call('askSaveTemplateSection')
+        ->call('confirmTemplateSave');
+
+    expect(BeneficiaryLayout::forReport($draft->fresh()))->toBe(['people_reached' => true, 'age_groups' => null])
+        ->and(BeneficiaryLayout::forTemplate($template->fresh())['people_reached'])->toBeFalse();
 });

@@ -92,8 +92,12 @@ class ReportTemplateLine extends Model
     /**
      * Whether this line is due in the given month (contracts.md §12.4).
      *
-     * Only a `confirmed` line inside `effective_from` ≤ month ≤ `effective_to`
-     * (by month) is ever due. With i the whole months from `effective_from`
+     * Only a line inside `effective_from` ≤ month ≤ `effective_to` (by month)
+     * is ever due, and only when it is `confirmed` or `retired`: retiring sets
+     * `effective_to` to the retire month, so a retired line is still due up to
+     * and including that month (RetireReportTemplateLine) and never after; a
+     * retired line without `effective_to` is never due. A `pending` line is
+     * never due. With i the whole months from `effective_from`
      * (0-based), `library_default` follows the library frequency: monthly and
      * per-event every month; quarterly, semi-annual and annual when
      * (i + 1) is a multiple of 3, 6 or 12; follow-up when i equals
@@ -106,7 +110,13 @@ class ReportTemplateLine extends Model
      */
     public function isDueIn(CarbonImmutable $month): bool
     {
-        if ($this->status !== ReportTemplateLineStatus::Confirmed) {
+        $reportable = match ($this->status) {
+            ReportTemplateLineStatus::Confirmed => true,
+            ReportTemplateLineStatus::Retired => $this->effective_to !== null,
+            ReportTemplateLineStatus::Pending => false,
+        };
+
+        if (! $reportable) {
             return false;
         }
 

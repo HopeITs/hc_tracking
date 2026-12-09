@@ -42,6 +42,19 @@ use Illuminate\Validation\ValidationException;
  */
 final class SaveMonthlyReportLines
 {
+    /**
+     * The largest figure a decimal(12,2) column holds: every numerator and
+     * denominator, and every share's value (a share is mirrored into
+     * `reports.value`, also decimal(12,2)). Every entered figure is capped
+     * here, and so is every total the server computes from them.
+     */
+    public const float MaxFigure = 9999999999.99;
+
+    /**
+     * The largest line value (decimal(14,2)): a `split` line adds its shares.
+     */
+    public const float MaxLineValue = 999999999999.99;
+
     public function __construct(private MonthlyReportMirrors $mirrors) {}
 
     /**
@@ -144,8 +157,17 @@ final class SaveMonthlyReportLines
         $all = $shares->map(fn (MonthlyReportLineShare $share): array => $planned[$share->id] ?? [
             'value' => $share->value, 'numerator' => $share->numerator, 'denominator' => $share->denominator, 'not_measured' => $share->not_measured,
         ]);
+        $total = $this->sum($all->all(), $library);
 
-        return ['line' => $this->sum($all->all(), $library), 'shares' => $planned, 'breakdowns' => $breakdowns];
+        $tooLarge = ($total['value'] ?? 0.0) > self::MaxLineValue
+            || ($total['numerator'] ?? 0.0) > self::MaxFigure
+            || ($total['denominator'] ?? 0.0) > self::MaxFigure;
+
+        if ($tooLarge && ! isset($errors[$path])) {
+            $errors[$path] = [self::message('total_too_large', ['max' => self::maxText(($total['value'] ?? 0.0) > self::MaxLineValue ? self::MaxLineValue : self::MaxFigure)])];
+        }
+
+        return ['line' => $total, 'shares' => $planned, 'breakdowns' => $breakdowns];
     }
 
     /**
@@ -177,7 +199,29 @@ final class SaveMonthlyReportLines
                 : $this->enteredRatio($numerator, $denominator, $library, $path, $errors),
         };
 
+        $this->capFigures($figures, $kind, $path, $errors);
+
         return [$figures, $breakdowns];
+    }
+
+    /**
+     * Refuse a computed figure its column cannot hold: the by-sex totals, or
+     * a ratio whose denominator is tiny. The error goes on the input that
+     * makes it (the value of a count, else the numerator or denominator).
+     *
+     * @param  array{value: ?float, numerator: ?float, denominator: ?float, not_measured: bool}  $figures
+     * @param  array<string, list<string>>  $errors
+     */
+    private function capFigures(array $figures, MonthlyReportEntryKind $kind, string $path, array &$errors): void
+    {
+        foreach (['value', 'numerator', 'denominator'] as $field) {
+            if (($figures[$field] ?? 0.0) <= self::MaxFigure) {
+                continue;
+            }
+
+            $input = $field === 'value' && $kind !== MonthlyReportEntryKind::Count ? 'numerator' : $field;
+            $errors["{$path}.{$input}"] ??= [self::message('total_too_large', ['max' => self::maxText(self::MaxFigure)])];
+        }
     }
 
     /**
@@ -342,7 +386,7 @@ final class SaveMonthlyReportLines
      */
     private function validateShape(array $lines): void
     {
-        $number = ['nullable', 'numeric', 'min:0', 'max:999999999999'];
+        $number = ['nullable', 'numeric', 'min:0', 'max:'.self::MaxFigure];
         $breakdown = [
             'gender' => ['required', Rule::enum(Gender::class)],
             'value' => $number, 'numerator' => $number, 'denominator' => $number,
@@ -365,14 +409,33 @@ final class SaveMonthlyReportLines
         $rules['lines.*.breakdowns.*.gender'][] = 'distinct';
         $rules['lines.*.shares.*.breakdowns.*.gender'][] = 'distinct';
 
-        $messages = [];
-        foreach (array_keys($rules) as $field) {
-            if (in_array('min:0', $rules[$field], true)) {
-                $messages[$field.'.min'] = __('monthly_reports.nonnegative_value');
+        $messages = ['lines.*.note.max' => self::message('note_too_long', ['max' => 5000])];
+        $attributes = [];
+
+        foreach ($rules as $field => $fieldRules) {
+            $attributes[$field] = self::message(match (true) {
+                str_ends_with($field, 'numerator') => 'numerator',
+                str_ends_with($field, 'denominator') => 'denominator',
+                str_ends_with($field, '.note') => 'grid_note',
+                default => 'value',
+            });
+
+            if (in_array('min:0', $fieldRules, true)) {
+                $messages[$field.'.numeric'] = self::message('enter_a_number');
+                $messages[$field.'.min'] = self::message('nonnegative_value');
+                $messages[$field.'.max'] = self::message('number_too_large', ['max' => self::maxText(self::MaxFigure)]);
             }
         }
 
-        Validator::make(['lines' => $lines], $rules, $messages)->validate();
+        Validator::make(['lines' => $lines], $rules, $messages, $attributes)->validate();
+    }
+
+    /**
+     * A column limit as the messages show it: "9,999,999,999.99".
+     */
+    private static function maxText(float $max): string
+    {
+        return number_format($max, 2);
     }
 
     /**

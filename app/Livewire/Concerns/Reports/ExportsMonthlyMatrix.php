@@ -21,11 +21,12 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
  * The CSV export of the Monthly Matrix.
  *
  * Used by reports/monthly-matrix only. It reads the same `matrix` (or
- * `activityBoard`) as the screen, so the file holds every row the filters
- * select, with the breakdown rows under their indicator, and no money. A
- * header block first states every active filter in words and the window
- * (Y-05); the file is in the page's language only, with one indicator name
- * column in that language.
+ * `activityBoard`) as the screen, narrowed like the screen by the search and
+ * the pressed summary card (focusedRows), so the file holds the rows the
+ * screen lists across all its pages, with the breakdown rows under their
+ * indicator, and no money. A header block first states every active filter,
+ * the search and the card in words and the window (Y-05); the file is in the
+ * page's language only, with one indicator name column in that language.
  */
 trait ExportsMonthlyMatrix
 {
@@ -128,7 +129,7 @@ trait ExportsMonthlyMatrix
 
         $rows = [];
 
-        foreach ($matrix['rows'] as $row) {
+        foreach ($this->focusedRows($matrix['rows']) as $row) {
             $rows[] = [
                 $row['code'],
                 $this->exportIndicatorName($row),
@@ -161,17 +162,28 @@ trait ExportsMonthlyMatrix
 
     /**
      * The "Beneficiaries reached" block of the page as a table: one row for
-     * all groups, then one per group, read from the page's own
-     * beneficiaryGroups (never a second extraction). Empty rows when nothing
-     * tracks beneficiaries in scope.
+     * all groups, one per group, then one per age group, read from the
+     * page's own beneficiaryGroups (never a second extraction) and shaped
+     * like it: the People reached columns only when some report in scope
+     * counts people reached, age rows only when every report splits by the
+     * same groups. Empty rows when nothing tracks beneficiaries in scope.
      *
      * @return array{headings: list<string>, rows: list<list<string>>}
      */
     protected function exportBeneficiaries(): array
     {
         $block = $this->beneficiaryGroups;
+        $kinds = $block['layout']['people_reached'] ? ['completed' => 'beneficiaries_total', 'reached' => 'people_reached_total'] : ['completed' => 'beneficiaries_total'];
         $figures = fn (array $totals): array => [(string) $totals['male'], (string) $totals['female'], (string) $totals['total'], (string) $totals['with_disability']];
-        $line = fn (string $label, array $completed, array $reached): array => [$label, ...$figures($completed), ...$figures($reached)];
+        $line = function (string $label, array $totals) use ($kinds, $figures): array {
+            $cells = [$label];
+
+            foreach (array_keys($kinds) as $kind) {
+                array_push($cells, ...$figures($totals[$kind]));
+            }
+
+            return $cells;
+        };
 
         $hasFigures = $block['groups'] !== [] || collect($block['overall'])->contains(fn (array $totals): bool => array_sum($totals) > 0);
 
@@ -181,16 +193,16 @@ trait ExportsMonthlyMatrix
 
         $headings = [__('reports.matrix.beneficiaries_group')];
 
-        foreach (['beneficiaries_total', 'people_reached_total'] as $key) {
+        foreach ($kinds as $key) {
             foreach (['male' => __('reports.matrix.sex.male'), 'female' => __('reports.matrix.sex.female'), 'total' => __('reports.matrix.sex.total'), 'pwd' => __('reports.matrix.beneficiaries_pwd')] as $label) {
                 $headings[] = __('reports.matrix.'.$key).' — '.$label;
             }
         }
 
-        $rows = [$line(__('reports.matrix.beneficiaries_all_groups'), $block['overall']['completed'], $block['overall']['reached'])];
+        $rows = [$line(__('reports.matrix.beneficiaries_all_groups'), $block['overall'])];
 
-        foreach ($block['groups'] as $group) {
-            $rows[] = $line($group['label'], $group['completed'], $group['reached']);
+        foreach ([...$block['groups'], ...$block['ages']] as $group) {
+            $rows[] = $line($group['label'], $group);
         }
 
         return ['headings' => $headings, 'rows' => $rows];
@@ -258,6 +270,25 @@ trait ExportsMonthlyMatrix
 
         if ($filter->mine) {
             $lines[] = [__('reports.matrix.my_projects'), __('reports.matrix.export.mine_on')];
+        }
+
+        // The search and the summary card narrow the matrix tab only, never the Activities board.
+        $onMatrix = $this->resolvedTab !== 'activities';
+
+        if ($onMatrix && trim($this->search) !== '') {
+            $lines[] = [__('reports.matrix.export.search'), trim($this->search)];
+        }
+
+        $focusLabel = ! $onMatrix ? null : match ($this->focus) {
+            'pace' => __('reports.matrix.summary_pace'),
+            'behind' => __('reports.matrix.summary_behind'),
+            'waiting' => __('reports.matrix.summary_waiting'),
+            'missing' => __('reports.matrix.summary_missing'),
+            default => null,
+        };
+
+        if ($focusLabel !== null) {
+            $lines[] = [__('reports.matrix.export.focus'), $focusLabel];
         }
 
         $months = $this->months;

@@ -100,13 +100,16 @@ test('a schedule chosen by MEAL overrides the library frequency', function (arra
     'once after none' => [['schedule' => LineSchedule::OnceAfterMonths, 'once_after_months' => null], CollectionFrequency::Monthly, '2026-01-01', false],
 ]);
 
-test('only a confirmed line inside its effective window is due', function (array $attributes, string $month, bool $due) {
+test('only a confirmed line, or a retired one up to its retire month, inside its effective window is due', function (array $attributes, string $month, bool $due) {
     $line = dueRuleLine($attributes, CollectionFrequency::Monthly);
 
     expect($line->isDueIn(CarbonImmutable::parse($month)))->toBe($due);
 })->with([
     'pending' => [['status' => ReportTemplateLineStatus::Pending], '2026-03-01', false],
-    'retired' => [['status' => ReportTemplateLineStatus::Retired], '2026-03-01', false],
+    'retired with no last month' => [['status' => ReportTemplateLineStatus::Retired], '2026-03-01', false],
+    'retired, in its retire month' => [['status' => ReportTemplateLineStatus::Retired, 'effective_to' => '2026-03-01'], '2026-03-15', true],
+    'retired, before its retire month' => [['status' => ReportTemplateLineStatus::Retired, 'effective_to' => '2026-03-01'], '2026-02-01', true],
+    'retired, after its retire month' => [['status' => ReportTemplateLineStatus::Retired, 'effective_to' => '2026-03-01'], '2026-04-01', false],
     'before the first month' => [[], '2025-12-01', false],
     'the first month, mid-month date' => [[], '2026-01-20', true],
     'the last month' => [['effective_to' => '2026-06-30'], '2026-06-01', true],

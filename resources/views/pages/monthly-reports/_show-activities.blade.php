@@ -45,9 +45,8 @@
                     $more = array_values(array_filter($allowed, fn (ActivityStatus $status): bool => ! in_array($status, $primary, true)));
                     $chosenInMore = collect($more)->contains(fn (ActivityStatus $status): bool => $status->value === $chosen);
                     $noteOpen = filled($state['note'] ?? '') || $errors->has($key.'.note');
+                    $tone = $statusTone($activity['status']);
                 @endphp
-
-                @php($tone = $statusTone($activity['status']))
                 <li class="mrp-act mrp-act-{{ $tone }}" wire:key="activity-{{ $activity['id'] }}" data-activity="{{ $activity['id'] }}">
                     @unless ($fillsNarrative)
                         <span class="mrp-act-mark" aria-hidden="true"><flux:icon :name="$statusIcon[$tone]" variant="micro" class="size-4" /></span>
@@ -144,12 +143,20 @@
                                 <x-monthly-reports.files-cell :files="$activity['files']" :editable="true" :entry-id="$activity['entry_id']" :label="$activity['statement']" />
                             @endif
                         </div>
+                        @if ($activity['needs_evidence'])
+                            <p class="flex items-center gap-1.5 text-xs font-semibold text-status-critical" data-activity-needs-evidence="{{ $activity['id'] }}">
+                                <flux:icon.exclamation-circle variant="micro" class="size-3.5 shrink-0" aria-hidden="true" />
+                                {{ __('monthly_reports.activity_needs_evidence') }}
+                            </p>
+                        @endif
                         @error($key)
                             <p class="text-xs text-status-critical">{{ $message }}</p>
                         @enderror
                     @else
                         {{-- Read only: dates on one line, then the reason and note as plain text, never clickable. --}}
-                        @php($shownDates = array_filter(array_map(fn (string $field): ?string => $activity[$field] === null ? null : __('monthly_reports.'.$field).' '.$longDate($activity[$field]), $dateFields)))
+                        @php
+                            $shownDates = array_filter(array_map(fn (string $field): ?string => $activity[$field] === null ? null : __('monthly_reports.'.$field).' '.$longDate($activity[$field]), $dateFields));
+                        @endphp
                         @if ($shownDates !== [])
                             <p class="mrp-act-meta tabular-nums">{{ implode(' · ', $shownDates) }}</p>
                         @endif

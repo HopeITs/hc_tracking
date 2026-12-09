@@ -115,6 +115,26 @@ test('the MEAL Manager picks a main filler and another one, and both hear about 
         ->and(TemplateDirectory::notifiablesOf($template)->modelKeys())->toContain($main->id, $second->id);
 });
 
+test('another person who cannot fill the report is refused under their own select, not the main one', function () {
+    $made = ttfSetup();
+    $main = ttfUser();
+    $second = ttfUser();
+    $reader = ttfUser('Team Member');
+
+    ttfPage($made['mealManager'], $made['template'])
+        ->call('editTemplateSection', 'fillers')
+        ->set('mainFillerId', (string) $main->id)
+        ->call('addFillerRow')
+        ->call('addFillerRow')
+        ->set('otherFillerIds', [(string) $second->id, (string) $reader->id])
+        ->call('askSaveTemplateSection')
+        ->call('confirmTemplateSave')
+        ->assertHasErrors(['otherFillerIds.1' => __('template_talk.fillers.unknown_user')])
+        ->assertHasNoErrors('mainFillerId');
+
+    expect($made['template']->fresh()->mainFiller()?->id)->not->toBe($main->id);
+});
+
 test('the fillers form asks for a main person before any dialog, and Cancel puts the stored list back', function () {
     $made = ttfSetup();
     $stored = ttfUser();
@@ -336,6 +356,7 @@ test('readers and commenters open the template and its reports; only commenters 
 test('clearing the reviewer gives the place back to the governorate officer', function () {
     $made = ttfSetup();
     $cityOfficer = insertHrEmployee(firstNameEn: 'Olga', lastNameEn: 'Officer');
+    userWithRole('MEAL', $cityOfficer);
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($made['template']->city_id)->create(['employee_id' => $cityOfficer]));
     $reviewer = userWithRole('MEAL', insertHrEmployee());
     $this->actingAs($made['mealManager']);

@@ -735,6 +735,7 @@ test('the review lists the MEAL officer of each governorate, and the MEAL Manage
     $plan = sentPlan();
     holdMealManagerSlot($this->meal->employee_id);
     $officer = insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Officer');
+    userWithRole('MEAL', $officer);
 
     $page = Livewire::actingAs($this->meal)->test('pages::annual-plans.plan', ['activityPlan' => $plan])
         ->assertSeeHtml('data-plan-officer-missing="'.$this->aleppo.'"')
@@ -751,6 +752,18 @@ test('the review lists the MEAL officer of each governorate, and the MEAL Manage
         ->assertSee('Huda Officer');
 
     expect(MealCoverageAssignment::query()->where('scope_type', 'city')->where('city_id', $this->aleppo)->value('employee_id'))->toBe($officer);
+});
+
+test('the officer picker on the review offers only people who can approve reports', function () {
+    $plan = sentPlan();
+    holdMealManagerSlot($this->meal->employee_id);
+    userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Huda', lastNameEn: 'Officer'));
+    insertHrEmployee(firstNameEn: 'Olga', lastNameEn: 'Noaccount');
+
+    Livewire::actingAs($this->meal)->test('pages::annual-plans.plan', ['activityPlan' => $plan])
+        ->call('pickPlanOfficer', $this->aleppo)
+        ->assertSee('Huda Officer')
+        ->assertDontSee('Olga Noaccount');
 });
 
 test('a MEAL user who is not the MEAL Manager sees the officers but cannot assign them', function () {

@@ -38,6 +38,11 @@
     $readClasses = 'inline-block min-w-12 text-end tabular-nums font-semibold';
     $mutedText = 'text-secondary-medium dark:text-ink-muted';
     $showsComputed = $showComputed && ($kind !== MonthlyReportEntryKind::Count || $row['disaggregated']);
+    // Errors SaveMonthlyReportLines puts on the entry itself (a by-sex total, a ratio of the totals, a figure too large) that no input above shows.
+    $inlineErrorFields = $row['disaggregated'] ? [] : $fields;
+    $entryErrors = array_values(array_unique(array_filter(
+        array_map(fn (string $field): ?string => $errors->first($prefix.'.'.$field) ?: null, array_diff(['value', 'numerator', 'denominator', 'not_measured'], $inlineErrorFields)),
+    )));
 @endphp
 
 <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
@@ -140,4 +145,8 @@
             {{ __('monthly_reports.not_measured') }}
         </label>
     @endif
+
+    @foreach ($entryErrors as $entryError)
+        <p class="basis-full max-w-md text-xs text-status-critical" data-entry-error>{{ $entryError }}</p>
+    @endforeach
 </div>

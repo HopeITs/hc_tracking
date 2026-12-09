@@ -7,6 +7,7 @@ namespace App\Support\Reporting;
 use App\Models\Proposal;
 use App\Models\ReportTemplate;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
@@ -27,15 +28,32 @@ final class QuarterEnds
     }
 
     /**
+     * The first day of the proposal's last month: the extended end, else the
+     * actual end, else the planned end (the end MonthlyReportGenerator::
+     * windowOf() reports to); null for a proposal not saved with an end yet.
+     */
+    public static function lastMonthOf(Proposal $proposal): ?CarbonImmutable
+    {
+        $end = $proposal->extended_date_end ?? $proposal->actual_date_end ?? $proposal->getAttribute('planned_date_end');
+
+        return $end instanceof CarbonInterface ? CarbonImmutable::parse($end->toDateString())->startOfMonth() : null;
+    }
+
+    /**
      * Whether the proposal's quarter ends in the month of the given day:
-     * the third, sixth, ... month counted from its start month.
+     * the third, sixth, ... month counted from its start month, while the
+     * proposal runs (never after its last month).
      */
     public static function endsIn(Proposal $proposal, CarbonImmutable $month): bool
     {
         $start = self::startOf($proposal);
         $monthsSinceStart = ($month->year - $start->year) * 12 + ($month->month - $start->month);
 
-        return $monthsSinceStart >= 0 && $monthsSinceStart % 3 === 2;
+        $lastMonth = self::lastMonthOf($proposal);
+
+        return $monthsSinceStart >= 0
+            && $monthsSinceStart % 3 === 2
+            && ($lastMonth === null || $month->startOfMonth()->lessThanOrEqualTo($lastMonth));
     }
 
     /**

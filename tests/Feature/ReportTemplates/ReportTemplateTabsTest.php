@@ -128,6 +128,14 @@ test('the preview lists confirmed lines due and notes the pending ones', functio
         ->assertSee(rttName($pending));
 });
 
+test('the preview of the retire month lists the retired line, and the month after does not', function () {
+    $made = rttTemplate();
+    $retired = rttLine($made['template'], $made['january'], 'retired', ['effective_to' => '2026-12-01']);
+
+    rttPage($made['template'], 'preview', ['month' => '2026-12'])->assertSee(rttName($retired));
+    rttPage($made['template'], 'preview', ['month' => '2027-01'])->assertDontSee(rttName($retired));
+});
+
 test('the preview writes nothing', function () {
     $made = rttTemplate();
     rttQuestion($made['template'], 'monthly', 'Monthly one');

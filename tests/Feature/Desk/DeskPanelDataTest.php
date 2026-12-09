@@ -429,7 +429,7 @@ test('Create on a project with no template pre-fills it and opens its Report tem
     $this->seed(RolesAndPermissionsSeeder::class);
     $pendingCity = insertHrCity('Pending City');
     $pendingRow = placeRowFrom(['name' => 'Pending One', 'status' => ProjectStatus::Active, 'city_id' => $pendingCity, 'center_id' => insertHrCenter($pendingCity, 'Pending Center')]);
-    ReportTemplate::factory()->forPlace($pendingRow->place(), $pendingRow->proposal)->create(['status' => ReportTemplateStatus::Pending]);
+    $pendingTemplate = ReportTemplate::factory()->forPlace($pendingRow->place(), $pendingRow->proposal)->create(['status' => ReportTemplateStatus::Pending]);
     $proposal = Proposal::factory()->create(['name' => 'Ready To Plan', 'status' => ProposalStatus::Approved, 'actual_date_begin' => '2026-11-15', 'actual_date_end' => '2027-10-20']);
     // The panel lists places still being delivered (an approved place counts).
     $row = placeRowFrom(['start_date' => '2026-11-01', 'end_date' => '2027-10-31', 'target_beneficiaries' => 120], 'approved', $proposal);
@@ -439,9 +439,9 @@ test('Create on a project with no template pre-fills it and opens its Report tem
 
     Livewire::actingAs(mealManager())->test('desk.panels.templates', ['size' => 'L'])
         ->assertSeeHtml('data-template-create="'.$row->id.'"')
-        ->assertSeeHtml(e(route('report-templates.show', ReportTemplate::query()->where('project_id', $pending->id)->sole())))
+        ->assertSeeHtml(e(route('report-templates.show', $pendingTemplate)))
         ->call('createTemplate', $row->id)
-        ->assertRedirect(route('report-templates.show', ReportTemplate::query()->whereKey(app(PlaceBridge::class)->templateIdsOfProject($project->id))->sole()));
+        ->assertRedirect(route('report-templates.show', templatesOfRow($row)->sole()));
 
     expect(templatesOfRow($row)->value('status'))->toBe(ReportTemplateStatus::Pending);
 });

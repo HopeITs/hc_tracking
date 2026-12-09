@@ -176,7 +176,7 @@ final class DeskWork
     {
         return $reports->unique(fn (DonorReport $report): string => $report->period_start === null
             ? 'report-'.$report->id
-            : implode('|', [$report->donor_proposal_id, $report->type->value, $report->period_start->toDateString(), $report->period_end?->toDateString()]));
+            : implode('|', [$report->donor_proposal_id, $report->type->value, $report->period_start->toDateString(), $report->period_end?->toDateString(), $report->series ?? '']));
     }
 
     /**

@@ -50,6 +50,10 @@ trait ManagesTemplateSettings
     #[Locked]
     public ?int $editingTemplateFieldId = null;
 
+    /** The edited field's SaveReportTemplateField::versionOf() as the form read it; a save after another tab's edit is stale. */
+    #[Locked]
+    public string $templateFieldVersion = '';
+
     public string $fieldLabelEn = '';
 
     public string $fieldLabelAr = '';
@@ -138,6 +142,7 @@ trait ManagesTemplateSettings
 
         $this->resetValidation();
         $this->editingTemplateFieldId = $field->id;
+        $this->templateFieldVersion = SaveReportTemplateField::versionOf($field);
         $this->fieldLabelEn = $field->label_en;
         $this->fieldLabelAr = $field->label_ar;
         $this->fieldType = $field->type->value;
@@ -159,7 +164,7 @@ trait ManagesTemplateSettings
         $this->resetErrorBag(['fieldLabelAr', 'fieldChoices', 'fieldType']);
 
         try {
-            $field = app(SaveReportTemplateField::class)->handle($template, $this->editingTemplateFieldId, $this->templateFieldInput());
+            $field = app(SaveReportTemplateField::class)->handle($template, $this->editingTemplateFieldId, $this->templateFieldInput(), $this->editingTemplateFieldId === null ? null : $this->templateFieldVersion);
         } catch (ValidationException $exception) {
             $this->showTemplateFieldErrors($exception);
 
@@ -302,11 +307,20 @@ trait ManagesTemplateSettings
     }
 
     /**
-     * One refusal of the field form, under the input it is about.
+     * One refusal of the field form, under the input it is about; a field
+     * changed meanwhile closes the form with a toast.
      */
     private function showTemplateFieldErrors(ValidationException $exception): void
     {
         $errors = $exception->errors();
+
+        if (isset($errors['field'])) {
+            $this->resetTemplateFieldForm();
+            $this->templateFieldMissing();
+
+            return;
+        }
+
         $key = isset($errors['options']) ? 'fieldChoices' : (isset($errors['type']) ? 'fieldType' : 'fieldLabelAr');
         $this->addError($key, (string) collect($errors)->flatten()->first());
     }
@@ -314,6 +328,7 @@ trait ManagesTemplateSettings
     private function resetTemplateFieldForm(): void
     {
         $this->editingTemplateFieldId = null;
+        $this->templateFieldVersion = '';
         $this->fieldLabelEn = '';
         $this->fieldLabelAr = '';
         $this->fieldType = ExtraFieldType::ShortText->value;

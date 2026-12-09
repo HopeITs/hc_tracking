@@ -12,6 +12,7 @@ use App\Enums\MonthlyReportStatus;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportLineBreakdown;
+use App\Support\LatinDigits;
 use Flux\Flux;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -43,14 +44,24 @@ trait EditsMonthlyReportLines
     /**
      * Save the line whose figure just changed. Livewire sends the whole
      * array (no key) when several inputs changed in one request, so then
-     * every line is saved.
+     * every line the viewer can edit is saved; the others (a MEAL line on
+     * the preparer's draft, every line of a locked report) have no input and
+     * are left alone.
      */
     public function updatedFigures(mixed $value, ?string $key = null): void
     {
-        $lineIds = $key === null ? array_keys($this->figures) : [explode('.', $key)[0]];
+        if ($key !== null && $key !== '') {
+            $this->saveLine((int) explode('.', $key)[0]);
 
-        foreach ($lineIds as $lineId) {
-            $this->saveLine((int) $lineId);
+            return;
+        }
+
+        $editable = array_column(array_filter($this->rows, fn (array $row): bool => $row['editable']), 'id');
+
+        foreach (array_keys($this->figures) as $lineId) {
+            if (in_array((int) $lineId, $editable, true)) {
+                $this->saveLine((int) $lineId);
+            }
         }
     }
 
@@ -75,7 +86,7 @@ trait EditsMonthlyReportLines
 
             return;
         } catch (AuthorizationException) {
-            $this->refuseLineSave();
+            $this->refuseLineSave($lineId);
 
             return;
         } catch (ModelNotFoundException) {
@@ -218,6 +229,12 @@ trait EditsMonthlyReportLines
     protected function showLineErrors(int $lineId, array $errors, array $shareIds): void
     {
         foreach ($errors as $key => $messages) {
+            if ($key === 'lines.0') {
+                $this->addError('figures.'.$lineId, $messages[0]);
+
+                continue;
+            }
+
             if (! str_starts_with($key, 'lines.0.')) {
                 Flux::toast(variant: 'danger', text: $messages[0]);
                 $this->forgetMonthlyReport();
@@ -231,15 +248,16 @@ trait EditsMonthlyReportLines
     }
 
     /**
-     * A save the policy refused: the report was submitted or the
-     * permission is gone.
+     * A save the policy refused: the report was submitted, the permission
+     * is gone, or the line is the other side's. Only that line goes back to
+     * what is stored; what was typed in the other lines stays.
      */
-    protected function refuseLineSave(): void
+    protected function refuseLineSave(int $lineId): void
     {
         $locked = $this->report->status !== MonthlyReportStatus::Draft;
         Flux::toast(variant: 'danger', text: $locked ? __('monthly_reports.locked') : __('monthly_reports.not_allowed'));
         $this->forgetMonthlyReport();
-        $this->seedFigures();
+        $this->seedFigures($lineId);
     }
 
     protected function forgetLineErrors(int $lineId): void
@@ -338,9 +356,13 @@ trait EditsMonthlyReportLines
         return str_contains($text, '.') ? rtrim(rtrim($text, '0'), '.') : $text;
     }
 
+    /**
+     * A typed figure as the action reads it: Arabic-Indic digits and the
+     * Arabic decimal separator become Latin (LatinDigits); blank is null.
+     */
     protected static function number(mixed $value): ?string
     {
-        $text = is_scalar($value) ? trim((string) $value) : '';
+        $text = is_scalar($value) ? trim(LatinDigits::of((string) $value)) : '';
 
         return $text === '' ? null : $text;
     }

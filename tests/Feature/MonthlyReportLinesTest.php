@@ -1,8 +1,11 @@
 <?php
 
 use App\Actions\MonthlyReports\RefreshMonthlyReportLines;
+use App\Actions\MonthlyReports\SubmitMonthlyReport;
 use App\Actions\ReportTemplates\ConfirmReportTemplate;
 use App\Actions\ReportTemplates\JoinReportTemplate;
+use App\Actions\ReportTemplates\RetireReportTemplateLine;
+use App\Actions\ReportTemplates\SaveReportTemplateLine;
 use App\Enums\CollectionFrequency;
 use App\Enums\DonorAttribution;
 use App\Enums\IndicatorCollector;
@@ -21,9 +24,11 @@ use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Notifications\Alerts\NotificationSettings;
+use App\Support\MonthlyReportGenerator;
 use App\Support\MonthlyReportLineBuilder;
 use App\Support\MonthlyReportPeriods;
 use App\Support\MonthlyReportPreparers;
+use App\Support\Reporting\ActiveReports;
 use App\Support\ReportTemplatePrefiller;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
@@ -50,9 +55,9 @@ beforeEach(fn () => $this->travelTo('2026-10-16 10:00:00'));
  *
  * @return array{row: ProposalLocation, proposal: Proposal, template: ReportTemplate}
  */
-function mrlFixture(DonorAttribution $attribution = DonorAttribution::Shared): array
+function mrlFixture(DonorAttribution $attribution = DonorAttribution::Shared, ?int $responsibleEmployeeId = null): array
 {
-    return Activity::withoutRecording(function () use ($attribution): array {
+    return Activity::withoutRecording(function () use ($attribution, $responsibleEmployeeId): array {
         $program = Program::factory()->create(['donor_attribution' => $attribution]);
         $proposal = mrlActiveProposal('2026-11-01', '2027-12-31');
         $row = placeRowFrom([
@@ -60,6 +65,7 @@ function mrlFixture(DonorAttribution $attribution = DonorAttribution::Shared): a
             'start_date' => '2026-11-01',
             'end_date' => '2027-12-31',
             'target_beneficiaries' => 100,
+            ...($responsibleEmployeeId === null ? [] : ['user_id' => $responsibleEmployeeId]),
         ], 'active', $proposal);
         $template = ReportTemplate::factory()->confirmed()->forPlace($row->place(), $proposal)->create();
 
@@ -190,10 +196,10 @@ test('a 12-month follow-up line is due in month 13 only', function () {
     expect(mrlMonthsWithLines($row))->toBe(['2027-11']);
 });
 
-test('pending and retired lines, and targets whose window does not cover the month, give no line', function () {
+test('pending lines, lines retired before the month, and targets whose window does not cover the month give no line', function () {
     ['row' => $row, 'proposal' => $proposal, 'template' => $template] = mrlFixture();
     mrlLine($template, $proposal, attributes: ['status' => 'pending']);
-    mrlLine($template, $proposal, attributes: ['status' => 'retired']);
+    mrlLine($template, $proposal, attributes: ['status' => 'retired', 'effective_to' => '2026-11-01']);
     mrlLine($template, mrlProposal($row, '2027-06-01', '2027-12-31'));
 
     expect(mrlBuild(mrlReport($row, '2026-12-01')))->toBe(['lines' => 0, 'shares' => 0])
@@ -284,18 +290,20 @@ test('building runs in a fixed number of queries, whatever the number of lines',
     expect($count(1))->toBe($count(4));
 });
 
-test('required months are the generated months with at least one line', function () {
+test('required months are the generated months that have started, with or without lines', function () {
     ['row' => $row, 'proposal' => $proposal, 'template' => $template] = mrlFixture();
     mrlLine($template, $proposal, attributes: ['schedule' => 'selected_months', 'schedule_months' => [11, 1]]);
-    foreach (['2026-11-01', '2026-12-01', '2027-01-01'] as $month) {
+    foreach (['2026-11-01', '2026-12-01', '2027-01-01', '2027-02-01'] as $month) {
         mrlBuild(mrlReport($row, $month));
     }
+    $this->travelTo('2027-01-10 10:00:00');
 
     $periods = mrlPeriods($row);
     $format = fn (array $months): array => array_map(fn (CarbonImmutable $month): string => $month->format('Y-m'), $months);
 
-    expect($format($periods->months()))->toBe(['2026-11', '2026-12', '2027-01'])
-        ->and($format($periods->requiredMonths()))->toBe(['2026-11', '2027-01']);
+    expect($format($periods->months()))->toBe(['2026-11', '2026-12', '2027-01', '2027-02'])
+        ->and($format($periods->requiredMonths()))->toBe(['2026-11', '2026-12', '2027-01'])
+        ->and($format(array_map(fn (MonthlyReport $report): CarbonImmutable => $report->period, $periods->openRequiredReports())))->toBe(['2026-11', '2026-12', '2027-01']);
 });
 
 test('a report cannot be submitted before the last working day of its month', function () {
@@ -310,32 +318,69 @@ test('a report cannot be submitted before the last working day of its month', fu
     expect(mrlPeriods($row)->canSubmit($november))->toBeNull();
 });
 
-test('the nearest earlier month with lines must be submitted first; a line-less month in between does not count', function () {
+test('every earlier month still in draft must be submitted first, the earliest named, a line-less month too', function () {
     ['row' => $row, 'proposal' => $proposal, 'template' => $template] = mrlFixture();
     mrlLine($template, $proposal, attributes: ['schedule' => 'selected_months', 'schedule_months' => [11, 1]]);
     foreach (['2026-11-01', '2026-12-01', '2027-01-01'] as $month) {
         mrlBuild(mrlReport($row, $month));
     }
     $november = reportsOfRow($row)->where('period', '2026-11-01')->sole();
+    $december = reportsOfRow($row)->where('period', '2026-12-01')->sole();
     $january = reportsOfRow($row)->where('period', '2027-01-01')->sole();
     $this->travelTo('2027-01-29 08:00:00');
+    $submit = fn (MonthlyReport $report) => Activity::withoutRecording(fn () => $report->forceFill(['status' => MonthlyReportStatus::Submitted, 'submitted_at' => now()])->save());
+    $blockedBy = fn (string $month): string => __('monthly_reports.submit_previous_first', ['month' => CarbonImmutable::parse($month)->translatedFormat('F Y')]);
 
-    expect(mrlPeriods($row)->canSubmit($january))
-        ->toBe(__('monthly_reports.submit_previous_first', ['month' => CarbonImmutable::parse('2026-11-01')->translatedFormat('F Y')]));
+    expect($december->lines()->count())->toBe(0)
+        ->and(mrlPeriods($row)->canSubmit($january))->toBe($blockedBy('2026-11-01'));
 
-    Activity::withoutRecording(fn () => $november->forceFill(['status' => MonthlyReportStatus::Submitted, 'submitted_at' => now()])->save());
+    $submit($november);
+    expect(mrlPeriods($row)->canSubmit($january))->toBe($blockedBy('2026-12-01'));
 
+    $submit($december);
     expect(mrlPeriods($row)->canSubmit($january))->toBeNull();
 });
 
-test('the month after a line-less month can be submitted', function () {
-    ['row' => $row, 'proposal' => $proposal, 'template' => $template] = mrlFixture();
-    mrlLine($template, $proposal, attributes: ['schedule' => 'selected_months', 'schedule_months' => [12]]);
-    mrlBuild(mrlReport($row, '2026-11-01'));
-    mrlBuild($december = mrlReport($row, '2026-12-01'));
-    $this->travelTo('2026-12-31 08:00:00');
+test('a backlog month nobody opened still blocks submitting the next month', function () {
+    ['template' => $template, 'proposal' => $proposal] = mrlFixture();
+    mrlLine($template, $proposal);
 
-    expect(mrlPeriods($row)->canSubmit($december))->toBeNull();
+    // Generated after November started (a month opened or regenerated later), built for December only.
+    $this->travelTo('2026-11-20 10:00:00');
+    app(MonthlyReportGenerator::class)->generate($template, CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2027-12-31'));
+    $december = $template->monthlyReports()->whereDate('period', '2026-12-01')->sole();
+    mrlBuild($december);
+
+    // Thursday 31 December is December's last working day; November was never opened nor submitted.
+    $this->travelTo('2026-12-31 09:00:00');
+
+    expect($template->monthlyReports()->whereDate('period', '2026-11-01')->sole()->lines()->count())->toBe(0)
+        ->and(MonthlyReportPeriods::for($template)->canSubmit($december))
+        ->toBe(__('monthly_reports.submit_previous_first', ['month' => CarbonImmutable::parse('2026-11-01')->translatedFormat('F Y')]));
+});
+
+test('the Report Tracker, the deadline alerts and the overdue rule agree on a started month nobody opened', function () {
+    $employeeId = insertHrEmployee(firstNameEn: 'Omar', lastNameEn: 'Owner');
+    $preparer = userWithRole('Managers', $employeeId);
+    ['template' => $template, 'proposal' => $proposal] = mrlFixture(responsibleEmployeeId: $employeeId);
+    mrlLine($template, $proposal);
+    $this->travelTo('2026-11-20 10:00:00');
+    app(MonthlyReportGenerator::class)->generate($template, CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2027-12-31'));
+    $november = $template->monthlyReports()->whereDate('period', '2026-11-01')->sole();
+
+    // November is due on Monday 7 December (five Monday–Friday days); on 10 December it is late, never opened.
+    $this->travelTo('2026-12-10 09:00:00');
+    ActiveReports::forget();
+    $periods = MonthlyReportPeriods::for($template);
+
+    $trackerOverdue = app(ActiveReports::class)->for($preparer)
+        ->contains(fn ($row): bool => $row->periodKey === '2026-11' && $row->overdue);
+    $alerted = array_map(fn (MonthlyReport $report): string => $report->period->format('Y-m'), $periods->openRequiredReports());
+
+    expect($november->lines()->count())->toBe(0)
+        ->and($trackerOverdue)->toBeTrue()
+        ->and($alerted)->toContain('2026-11')
+        ->and($periods->isOverdue($november))->toBeTrue();
 });
 
 test('a month has started from its first day', function () {
@@ -447,4 +492,159 @@ test('join and confirm add shares only when the preparer refreshes a draft', fun
 
     expect($report->lines()->count())->toBe(1)
         ->and($report->lines()->sole()->shares()->count())->toBe(2);
+});
+
+test('a line retired this month is still due this month and before, when those months are built after the retirement', function () {
+    ['template' => $template, 'proposal' => $proposal] = mrlFixture();
+    $line = mrlLine($template, $proposal);
+    $this->travelTo('2026-12-09 10:00:00');
+    app(MonthlyReportGenerator::class)->generate($template, CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2027-12-31'));
+
+    $this->actingAs(mealManager());
+    app(RetireReportTemplateLine::class)->handle($template, $line->id);
+    $monthOf = fn (string $month): MonthlyReport => $template->monthlyReports()->whereDate('period', $month)->sole();
+
+    expect($line->fresh()->effective_to->format('Y-m'))->toBe('2026-12')
+        ->and(mrlBuild($monthOf('2026-11-01'))['lines'])->toBe(1)
+        ->and(mrlBuild($monthOf('2026-12-01'))['lines'])->toBe(1)
+        ->and(mrlBuild($monthOf('2027-01-01'))['lines'])->toBe(0);
+});
+
+test('in a shared program a share added by a refresh carries the figure already entered for the place', function () {
+    ['row' => $row, 'proposal' => $first, 'template' => $template] = mrlFixture(DonorAttribution::Shared);
+    $library = LibraryIndicator::factory()->create(['frequency' => CollectionFrequency::Monthly]);
+    mrlLine($template, $first, $library);
+    mrlBuild($report = mrlReport($row, '2026-12-01'));
+
+    // The preparer enters 40 once: SaveMonthlyReportLines copies a shared entry to every share.
+    $line = $report->lines()->sole();
+    $line->forceFill(['value' => 40, 'note' => 'kept'])->save();
+    $line->shares()->update(['value' => 40]);
+
+    mrlLine($template, mrlProposal($row), $library);
+    mrlBuild($report);
+
+    $line = $report->lines()->with(['libraryIndicator', 'shares'])->sole();
+
+    expect($line->shares)->toHaveCount(2)
+        ->and($line->note)->toBe('kept')
+        ->and(SubmitMonthlyReport::isFilled($line, DonorAttribution::Shared))->toBeTrue()
+        ->and($line->shares->map(fn (MonthlyReportLineShare $share): ?float => $share->value === null ? null : (float) $share->value)->all())->toBe([40.0, 40.0]);
+});
+
+test('a fixed-ratio figure is recomputed on the new denominator a refresh brings', function (DonorAttribution $attribution, float $lineValue, array $shareValues) {
+    ['row' => $row, 'proposal' => $first, 'template' => $template] = mrlFixture($attribution);
+    $library = LibraryIndicator::factory()->percentage()->create(['frequency' => CollectionFrequency::Monthly]);
+    mrlLine($template, $first, $library, ['fixed_denominator' => 100]);
+    mrlBuild($report = mrlReport($row, '2026-12-01'));
+    $line = $report->lines()->sole();
+    $line->forceFill(['value' => 30, 'numerator' => 30, 'denominator' => 100])->save();
+    $line->shares()->update(['value' => 30, 'numerator' => 30, 'denominator' => 100]);
+
+    mrlLine($template, mrlProposal($row), $library, ['fixed_denominator' => 200]);
+    mrlBuild($report);
+
+    $line = $report->lines()->with('shares')->sole();
+
+    expect((float) $line->value)->toBe($lineValue)
+        ->and($line->shares->sortBy('id')->map(fn (MonthlyReportLineShare $share): ?float => $share->value === null ? null : (float) $share->value)->values()->all())->toBe($shareValues);
+})->with([
+    'shared: 30 of the highest denominator, 200, on every share' => [DonorAttribution::Shared, 15.0, [15.0, 15.0]],
+    'split: the entered share keeps 30 of its own 100, the new one waits' => [DonorAttribution::Split, 30.0, [30.0, null]],
+]);
+
+test('a template line edit reaches the drafts already built: who enters it and its fixed denominator, never a submitted report', function () {
+    ['row' => $row, 'proposal' => $proposal, 'template' => $template] = mrlFixture();
+    $library = LibraryIndicator::factory()->percentage()->create(['frequency' => CollectionFrequency::Monthly]);
+    $templateLine = mrlLine($template, $proposal, $library, ['fixed_denominator' => 100, 'entered_by' => IndicatorCollector::ProjectTeam]);
+    mrlBuild($submitted = mrlReport($row, '2026-11-01'));
+    mrlBuild($draft = mrlReport($row, '2026-12-01'));
+    Activity::withoutRecording(fn () => $submitted->forceFill(['status' => MonthlyReportStatus::Submitted, 'submitted_at' => now()])->save());
+    $draft->lines()->sole()->forceFill(['value' => 25, 'numerator' => 25, 'denominator' => 100])->save();
+    $draft->lines()->sole()->shares()->update(['value' => 25, 'numerator' => 25, 'denominator' => 100]);
+    $this->travelTo('2026-12-09 10:00:00');
+
+    $this->actingAs(mealManager());
+    app(SaveReportTemplateLine::class)->handle($template, $templateLine->id, [
+        'schedule' => 'library_default',
+        'entered_by' => IndicatorCollector::Meal->value,
+        'fixed_denominator' => 250,
+        'expected_updated_at' => $templateLine->fresh()->updated_at->toJSON(),
+    ]);
+
+    $draftLine = $draft->lines()->with('shares')->sole();
+    $submittedLine = $submitted->lines()->with('shares')->sole();
+
+    expect($draftLine->entered_by)->toBe(IndicatorCollector::Meal)
+        ->and($draftLine->fixed_denominator)->toBe(250)
+        ->and($draftLine->shares->sole()->fixed_denominator)->toBe(250)
+        ->and((float) $draftLine->value)->toBe(10.0)
+        ->and((float) $draftLine->shares->sole()->value)->toBe(10.0)
+        ->and($submittedLine->entered_by)->toBe(IndicatorCollector::ProjectTeam)
+        ->and($submittedLine->fixed_denominator)->toBe(100)
+        ->and($submittedLine->shares->sole()->fixed_denominator)->toBe(100);
+});
+
+test('a fixed denominator lowered below the count a draft holds clears that count, so the report never sends more than 100%', function () {
+    ['row' => $row, 'proposal' => $proposal, 'template' => $template] = mrlFixture();
+    $library = LibraryIndicator::factory()->percentage()->create(['frequency' => CollectionFrequency::Monthly]);
+    $templateLine = mrlLine($template, $proposal, $library, ['fixed_denominator' => 100]);
+    mrlBuild($draft = mrlReport($row, '2026-12-01'));
+    $draft->lines()->sole()->forceFill(['value' => 80, 'numerator' => 80, 'denominator' => 100])->save();
+    $draft->lines()->sole()->shares()->update(['value' => 80, 'numerator' => 80, 'denominator' => 100]);
+    $this->travelTo('2026-12-09 10:00:00');
+
+    $this->actingAs(mealManager());
+    app(SaveReportTemplateLine::class)->handle($template, $templateLine->id, [
+        'schedule' => 'library_default',
+        'entered_by' => IndicatorCollector::ProjectTeam->value,
+        'fixed_denominator' => 40,
+        'expected_updated_at' => $templateLine->fresh()->updated_at->toJSON(),
+    ]);
+
+    $line = $draft->lines()->with(['shares', 'libraryIndicator'])->sole();
+
+    expect($line->numerator)->toBeNull()
+        ->and($line->value)->toBeNull()
+        ->and($line->shares->sole()->numerator)->toBeNull()
+        ->and(SubmitMonthlyReport::isFilled($line, DonorAttribution::Shared))->toBeFalse();
+});
+
+test('a refresh adds a new indicator without duplicating lines or wiping entered values', function () {
+    $employeeId = insertHrEmployee(firstNameEn: 'Omar', lastNameEn: 'Owner');
+    ['row' => $row, 'proposal' => $proposal, 'template' => $template] = mrlFixture(responsibleEmployeeId: $employeeId);
+    mrlLine($template, $proposal);
+    mrlBuild($december = mrlReport($row, '2026-12-01'));
+    $line = $december->lines()->sole();
+    $line->forceFill(['value' => 12, 'note' => 'kept'])->save();
+    $line->shares()->update(['value' => 12]);
+
+    mrlLine($template, $proposal);
+    $this->actingAs(userWithRole('Managers', $employeeId));
+    app(RefreshMonthlyReportLines::class)->handle($december, MonthlyReportStatus::Draft);
+    app(RefreshMonthlyReportLines::class)->handle($december->fresh(), MonthlyReportStatus::Draft);
+
+    $kept = $december->lines()->whereKey($line->id)->sole();
+
+    expect($december->lines()->count())->toBe(2)
+        ->and((float) $kept->value)->toBe(12.0)
+        ->and($kept->note)->toBe('kept')
+        ->and((float) $kept->shares()->sole()->value)->toBe(12.0);
+});
+
+test('an indicator added in December reaches December and later, never a month before its start', function () {
+    ['row' => $row, 'proposal' => $proposal, 'template' => $template] = mrlFixture();
+    mrlLine($template, $proposal);
+    mrlLine($template, $proposal, attributes: ['effective_from' => '2026-12-01']);
+
+    expect(mrlBuild(mrlReport($row, '2026-11-01'))['lines'])->toBe(1)
+        ->and(mrlBuild(mrlReport($row, '2026-12-01'))['lines'])->toBe(2);
+});
+
+test('a target whose proposal ends mid-December still reaches December, and nothing after', function () {
+    ['row' => $row, 'template' => $template] = mrlFixture();
+    mrlLine($template, mrlProposal($row, '2026-11-01', '2027-12-15'));
+
+    expect(mrlBuild(mrlReport($row, '2027-12-01'))['lines'])->toBe(1)
+        ->and(mrlBuild(mrlReport($row, '2028-01-01'))['lines'])->toBe(0);
 });

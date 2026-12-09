@@ -5,18 +5,21 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Enums\ProjectStatus;
+use App\Enums\ProposalStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Enums\ReportTemplateStatus;
 use App\Enums\TemplatePlacementStatus;
 use App\Models\HrCenter;
 use App\Models\HrCity;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplatePlacement;
 use App\Models\User;
 use App\Policies\ReportTemplatePolicy;
 use App\Support\Reporting\PlaceBridge;
+use App\Support\Reporting\ReportPlace;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -32,13 +35,29 @@ use Illuminate\Support\Facades\DB;
  */
 final class ReportTemplateQueue
 {
-    /** @return list<array<string, mixed>> */
+    /**
+     * The places waiting for a reporting choice that can still be decided:
+     * the proposal is donor-approved and the place is still one of its places
+     * (PlaceBridge::placesOfProposal()). A choice whose proposal went on hold
+     * or moved its row elsewhere is left out until that changes back.
+     *
+     * @return list<array<string, mixed>>
+     */
     public static function placementRowsFor(User $user): array
     {
-        return array_values(ReportTemplatePlacement::query()->manageableBy($user)
+        $placements = ReportTemplatePlacement::query()->manageableBy($user)
             ->where('status', TemplatePlacementStatus::Pending)
+            ->whereHas('proposal', fn (Builder $query) => $query->whereIn('status', array_map(fn (ProposalStatus $status): string => $status->value, ProposalStatus::approvedByDonor())))
             ->with(['proposal:id,name,internal_project_number', 'program', 'city'])
-            ->orderBy('id')->get()->map(function (ReportTemplatePlacement $placement): array {
+            ->orderBy('id')->get();
+        $placeKeys = array_map(
+            fn (array $places): array => array_map(fn (ReportPlace $place): string => $place->key(), $places),
+            app(PlaceBridge::class)->placesOfProposals(array_values(array_unique($placements->pluck('proposal_id')->map(intval(...))->all()))),
+        );
+
+        return array_values($placements
+            ->filter(fn (ReportTemplatePlacement $placement): bool => in_array($placement->place()->key(), $placeKeys[$placement->proposal_id] ?? [], true))
+            ->map(function (ReportTemplatePlacement $placement): array {
                 return [
                     'placement' => $placement, 'category' => 'placement', 'template' => null, 'project' => null,
                     'name' => $placement->proposal->name,
@@ -57,7 +76,7 @@ final class ReportTemplateQueue
      *
      * @return list<array{
      *     template: ReportTemplate,
-     *     project: object|null,
+     *     reviewRow: ProposalLocation|null,
      *     name: string,
      *     templateProposals: list<array{id: int, name: string, number: string|null}>,
      *     status: ReportTemplateStatus,

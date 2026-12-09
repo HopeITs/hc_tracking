@@ -1,4 +1,4 @@
-{{-- The template page's dialogs (T33 slice 3), rendered only for the MEAL Manager: edit a line, confirm the picked lines (naming who is told), retire a line, and the narrative question dialogs. --}}
+{{-- The template page's dialogs (T33 slice 3), rendered only for the MEAL Manager: edit a line, confirm the picked lines (naming who is told), retire a line or bring a retired one back, and the narrative question dialogs. --}}
 <x-ui.modal
     wire:model="showTemplateLineModal"
     size="md"
@@ -130,6 +130,17 @@
     confirm="retireTemplateLine"
     :confirm-label="__('report_templates.tab.retire')"
     confirm-test="template-retire"
+/>
+
+<x-ui.confirm-modal
+    icon="arrow-uturn-left"
+    tone="neutral"
+    wire:model="showBringBackTemplateLineModal"
+    :title="__('report_templates.tab.bring_back_title')"
+    :message="__('report_templates.tab.bring_back_body')"
+    confirm="bringBackTemplateLine"
+    :confirm-label="__('report_templates.tab.bring_back')"
+    confirm-test="template-bring-back"
 />
 
 {{-- The narrative question dialogs (Y-07 slice 2), mirroring the bank's page: add / edit, switch off, delete. --}}

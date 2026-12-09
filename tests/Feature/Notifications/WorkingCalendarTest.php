@@ -106,3 +106,12 @@ test('an empty or invalid project week falls back to the global days', function 
     'out of range' => [[0, 8]],
     'not numbers' => [['monday', 'friday']],
 ]);
+
+test('a holiday longer than a week is crossed whole, back and forward', function () {
+    useMondayToFridayWeek();
+    // A holiday from Monday 14 December 2026 to Friday 8 January 2027.
+    $calendar = app(WorkingCalendar::class)->withHolidays(fn ($day): bool => $day->between(calendarDay('2026-12-14'), calendarDay('2027-01-08')));
+
+    expect($calendar->lastWorkingDayOnOrBefore(calendarDay('2026-12-31'))->toDateString())->toBe('2026-12-11')
+        ->and($calendar->firstWorkingDayOnOrAfter(calendarDay('2026-12-14'))->toDateString())->toBe('2027-01-11');
+});

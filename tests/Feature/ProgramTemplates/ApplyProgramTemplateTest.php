@@ -2,6 +2,7 @@
 
 use App\Actions\ProgramTemplates\ApplyProgramTemplate;
 use App\Models\Activity;
+use App\Models\EvidenceType;
 use App\Models\MonthlyReportAnswer;
 use App\Models\NarrativeQuestion;
 use App\Models\ProgramTemplate;
@@ -192,4 +193,31 @@ test('the apply bar buttons on the program template page apply the change', func
 
     expect($made['template']->fresh()->has_unapplied_changes)->toBeFalse()
         ->and($made['running'][0]->questions()->where('narrative_question_id', $made['added']->id)->exists())->toBeTrue();
+});
+
+test('a program template with no kind of supporting file leaves the running templates their own kinds', function () {
+    $made = applyScenario();
+    $kind = Activity::withoutRecording(fn (): EvidenceType => EvidenceType::factory()->create());
+    $made['running'][0]->requiredFileTypes()->sync([$kind->id]);
+    $this->actingAs(userWithRole('MEAL', holdMealManagerSlot()));
+
+    app(ApplyProgramTemplate::class)->handle($made['template'], true);
+
+    expect($made['running'][0]->requiredFileTypes()->pluck('evidence_types.id')->all())->toBe([$kind->id]);
+});
+
+test('a chosen question switched off in the bank is not added to the running templates until it is switched back on', function () {
+    $made = applyScenario();
+    Activity::withoutRecording(fn () => $made['added']->forceFill(['is_active' => false])->save());
+    $this->actingAs(userWithRole('MEAL', holdMealManagerSlot()));
+
+    app(ApplyProgramTemplate::class)->handle($made['template'], true);
+
+    expect($made['running'][0]->questions()->where('narrative_question_id', $made['added']->id)->exists())->toBeFalse()
+        ->and($made['template']->fresh()->applied_question_ids)->toEqualCanonicalizing([$made['kept']->id]);
+
+    Activity::withoutRecording(fn () => $made['added']->forceFill(['is_active' => true])->save());
+    app(ApplyProgramTemplate::class)->handle($made['template']->fresh(), true);
+
+    expect($made['running'][0]->questions()->where('narrative_question_id', $made['added']->id)->where('is_active', true)->exists())->toBeTrue();
 });

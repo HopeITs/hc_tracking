@@ -199,7 +199,7 @@ final class DeadlineCatalog
     }
 
     /**
-     * One item per started, required (at least one line), unsubmitted
+     * One item per started (MonthlyReportPeriods::whereRequired), unsubmitted
      * monthly report (contracts §13, §13.1 item 2), due on
      * MonthlyReportPeriods::dueDate(): the configured working days after the
      * month's end on the template's calendar. Months not started raise
@@ -219,9 +219,7 @@ final class DeadlineCatalog
     {
         $reports = MonthlyReport::query()
             ->where('status', MonthlyReportStatus::Draft->value)
-            ->whereDate('period', '<=', CarbonImmutable::today()->startOfMonth()->toDateString())
-            ->has('lines')
-            ->withCount('lines')
+            ->tap(MonthlyReportPeriods::whereRequired(...))
             ->orderBy('period')
             ->get(['id', 'report_template_id', 'period', 'status', 'prepared_by', 'revised_due_on']);
 

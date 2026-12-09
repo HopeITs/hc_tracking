@@ -2,6 +2,10 @@
     'snapshot',
     'showFinance' => false,
     'print' => false,
+    // Each block of a special report gets its own ids (2026-12-09); the guided tour marks only a regular report's sections.
+    'idPrefix' => 'snapshot',
+    // A custom report block (2026-12-09): the report only, without the warnings and the facts box.
+    'compact' => false,
 ])
 
 {{--
@@ -56,7 +60,8 @@
 @endphp
 
 <div {{ $attributes->class('grid min-w-0 grid-cols-1 gap-6') }} data-donor-report-snapshot>
-    {{-- Completeness first: what the figures below leave out. --}}
+    {{-- Completeness first: what the figures below leave out. A custom report block (compact) shows the report only. --}}
+    @unless ($compact)
     @if (! $completeness['has_validated_data'])
         <div class="rounded-xl border border-status-warn/40 bg-status-warn-soft p-4 text-sm {{ $ink }}" role="status" data-no-validated-data>
             <p class="flex items-center gap-2 font-semibold">
@@ -67,7 +72,7 @@
     @endif
 
     @if ($completeness['missing'] !== [] || $completeness['missing_denominator'] !== [])
-        <div class="rounded-xl border border-status-critical bg-status-critical-soft p-4 text-sm {{ $ink }}" role="alert" data-completeness-warning data-tour="donor-report-completeness">
+        <div class="rounded-xl border border-status-critical bg-status-critical-soft p-4 text-sm {{ $ink }}" role="alert" data-completeness-warning @if ($idPrefix === 'snapshot') data-tour="donor-report-completeness" @endif>
             <p class="flex items-center gap-2 font-semibold text-status-critical">
                 <flux:icon.exclamation-triangle variant="mini" class="size-5 shrink-0" />
                 {{ __('donor_reports.incomplete_title') }}
@@ -91,8 +96,8 @@
     @endif
 
     {{-- Header from system data. --}}
-    <section class="{{ $panel }}" aria-labelledby="snapshot-header" data-snapshot-header>
-        <h2 id="snapshot-header" class="sr-only">{{ __('donor_reports.report_details') }}</h2>
+    <section class="{{ $panel }}" aria-labelledby="{{ $idPrefix }}-header" data-snapshot-header>
+        <h2 id="{{ $idPrefix }}-header" class="sr-only">{{ __('donor_reports.report_details') }}</h2>
         <dl class="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3">
             <div class="min-w-0">
                 <dt class="text-xs {{ $muted }}">{{ __('donor_reports.proposal') }}</dt>
@@ -142,11 +147,14 @@
         </dl>
     </section>
 
+    @endunless
+
     {{-- Indicators, each with its centers underneath. --}}
     @foreach (['indicators' => $indicators, 'historical' => $historical] as $section => $rows)
-        @continue($section === 'historical' && $rows === [])
-        <section class="{{ $panel }} break-inside-avoid-page" aria-labelledby="snapshot-{{ $section }}" data-snapshot-{{ $section }} @if ($section === 'indicators') data-tour="donor-report-indicators" @endif>
-            <h2 id="snapshot-{{ $section }}" class="text-base font-bold {{ $ink }}">{{ __('donor_reports.sections.'.$section) }}</h2>
+        {{-- A special report's block leaves out a switched-off part entirely (2026-12-09). --}}
+        @continue(! array_key_exists($section, $snapshot) || ($section === 'historical' && $rows === []))
+        <section class="{{ $panel }} break-inside-avoid-page" aria-labelledby="{{ $idPrefix }}-{{ $section }}" data-snapshot-{{ $section }} @if ($section === 'indicators' && $idPrefix === 'snapshot') data-tour="donor-report-indicators" @endif>
+            <h2 id="{{ $idPrefix }}-{{ $section }}" class="text-base font-bold {{ $ink }}">{{ __('donor_reports.sections.'.$section) }}</h2>
             @if ($section === 'historical')
                 <p class="mt-1 text-xs {{ $muted }}">{{ __('donor_reports.historical_help') }}</p>
             @endif
@@ -235,8 +243,8 @@
 
     {{-- Disaggregation (D-50). --}}
     @if ($disaggregated->isNotEmpty())
-        <section class="{{ $panel }} break-inside-avoid-page" aria-labelledby="snapshot-disaggregation" data-snapshot-disaggregation>
-            <h2 id="snapshot-disaggregation" class="text-base font-bold {{ $ink }}">{{ __('donor_reports.sections.disaggregation') }}</h2>
+        <section class="{{ $panel }} break-inside-avoid-page" aria-labelledby="{{ $idPrefix }}-disaggregation" data-snapshot-disaggregation>
+            <h2 id="{{ $idPrefix }}-disaggregation" class="text-base font-bold {{ $ink }}">{{ __('donor_reports.sections.disaggregation') }}</h2>
             <div class="mt-3 overflow-x-auto">
                 <table class="w-full min-w-[34rem] sm:min-w-[40rem] text-sm {{ $ink }}">
                     <thead class="border-b {{ $hairline }}">
@@ -277,8 +285,8 @@
 
     {{-- Activities at period end (D-51). --}}
     @if (($snapshot['activities'] ?? []) !== [])
-        <section class="{{ $panel }} break-inside-avoid-page" aria-labelledby="snapshot-activities" data-snapshot-activities>
-            <h2 id="snapshot-activities" class="text-base font-bold {{ $ink }}">{{ __('donor_reports.sections.activities') }}</h2>
+        <section class="{{ $panel }} break-inside-avoid-page" aria-labelledby="{{ $idPrefix }}-activities" data-snapshot-activities>
+            <h2 id="{{ $idPrefix }}-activities" class="text-base font-bold {{ $ink }}">{{ __('donor_reports.sections.activities') }}</h2>
             <ul class="mt-3 divide-y {{ $hairline }} text-sm {{ $ink }}">
                 @foreach ($snapshot['activities'] as $activity)
                     <li class="py-2.5" data-activity="{{ $activity['result_id'] }}">
@@ -302,8 +310,8 @@
 
     {{-- Narratives per center per month. --}}
     @if (($snapshot['narratives'] ?? []) !== [])
-        <section class="{{ $panel }}" aria-labelledby="snapshot-narratives" data-snapshot-narratives>
-            <h2 id="snapshot-narratives" class="text-base font-bold {{ $ink }}">{{ __('donor_reports.sections.narratives') }}</h2>
+        <section class="{{ $panel }}" aria-labelledby="{{ $idPrefix }}-narratives" data-snapshot-narratives>
+            <h2 id="{{ $idPrefix }}-narratives" class="text-base font-bold {{ $ink }}">{{ __('donor_reports.sections.narratives') }}</h2>
             @foreach (collect($snapshot['narratives'])->groupBy(fn (array $narrative): string => $narrative['project_id'].'|'.$narrative['month']) as $group)
                 <div class="mt-4 break-inside-avoid-page">
                     <h3 class="text-sm font-semibold {{ $ink }}">
@@ -325,8 +333,8 @@
 
     {{-- Evidence: links to the monthly report files, never copies. --}}
     @if (($snapshot['files'] ?? []) !== [])
-        <section class="{{ $panel }}" aria-labelledby="snapshot-files" data-snapshot-files>
-            <h2 id="snapshot-files" class="text-base font-bold {{ $ink }}">{{ __('donor_reports.sections.files') }}</h2>
+        <section class="{{ $panel }}" aria-labelledby="{{ $idPrefix }}-files" data-snapshot-files>
+            <h2 id="{{ $idPrefix }}-files" class="text-base font-bold {{ $ink }}">{{ __('donor_reports.sections.files') }}</h2>
             @php
                 $canLinkFiles = ! $print && \Illuminate\Support\Facades\Route::has('monthly-reports.files.download');
             @endphp
@@ -348,8 +356,8 @@
 
     {{-- Finance: money holders only, visually apart. --}}
     @if ($finance !== null)
-        <section class="rounded-xl border-2 border-dashed border-secondary-soft p-4 sm:p-5 dark:border-line break-inside-avoid-page" aria-labelledby="snapshot-finance" data-snapshot-finance data-tour="donor-report-finance">
-            <h2 id="snapshot-finance" class="flex items-center gap-2 text-base font-bold {{ $ink }}">
+        <section class="rounded-xl border-2 border-dashed border-secondary-soft p-4 sm:p-5 dark:border-line break-inside-avoid-page" aria-labelledby="{{ $idPrefix }}-finance" data-snapshot-finance @if ($idPrefix === 'snapshot') data-tour="donor-report-finance" @endif>
+            <h2 id="{{ $idPrefix }}-finance" class="flex items-center gap-2 text-base font-bold {{ $ink }}">
                 <flux:icon.banknotes variant="mini" class="size-5" />
                 {{ __('donor_reports.sections.finance') }}
             </h2>

@@ -402,6 +402,47 @@ describe('sections', function () {
     });
 });
 
+describe('chosen locations', function () {
+    test('only the chosen locations count', function () {
+        $proposal = donorReportProposal();
+        $a = donorReportCenter($proposal);
+        $b = donorReportCenter($proposal);
+        $library = LibraryIndicator::factory()->create();
+        $targetA = donorReportTarget($proposal, $a, $library, '100');
+        $targetB = donorReportTarget($proposal, $b, $library, '100');
+        donorReportFigures($a, '2026-01', $library, [$targetA->id => ['value' => 10]]);
+        donorReportFigures($b, '2026-01', $library, [$targetB->id => ['value' => 5]]);
+        $reportB = donorReportMonth($b, '2026-01');
+        MonthlyReportAnswer::factory()->create(['monthly_report_id' => donorReportMonth($a, '2026-01')->id, 'question_text' => 'QA', 'answer' => 'A']);
+        MonthlyReportAnswer::factory()->create(['monthly_report_id' => $reportB->id, 'question_text' => 'QB', 'answer' => 'B']);
+        MonthlyReportFile::factory()->create(['monthly_report_id' => $reportB->id]);
+
+        $snapshot = app(DonorReportAggregator::class)->aggregate($proposal->fresh(), CarbonImmutable::parse('2026-01-01'), CarbonImmutable::parse('2026-03-31'), false, [$a->id]);
+        $row = draRow($snapshot, $targetA->indicator_id);
+
+        expect($row['period']['value'])->toEqual(10.0)
+            ->and(collect($row['centers'])->pluck('project_id')->all())->toBe([$a->id])
+            ->and(collect($snapshot['centers'])->pluck('project_id')->all())->toBe([$a->id])
+            ->and(collect($snapshot['narratives'])->pluck('project_id')->unique()->values()->all())->toBe([$a->id])
+            ->and($snapshot['files'])->toBe([]);
+    });
+
+    test('null keeps every location', function () {
+        $proposal = donorReportProposal();
+        $a = donorReportCenter($proposal);
+        $b = donorReportCenter($proposal);
+        $library = LibraryIndicator::factory()->create();
+        $targetA = donorReportTarget($proposal, $a, $library, '100');
+        $targetB = donorReportTarget($proposal, $b, $library, '100');
+        donorReportFigures($a, '2026-01', $library, [$targetA->id => ['value' => 10]]);
+        donorReportFigures($b, '2026-01', $library, [$targetB->id => ['value' => 5]]);
+
+        $row = draRow(app(DonorReportAggregator::class)->aggregate($proposal->fresh(), CarbonImmutable::parse('2026-01-01'), CarbonImmutable::parse('2026-03-31'), false, null), $targetA->indicator_id);
+
+        expect($row['period']['value'])->toEqual(15.0);
+    });
+});
+
 describe('finance', function () {
     test('finance lists received, fees and net per currency for the period', function () {
         $proposal = donorReportProposal();

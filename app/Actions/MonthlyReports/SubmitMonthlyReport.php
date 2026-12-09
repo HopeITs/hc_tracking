@@ -23,6 +23,7 @@ use App\Support\MonthlyReportPeriods;
 use App\Support\MonthlyReportSupportingFiles;
 use App\Support\Reporting\BeneficiaryLayout;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -37,6 +38,11 @@ use Illuminate\Validation\ValidationException;
  * officer to receive it (Rami's answers, 2026-12-04). No partial
  * submit. Mirrors missing a row are
  * created, and every mirror moves to `reviewed`.
+ *
+ * A sent report is a new version: the earlier return to the center and the
+ * MEAL Manager's return note are cleared (their history stays in the
+ * activity log), and the beneficiaries layout is snapshotted if no save did
+ * it yet, so template changes never reshape a sent report.
  */
 final class SubmitMonthlyReport
 {
@@ -67,8 +73,15 @@ final class SubmitMonthlyReport
             }
 
             SaveMonthlyReportFieldValues::ensureRequiredFilled($locked);
+
+            if ($locked->beneficiary_layout === null) {
+                $locked->forceFill(['beneficiary_layout' => BeneficiaryLayout::forReport($locked)]);
+            }
+
             self::ensureBeneficiaries($locked);
             self::ensureEvidence($locked);
+
+            self::dropInactiveNarrative($locked);
 
             $actorId = (int) Auth::id();
 
@@ -81,12 +94,38 @@ final class SubmitMonthlyReport
                 'prepared_by' => $locked->prepared_by ?? $actorId,
                 'officer_approved_at' => null,
                 'officer_approved_by' => null,
+                'manager_returned_at' => null,
+                'manager_returned_by' => null,
+                'manager_return_reason' => null,
+                'returned_at' => null,
+                'returned_by' => null,
+                'return_reason' => null,
             ])->save();
 
             $this->mirrors->moveTo($locked, CarbonImmutable::today());
 
             return $locked;
         });
+    }
+
+    /**
+     * The sent report shows only the questions and fields that were active
+     * when it was sent (user decision 2026-12-09): the draft's answers to a
+     * question switched off (or deleted) and its values of an extra field
+     * removed (or deleted) are dropped. Active ones are never touched, and a
+     * report already sent keeps what it had when sent.
+     */
+    private static function dropInactiveNarrative(MonthlyReport $report): void
+    {
+        $report->answers()
+            ->where(fn (Builder $answer) => $answer->whereNull('report_template_question_id')
+                ->orWhereHas('question', fn (Builder $question) => $question->where('is_active', false)))
+            ->delete();
+
+        $report->fieldValues()
+            ->where(fn (Builder $value) => $value->whereNull('report_template_field_id')
+                ->orWhereHas('field', fn (Builder $field) => $field->whereNotNull('removed_from')))
+            ->delete();
     }
 
     /**

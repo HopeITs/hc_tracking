@@ -208,3 +208,22 @@ test('an Arabic page exports Arabic labels, the Arabic name only and Arabic mont
         ->and($file['heading'])->toContain(trans('reports.matrix.indicator', [], 'ar'))->toContain('آب 2026')
         ->and(implode(',', $file['rows'][0]))->toContain('الأطفال المسجلون')->not->toContain('Children enrolled');
 });
+
+test('the file holds the rows the search and the pressed summary card keep, and its header says so', function () {
+    $page = Livewire::actingAs(userWithRole('MEAL'))
+        ->withQueryParams(['from' => '2026-07', 'to' => '2026-10'])
+        ->test('pages::reports.monthly-matrix')
+        ->set('search', 'Homs');
+    $centerOf = fn (array $file): array => collect($file['rows'])->pluck(array_search(__('reports.matrix.center'), $file['heading'], true))->all();
+
+    expect($page->instance()->pagedRows->total())->toBe(1);
+    $searched = mxeFile($page->call('exportCsv'));
+
+    expect($centerOf($searched))->toBe(['Center Three · Homs'])
+        ->and($searched['header'])->toContain([__('reports.matrix.export.search'), 'Homs']);
+
+    $focused = mxeFile($page->set('search', '')->call('setFocus', 'waiting')->call('exportCsv'));
+
+    expect($centerOf($focused))->toBe(['Center One · Aleppo'])
+        ->and($focused['header'])->toContain([__('reports.matrix.export.focus'), __('reports.matrix.summary_waiting')]);
+});

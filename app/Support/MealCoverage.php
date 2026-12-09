@@ -7,7 +7,9 @@ namespace App\Support;
 use App\Enums\MealCoverageScope;
 use App\Models\HrEmployee;
 use App\Models\MealCoverageAssignment;
+use App\Models\Permission;
 use App\Models\ProposalLocation;
+use App\Models\User;
 use App\Support\Reporting\ReportPlace;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
@@ -21,9 +23,12 @@ final class MealCoverage
 {
     /**
      * The MEAL officer of a place: its own officer, else its governorate's,
-     * whichever is active; never the MEAL Manager standing in. Every
-     * governorate must have one before a report of it can be sent (Rami's
-     * answers, 2026-12-04).
+     * whichever is active in HR and can approve reports (an account with
+     * reports.approve, not the General Manager's); never the MEAL Manager
+     * standing in. An assigned officer who cannot approve counts as no
+     * officer, so Send is blocked instead of a sent report getting stuck.
+     * Every governorate must have one before a report of it can be sent
+     * (Rami's answers, 2026-12-04).
      */
     public static function officerForPlace(ReportPlace $place): ?int
     {
@@ -35,7 +40,7 @@ final class MealCoverage
             self::officerOfCity($place->cityId),
         ], fn (?int $id): bool => $id !== null));
 
-        $active = self::activeEmployeeIds($candidates);
+        $active = self::actingEmployeeIds($candidates);
 
         foreach ($candidates as $id) {
             if (in_array($id, $active, true)) {
@@ -46,6 +51,11 @@ final class MealCoverage
         return null;
     }
 
+    /**
+     * Who answers for a place's reports: its officer, its governorate's, else
+     * the MEAL Manager slot holder; the first who is active in HR and can
+     * approve (actingEmployeeIds()).
+     */
     public static function responsibleForPlace(ReportPlace $place): ?int
     {
         $placeOfficer = $place->isUnset() ? null : MealCoverageAssignment::query()
@@ -57,7 +67,7 @@ final class MealCoverage
             self::mealManagerEmployeeId(),
         ], fn (?int $id): bool => $id !== null));
 
-        $active = self::activeEmployeeIds($candidates);
+        $active = self::actingEmployeeIds($candidates);
 
         foreach ($candidates as $id) {
             if (in_array($id, $active, true)) {
@@ -70,7 +80,8 @@ final class MealCoverage
 
     /**
      * responsibleForPlace() for many places at once, in a fixed number of
-     * queries (place rows, city rows, the MEAL Manager slot, one HR check),
+     * queries (place rows, city rows, the MEAL Manager slot, one HR check,
+     * one approver check),
      * for lists that would otherwise ask once per row.
      *
      * @param  array<array-key, ReportPlace>  $places
@@ -115,7 +126,7 @@ final class MealCoverage
             ], fn (?int $id): bool => $id !== null));
         }
 
-        $active = array_flip(self::activeEmployeeIds(array_merge(...array_values($candidatesByPlace))));
+        $active = array_flip(self::actingEmployeeIds(array_merge(...array_values($candidatesByPlace))));
         $result = [];
 
         foreach ($candidatesByPlace as $index => $candidates) {
@@ -164,7 +175,9 @@ final class MealCoverage
 
     /**
      * Select direct place assignments and governorate coverage only where
-     * there is no explicit place assignment.
+     * there is no explicit place assignment. Officers who are inactive in HR
+     * or cannot approve (actingEmployeeIds()) cover nothing, so their places
+     * count as unassigned.
      */
     public static function scopeCoveredBy(Builder $query, int $employeeId, bool $includeUnassigned = false): Builder
     {
@@ -176,7 +189,7 @@ final class MealCoverage
     /** @param callable(string): string $column */
     public static function constrainPlaceColumns(Builder|QueryBuilder $query, int $employeeId, callable $column, bool $includeUnassigned = false): void
     {
-        $active = self::activeEmployeeIds(MealCoverageAssignment::query()
+        $active = self::actingEmployeeIds(MealCoverageAssignment::query()
             ->whereIn('scope_type', ['city', 'place'])->distinct()->pluck('employee_id')->map(intval(...))->all());
         $manager = self::mealManagerEmployeeId();
         $allowUnassigned = $includeUnassigned && ($manager === null || self::activeEmployeeIds([$manager]) === []);
@@ -232,6 +245,78 @@ final class MealCoverage
     public static function mealManagerEmployeeId(): ?int
     {
         return Slots::holderOf('meal_manager');
+    }
+
+    /**
+     * Which of the given employees can act on a place's reports: active in
+     * HR and able to approve (approverEmployeeIds()). Every officer lookup
+     * and queue scope here uses it, so an assigned officer who cannot
+     * approve is skipped the same way everywhere.
+     *
+     * @param  list<int>  $employeeIds
+     * @return list<int>
+     */
+    public static function actingEmployeeIds(array $employeeIds): array
+    {
+        return array_values(array_intersect(self::activeEmployeeIds($employeeIds), self::approverEmployeeIds($employeeIds)));
+    }
+
+    /**
+     * Which of the given employees have a tracking account that may approve
+     * monthly reports: reports.approve, and not the General Manager (who
+     * never validates). One query.
+     *
+     * @param  list<int>  $employeeIds
+     * @return list<int>
+     */
+    public static function approverEmployeeIds(array $employeeIds): array
+    {
+        if ($employeeIds === []) {
+            return [];
+        }
+
+        return array_values(array_unique(self::approvers()
+            ->whereIn('employee_id', array_values(array_unique($employeeIds)))
+            ->pluck('employee_id')
+            ->map(fn (int|string $id): int => (int) $id)
+            ->all()));
+    }
+
+    /**
+     * The people who may be made a MEAL officer: active in HR, with an
+     * active account that may approve reports (approverEmployeeIds()).
+     * Pass employee ids to check only those.
+     *
+     * @param  list<int>|null  $employeeIds
+     * @return list<int>
+     */
+    public static function eligibleOfficerEmployeeIds(?array $employeeIds = null): array
+    {
+        $approvers = array_values(array_unique(self::approvers()
+            ->when($employeeIds !== null, fn (Builder $query) => $query->whereIn('employee_id', $employeeIds))
+            ->withActiveHrAccount()
+            ->pluck('employee_id')
+            ->map(fn (int|string $id): int => (int) $id)
+            ->all()));
+
+        return self::activeEmployeeIds($approvers);
+    }
+
+    /**
+     * Users with an employee who hold reports.approve and are not the
+     * General Manager; none while the permission is not set up.
+     *
+     * @return Builder<User>
+     */
+    private static function approvers(): Builder
+    {
+        if (! Permission::query()->where('name', 'reports.approve')->exists()) {
+            return User::query()->whereRaw('1 = 0');
+        }
+
+        return User::permission('reports.approve')
+            ->whereNotNull('employee_id')
+            ->whereDoesntHave('roles', fn (Builder $role) => $role->where('name', 'General Manager'));
     }
 
     /**

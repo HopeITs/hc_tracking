@@ -8,6 +8,7 @@ use App\Actions\Cities\AssignMealCoverage;
 use App\Enums\MealCoverageScope;
 use App\Models\HrEmployee;
 use App\Models\MealCoverageAssignment;
+use App\Support\MealCoverage;
 use Flux\Flux;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
@@ -78,15 +79,19 @@ trait AssignsPlanOfficers
     }
 
     /**
-     * Active HR employees, for the picker (read only while it is open).
+     * The people AssignMealCoverage accepts as an officer, for the picker
+     * (read only while it is open): active in HR and able to approve reports,
+     * the same short list as the cities page's.
      *
      * @return Collection<int, HrEmployee>
      */
     #[Computed]
     public function planOfficerChoices(): Collection
     {
-        return HrEmployee::query()
-            ->where('is_active', true)
+        $employeeIds = MealCoverage::eligibleOfficerEmployeeIds();
+
+        return $employeeIds === [] ? collect() : HrEmployee::query()
+            ->whereKey($employeeIds)
             ->get(HrEmployee::NameColumns)
             ->sortBy('name')
             ->values();

@@ -1,16 +1,24 @@
 {{--
     Beneficiaries and people reached of the Monthly Matrix (Task 3.1): the
     two totals of the validated reports in the window, then one line per
-    group (a place in the center view, a proposal in the donor view), all
-    read through ReportExtraction (BuildsMonthlyMatrix::beneficiaryGroups).
-    Included by ⚡monthly-matrix.blade.php.
+    group (a place in the center view, a proposal in the donor view) and one
+    per age group, all read through ReportExtraction
+    (BuildsMonthlyMatrix::beneficiaryGroups). The programs' settings decide
+    the shape: People reached only where some report counts it, age groups
+    only where every report splits by the same ones (otherwise a note says
+    why only totals show). Included by ⚡monthly-matrix.blade.php.
 --}}
 @php
     $beneficiaries = $this->beneficiaryGroups;
-    $tiles = [
+    $layout = $beneficiaries['layout'];
+    $tiles = array_values(array_filter([
         ['key' => 'completed', 'label' => __('reports.matrix.beneficiaries_total'), 'hint' => __('reports.matrix.beneficiaries_total_hint')],
-        ['key' => 'reached', 'label' => __('reports.matrix.people_reached_total'), 'hint' => __('reports.matrix.people_reached_total_hint')],
-    ];
+        $layout['people_reached'] ? ['key' => 'reached', 'label' => __('reports.matrix.people_reached_total'), 'hint' => $layout['reached_partial'] ? __('reports.matrix.people_reached_partial') : __('reports.matrix.people_reached_total_hint')] : null,
+    ]));
+    $tables = array_filter([
+        'groups' => $beneficiaries['groups'] === [] ? null : [__('reports.matrix.beneficiaries_heading'), __('reports.matrix.beneficiaries_group'), $beneficiaries['groups']],
+        'ages' => $beneficiaries['ages'] === [] ? null : [__('reports.matrix.beneficiaries_by_age'), __('reports.matrix.beneficiaries_age_group'), $beneficiaries['ages']],
+    ]);
     $figure = fn (int $value): string => number_format($value);
 @endphp
 
@@ -33,14 +41,18 @@
         @endforeach
     </div>
 
-    @if ($beneficiaries['groups'] !== [])
-        <details class="mm-benef-groups">
-            <summary>{{ __('reports.matrix.beneficiaries_heading') }}</summary>
+    @if ($layout['ages_mixed'])
+        <p class="mm-stat-hint" data-matrix-beneficiaries-ages-mixed>{{ __('reports.matrix.beneficiaries_ages_mixed') }}</p>
+    @endif
+
+    @foreach ($tables as $tableKey => [$tableTitle, $rowHeading, $tableRows])
+        <details class="mm-benef-groups" wire:key="benef-{{ $tableKey }}" data-matrix-beneficiaries-table="{{ $tableKey }}">
+            <summary>{{ $tableTitle }}</summary>
             <div class="mm-benef-scroll">
                 <table class="mm-benef-table">
                     <thead>
                         <tr>
-                            <th scope="col" rowspan="2">{{ __('reports.matrix.beneficiaries_group') }}</th>
+                            <th scope="col" rowspan="2">{{ $rowHeading }}</th>
                             @foreach ($tiles as $tile)
                                 <th scope="colgroup" colspan="4">{{ $tile['label'] }}</th>
                             @endforeach
@@ -55,8 +67,8 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @foreach ($beneficiaries['groups'] as $group)
-                            <tr wire:key="{{ $group['key'] }}" data-matrix-beneficiaries-group>
+                        @foreach ($tableRows as $group)
+                            <tr wire:key="{{ $group['key'] }}" @if ($tableKey === 'groups') data-matrix-beneficiaries-group @else data-matrix-beneficiaries-age @endif>
                                 <th scope="row">{{ $group['label'] }}</th>
                                 @foreach ($tiles as $tile)
                                     <td class="dk-num">{{ $figure($group[$tile['key']]['male']) }}</td>
@@ -70,5 +82,5 @@
                 </table>
             </div>
         </details>
-    @endif
+    @endforeach
 </section>

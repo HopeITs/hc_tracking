@@ -10,6 +10,7 @@ use App\Models\HrCity;
 use App\Models\HrEmployee;
 use App\Models\MealCoverageAssignment;
 use App\Models\Program;
+use App\Support\MealCoverage;
 use App\Support\Reporting\ReportPlace;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -23,11 +24,14 @@ use Illuminate\Validation\ValidationException;
  * Make an employee the MEAL officer of a governorate (HR city) or of one
  * project (contracts Ã‚Â§12.3). A different employee replaces the row; the same
  * employee again is a no-op. Error keys match the cities page's modal fields.
+ * Only someone whose account can approve monthly reports may be chosen
+ * (MealCoverage::eligibleOfficerEmployeeIds()), or the reports sent to him
+ * would wait on nobody.
  */
 class AssignMealCoverage
 {
     /**
-     * @throws ValidationException when the employee is not active in HR or the target does not exist
+     * @throws ValidationException when the employee is not active in HR, cannot approve reports, or the target does not exist
      */
     public function handle(MealCoverageScope $scope, array|int $target, int $employeeId): MealCoverageAssignment
     {
@@ -37,6 +41,8 @@ class AssignMealCoverage
             'mealEmployeeId' => [function (string $attribute, mixed $value, Closure $fail): void {
                 if (! HrEmployee::query()->whereKey($value)->where('is_active', true)->exists()) {
                     $fail(__('cities.choose_an_active_employee'));
+                } elseif (MealCoverage::eligibleOfficerEmployeeIds([(int) $value]) === []) {
+                    $fail(__('cities.choose_an_approver'));
                 }
             }],
         ])->validate();

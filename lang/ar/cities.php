@@ -71,6 +71,7 @@ return [
     'city_inactive_in_hr' => 'المدينة غير فعّالة في HR',
     'city_inactive_in_hr_hint' => 'المدينة غير فعّالة في HR، ويمكن مع ذلك تعيين مسؤول لها.',
     'choose_an_active_employee' => 'اختر موظفًا فعّالًا.',
+    'choose_an_approver' => 'اختر شخصًا يملك حسابه صلاحية اعتماد التقارير الشهرية.',
     'city_not_found' => 'المدينة غير موجودة.',
     'project_not_found' => 'المشروع غير موجود.',
     'meal_officer_saved' => 'تم حفظ مسؤول المتابعة والتقييم.',

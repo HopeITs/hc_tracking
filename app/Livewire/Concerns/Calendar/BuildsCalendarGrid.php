@@ -257,9 +257,9 @@ trait BuildsCalendarGrid
      * The monthly reports the calendar shows for these people: reports of
      * the templates they prepare as a row's responsible (Y-18,
      * MonthlyReportsAtRows::preparedTemplateIds()), or that one of them
-     * prepared, limited to months
-     * that must be reported (at least one line), the same rule the alert
-     * scanners use for a report's deadline.
+     * prepared, limited to the months that must be reported
+     * (MonthlyReportPeriods::whereRequired()), the same rule the Report
+     * Tracker and the alert scanners use for a report's deadline.
      *
      * @param  array<int, int>  $employeeIds
      * @param  array<int, int>  $preparerUserIds
@@ -275,7 +275,7 @@ trait BuildsCalendarGrid
         return MonthlyReport::query()
             ->select(['id', 'slug', 'report_template_id', 'period', 'status', 'prepared_by', 'revised_due_on'])
             ->with('template')
-            ->whereHas('lines')
+            ->tap(MonthlyReportPeriods::whereRequired(...))
             ->where(fn (Builder $query) => $query
                 ->whereIn('report_template_id', $templateIds === [] ? [0] : $templateIds)
                 ->orWhereIn('prepared_by', $preparerUserIds === [] ? [0] : $preparerUserIds));

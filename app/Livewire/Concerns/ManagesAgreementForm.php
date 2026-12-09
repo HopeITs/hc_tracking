@@ -258,13 +258,15 @@ trait ManagesAgreementForm
 
         $agreement = DonorProposal::query()
             ->whereKey($this->editingAgreementId)
-            ->withCount(['transfers', 'reports'])
+            ->withCount(['transfers', 'reports', 'specialReports'])
             ->first(['id']);
+        // A special report lists its lead agreement in the pivot too: count each report once.
+        $reports = $agreement === null ? 0 : max($agreement->reports_count, $agreement->special_reports_count);
 
         return match (true) {
             $agreement === null => null,
             $agreement->transfers_count > 0 => trans_choice('funding_agreements.cannot_delete_agreement_with_tranches', $agreement->transfers_count, ['count' => $agreement->transfers_count]),
-            $agreement->reports_count > 0 => trans_choice('funding_agreements.cannot_delete_agreement_with_reports', $agreement->reports_count, ['count' => $agreement->reports_count]),
+            $reports > 0 => trans_choice('funding_agreements.cannot_delete_agreement_with_reports', $reports, ['count' => $reports]),
             default => null,
         };
     }

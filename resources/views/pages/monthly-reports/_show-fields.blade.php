@@ -40,7 +40,7 @@
                                 <textarea id="field-{{ $block['key'] }}" rows="2" dir="auto" wire:model.live.blur="fieldValues.{{ $block['key'] }}" class="field-sizing-content min-h-16 {{ $inputClass }}"></textarea>
                                 @break
                             @case(\App\Enums\ExtraFieldType::Number)
-                                <input id="field-{{ $block['key'] }}" type="number" step="any" dir="ltr" wire:model.live.blur="fieldValues.{{ $block['key'] }}" class="{{ $inputClass }}">
+                                <input id="field-{{ $block['key'] }}" type="text" inputmode="decimal" dir="ltr" wire:model.live.blur="fieldValues.{{ $block['key'] }}" class="{{ $inputClass }}">
                                 @break
                             @case(\App\Enums\ExtraFieldType::Date)
                                 <input id="field-{{ $block['key'] }}" type="date" dir="ltr" wire:model.live.blur="fieldValues.{{ $block['key'] }}" class="{{ $inputClass }}">

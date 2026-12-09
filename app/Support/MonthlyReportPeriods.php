@@ -11,15 +11,23 @@ use App\Notifications\Alerts\NotificationSettings;
 use App\Notifications\Alerts\WorkingCalendar;
 use App\Support\Reporting\PlaceBridge;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 
 /**
  * The one read helper for a template's monthly report months (contracts §13,
- * §13.1 item 2, D-08, D-76): which months exist, which are required (have at
- * least one line), whether a month has started, when it is due and whether
- * a report may be submitted yet. Every listener, command, policy and page
+ * §13.1 item 2, D-08, D-76): which months exist, which are required, whether
+ * a month has started, when it is due, whether it is overdue and whether a
+ * report may be submitted yet. Every listener, command, policy and page
  * reads months and due-ness through here. Sequencing is per template: a
  * month of another template at the same place never blocks this one.
+ *
+ * The one rule for "required": every generated month that has started must
+ * be reported, whether or not indicators are due in it (a month with none is
+ * still closed with its beneficiaries table and supporting file). Its lines
+ * are built once it starts (MonthlyReportLineBuilder::buildStartedDrafts(),
+ * the daily prepare), never decided by whether they exist yet. The Report
+ * Tracker, the deadline alerts and the calendar all read it here.
  *
  * for() loads the template's months once; everything else answers from
  * memory. Days are counted on the working days of the template's legacy
@@ -37,7 +45,7 @@ final class MonthlyReportPeriods
     private array $dueDates = [];
 
     /**
-     * @param  Collection<int, MonthlyReport>  $reports  the template's reports, oldest first, with `lines_count`
+     * @param  Collection<int, MonthlyReport>  $reports  the template's reports, oldest first
      */
     private function __construct(
         private Collection $reports,
@@ -49,7 +57,6 @@ final class MonthlyReportPeriods
     {
         $reports = MonthlyReport::query()
             ->where('report_template_id', $template->id)
-            ->withCount('lines')
             ->orderBy('period')
             ->get(['id', 'report_template_id', 'period', 'status', 'revised_due_on']);
 
@@ -58,7 +65,7 @@ final class MonthlyReportPeriods
 
     /**
      * The same helper over reports already loaded by the caller (the
-     * template's reports, oldest first, with `lines_count`) and the
+     * template's reports, oldest first) and the
      * template's working days from workingDaysOf(), for scanners reading
      * many templates at once. No query.
      *
@@ -95,17 +102,50 @@ final class MonthlyReportPeriods
     }
 
     /**
-     * The started required months not yet submitted: the months that have
-     * a deadline the alert scanners watch (§13.1 item 2).
+     * Limit a monthly report query to the required months (the class rule):
+     * the months that have started. For readers that query reports
+     * themselves, such as the calendar and the deadline alerts.
+     *
+     * @template TBuilder of Builder<MonthlyReport>
+     *
+     * @param  TBuilder  $query
+     * @return TBuilder
+     */
+    public static function whereRequired(Builder $query): Builder
+    {
+        return $query->whereDate('period', '<=', CarbonImmutable::today()->toDateString());
+    }
+
+    /**
+     * Whether the report's month must be reported (the class rule): it has
+     * started.
+     */
+    public function isRequired(MonthlyReport $report): bool
+    {
+        return $this->hasStarted($report->period);
+    }
+
+    /**
+     * Whether the report is late: a required month still in draft after the
+     * deadline it is held to now (effectiveDueDate()).
+     */
+    public function isOverdue(MonthlyReport $report): bool
+    {
+        return $report->status === MonthlyReportStatus::Draft
+            && $this->isRequired($report)
+            && CarbonImmutable::today()->greaterThan($this->effectiveDueDate($report));
+    }
+
+    /**
+     * The required months not yet submitted: the months that have a
+     * deadline the alert scanners watch (§13.1 item 2).
      *
      * @return list<MonthlyReport>
      */
     public function openRequiredReports(): array
     {
         return array_values($this->reports
-            ->filter(fn (MonthlyReport $report): bool => $report->status === MonthlyReportStatus::Draft
-                && (int) $report->getAttribute('lines_count') > 0
-                && $this->hasStarted($report->period))
+            ->filter(fn (MonthlyReport $report): bool => $report->status === MonthlyReportStatus::Draft && $this->isRequired($report))
             ->all());
     }
 
@@ -120,15 +160,16 @@ final class MonthlyReportPeriods
     }
 
     /**
-     * The generated months with at least one line: the months that must be
-     * reported, have deadlines and raise alerts once started.
+     * The required months (the class rule), oldest first: the generated
+     * months that have started. They must be reported, have deadlines and
+     * raise alerts.
      *
      * @return list<CarbonImmutable>
      */
     public function requiredMonths(): array
     {
         return array_values($this->reports
-            ->filter(fn (MonthlyReport $report): bool => (int) $report->getAttribute('lines_count') > 0)
+            ->filter(fn (MonthlyReport $report): bool => $this->isRequired($report))
             ->map(fn (MonthlyReport $report): CarbonImmutable => $report->period)
             ->all());
     }
@@ -183,9 +224,10 @@ final class MonthlyReportPeriods
 
     /**
      * Why the report cannot be submitted yet, or null when it may be: not
-     * before the last working day of its month, and not while the nearest
-     * earlier month with lines is unsubmitted (a line-less month in between
-     * cannot hide it). Completeness and evidence are checked on submit.
+     * before the last working day of its month, and not while any earlier
+     * month is still a draft, with or without lines (the earliest is named),
+     * so no month can be skipped. Completeness and evidence are checked on
+     * submit.
      */
     public function canSubmit(MonthlyReport $report): ?string
     {
@@ -195,12 +237,11 @@ final class MonthlyReportPeriods
             return __('monthly_reports.submit_too_early');
         }
 
-        $previous = $this->reports
-            ->filter(fn (MonthlyReport $earlier): bool => $earlier->period->lessThan($month) && (int) $earlier->getAttribute('lines_count') > 0)
-            ->last();
+        $unsubmitted = $this->reports
+            ->first(fn (MonthlyReport $earlier): bool => $earlier->period->lessThan($month) && $earlier->status === MonthlyReportStatus::Draft);
 
-        if ($previous !== null && ! in_array($previous->status, [MonthlyReportStatus::Submitted, MonthlyReportStatus::Validated], true)) {
-            return __('monthly_reports.submit_previous_first', ['month' => $previous->period->translatedFormat('F Y')]);
+        if ($unsubmitted !== null) {
+            return __('monthly_reports.submit_previous_first', ['month' => $unsubmitted->period->translatedFormat('F Y')]);
         }
 
         return null;

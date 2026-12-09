@@ -8,6 +8,7 @@ return [
     'template_changes' => [
         'line_saved' => 'عُدّل بند',
         'line_retired' => 'أُوقف بند',
+        'line_brought_back' => 'أُعيد بند موقوف',
         'question_saved' => 'أُضيف سؤال أو عُدّل',
         'question_switched_off' => 'أُوقف سؤال',
         'question_switched_on' => 'شُغّل سؤال',

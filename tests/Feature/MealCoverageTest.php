@@ -6,6 +6,7 @@ use App\Models\Activity;
 use App\Models\MealCoverageAssignment;
 use App\Models\Program;
 use App\Models\ReportTemplate;
+use App\Models\User;
 use App\Models\UserNotification;
 use App\Notifications\ActivityPresenter;
 use App\Support\MealCoverage;
@@ -32,6 +33,18 @@ function coveragePlaceFields(ReportPlace $place): array
     return ['city_id' => $place->cityId, 'program_id' => $place->programId, 'center_id' => $place->centerId, 'city_wide' => $place->cityWide];
 }
 
+/**
+ * An active HR employee whose MEAL account can approve monthly reports, so
+ * AssignMealCoverage accepts them as an officer.
+ */
+function assignableOfficer(string $firstNameEn = 'Test', string $lastNameEn = 'Officer', ?int $cityId = null): int
+{
+    $employeeId = insertHrEmployee($cityId, $firstNameEn, $lastNameEn);
+    userWithRole('MEAL', $employeeId);
+
+    return $employeeId;
+}
+
 function coverPlace(ReportPlace $place, int $employee): void
 {
     DB::table('meal_coverages')->insert(coveragePlaceFields($place) + [
@@ -42,7 +55,7 @@ function coverPlace(ReportPlace $place, int $employee): void
 test('assigning a governorate officer stores who assigned them and records the activity', function () {
     $manager = mealManager();
     $aleppo = insertHrCity('Aleppo');
-    $officer = insertHrEmployee(firstNameEn: 'Nour', lastNameEn: 'Ali');
+    $officer = assignableOfficer('Nour', 'Ali');
 
     $this->actingAs($manager);
     app(AssignMealCoverage::class)->handle(MealCoverageScope::City, $aleppo, $officer);
@@ -84,7 +97,7 @@ test('changing the governorate officer replaces the row and notifies the new and
 test('assigning the officer a city already has writes and notifies nothing', function () {
     $manager = mealManager();
     $aleppo = insertHrCity('Aleppo');
-    $officer = insertHrEmployee();
+    $officer = assignableOfficer();
     coverCity($aleppo, $officer);
     $before = DB::table('meal_coverages')->sole();
 
@@ -114,7 +127,7 @@ test('a city hr does not have cannot be assigned', function () {
 
     $this->actingAs($manager);
 
-    expect(fn () => app(AssignMealCoverage::class)->handle(MealCoverageScope::City, 999_999, insertHrEmployee()))
+    expect(fn () => app(AssignMealCoverage::class)->handle(MealCoverageScope::City, 999_999, assignableOfficer()))
         ->toThrow(ValidationException::class, 'City not found.');
     expect(DB::table('meal_coverages')->count())->toBe(0);
 });
@@ -124,9 +137,44 @@ test('a city inactive in hr can still be given an officer', function () {
     $tartus = insertHrCity('Tartus', 'طرطوس', isActive: false);
 
     $this->actingAs($manager);
-    app(AssignMealCoverage::class)->handle(MealCoverageScope::City, $tartus, insertHrEmployee());
+    app(AssignMealCoverage::class)->handle(MealCoverageScope::City, $tartus, assignableOfficer());
 
     expect(DB::table('meal_coverages')->where('city_id', $tartus)->exists())->toBeTrue();
+});
+
+test('an employee whose account cannot approve monthly reports cannot be made an officer', function (?string $role) {
+    $manager = mealManager();
+    $aleppo = insertHrCity('Aleppo');
+    $employeeId = insertHrEmployee();
+
+    if ($role !== null) {
+        userWithRole($role, $employeeId);
+    }
+
+    $this->actingAs($manager);
+
+    expect(fn () => app(AssignMealCoverage::class)->handle(MealCoverageScope::City, $aleppo, $employeeId))
+        ->toThrow(ValidationException::class, __('cities.choose_an_approver'));
+    expect(DB::table('meal_coverages')->count())->toBe(0);
+})->with(['no account' => [null], 'no approval permission' => ['Managers'], 'general manager' => ['General Manager']]);
+
+test('an assigned officer whose account cannot approve counts as no officer of the place', function () {
+    $aleppo = insertHrCity('Aleppo');
+    $officer = assignableOfficer();
+    coverCity($aleppo, $officer);
+    $place = coveragePlace($aleppo);
+
+    expect(MealCoverage::officerForPlace($place))->toBe($officer);
+
+    User::query()->where('employee_id', $officer)->sole()->syncRoles(['Managers']);
+    $managerId = mealManager()->employee_id;
+    $template = ReportTemplate::factory()->create(coveragePlaceFields($place));
+
+    expect(MealCoverage::officerForPlace($place))->toBeNull()
+        ->and(MealCoverage::responsibleForPlace($place))->toBe($managerId)
+        ->and(MealCoverage::responsibleForPlaces([$place]))->toBe([$managerId])
+        ->and(MealCoverage::scopeCoveredBy(ReportTemplate::query(), $officer)->pluck('id')->all())->toBe([])
+        ->and($template->exists)->toBeTrue();
 });
 
 test('a place officer from another governorate notifies the new officer and the governorate officer', function () {
@@ -181,7 +229,7 @@ test('a create race on the same city ends with one row holding the latest office
     $manager = mealManager();
     $aleppo = insertHrCity('Aleppo');
     $racer = insertHrEmployee();
-    $officer = insertHrEmployee();
+    $officer = assignableOfficer();
     $raced = false;
 
     // Another request inserts the city's row after this one found none.
@@ -202,8 +250,8 @@ test('a create race on the same city ends with one row holding the latest office
 test('the place officer outranks the governorate officer', function () {
     $aleppo = insertHrCity('Aleppo');
     $place = coveragePlace($aleppo);
-    coverCity($aleppo, insertHrEmployee());
-    coverPlace($place, $projectOfficer = insertHrEmployee(cityId: insertHrCity('Homs', 'حمص')));
+    coverCity($aleppo, assignableOfficer());
+    coverPlace($place, $projectOfficer = assignableOfficer(cityId: insertHrCity('Homs', 'حمص')));
 
     expect(MealCoverage::responsibleForPlace($place))->toBe($projectOfficer);
 });
@@ -211,8 +259,8 @@ test('the place officer outranks the governorate officer', function () {
 test('a place with no officer of its own inherits the officer of its center\'s governorate', function () {
     $aleppo = insertHrCity('Aleppo');
     $homs = insertHrCity('Homs', 'حمص');
-    coverCity($aleppo, $aleppoOfficer = insertHrEmployee());
-    coverCity($homs, insertHrEmployee());
+    coverCity($aleppo, $aleppoOfficer = assignableOfficer());
+    coverCity($homs, assignableOfficer());
     $place = coveragePlace($aleppo, insertHrCenter($aleppo), false);
 
     expect(MealCoverage::responsibleForPlace($place))->toBe($aleppoOfficer);
@@ -220,7 +268,7 @@ test('a place with no officer of its own inherits the officer of its center\'s g
 
 test('an unset place falls back to its own city', function () {
     $aleppo = insertHrCity('Aleppo');
-    coverCity($aleppo, $officer = insertHrEmployee());
+    coverCity($aleppo, $officer = assignableOfficer());
 
     expect(MealCoverage::responsibleForPlace(coveragePlace($aleppo, wide: false)))->toBe($officer);
 });
@@ -230,7 +278,7 @@ test('inactive officers are skipped down to the meal manager slot holder', funct
     $place = coveragePlace($aleppo);
     coverPlace($place, insertHrEmployee(isActive: false));
     coverCity($aleppo, insertHrEmployee(isActive: false));
-    $managerId = holdMealManagerSlot();
+    $managerId = mealManager()->employee_id;
 
     expect(MealCoverage::responsibleForPlace($place))->toBe($managerId);
 });
@@ -238,9 +286,9 @@ test('inactive officers are skipped down to the meal manager slot holder', funct
 test('the batch lookup answers every place like the single lookup, in a fixed number of queries', function () {
     $aleppo = insertHrCity('Aleppo');
     $homs = insertHrCity('Homs', 'حمص');
-    coverCity($aleppo, $aleppoOfficer = insertHrEmployee());
+    coverCity($aleppo, $aleppoOfficer = assignableOfficer());
     $ownPlace = coveragePlace($aleppo);
-    coverPlace($ownPlace, $placeOfficer = insertHrEmployee());
+    coverPlace($ownPlace, $placeOfficer = assignableOfficer());
     $inactivePlace = coveragePlace($homs);
     coverPlace($inactivePlace, insertHrEmployee(isActive: false));
     $places = [
@@ -256,7 +304,7 @@ test('the batch lookup answers every place like the single lookup, in a fixed nu
 
     expect($batch)->toBe(['own' => $placeOfficer, 'city' => $aleppoOfficer, 'unset' => $aleppoOfficer, 'inactive' => null])
         ->and($batch)->toBe(array_map(MealCoverage::responsibleForPlace(...), $places))
-        ->and($queries)->toBeLessThanOrEqual(5);
+        ->and($queries)->toBeLessThanOrEqual(7);
 });
 
 test('with no officer and a vacant meal manager slot nobody is responsible', function () {
@@ -266,13 +314,13 @@ test('with no officer and a vacant meal manager slot nobody is responsible', fun
 test('the place scope includes direct and inherited places and excludes another officer’s place', function () {
     $aleppo = insertHrCity('Aleppo');
     $homs = insertHrCity('Homs');
-    $officer = insertHrEmployee();
+    $officer = assignableOfficer();
     coverCity($aleppo, $officer);
     $inherited = coveragePlace($aleppo);
     $taken = coveragePlace($aleppo);
     $direct = coveragePlace($homs);
     $outside = coveragePlace($homs);
-    coverPlace($taken, insertHrEmployee());
+    coverPlace($taken, assignableOfficer());
     coverPlace($direct, $officer);
     $templates = collect([$inherited, $taken, $direct, $outside])->map(
         fn (ReportPlace $place) => ReportTemplate::factory()->create(coveragePlaceFields($place)),

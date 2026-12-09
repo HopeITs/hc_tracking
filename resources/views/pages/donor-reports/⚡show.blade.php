@@ -74,7 +74,7 @@ new #[Layout('layouts::desk'), Title('titles.donor_report')] class extends Compo
     }
 
     /**
-     * Every version saved for the same agreement, type and period.
+     * Every version saved for the same agreement, type, period and series.
      *
      * @return Collection<int, DonorReport>
      */
@@ -92,6 +92,7 @@ new #[Layout('layouts::desk'), Title('titles.donor_report')] class extends Compo
             ->where('type', $report->type->value)
             ->whereDate('period_start', $report->period_start->toDateString())
             ->whereDate('period_end', $report->period_end->toDateString())
+            ->where('series', $report->series)
             ->orderByDesc('version')
             ->get(['id', 'version', 'submitted_on', 'created_at']);
     }
@@ -260,6 +261,10 @@ new #[Layout('layouts::desk'), Title('titles.donor_report')] class extends Compo
     ];
     $donorName = $report->donorProposal?->donor?->name ?? ($header['donor_name'] ?? null);
     $reportProposal = $report->donorProposal?->proposal;
+    // A special report covers several proposals of one donor (2026-12-09): name them all.
+    $proposalNames = $report->isSpecial() && is_array($snapshot['proposals'] ?? null)
+        ? array_map(fn (array $block): string => (string) ($block['header']['proposal_name'] ?? ''), $snapshot['proposals'])
+        : [$reportProposal?->name];
 @endphp
 
 <section class="@container/detail flex w-full flex-1 flex-col gap-8 text-secondary-dark dark:text-ink" data-donor-report-page>
@@ -267,12 +272,17 @@ new #[Layout('layouts::desk'), Title('titles.donor_report')] class extends Compo
         <x-slot:meta>
             {{-- Whose report it is, first: several reports share a title. --}}
             @if (filled($donorName) || $reportProposal !== null)
-                <span class="font-semibold" data-report-owner><bdi>{{ collect([$donorName, $reportProposal?->name])->filter()->implode(' · ') }}</bdi></span>
+                <span class="font-semibold" data-report-owner><bdi>{{ collect([$donorName, collect($proposalNames)->filter()->implode(', ')])->filter()->implode(' · ') }}</bdi></span>
             @endif
-            <span>{{ $report->type->label() }}</span>
+            {{-- A custom report (2026-12-09) names itself and its months in words; it covers several agreements, so no single agreement link. --}}
+            <span>{{ $report->isSpecial() ? __('donor_reports.special.kind') : $report->type->label() }}</span>
             <span>{{ $report->audience->label() }}</span>
             @if ($report->isComposed())
-                <span class="tabular-nums" dir="ltr">{{ $report->period_start->format('Y-m') }} – {{ $report->period_end->format('Y-m') }}</span>
+                @if ($report->isSpecial())
+                    <span class="tabular-nums">{{ $report->period_start->translatedFormat('M Y') }} – {{ $report->period_end->translatedFormat('M Y') }}</span>
+                @else
+                    <span class="tabular-nums" dir="ltr">{{ $report->period_start->format('Y-m') }} – {{ $report->period_end->format('Y-m') }}</span>
+                @endif
                 <span class="tabular-nums" data-report-version>{{ __('donor_reports.version_number', ['version' => $report->version]) }}</span>
             @endif
             <span>{{ __('donor_reports.due_on_date', ['date' => $report->due_on->translatedFormat(__('formats.date'))]) }}</span>
@@ -282,23 +292,13 @@ new #[Layout('layouts::desk'), Title('titles.donor_report')] class extends Compo
             @if ($report->donorProposal?->proposal?->mainPartner !== null)
                 <x-proposals.partner-note :partner="$report->donorProposal->proposal->mainPartner" for="reports" class="font-semibold" />
             @endif
-            @if ($canSeeAgreement && $report->donorProposal !== null)
+            @if ($canSeeAgreement && $report->donorProposal !== null && ! $report->isSpecial())
                 <a href="{{ route('funding-agreements.show', $report->donorProposal) }}" wire:navigate class="hover:underline" data-agreement-link>{{ __('donor_reports.open_agreement') }}</a>
             @endif
         </x-slot:meta>
 
         <x-slot:actions>
-            @if (! $report->isSubmitted()
-                && $report->type === \App\Enums\DonorReportType::Narrative
-                && $report->isResponsible(auth()->user())
-                && auth()->user()->can('reports.aggregate')
-                && ($proposal = $report->donorProposal?->proposal)?->status->isApprovedByDonor()
-                && ! $proposal->isPayroll()
-                && $proposal->donor?->is_internal === false)
-                <x-ui.button icon="document-plus" :href="route('donor-reports.compose', ['proposal' => $proposal->id])" wire:navigate data-test="compose-assigned-donor-report">
-                    {{ __('navigation.donor_report_builder') }}
-                </x-ui.button>
-            @endif
+            {{-- No builder button here: the builder makes custom reports only (owner, 2026-12-09). --}}
             @if ($report->isSubmitted())
                 <span class="inline-flex items-center gap-1.5 rounded-full bg-status-good-soft px-3 py-1 text-sm font-semibold text-status-good" data-report-submitted>
                     <flux:icon.check-circle variant="mini" class="size-4" />
@@ -414,7 +414,9 @@ new #[Layout('layouts::desk'), Title('titles.donor_report')] class extends Compo
         </nav>
     @endif
 
-    @if ($snapshot !== null)
+    @if ($snapshot !== null && ($snapshot['schema_version'] ?? 1) === 2)
+        <x-donor-reports.special-snapshot :snapshot="$snapshot" :show-finance="$this->showFinance" />
+    @elseif ($snapshot !== null)
         <x-donor-reports.snapshot :snapshot="$snapshot" :show-finance="$this->showFinance" />
     @else
         <x-ui.empty-state icon="document-text" :heading="__('donor_reports.hand_entered_title')" :body="__('donor_reports.hand_entered_help')" />

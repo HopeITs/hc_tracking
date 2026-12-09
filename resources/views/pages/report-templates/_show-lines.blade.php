@@ -158,6 +158,19 @@
                                                         />
                                                     @endif
                                                 </div>
+                                            @elseif ($canManageTemplate)
+                                                <div class="flex shrink-0 flex-col items-center gap-0.5">
+                                                    <x-ui.button
+                                                        tone="ghost"
+                                                        size="sm"
+                                                        icon="arrow-uturn-left"
+                                                        wire:click="askBringBackTemplateLine({{ $line['id'] }})"
+                                                        wire:target="askBringBackTemplateLine({{ $line['id'] }})"
+                                                        wire:loading.attr="disabled"
+                                                        :aria-label="__('report_templates.tab.bring_back_line', ['name' => $line['name']])"
+                                                        data-test="template-bring-back-line-{{ $line['id'] }}"
+                                                    />
+                                                </div>
                                             @endif
                                         </li>
                                     @endforeach

@@ -143,6 +143,24 @@ final class PlaceBridge
     }
 
     /**
+     * placesOfProposal() for many proposals at once, in two queries.
+     *
+     * @param  list<int>  $proposalIds
+     * @return array<int, list<ReportPlace>> proposal id => its places
+     */
+    public function placesOfProposals(array $proposalIds): array
+    {
+        if ($proposalIds === []) {
+            return [];
+        }
+
+        $rows = ProposalLocation::query()->whereIn('proposal_id', $proposalIds)->whereNotNull('program_id')
+            ->with('centers')->orderBy('sort')->orderBy('id')->get()->groupBy('proposal_id');
+
+        return array_map(fn (int $proposalId): array => $this->placesOfRows($rows->get($proposalId, collect())), array_combine($proposalIds, $proposalIds));
+    }
+
+    /**
      * The places of one location row (the launch command pre-fills one row
      * at a time). None while the row has no program.
      *

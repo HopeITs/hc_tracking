@@ -33,10 +33,13 @@ final class ValidateMonthlyReport
         private MonthlyReportActivityStatuses $activityStatuses,
     ) {}
 
-    public function handle(MonthlyReport $report, MonthlyReportStatus $expectedStatus): MonthlyReport
+    /**
+     * @param  string|null  $expectedStep  the MonthlyReportGuard::stepOf() the page rendered
+     */
+    public function handle(MonthlyReport $report, MonthlyReportStatus $expectedStatus, ?string $expectedStep = null): MonthlyReport
     {
-        return DB::transaction(function () use ($report, $expectedStatus): MonthlyReport {
-            $locked = MonthlyReportGuard::lock($report, $expectedStatus, 'validate');
+        return DB::transaction(function () use ($report, $expectedStatus, $expectedStep): MonthlyReport {
+            $locked = MonthlyReportGuard::lock($report, $expectedStatus, 'validate', expectedStep: $expectedStep);
             self::ensureMealPartDone($locked);
 
             $previous = $this->activityStatuses->confirm($locked);
