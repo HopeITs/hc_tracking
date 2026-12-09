@@ -76,6 +76,16 @@ it('shows the meal question read only with the officer name while the report is 
         ->assertSet('answers', [$this->center->id => '']);
 });
 
+it('names no one as the writer of the meal section when the governorate has no officer', function () {
+    mealManager();
+    MealCoverageAssignment::query()->delete();
+
+    mealPage(mealReport(), $this->owner)
+        ->assertSeeText(__('monthly_reports.approval.no_officer'))
+        ->assertSeeText(__('monthly_reports.meal_written_unnamed'))
+        ->assertDontSeeText(__('monthly_reports.meal_written_by', ['name' => 'Maha Manager']));
+});
+
 it('lets the validator write the meal answer after submit and nobody else', function () {
     $report = mealReport(MonthlyReportStatus::Submitted);
 
@@ -118,6 +128,23 @@ it('refuses to validate while a meal answer is empty', function () {
     expect($message)->toBe(__('monthly_reports.meal_section_required'))->and($report->fresh()->status)->toBe(MonthlyReportStatus::Submitted);
 
     app(SaveMonthlyReportAnswers::class)->handle($report, MonthlyReportStatus::Submitted, [['question_id' => $this->meal->id, 'answer' => 'Done.']]);
+    approveThroughBothSteps($report, $this->officer);
+
+    expect($report->fresh()->status)->toBe(MonthlyReportStatus::Validated);
+});
+
+it('does not list a meal question switched off after sending as still needed, as approving does not wait for it', function () {
+    $report = mealReport(MonthlyReportStatus::Submitted);
+    Activity::withoutRecording(fn () => MonthlyReportAnswer::query()->create([
+        'monthly_report_id' => $report->id,
+        'report_template_question_id' => $this->meal->id,
+        'question_text' => 'Accountability and feedback',
+        'answer' => null,
+    ]));
+    $this->meal->forceFill(['is_active' => false])->save();
+
+    expect(mealPage($report, $this->officer)->instance()->progress['needed'])->not->toContain(__('monthly_reports.meal_section_required'));
+
     approveThroughBothSteps($report, $this->officer);
 
     expect($report->fresh()->status)->toBe(MonthlyReportStatus::Validated);

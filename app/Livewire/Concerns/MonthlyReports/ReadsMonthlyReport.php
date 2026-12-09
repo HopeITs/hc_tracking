@@ -19,6 +19,7 @@ use App\Enums\ReopenRequestStatus;
 use App\Models\EvidenceType;
 use App\Models\HrEmployee;
 use App\Models\MonthlyReport;
+use App\Models\MonthlyReportActivityEntry;
 use App\Models\MonthlyReportAnswer;
 use App\Models\MonthlyReportBeneficiary;
 use App\Models\MonthlyReportFile;
@@ -66,6 +67,13 @@ use Livewire\Attributes\Locked;
  */
 trait ReadsMonthlyReport
 {
+    /**
+     * The activity statuses Submit wants evidence for (SubmitMonthlyReport::ensureEvidence()).
+     *
+     * @var list<ActivityStatus>
+     */
+    private const array EvidencedStatuses = [ActivityStatus::Completed, ActivityStatus::Conducted];
+
     #[Locked]
     public int $monthlyReportId;
 
@@ -359,7 +367,7 @@ trait ReadsMonthlyReport
      * page: the statuses the activity's kind allows, its planned weeks, its
      * carry-over badge, its saved entry and that entry's files.
      *
-     * @return list<array{id: int, statement: string, proposal: ?string, statuses: list<ActivityStatus>, entry_id: ?int, status: ?ActivityStatus, reason: ?string, started_on: ?string, completed_on: ?string, executed_on: ?string, note: ?string, planned: ?string, carried: ?string, late: bool, files: list<array{id: int, name: string, type: string, url: string}>}>
+     * @return list<array{id: int, statement: string, proposal: ?string, statuses: list<ActivityStatus>, entry_id: ?int, status: ?ActivityStatus, reason: ?string, started_on: ?string, completed_on: ?string, executed_on: ?string, note: ?string, planned: ?string, carried: ?string, late: bool, files: list<array{id: int, name: string, type: string, url: string}>, needs_evidence: bool}>
      */
     #[Computed]
     public function activities(): array
@@ -371,6 +379,7 @@ trait ReadsMonthlyReport
             $activity = $row['activity'];
             $entry = $entries->get($activity->id);
             $carried = $row['carried_from']?->translatedFormat('F Y');
+            $files = $entry === null ? [] : $this->fileRows(null, $entry->id);
 
             $rows[] = [
                 'id' => $activity->id,
@@ -391,7 +400,8 @@ trait ReadsMonthlyReport
                 },
                 'carried' => $carried === null ? null : (string) __($row['late'] ? 'monthly_reports.late_from' : 'monthly_reports.continuing_from', ['month' => $carried]),
                 'late' => $row['late'],
-                'files' => $entry === null ? [] : $this->fileRows(null, $entry->id),
+                'files' => $files,
+                'needs_evidence' => $entry !== null && in_array($entry->status, self::EvidencedStatuses, true) && $files === [],
             ];
         }
 
@@ -480,13 +490,14 @@ trait ReadsMonthlyReport
     }
 
     /**
-     * Who writes the MEAL section: the governorate MEAL officer responsible
-     * for the report's place, by name; null when no one is.
+     * Who writes the MEAL section: the governorate MEAL officer of the
+     * report's place, by name; null when there is none (the MEAL Manager is
+     * not named instead: without an officer the report cannot be sent).
      */
     #[Computed]
     public function mealOfficerName(): ?string
     {
-        $employeeId = MealCoverage::responsibleForPlace($this->report->template->place());
+        $employeeId = MealCoverage::officerForPlace($this->report->template->place());
 
         return $employeeId === null ? null : HrEmployee::query()->find($employeeId)?->name;
     }
@@ -518,9 +529,13 @@ trait ReadsMonthlyReport
 
     /**
      * How far the viewer's part of the month is filled, and what is still
-     * needed: the preparer's lines, activity statuses, answers, beneficiaries
-     * rows, required extra fields and required evidence on a draft (what
-     * SubmitMonthlyReport refuses without); the validator's MEAL lines while
+     * needed. On a draft it counts exactly what SubmitMonthlyReport refuses
+     * without, nothing optional: the preparer's lines, the beneficiaries rows,
+     * the required extra fields, the supporting files (one per required kind,
+     * or one at all) and a file on every completed or conducted activity.
+     * Activity statuses and answers are optional, so they are not counted.
+     * The month and MEAL officer checks are the Send blocker's, not progress.
+     * The validator's MEAL lines while
      * submitted. Null when the viewer has nothing to fill. Counts only; the
      * beneficiaries rows come from EditsMonthlyReportBeneficiaries and the
      * fields from EditsMonthlyReportFields, which the page also uses.
@@ -537,7 +552,9 @@ trait ReadsMonthlyReport
             $mealRows = array_filter($rows, fn (array $row): bool => $row['meal']);
             $filled = count(array_filter($mealRows, fn (array $row): bool => $row['filled']));
             $pending = count($mealRows) - $filled;
-            $mealBlocks = array_filter($this->narrativeBlocks, fn (array $block): bool => $block['responder'] === QuestionResponder::Meal);
+            // Only the MEAL slots approving waits for (SaveMonthlyReportAnswers::unansweredMealSlots): a stored answer to a question switched off since is shown, not owed.
+            $mealSlotKeys = SaveMonthlyReportAnswers::slots($report)->pluck('key')->all();
+            $mealBlocks = array_filter($this->narrativeBlocks, fn (array $block): bool => $block['responder'] === QuestionResponder::Meal && in_array($block['key'], $mealSlotKeys, true));
             $mealWritten = count(array_filter($mealBlocks, fn (array $block): bool => filled($block['answer'])));
             $needed = $pending > 0 ? [trans_choice('monthly_reports.needed_meal_lines', $pending, ['count' => $pending])] : [];
 
@@ -554,10 +571,13 @@ trait ReadsMonthlyReport
 
         $managerRows = array_filter($rows, fn (array $row): bool => ! $row['meal']);
         $filledRows = count(array_filter($managerRows, fn (array $row): bool => $row['filled']));
-        $withStatus = count(array_filter($this->activities, fn (array $activity): bool => $activity['status'] !== null));
-        $centerBlocks = array_filter($this->narrativeBlocks, fn (array $block): bool => $block['responder'] === QuestionResponder::Center);
-        $answered = count(array_filter($centerBlocks, fn (array $block): bool => filled($block['answer'])));
-        $missingFiles = $this->supportingFiles['needed'];
+        $supporting = $this->supportingFiles;
+        $missingFiles = $supporting['needed'];
+        $requiredKinds = count(array_filter($supporting['kinds'], fn (array $kind): bool => $kind['required']));
+        $fileSlots = max(1, $requiredKinds);
+        $finishedEntries = $report->activityEntries->filter(fn (MonthlyReportActivityEntry $entry): bool => in_array($entry->status, self::EvidencedStatuses, true));
+        $evidenced = $finishedEntries->filter(fn (MonthlyReportActivityEntry $entry): bool => $report->files->contains('monthly_report_activity_entry_id', $entry->id))->count();
+        $withoutEvidence = $finishedEntries->count() - $evidenced;
         $savedBeneficiaryRows = $report->beneficiaries()->get(['kind', 'age_group'])
             ->map(fn (MonthlyReportBeneficiary $row): string => $row->kind->value.'|'.$row->age_group)->all();
         $beneficiaryRows = $this->beneficiaryRows();
@@ -566,7 +586,6 @@ trait ReadsMonthlyReport
         $blankFields = count(array_filter($requiredFields, fn (array $block): bool => blank($block['value'])));
 
         $emptyRows = count($managerRows) - $filledRows;
-        $noStatus = count($this->activities) - $withStatus;
         $needed = [];
 
         if ($emptyRows > 0) {
@@ -585,13 +604,13 @@ trait ReadsMonthlyReport
             $needed[] = trans_choice('monthly_reports.needed_files', $missingFiles, ['count' => $missingFiles]);
         }
 
-        if ($noStatus > 0) {
-            $needed[] = trans_choice('monthly_reports.needed_activities', $noStatus, ['count' => $noStatus]);
+        if ($withoutEvidence > 0) {
+            $needed[] = trans_choice('monthly_reports.needed_activity_evidence', $withoutEvidence, ['count' => $withoutEvidence]);
         }
 
         return self::progressOf(
-            $filledRows + $withStatus + $answered + (count($beneficiaryRows) - $emptyBeneficiaryRows) + (count($requiredFields) - $blankFields),
-            count($managerRows) + count($this->activities) + count($centerBlocks) + count($beneficiaryRows) + count($requiredFields),
+            $filledRows + (count($beneficiaryRows) - $emptyBeneficiaryRows) + (count($requiredFields) - $blankFields) + ($fileSlots - $missingFiles) + $evidenced,
+            count($managerRows) + count($beneficiaryRows) + count($requiredFields) + $fileSlots + $finishedEntries->count(),
             $needed,
         );
     }

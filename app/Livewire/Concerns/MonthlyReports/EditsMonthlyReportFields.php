@@ -9,6 +9,7 @@ use App\Enums\ExtraFieldType;
 use App\Enums\MonthlyReportStatus;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportFieldValue;
+use App\Support\LatinDigits;
 use Flux\Flux;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -102,6 +103,11 @@ trait EditsMonthlyReportFields
     {
         $this->resetErrorBag('fieldValues.'.$slotKey);
         [$fieldId, $proposalId] = SaveMonthlyReportFieldValues::parseSlotKey($slotKey);
+        $type = collect($this->fieldBlocks)->firstWhere('key', $slotKey)['type'] ?? null;
+
+        if ($type === ExtraFieldType::Number && is_string($this->fieldValues[$slotKey] ?? null)) {
+            $this->fieldValues[$slotKey] = trim(LatinDigits::of($this->fieldValues[$slotKey]));
+        }
 
         try {
             app(SaveMonthlyReportFieldValues::class)->handle($this->report, MonthlyReportStatus::from($this->renderedStatus), [

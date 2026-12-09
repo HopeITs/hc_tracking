@@ -4,19 +4,19 @@ declare(strict_types=1);
 
 namespace App\Actions\MonthlyReports;
 
-use App\Enums\DonorAttribution;
 use App\Enums\MonthlyReportStatus;
 use App\Models\MonthlyReport;
-use App\Models\MonthlyReportLine;
 use App\Support\MonthlyReportGuard;
 use App\Support\MonthlyReportLineBuilder;
 use Illuminate\Support\Facades\DB;
 
 /**
  * Bring a draft up to date with its template (contracts §12.4, D-41): adds
- * the lines and shares confirmed since it was built and removes none. A line
- * that gained a share gets its fixed denominator again (§13.1 item 1:
- * `split` = Σ shares, `shared` = the highest).
+ * the lines and shares confirmed since it was built and removes none, and
+ * its existing lines follow the template again (MonthlyReportLineBuilder::
+ * build()): who enters them, the fixed denominators (§13.1 item 1: `split`
+ * = Σ shares, `shared` = the highest), fixed-ratio figures recomputed on
+ * them, and in `shared` the line's figures on every share.
  */
 final class RefreshMonthlyReportLines
 {
@@ -29,20 +29,8 @@ final class RefreshMonthlyReportLines
     {
         return DB::transaction(function () use ($report, $expectedStatus): array {
             $locked = MonthlyReportGuard::lock($report, $expectedStatus, 'update');
-            $built = $this->builder->build($locked);
-            $attribution = MonthlyReportLineBuilder::attributionOf($locked->template);
 
-            $locked->lines()->with('shares:id,monthly_report_line_id,fixed_denominator')->get()
-                ->each(function (MonthlyReportLine $line) use ($attribution): void {
-                    $denominators = $line->shares->pluck('fixed_denominator')->filter(fn (?int $value): bool => $value !== null);
-                    $expected = $denominators->isEmpty() ? null : (int) ($attribution === DonorAttribution::Split ? $denominators->sum() : $denominators->max());
-
-                    if ($line->fixed_denominator !== $expected) {
-                        $line->forceFill(['fixed_denominator' => $expected])->save();
-                    }
-                });
-
-            return $built;
+            return $this->builder->build($locked);
         });
     }
 }

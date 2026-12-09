@@ -49,3 +49,7 @@ Behind `dark:` use only the Graphite tokens (`surface-0..3`, `ink*`, `line*`, `f
 
 ## Guard modal bodies behind their flag
 Every `x-ui.modal` body sits behind `@if ($flag)`; shared modal components take `:open`.
+
+## Livewire 4: autosave inputs use wire:model.live.blur, never .blur alone
+Since Livewire 4.1, `wire:model.blur` (and `.change`) only syncs the browser-side value on blur; it sends NO request, so an `updated*` autosave hook never runs. Every input that saves when left must use `wire:model.live.blur` (or `.live.change`). This shipped broken once: the monthly report beneficiaries table looked filled but nothing was saved, and Submit refused.
+Also: when every child of an array node changed, Livewire sends the parent path ("completed.0", "completed", or the whole property with no key), so an `updated{Array}($value, $key)` hook must handle every depth, not only the leaf key (see EditsMonthlyReportBeneficiaries / EditsMonthlyReportLines). Livewire::test()->set() skips the browser, so also assert the rendered `wire:model.live.blur` markup.

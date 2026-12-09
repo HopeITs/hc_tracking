@@ -8,6 +8,7 @@ use App\Actions\MonthlyReports\SaveMonthlyReportBeneficiaries;
 use App\Enums\BeneficiaryKind;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportBeneficiary;
+use App\Support\LatinDigits;
 use App\Support\Reporting\BeneficiaryLayout;
 use Flux\Flux;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -43,26 +44,50 @@ trait EditsMonthlyReportBeneficiaries
         return BeneficiaryLayout::rows(BeneficiaryLayout::forReport($this->report));
     }
 
+    /**
+     * Save every row under the updated path. Livewire sends one figure
+     * ("completed.0.male") when one input is left, but sends the parent instead
+     * ("completed.0", "completed", or the whole table with no key) when every
+     * child of it changed together, so each depth is handled.
+     */
     public function updatedBeneficiaries(mixed $value, ?string $key = null): void
     {
-        [$kind, $index, $field] = array_pad(explode('.', (string) $key), 3, null);
-        $row = collect($this->beneficiaryRows())->first(fn (array $candidate): bool => $candidate['kind']->value === $kind && (string) $candidate['index'] === (string) $index);
+        [$kind, $index] = array_pad(explode('.', (string) $key, 3), 2, null);
+        $rows = array_filter($this->beneficiaryRows(), fn (array $row): bool => (in_array($kind, [null, ''], true) || $row['kind']->value === $kind)
+            && ($index === null || (string) $row['index'] === $index));
 
-        if ($row === null || $field === null) {
-            return;
+        foreach ($rows as $row) {
+            if (! $this->saveBeneficiaryRow($row)) {
+                return;
+            }
         }
+    }
 
+    /**
+     * Save one row as typed, once male and female are both entered. False
+     * when the report can no longer be changed, so no further row is tried.
+     *
+     * @param  array{kind: BeneficiaryKind, age_group: string|null, index: int}  $row
+     */
+    private function saveBeneficiaryRow(array $row): bool
+    {
+        $kind = $row['kind']->value;
+        $index = $row['index'];
         $errorKey = "beneficiaries.{$kind}.{$index}";
         $this->resetErrorBag([$errorKey.'.male', $errorKey.'.female', $errorKey.'.with_disability']);
         $figures = $this->beneficiaries[$kind][$index] ?? [];
-        $male = trim((string) ($figures['male'] ?? ''));
-        $female = trim((string) ($figures['female'] ?? ''));
-        $disability = trim((string) ($figures['with_disability'] ?? ''));
+        $male = trim(LatinDigits::of((string) ($figures['male'] ?? '')));
+        $female = trim(LatinDigits::of((string) ($figures['female'] ?? '')));
+        $disability = trim(LatinDigits::of((string) ($figures['with_disability'] ?? '')));
+
+        if ($figures !== []) {
+            $this->beneficiaries[$kind][$index] = ['male' => $male, 'female' => $female, 'with_disability' => $disability];
+        }
 
         if ($male === '' || $female === '') {
             $this->refuseClearedFigure($kind, $index, (string) $row['age_group'], $errorKey);
 
-            return;
+            return true;
         }
 
         try {
@@ -81,7 +106,7 @@ trait EditsMonthlyReportBeneficiaries
                 $this->forgetMonthlyReport();
                 $this->seedBeneficiaries();
 
-                return;
+                return false;
             }
 
             foreach ($messages as $path => $texts) {
@@ -89,15 +114,17 @@ trait EditsMonthlyReportBeneficiaries
                 $this->addError("{$errorKey}.{$column}", (string) $texts[0]);
             }
 
-            return;
+            return true;
         } catch (AuthorizationException) {
-            $this->refuseNarrativeSave();
+            $this->refuseSave();
             $this->seedBeneficiaries();
 
-            return;
+            return false;
         }
 
         $this->forgetMonthlyReport();
+
+        return true;
     }
 
     /**

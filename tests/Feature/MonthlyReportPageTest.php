@@ -1,10 +1,12 @@
 <?php
 
+use App\Actions\MonthlyReports\SaveMonthlyReportLines;
 use App\Enums\ActivityKind;
 use App\Enums\ActivityStatus;
 use App\Enums\CollectionFrequency;
 use App\Enums\DenominatorBasis;
 use App\Enums\DonorAttribution;
+use App\Enums\ExtraFieldType;
 use App\Enums\IndicatorCollector;
 use App\Enums\IndicatorMeasure;
 use App\Enums\MonthlyReportStatus;
@@ -34,6 +36,7 @@ use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\ReportTemplate;
+use App\Models\ReportTemplateField;
 use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplateQuestion;
 use App\Models\Result;
@@ -219,6 +222,153 @@ test('figures sent as one whole array save the line', function () {
     expect((float) $line->fresh()->value)->toBe(7.0);
 });
 
+test('a whole-array update saves the preparer\'s lines and leaves a MEAL line and every typed value alone', function () {
+    $report = mrsReport(mrsRow());
+    $first = mrsLine($report);
+    mrsLine($report, enteredBy: IndicatorCollector::Meal);
+    $last = mrsLine($report);
+    $page = mrsPage($report);
+    $figures = $page->get('figures');
+    $figures[$first->id]['value'] = '5';
+    $figures[$last->id]['value'] = '7';
+
+    $page->set('figures', $figures)
+        ->assertHasNoErrors()
+        ->assertNotDispatched('toast-show', mrsToast(__('monthly_reports.not_allowed')));
+
+    expect((float) $first->fresh()->value)->toBe(5.0)
+        ->and((float) $last->fresh()->value)->toBe(7.0)
+        ->and($page->get('figures')[$last->id]['value'])->toBe('7');
+});
+
+test('a refused line puts back only that line and keeps what was typed in the others', function () {
+    $report = mrsReport(mrsRow());
+    $meal = mrsLine($report, enteredBy: IndicatorCollector::Meal);
+    $line = mrsLine($report);
+    $page = mrsPage($report)->set('figures.'.$line->id.'.value', '-1')->assertHasErrors('figures.'.$line->id.'.value');
+
+    $page->set('figures.'.$meal->id.'.value', '9')
+        ->assertDispatched('toast-show', mrsToast(__('monthly_reports.not_allowed')));
+
+    expect($page->get('figures')[$line->id]['value'])->toBe('-1')
+        ->and($page->get('figures')[$meal->id]['value'])->toBe('')
+        ->and($meal->fresh()->value)->toBeNull();
+});
+
+test('an error on a disaggregated ratio shows under its breakdown', function (array $typed, string $field, string $message) {
+    $report = mrsReport(mrsRow());
+    $line = mrsLine($report, ['measure' => IndicatorMeasure::Percentage, 'denominator_basis' => DenominatorBasis::Entered, 'is_disaggregated' => true]);
+    $page = mrsPage($report);
+    $state = $page->get('figures')[$line->id];
+    $state['breakdowns']['male'] = [...$state['breakdowns']['male'], ...$typed];
+
+    $page->set('figures.'.$line->id, $state)
+        ->assertHasErrors(['figures.'.$line->id.'.'.$field => __($message)])
+        ->assertSeeHtml('data-entry-error>'.e(__($message)).'</p>');
+
+    expect($line->fresh()->numerator)->toBeNull();
+})->with([
+    'numerator above denominator' => [['numerator' => '5', 'denominator' => '2'], 'numerator', 'monthly_reports.numerator_above_denominator'],
+    'numerator without denominator' => [['numerator' => '4'], 'denominator', 'monthly_reports.value_required'],
+]);
+
+test('a split share\'s ratio error shows on that share', function () {
+    $report = mrsReport(mrsRow(DonorAttribution::Split));
+    $line = mrsLine($report, ['measure' => IndicatorMeasure::Percentage, 'denominator_basis' => DenominatorBasis::Entered], [null, null]);
+    [$first, $second] = $line->shares->pluck('id')->all();
+    $page = mrsPage($report);
+    $state = $page->get('figures')[$line->id];
+    $state['shares'][$first] = [...$state['shares'][$first], 'numerator' => '1', 'denominator' => '4'];
+    $state['shares'][$second]['not_measured'] = true;
+
+    $page->set('figures.'.$line->id, $state)->assertHasNoErrors();
+    expect((float) $line->fresh()->value)->toBe(25.0);
+
+    $page->set('figures.'.$line->id.'.shares.'.$first.'.numerator', '5')
+        ->assertHasErrors(['figures.'.$line->id.'.shares.'.$first.'.numerator' => __('monthly_reports.numerator_above_denominator')])
+        ->assertSee(__('monthly_reports.numerator_above_denominator'));
+});
+
+test('a figure too large for its column is refused on its input, never a server error', function () {
+    $report = mrsReport(mrsRow());
+    $ratio = mrsLine($report, ['measure' => IndicatorMeasure::Average]);
+    $counts = mrsLine($report, ['is_disaggregated' => true]);
+    $tiny = mrsLine($report, ['measure' => IndicatorMeasure::Average]);
+    $largest = number_format(SaveMonthlyReportLines::MaxFigure, 2);
+    $page = mrsPage($report);
+
+    $page->set('figures.'.$ratio->id.'.numerator', '99999999999')
+        ->assertHasErrors(['figures.'.$ratio->id.'.numerator' => __('monthly_reports.number_too_large', ['max' => $largest])])
+        ->assertSee(__('monthly_reports.number_too_large', ['max' => $largest]));
+
+    $page->set('figures.'.$counts->id.'.breakdowns.male.value', '9999999999')
+        ->set('figures.'.$counts->id.'.breakdowns.female.value', '9999999999')
+        ->assertHasErrors(['figures.'.$counts->id.'.value' => __('monthly_reports.total_too_large', ['max' => $largest])])
+        ->assertSee(__('monthly_reports.total_too_large', ['max' => $largest]));
+
+    $state = $page->get('figures')[$tiny->id];
+    $page->set('figures.'.$tiny->id, [...$state, 'numerator' => '9999999999', 'denominator' => '0.01'])
+        ->assertHasErrors('figures.'.$tiny->id.'.numerator');
+
+    expect($ratio->fresh()->numerator)->toBeNull()
+        ->and((float) $counts->fresh()->value)->toBe(9999999999.0, 'the male figure alone was saved; the sum was refused')
+        ->and($tiny->fresh()->value)->toBeNull();
+});
+
+test('a split total too large for the line is refused on the line', function () {
+    $report = mrsReport(mrsRow(DonorAttribution::Split));
+    $line = mrsLine($report, ['measure' => IndicatorMeasure::Percentage, 'denominator_basis' => DenominatorBasis::Entered], [null, null]);
+    [$first, $second] = $line->shares->pluck('id')->all();
+    $page = mrsPage($report);
+    $state = $page->get('figures')[$line->id];
+    $state['shares'][$first] = [...$state['shares'][$first], 'numerator' => '9000000000', 'denominator' => '9000000000'];
+    $state['shares'][$second] = [...$state['shares'][$second], 'numerator' => '9000000000', 'denominator' => '9000000000'];
+    $message = __('monthly_reports.total_too_large', ['max' => number_format(SaveMonthlyReportLines::MaxFigure, 2)]);
+
+    $page->set('figures.'.$line->id, $state)
+        ->assertHasErrors(['figures.'.$line->id => $message])
+        ->assertSee($message);
+
+    expect($line->fresh()->numerator)->toBeNull();
+});
+
+test('a figure that is not a number gets a readable message', function () {
+    $report = mrsReport(mrsRow());
+    $line = mrsLine($report);
+
+    mrsPage($report)
+        ->set('figures.'.$line->id.'.value', 'abc')
+        ->assertHasErrors(['figures.'.$line->id.'.value' => __('monthly_reports.enter_a_number')])
+        ->assertSee(__('monthly_reports.enter_a_number'));
+});
+
+test('Arabic-Indic digits and the Arabic decimal separator are read as the number they are', function () {
+    $report = mrsReport(mrsRow());
+    $count = mrsLine($report);
+    $ratio = mrsLine($report, ['measure' => IndicatorMeasure::Average]);
+    $page = mrsPage($report)->set('figures.'.$count->id.'.value', '٣٢')->assertHasNoErrors();
+    $state = $page->get('figures')[$ratio->id];
+
+    $page->set('figures.'.$ratio->id, [...$state, 'numerator' => '۱٫۵', 'denominator' => '٣'])->assertHasNoErrors();
+
+    expect((float) $count->fresh()->value)->toBe(32.0)
+        ->and($page->get('figures')[$count->id]['value'])->toBe('32')
+        ->and((float) $ratio->fresh()->numerator)->toBe(1.5)
+        ->and((float) $ratio->fresh()->value)->toBe(0.5);
+});
+
+test('opening and closing the attach dialog keeps the error of a refused figure', function () {
+    $report = mrsReport(mrsRow());
+    $line = mrsLine($report);
+
+    mrsPage($report)
+        ->set('figures.'.$line->id.'.value', '-5')
+        ->call('openReportFileModal')
+        ->assertHasErrors('figures.'.$line->id.'.value')
+        ->call('closeFileModal')
+        ->assertHasErrors('figures.'.$line->id.'.value');
+});
+
 test('a line id from another report shows an error and writes nothing', function () {
     $report = mrsReport(mrsRow());
     mrsLine($report);
@@ -364,9 +514,24 @@ test('Submit is disabled with the reason before the last working day of the mont
     $report = mrsReport(mrsRow());
     mrsLine($report);
 
-    mrsPage($report)
-        ->assertSeeHtml('data-submit-blocked')
-        ->assertSeeText(__('monthly_reports.submit_too_early'));
+    $html = mrsPage($report)
+        ->assertSeeText(__('monthly_reports.submit_too_early'))
+        ->html();
+
+    preg_match('/<p[^>]*data-submit-blocked[^>]*>/', $html, $tag);
+    expect($tag[0] ?? '')->not->toContain('text-status-critical');
+});
+
+test('with no MEAL officer Send is blocked with a red message', function () {
+    MealCoverageAssignment::query()->delete();
+    $report = fillBeneficiaries(mrsReport(mrsRow()));
+    $page = mrsPage($report)->assertSeeText(__('monthly_reports.approval.no_officer'));
+
+    preg_match('/<p[^>]*data-submit-blocked[^>]*>/', $page->html(), $tag);
+    expect($tag[0] ?? '')->toContain('text-status-critical');
+
+    $page->call('submitReport')->assertHasErrors('workflow');
+    expect($report->fresh()->status)->toBe(MonthlyReportStatus::Draft);
 });
 
 test('Submit is disabled with the reason while the earlier month is unsubmitted', function () {
@@ -741,6 +906,40 @@ test('activity rows sent as one whole array save the row', function () {
     expect(MonthlyReportActivityEntry::query()->where('monthly_report_id', $report->id)->sole()->status)->toBe(ActivityStatus::Ongoing);
 });
 
+test('a whole-array update leaves an untouched activity without an entry', function () {
+    $row = mrsRow();
+    $report = mrsReport($row);
+    $touched = mrsActivity($row);
+    $untouched = mrsActivity($row, statement: 'Train volunteers');
+    mrsSchedule($touched, '2026-10-01');
+    mrsSchedule($untouched, '2026-10-01');
+    $page = mrsPage($report);
+    $entries = $page->get('activityEntries');
+    $entries[$touched->id]['status'] = 'ongoing';
+
+    $page->set('activityEntries', $entries)->assertHasNoErrors();
+
+    expect(MonthlyReportActivityEntry::query()->where('monthly_report_id', $report->id)->pluck('result_id')->all())->toBe([$touched->id]);
+});
+
+test('a refused beneficiaries save keeps what was typed in the activities', function () {
+    $row = mrsRow();
+    $report = mrsReport($row);
+    $activity = mrsActivity($row);
+    mrsSchedule($activity, '2026-10-01');
+    $page = mrsPage($report)
+        ->set('activityEntries.'.$activity->id.'.status', 'not_started')
+        ->set('activityEntries.'.$activity->id.'.reason', 'Too short')
+        ->assertHasErrors('activityEntries.'.$activity->id.'.reason');
+    $this->owner->syncRoles([]);
+
+    $page->set('beneficiaries.completed.0.male', '1')
+        ->set('beneficiaries.completed.0.female', '1')
+        ->assertDispatched('toast-show', mrsToast(__('monthly_reports.not_allowed')));
+
+    expect($page->get('activityEntries')[$activity->id]['reason'])->toBe('Too short');
+});
+
 test('planned weeks and the carry-over badges are shown', function () {
     $this->travelTo('2026-12-02 10:00:00');
     $row = mrsRow();
@@ -867,9 +1066,10 @@ test('the progress line counts what the preparer filled and lists what is still 
     mrsSchedule($activity, '2026-10-01');
     Activity::withoutRecording(fn () => MonthlyReportFile::factory()->create(['monthly_report_id' => $report->id, 'uploaded_by' => $this->owner->id]));
 
+    // Counted: the 2 manager lines, the 2 beneficiaries rows and the supporting file (attached). The activity status is optional.
     mrsPage($report)
         ->set('figures.'.$filled->id.'.value', '4')
-        ->assertSeeText(__('monthly_reports.progress_done', ['done' => 1, 'total' => 5]))
+        ->assertSeeText(__('monthly_reports.progress_done', ['done' => 2, 'total' => 5]))
         ->assertSeeHtml('data-still-needed')
         ->assertSeeText(trans_choice('monthly_reports.meal_lines_group', 1, ['count' => 1]))
         ->set('figures.'.$empty->id.'.value', '0')
@@ -882,6 +1082,118 @@ test('the progress line counts what the preparer filled and lists what is still 
         ->assertSeeText(__('monthly_reports.progress_done', ['done' => 5, 'total' => 5]))
         ->assertSeeText(__('monthly_reports.all_done'))
         ->assertDontSeeHtml('data-still-needed');
+});
+
+/*
+| Progress counts exactly what SubmitMonthlyReport checks: "Everything is
+| filled" and a full bar mean Submit goes through, and anything Submit
+| refuses without is listed as still needed.
+*/
+
+test('progress lists a completed activity without evidence and Submit refuses it until a file is attached', function () {
+    mrsFakeStorage();
+    $row = mrsRow();
+    $report = fillBeneficiaries(mrsReport($row));
+    $activity = mrsActivity($row);
+    mrsSchedule($activity, '2026-10-01');
+    $entry = Activity::withoutRecording(fn () => MonthlyReportActivityEntry::factory()->create([
+        'monthly_report_id' => $report->id, 'result_id' => $activity->id, 'status' => ActivityStatus::Completed, 'completed_on' => '2026-10-20',
+    ]));
+    $page = mrsPage($report);
+
+    expect($page->instance()->progress['needed'])->toBe([trans_choice('monthly_reports.needed_activity_evidence', 1, ['count' => 1])]);
+    $page->assertSeeHtml('data-activity-needs-evidence="'.$activity->id.'"')
+        ->call('submitReport')->assertHasErrors('workflow');
+
+    $page->call('openFileModal', null, $entry->id)
+        ->set('newFileTypeId', (string) Activity::withoutRecording(fn () => EvidenceType::factory()->create())->id)
+        ->set('newFile', validUpload('photo.png'))
+        ->call('saveFile')
+        ->assertHasNoErrors()
+        ->assertDontSeeHtml('data-activity-needs-evidence');
+
+    $progress = $page->instance()->progress;
+    expect($progress['needed'])->toBe([])
+        ->and($progress['done'])->toBe($progress['total']);
+    $page->call('submitReport')->assertHasNoErrors();
+    expect($report->fresh()->status)->toBe(MonthlyReportStatus::Submitted);
+});
+
+test('an activity with no status is not needed: progress is full and Submit goes through', function () {
+    $row = mrsRow();
+    $report = fillBeneficiaries(mrsReport($row));
+    $activity = mrsActivity($row);
+    mrsSchedule($activity, '2026-10-01');
+    $page = mrsPage($report);
+    $progress = $page->instance()->progress;
+
+    expect($progress['needed'])->toBe([])
+        ->and($progress['done'])->toBe($progress['total']);
+    $page->call('submitReport')->assertHasNoErrors();
+    expect($report->fresh()->status)->toBe(MonthlyReportStatus::Submitted);
+});
+
+test('an unanswered question is optional: it is not counted in the bar', function () {
+    $row = mrsRow();
+    $report = fillBeneficiaries(mrsReport($row));
+    Activity::withoutRecording(fn () => ReportTemplateQuestion::factory()->create(['report_template_id' => $report->report_template_id]));
+    $page = mrsPage($report);
+    $progress = $page->instance()->progress;
+
+    expect($progress['needed'])->toBe([])
+        ->and($progress['done'])->toBe($progress['total'])
+        ->and($progress['percent'])->toBe(100);
+    $page->call('submitReport')->assertHasNoErrors();
+});
+
+test('a required extra field is needed in progress and by Submit until it holds a valid value', function () {
+    $row = mrsRow();
+    $report = fillBeneficiaries(mrsReport($row));
+    $field = Activity::withoutRecording(fn () => ReportTemplateField::factory()->create(['report_template_id' => $report->report_template_id, 'is_required' => true, 'type' => ExtraFieldType::Number]));
+    $page = mrsPage($report);
+
+    expect($page->instance()->progress['needed'])->toBe([trans_choice('monthly_reports.needed_fields', 1, ['count' => 1])]);
+    $page->call('submitReport')->assertHasErrors('workflow');
+
+    $page->set('fieldValues.'.$field->id, 'abc')
+        ->assertHasErrors('fieldValues.'.$field->id)
+        ->assertSee(__('extra_fields.value_number'))
+        ->set('fieldValues.'.$field->id, '١٢')
+        ->assertHasNoErrors()
+        ->assertSet('fieldValues.'.$field->id, '12');
+
+    expect($page->instance()->progress['needed'])->toBe([]);
+    $page->call('submitReport')->assertHasNoErrors();
+    expect($report->fresh()->status)->toBe(MonthlyReportStatus::Submitted);
+});
+
+test('a required supporting file kind is needed in progress and by Submit until attached, and the dialog shows its own errors', function () {
+    mrsFakeStorage();
+    $report = fillBeneficiaries(mrsReport(mrsRow()), withFile: false);
+    $kind = Activity::withoutRecording(fn () => EvidenceType::factory()->create());
+    $report->template->requiredFileTypes()->attach($kind->id, ['is_required' => true]);
+    $page = mrsPage($report);
+
+    expect($page->instance()->progress['needed'])->toBe([trans_choice('monthly_reports.needed_files', 1, ['count' => 1])]);
+    $page->call('submitReport')->assertHasErrors('workflow');
+
+    $page->call('openReportFileModal', $kind->id)
+        ->set('newFileTypeId', '')
+        ->call('saveFile')
+        ->assertHasErrors(['newFileTypeId', 'newFile'])
+        ->assertSee(__('monthly_reports.evidence_type_required'))
+        ->assertSee(__('monthly_reports.file_required'));
+
+    $page->set('newFileTypeId', (string) $kind->id)
+        ->set('newFile', validUpload('proof.pdf'))
+        ->call('saveFile')
+        ->assertHasNoErrors();
+
+    $progress = $page->instance()->progress;
+    expect($progress['needed'])->toBe([])
+        ->and($progress['done'])->toBe($progress['total']);
+    $page->call('submitReport')->assertHasNoErrors();
+    expect($report->fresh()->status)->toBe(MonthlyReportStatus::Submitted);
 });
 
 /*

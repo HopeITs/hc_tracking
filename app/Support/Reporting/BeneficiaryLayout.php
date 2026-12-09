@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Support\Reporting;
 
 use App\Enums\BeneficiaryKind;
+use App\Enums\MonthlyReportStatus;
 use App\Models\MonthlyReport;
+use App\Models\MonthlyReportBeneficiary;
 use App\Models\ProgramTemplate;
 use App\Models\ReportTemplate;
 
@@ -13,8 +15,9 @@ use App\Models\ReportTemplate;
  * Which rows a monthly report's beneficiaries table has: always
  * "Beneficiaries", "People reached this month" unless the program turned it
  * off, and one row per age group when the program splits by age. A report
- * follows its template until its first beneficiaries save, which snapshots
- * the layout on the report so later template changes never rewrite saved rows.
+ * follows its template until its first beneficiaries save (or its Submit),
+ * which snapshots the layout on the report so later template changes never
+ * rewrite saved rows. A sent report with no snapshot reads its saved rows.
  */
 final class BeneficiaryLayout
 {
@@ -31,7 +34,44 @@ final class BeneficiaryLayout
             return $snapshot;
         }
 
+        if ($report->status !== MonthlyReportStatus::Draft) {
+            $saved = self::fromSavedRows($report);
+
+            if ($saved !== null) {
+                return $saved;
+            }
+        }
+
         return self::forTemplate($report->template);
+    }
+
+    /**
+     * The layout a sent report's saved rows show, for reports sent before
+     * the snapshot existed (Submit snapshots it now): "People reached" when
+     * such a row was saved, and the saved age groups, the standard ones in
+     * their usual order and any others after them as saved. Null when no
+     * row was saved (the page then shows no table).
+     *
+     * @return array{people_reached: bool, age_groups: list<string>|null}|null
+     */
+    private static function fromSavedRows(MonthlyReport $report): ?array
+    {
+        $rows = $report->beneficiaries()->orderBy('id')->get(['kind', 'age_group']);
+
+        if ($rows->isEmpty()) {
+            return null;
+        }
+
+        $groups = array_values(array_unique(array_filter(
+            $rows->map(fn (MonthlyReportBeneficiary $row): string => (string) $row->age_group)->all(),
+            fn (string $group): bool => $group !== '',
+        )));
+        $standard = array_values(array_intersect(self::DEFAULT_AGE_GROUPS, $groups));
+
+        return [
+            'people_reached' => $rows->contains(fn (MonthlyReportBeneficiary $row): bool => $row->kind === BeneficiaryKind::Reached),
+            'age_groups' => $groups === [] ? null : [...$standard, ...array_values(array_diff($groups, self::DEFAULT_AGE_GROUPS))],
+        ];
     }
 
     /**
