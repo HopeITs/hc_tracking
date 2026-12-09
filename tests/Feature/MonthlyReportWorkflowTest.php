@@ -26,6 +26,7 @@ use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\ProposalLocation;
 use App\Models\Report;
+use App\Models\ReportTemplateLine;
 use App\Models\User;
 use App\Notifications\Alerts\NotificationSettings;
 use Carbon\CarbonImmutable;
@@ -327,20 +328,21 @@ test('submit before the month\'s last working day is refused', function () {
         ->and($report->fresh()->status)->toBe(MonthlyReportStatus::Draft);
 });
 
-test('the nearest earlier month with lines must be submitted first; a line-less month in between does not count', function () {
+test('every earlier month still in draft must be submitted first, a line-less month too', function () {
     $this->travelTo('2027-01-04 10:00:00');
     $row = mrwPlace();
-    mrwLine(mrwReport($row, '2026-10-01'));
+    $october = mrwReport($row, '2026-10-01');
+    mrwLine($october);
     mrwReport($row, '2026-11-01');
     $december = mrwReport($row, '2026-12-01');
-    $other = mrwPlace();
-    mrwReport($other, '2026-11-01');
-    $lineless = mrwReport($other, '2026-12-01');
+    $blockedBy = fn (string $month): array => [__('monthly_reports.submit_previous_first', ['month' => CarbonImmutable::parse($month)->translatedFormat('F Y')])];
 
-    expect(mrwErrors(fn () => mrwSubmit($december))['status'] ?? [])
-        ->toBe([__('monthly_reports.submit_previous_first', ['month' => CarbonImmutable::parse('2026-10-01')->translatedFormat('F Y')])]);
+    expect(mrwErrors(fn () => mrwSubmit($december))['status'] ?? [])->toBe($blockedBy('2026-10-01'));
 
-    expect(mrwSubmit($lineless)->status)->toBe(MonthlyReportStatus::Submitted);
+    Activity::withoutRecording(fn () => $october->forceFill(['status' => MonthlyReportStatus::Submitted, 'submitted_at' => now()])->save());
+
+    expect(mrwErrors(fn () => mrwSubmit($december->fresh()))['status'] ?? [])->toBe($blockedBy('2026-11-01'))
+        ->and($december->fresh()->status)->toBe(MonthlyReportStatus::Draft);
 });
 
 test('validation approves the mirrors, so achievement changes', function () {
@@ -548,7 +550,7 @@ test('MEAL marks a submitted report seen once', function () {
 });
 
 test('a never-submitted draft is deleted with its lines and mirrors', function () {
-    $report = mrwReport(mrwPlace());
+    $report = mrwReport(mrwPlace(), '2026-12-01');
     $line = mrwLine($report);
     mrwSave($report, [['id' => $line->id, 'value' => 2]]);
 
@@ -557,6 +559,43 @@ test('a never-submitted draft is deleted with its lines and mirrors', function (
     expect(MonthlyReport::query()->count())->toBe(0)
         ->and(MonthlyReportLine::query()->count())->toBe(0)
         ->and(Report::query()->count())->toBe(0);
+});
+
+test('a started month that has lines cannot be deleted, so its preparer cannot skip it', function () {
+    $row = mrwPlace();
+    $october = mrwReport($row, '2026-10-01');
+    mrwLine($october);
+    $this->actingAs($this->owner);
+
+    // The policy refuses it, so no Delete button is offered; a direct call (an old page) is told why.
+    expect($this->owner->can('delete', $october->fresh()))->toBeFalse()
+        ->and(fn () => app(DeleteMonthlyReport::class)->handle($october->fresh(), MonthlyReportStatus::Draft))->toThrow(ValidationException::class, __('monthly_reports.cannot_delete_started'))
+        ->and(fn () => $this->actingAs(userWithRole('Team Member')) && app(DeleteMonthlyReport::class)->handle($october->fresh(), MonthlyReportStatus::Draft))->toThrow(AuthorizationException::class)
+        ->and(MonthlyReport::query()->whereKey($october->id)->exists())->toBeTrue()
+        ->and(DeleteMonthlyReport::refusal($october))->toBe(__('monthly_reports.cannot_delete_started'));
+});
+
+test('a started month with no line yet can still be deleted and comes back with its lines when its preparer opens it', function () {
+    $row = mrwPlace();
+    $template = templateAtRow($row);
+    $october = mrwReport($row, '2026-10-01');
+    Activity::withoutRecording(function () use ($template, $row): void {
+        $proposal = $template->proposals()->orderBy('proposals.id')->firstOrFail();
+        $target = PlanIndicator::factory()->forProposal($proposal)->create([
+            'indicator_id' => Indicator::factory()->create(['library_indicator_id' => LibraryIndicator::factory()->create()->id])->id,
+            'proposal_location_id' => $row->id,
+        ]);
+        ReportTemplateLine::factory()->confirmed()->monthly()->create([
+            'report_template_id' => $template->id, 'plan_indicator_id' => $target->id, 'effective_from' => '2026-10-01', 'effective_to' => '2026-12-01',
+        ]);
+    });
+    $this->actingAs($this->owner);
+
+    app(DeleteMonthlyReport::class)->handle($october, MonthlyReportStatus::Draft);
+    $reopened = app(OpenMonthlyReport::class)->handle($template, CarbonImmutable::parse('2026-10-01'));
+
+    expect($reopened->id)->not->toBe($october->id)
+        ->and($reopened->lines()->count())->toBe(1);
 });
 
 test('a report writer outside the project is refused every move', function (Closure $move) {

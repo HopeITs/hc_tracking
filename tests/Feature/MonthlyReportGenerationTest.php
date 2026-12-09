@@ -535,7 +535,7 @@ test('prepare builds the current month\'s lines on the first working day, idempo
     mrgConfirmedLine($row);
 
     $this->artisan('monthly-reports:prepare')
-        ->expectsOutputToContain(__('monthly_reports.console.prepare_template_row', ['template' => mrgLabel($template), 'lines' => 1]))
+        ->expectsOutputToContain(__('monthly_reports.console.prepare_report_row', ['template' => mrgLabel($template), 'month' => '2026-11', 'lines' => 1]))
         ->assertSuccessful();
     $this->artisan('monthly-reports:prepare')->assertSuccessful();
 
@@ -545,8 +545,9 @@ test('prepare builds the current month\'s lines on the first working day, idempo
         ->and($november->lines()->sole()->shares()->count())->toBe(1);
 });
 
-test('prepare does nothing on any other day, and --dry-run writes nothing', function () {
-    $this->travelTo('2026-11-03 06:00:00');
+test('prepare builds nothing before the first working day of the month, catches up a day it missed, and --dry-run writes nothing', function () {
+    // Sunday 1 November 2026: the first Monday–Friday working day is Monday 2 November.
+    $this->travelTo('2026-11-01 06:00:00');
     ['row' => $row] = mrgPlace();
     mrgConfirm(mrgTemplate($row));
     mrgConfirmedLine($row);
@@ -554,11 +555,56 @@ test('prepare does nothing on any other day, and --dry-run writes nothing', func
     $this->artisan('monthly-reports:prepare')->assertSuccessful();
     expect(MonthlyReportLine::query()->count())->toBe(0);
 
-    $this->travelTo('2026-11-02 06:00:00');
+    // The run of Monday 2 November never happened.
+    $this->travelTo('2026-11-03 06:00:00');
     $this->artisan('monthly-reports:prepare', ['--dry-run' => true])
         ->expectsOutputToContain(__('monthly_reports.console.dry_run'))
         ->assertSuccessful();
     expect(MonthlyReportLine::query()->count())->toBe(0);
+
+    $this->artisan('monthly-reports:prepare')->assertSuccessful();
+    expect(MonthlyReportLine::query()->count())->toBe(1);
+});
+
+test('prepare builds every started month nobody opened, across the year end, and twice is the same as once', function () {
+    app(NotificationSettings::class)->save(['working_days' => [7, 1, 2, 3, 4]]);
+    ['row' => $row] = mrgPlace('2026-11-01', '2027-04-30');
+    $template = mrgTemplate($row);
+    mrgConfirmedLine($row);
+
+    // Generated after November started, as a month opened or regenerated later is: no line yet.
+    $this->travelTo('2026-11-20 10:00:00');
+    app(MonthlyReportGenerator::class)->generate($template, CarbonImmutable::parse('2026-11-01'), CarbonImmutable::parse('2027-04-30'));
+    $lineCount = fn (string $month): int => MonthlyReport::query()->where('report_template_id', $template->id)->whereDate('period', $month)->sole()->lines()->count();
+
+    // Friday 1 and Saturday 2 January are the Sunday–Thursday weekend: January waits, the backlog does not.
+    foreach (['2027-01-01 05:00:00', '2027-01-02 05:00:00'] as $weekendDay) {
+        $this->travelTo($weekendDay);
+        $this->artisan('monthly-reports:prepare')->assertSuccessful();
+    }
+
+    expect([$lineCount('2026-11-01'), $lineCount('2026-12-01'), $lineCount('2027-01-01')])->toBe([1, 1, 0]);
+
+    $this->travelTo('2027-01-03 05:00:00');
+    $this->artisan('monthly-reports:prepare')->assertSuccessful();
+    $this->artisan('monthly-reports:prepare')->assertSuccessful();
+
+    expect([$lineCount('2026-11-01'), $lineCount('2026-12-01'), $lineCount('2027-01-01'), $lineCount('2027-02-01')])->toBe([1, 1, 1, 0])
+        ->and(MonthlyReportLine::query()->count())->toBe(3);
+});
+
+test('confirmation builds the lines of every month already started, and no later month', function () {
+    ['row' => $row] = mrgPlace();
+    $template = mrgTemplate($row);
+    mrgConfirmedLine($row);
+    $this->travelTo('2026-12-09 10:00:00');
+
+    mrgConfirm($template);
+
+    $lineCounts = MonthlyReport::query()->where('report_template_id', $template->id)->orderBy('period')->withCount('lines')->get()
+        ->mapWithKeys(fn (MonthlyReport $report): array => [$report->period->format('Y-m') => (int) $report->getAttribute('lines_count')])->all();
+
+    expect($lineCounts)->toBe(['2026-11' => 1, '2026-12' => 1, '2027-01' => 0, '2027-02' => 0, '2027-03' => 0, '2027-04' => 0]);
 });
 
 test('prepare follows the working days of the report\'s row', function () {
@@ -578,11 +624,11 @@ test('prepare builds the lines of a template no row stands behind', function () 
     $this->travelTo('2026-11-02 06:00:00');
     ['row' => $row] = mrgPlace();
     $template = mrgTemplateWithoutRow($row, '2026-11-01', '2027-01-31');
-    mrgTemplateLine($template, '2026-11-01', '2027-01-01');
     mrgConfirm($template);
+    mrgTemplateLine($template, '2026-11-01', '2027-01-01');
 
     $this->artisan('monthly-reports:prepare')
-        ->expectsOutputToContain(__('monthly_reports.console.prepare_template_row', ['template' => mrgLabel($template), 'lines' => 1]))
+        ->expectsOutputToContain(__('monthly_reports.console.prepare_report_row', ['template' => mrgLabel($template), 'month' => '2026-11', 'lines' => 1]))
         ->assertSuccessful();
 
     expect(MonthlyReportLine::query()->count())->toBe(1);

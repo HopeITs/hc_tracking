@@ -98,6 +98,9 @@ trait BuildsMonthlyMatrix
     /** @var array{ids: list<int>|null}|null the viewer's program limit, read once */
     private ?array $programLimitMemo = null;
 
+    /** @var array{on: bool}|null whether the viewer sees only the places they cover, read once */
+    private ?array $coveredOnlyMemo = null;
+
     /** @var list<int>|null */
     private ?array $limitedProposalMemo = null;
 
@@ -286,10 +289,14 @@ trait BuildsMonthlyMatrix
 
     /**
      * The beneficiaries and people reached totals of the validated reports in
-     * the window: overall and per group (one per place in the center view,
-     * one per proposal in the donor view), all through ReportExtraction.
+     * the window: overall, per group (one per place in the center view, one
+     * per proposal in the donor view) and per age group, all through
+     * ReportExtraction. `layout` follows the programs' settings as the
+     * reports saved them (ReportExtraction::beneficiaryLayout): People
+     * reached only when some report counts it, ages only when every report
+     * splits by the same groups (`ages` is empty otherwise).
      *
-     * @return array{overall: array<string, array{male: int, female: int, total: int, with_disability: int}>, groups: list<array{key: string, label: string, completed: array{male: int, female: int, total: int, with_disability: int}, reached: array{male: int, female: int, total: int, with_disability: int}}>}
+     * @return array{overall: array<string, array{male: int, female: int, total: int, with_disability: int}>, groups: list<array{key: string, label: string, completed: array{male: int, female: int, total: int, with_disability: int}, reached: array{male: int, female: int, total: int, with_disability: int}}>, layout: array{people_reached: bool, reached_partial: bool, age_groups: list<string>|null, ages_mixed: bool}, ages: list<array{key: string, label: string, completed: array{male: int, female: int, total: int, with_disability: int}, reached: array{male: int, female: int, total: int, with_disability: int}}>}
      */
     #[Computed]
     public function beneficiaryGroups(): array
@@ -313,7 +320,19 @@ trait BuildsMonthlyMatrix
 
         usort($groups, fn (array $a, array $b): int => strcmp(mb_strtolower($a['label']), mb_strtolower($b['label'])));
 
-        return ['overall' => $extraction->beneficiaryTotals(), 'groups' => $groups];
+        $layout = $extraction->beneficiaryLayout();
+        $ages = [];
+
+        if ($layout['age_groups'] !== null) {
+            $byAge = $extraction->beneficiaryTotalsByAge();
+            $none = ['male' => 0, 'female' => 0, 'total' => 0, 'with_disability' => 0];
+
+            foreach ($layout['age_groups'] as $group) {
+                $ages[] = ['key' => 'age-'.$group, 'label' => __('reports.matrix.beneficiaries_age', ['group' => $group]), ...($byAge[$group] ?? ['completed' => $none, 'reached' => $none])];
+            }
+        }
+
+        return ['overall' => $extraction->beneficiaryTotals(), 'groups' => $groups, 'layout' => $layout, 'ages' => $ages];
     }
 
     /**
@@ -545,6 +564,15 @@ trait BuildsMonthlyMatrix
     }
 
     /**
+     * Whether the viewer is a MEAL officer who sees only the places they
+     * cover (CombinedReportsScope::coveredPlacesOnly).
+     */
+    protected function coveredPlacesOnly(): bool
+    {
+        return ($this->coveredOnlyMemo ??= ['on' => CombinedReportsScope::coveredPlacesOnly(Auth::user())])['on'];
+    }
+
+    /**
      * The proposals a limited viewer may pick: those with a target or a
      * report template in their programs; null when the viewer is not limited.
      *
@@ -605,7 +633,7 @@ trait BuildsMonthlyMatrix
     private function filterArguments(array $names): array
     {
         $filters = $this->resolvedFilters;
-        $arguments = ['programIds' => $this->programLimit()];
+        $arguments = ['programIds' => $this->programLimit(), 'coveredOnly' => $this->coveredPlacesOnly()];
 
         foreach ($names as $name) {
             $arguments = [...$arguments, ...match ($name) {

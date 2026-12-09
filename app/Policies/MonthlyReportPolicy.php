@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Actions\MonthlyReports\DeleteMonthlyReport;
 use App\Enums\MonthlyReportStatus;
 use App\Enums\ReopenRequestStatus;
 use App\Models\MonthlyReport;
@@ -27,9 +28,11 @@ use App\Support\Reporting\TemplateDirectory;
  *   MEAL part, then approves it or returns it to the center. It then waits
  *   for the MEAL Manager slot holder, who gives the final approval or
  *   returns it to the officer. Where the officer is the MEAL Manager himself,
- *   or a report was sent before its governorate had an officer, the MEAL
- *   Manager (or, with no slot holder, any MEAL role holder) does both in one
- *   approval. Never the preparer or submitter, never the General Manager.
+ *   or a report was sent before its governorate had an officer (or while
+ *   its officer cannot approve), the MEAL Manager (or, with no slot holder,
+ *   any MEAL role holder) does both in one approval. Whoever gave the
+ *   officer approval never also gives the final one. Never the preparer or
+ *   submitter, never the General Manager.
  * - Program manager: after the final approval, marks it seen and leaves notes.
  * - Send: only the template's main filler (fillers fill; with no stored
  *   main filler any preparer sends, so old templates never get stuck).
@@ -109,12 +112,13 @@ class MonthlyReportPolicy
 
     /**
      * The MEAL Manager sends an officer-approved report back to the officer.
+     * Never the one who gave the officer approval.
      */
     public function returnToOfficer(User $user, MonthlyReport $monthlyReport): bool
     {
         return $monthlyReport->status === MonthlyReportStatus::Submitted
             && $monthlyReport->officer_approved_at !== null
-            && $this->isManager($user, $monthlyReport);
+            && $this->signsOffOfficerApproval($user, $monthlyReport);
     }
 
     /**
@@ -147,8 +151,9 @@ class MonthlyReportPolicy
     }
 
     /**
-     * The final approval: the MEAL Manager once the officer approved, or
-     * straight away where he acts as the officer. The figures now count.
+     * The final approval: the MEAL Manager once the officer approved (never
+     * the one who gave that approval), or straight away where he acts as the
+     * officer. The figures now count.
      */
     public function validate(User $user, MonthlyReport $monthlyReport): bool
     {
@@ -157,7 +162,7 @@ class MonthlyReportPolicy
         }
 
         return $monthlyReport->officer_approved_at !== null
-            ? $this->isManager($user, $monthlyReport)
+            ? $this->signsOffOfficerApproval($user, $monthlyReport)
             : $this->managerIsOfficer($monthlyReport) && $this->actsAsOfficer($user, $monthlyReport);
     }
 
@@ -215,11 +220,16 @@ class MonthlyReportPolicy
     }
 
     /**
-     * Delete a draft that was never submitted (so it has no reopen request).
+     * Delete a draft that was never submitted (so it has no reopen request)
+     * and that DeleteMonthlyReport would not refuse (a started month with
+     * lines must be filled and sent), so the Delete button only shows where
+     * it works.
      */
     public function delete(User $user, MonthlyReport $monthlyReport): bool
     {
-        return $monthlyReport->submitted_at === null && $this->update($user, $monthlyReport);
+        return $monthlyReport->submitted_at === null
+            && $this->update($user, $monthlyReport)
+            && DeleteMonthlyReport::refusal($monthlyReport) === null;
     }
 
     /**
@@ -266,14 +276,19 @@ class MonthlyReportPolicy
     }
 
     /**
-     * Whether the MEAL Manager is the officer of this report's place: he is
-     * its officer himself, or the place (an old report) has no officer.
+     * Whether the MEAL Manager acts as the officer of this report's place: he
+     * is its officer himself, the place (an old report) has no officer, or
+     * the officer prepared or sent this report himself and so may not approve
+     * it (MonthlyReport::officerStandsAside). Mirrored by the validatableBy
+     * queue.
      */
     private function managerIsOfficer(MonthlyReport $monthlyReport): bool
     {
         $officer = MealCoverage::officerForPlace($this->templateOf($monthlyReport)->place());
 
-        return $officer === null || $officer === MealCoverage::mealManagerEmployeeId();
+        return $officer === null
+            || $officer === MealCoverage::mealManagerEmployeeId()
+            || MonthlyReport::officerStandsAside($monthlyReport, $officer);
     }
 
     /**
@@ -314,6 +329,17 @@ class MonthlyReportPolicy
         return $manager === null
             ? $user->hasRole('MEAL')
             : $user->employee_id !== null && $user->employee_id === $manager;
+    }
+
+    /**
+     * Who acts on an officer-approved report: the MEAL Manager, never the
+     * user who gave the officer approval ("someone above him must sign it
+     * off", Rami's answers 2026-12-04). With the slot vacant another MEAL
+     * role holder does.
+     */
+    private function signsOffOfficerApproval(User $user, MonthlyReport $monthlyReport): bool
+    {
+        return $user->id !== $monthlyReport->officer_approved_by && $this->isManager($user, $monthlyReport);
     }
 
     private function mayApprove(User $user, MonthlyReport $monthlyReport): bool

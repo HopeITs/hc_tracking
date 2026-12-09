@@ -4,7 +4,6 @@ use App\Enums\MonthlyReportStatus;
 use App\Models\Activity;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportLine;
-use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use Livewire\Livewire;

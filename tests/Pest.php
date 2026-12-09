@@ -1245,6 +1245,43 @@ function donorReportProposal(array $attributes = [], bool $internal = false, boo
 }
 
 /**
+ * An Active proposal of the donor (a new real donor when none is given) over
+ * 2026, with a funding agreement, a center in the program, one target on a
+ * library indicator and a validated January figure of 10. For the special
+ * donor report builder (2026-12-09).
+ *
+ * @param  array<string, mixed>  $attributes
+ * @return array{proposal: Proposal, center: ProposalLocation, target: PlanIndicator, library: LibraryIndicator}
+ */
+function specialReportProposal(Program $program, ?Donor $donor = null, array $attributes = [], bool $withAgreement = true): array
+{
+    $donor ??= Activity::withoutRecording(fn (): Donor => Donor::factory()->create(['is_internal' => false]));
+    $proposal = Activity::withoutRecording(function () use ($donor, $attributes, $withAgreement): Proposal {
+        $proposal = Proposal::factory()->running()->create([
+            'donor_id' => $donor->id,
+            'status' => ProposalStatus::Active,
+            'planned_date_begin' => '2026-01-01',
+            'planned_date_end' => '2026-12-31',
+            'actual_date_begin' => '2026-01-01',
+            'actual_date_end' => '2026-12-31',
+            ...$attributes,
+        ]);
+
+        if ($withAgreement) {
+            DonorProposal::factory()->create(['proposal_id' => $proposal->id, 'donor_id' => $donor->id, 'external_project_number' => 'UN-'.$proposal->id]);
+        }
+
+        return $proposal->fresh();
+    });
+    $center = donorReportCenter($proposal, program: $program);
+    $library = LibraryIndicator::factory()->create();
+    $target = donorReportTarget($proposal, $center, $library, '100');
+    donorReportFigures($center, '2026-01', $library, [$target->id => ['value' => 10]]);
+
+    return ['proposal' => $proposal->fresh(), 'center' => $center, 'target' => $target, 'library' => $library];
+}
+
+/**
  * A center of the proposal with its beneficiaries: the location row that
  * holds `target_beneficiaries` (what the aggregator reads, Y-11, Y-16) and a
  * report template at the row's place (Y-02). Y-18: the row is the center; no

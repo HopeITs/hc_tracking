@@ -39,7 +39,8 @@ function projectWithOfficer(int $employeeId): ProposalLocation
 
 test('an all-mode event reaches MEAL, the place officer and General Management', function () {
     $officerEmployee = insertHrEmployee();
-    $officer = userWithRole('Managers', $officerEmployee);
+    // A place officer must be able to approve reports, so he holds the MEAL role.
+    $officer = userWithRole('MEAL', $officerEmployee);
     $project = projectWithOfficer($officerEmployee);
 
     expect(oversight()->userIdsFor('project.closed', $project->id))

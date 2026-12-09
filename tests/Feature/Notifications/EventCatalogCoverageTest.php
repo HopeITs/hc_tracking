@@ -14,6 +14,7 @@ use App\Models\UserNotification;
 use App\Notifications\EventCatalog;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Lang;
 
 /**
@@ -21,11 +22,7 @@ use Illuminate\Support\Facades\Lang;
  * A new movement must get a catalog entry, never a line here without Dev 1.
  */
 const EVENT_CATALOG_IGNORED = [
-    'project.status_changed' => 'Generic status move; approved/activated/closed/archived have their own keys (T05/T08 split the event).',
     'project.owner_changed' => 'Owner assignment flow, routed by the projects module map.',
-    'project.dates_changed' => 'Covered by project.period_changed (T08) for active projects.',
-    'project.updated' => 'Field edits, logged but notify nobody.',
-    'project.deleted' => 'Archive is the movement (project.archived); hard delete is an admin cleanup.',
     'proposal.updated' => 'Field edits, logged but notify nobody.',
     'library_indicator.deleted' => 'Not a contracts §15 key; flagged to Dev 1 (catalog it or keep activity-only).',
     'meal_coverage.deleted' => 'Coverage removal is not a §15 movement.',
@@ -69,6 +66,25 @@ function recordedEventsOf(string $class): array
         $hook('activityDeletedEvent'),
         ...array_map(fn (string $suffix): string => "{$type}.{$suffix}", array_values($model->activityEvents())),
     ]));
+}
+
+/**
+ * Every activity event the app records by name (recordActivity('…')) rather
+ * than from a model hook, such as a place row's project.owner_changed.
+ *
+ * @return list<string>
+ */
+function explicitlyRecordedEvents(): array
+{
+    $events = [];
+
+    foreach (File::allFiles(app_path()) as $file) {
+        if (preg_match_all("/recordActivity\(\s*'([a-z_]+\.[a-z_]+)'/", $file->getContents(), $matches) > 0) {
+            array_push($events, ...$matches[1]);
+        }
+    }
+
+    return array_values(array_unique($events));
 }
 
 test('every catalog key has its lang, a known direct source, an oversight mode and a known module', function () {
@@ -115,7 +131,7 @@ test('every recorded movement of the lifecycle models is a catalog key or ignore
 ]);
 
 test('every ignored event is still recorded somewhere', function () {
-    $recorded = array_merge(...array_map(recordedEventsOf(...), [
+    $recorded = array_merge(explicitlyRecordedEvents(), ...array_map(recordedEventsOf(...), [
         Proposal::class, LibraryIndicator::class, MealCoverageAssignment::class,
         DonorProposal::class, TransfersTracking::class, DonorReport::class, Task::class,
     ]));

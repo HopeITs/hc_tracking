@@ -183,6 +183,7 @@ final class SyncReportTask
             ->where('type', $report->type->value)
             ->where('period_start', $report->period_start?->toDateString())
             ->where('period_end', $report->period_end?->toDateString())
+            ->where('series', $report->series ?? '')
             ->where('version', '<', $report->version)
             ->whereNull('submitted_on')
             ->pluck('id');

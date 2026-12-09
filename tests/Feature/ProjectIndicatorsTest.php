@@ -53,7 +53,7 @@ function scopeIndicator(ProposalLocation $project, Indicator $indicator): Indica
 test('the targets tab lists the indicators of its proposals and of its program framework', function () {
     $otherProgramIndicator = Indicator::factory()->create([
         'result_id' => Result::factory()->create(['type' => ResultType::Output, 'program_id' => Program::factory()->create()->id])->id,
-        'name_en' => 'Seeds distributed',
+        'name' => 'Seeds distributed',
     ]);
     $elsewhere = Indicator::factory()->create([
         'result_id' => $this->programNode->id,

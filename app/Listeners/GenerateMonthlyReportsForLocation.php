@@ -18,6 +18,7 @@ use App\Notifications\EventCatalog;
 use App\Notifications\NotificationPayload;
 use App\Notifications\RecipientFilter;
 use App\Support\MonthlyReportGenerator;
+use App\Support\MonthlyReportLineBuilder;
 use App\Support\MonthlyReportNames;
 use App\Support\MonthlyReportPreparers;
 use App\Support\Reporting\PlaceBridge;
@@ -36,6 +37,10 @@ use Throwable;
  * slice 3); on LocationPeriodChanged the new months of every confirmed
  * template of the row (Y-17), without a notification
  * (`project.period_changed` already tells the responsible). Existing reports are never touched or deleted.
+ *
+ * Every draft whose month has already started then gets its lines built
+ * (MonthlyReportLineBuilder::buildStartedDrafts()): a backlog month must be
+ * reported and sequenced like any other, whether or not anyone opens it.
  *
  * Queued, retried and idempotent: MonthlyReportGenerator creates only the
  * missing months, so a re-delivered event creates and notifies nothing. The
@@ -74,6 +79,7 @@ final class GenerateMonthlyReportsForLocation implements ShouldQueue
             }
 
             $created = $generator->generate($template, $window[0], $window[1]);
+            app(MonthlyReportLineBuilder::class)->buildStartedDrafts($template);
 
             if ($created !== []) {
                 $this->notifyGenerated($template, $created);
@@ -108,6 +114,7 @@ final class GenerateMonthlyReportsForLocation implements ShouldQueue
 
                 if ($window !== null) {
                     $generator->generate($template, $window[0], $window[1]);
+                    app(MonthlyReportLineBuilder::class)->buildStartedDrafts($template);
                 }
             }
         });

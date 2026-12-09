@@ -25,7 +25,10 @@ final class ReturnMonthlyReport
 {
     public function __construct(private MonthlyReportMirrors $mirrors) {}
 
-    public function handle(MonthlyReport $report, MonthlyReportStatus $expectedStatus, string $reason): MonthlyReport
+    /**
+     * @param  string|null  $expectedStep  the MonthlyReportGuard::stepOf() the page rendered
+     */
+    public function handle(MonthlyReport $report, MonthlyReportStatus $expectedStatus, string $reason, ?string $expectedStep = null): MonthlyReport
     {
         $reason = trim($reason);
 
@@ -33,8 +36,8 @@ final class ReturnMonthlyReport
             throw ValidationException::withMessages(['reason' => __('monthly_reports.reason_min')]);
         }
 
-        return DB::transaction(function () use ($report, $expectedStatus, $reason): MonthlyReport {
-            $locked = MonthlyReportGuard::lock($report, $expectedStatus, 'return');
+        return DB::transaction(function () use ($report, $expectedStatus, $reason, $expectedStep): MonthlyReport {
+            $locked = MonthlyReportGuard::lock($report, $expectedStatus, 'return', expectedStep: $expectedStep);
 
             $locked->fill([
                 'status' => MonthlyReportStatus::Draft,

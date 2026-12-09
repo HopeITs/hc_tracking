@@ -17,6 +17,7 @@ use App\Actions\MonthlyReports\ReturnMonthlyReportToOfficer;
 use App\Actions\MonthlyReports\SubmitMonthlyReport;
 use App\Actions\MonthlyReports\ValidateMonthlyReport;
 use App\Models\MonthlyReport;
+use App\Support\MonthlyReportGuard;
 use Closure;
 use Flux\Flux;
 use Illuminate\Auth\Access\AuthorizationException;
@@ -65,6 +66,24 @@ trait RunsMonthlyReportWorkflow
     #[Locked]
     public ?int $decidingRequestId = null;
 
+    /**
+     * The approval step the page rendered (MonthlyReportGuard::stepOf()),
+     * sent with the moves that keep the status `submitted`: a report the
+     * officer approved, the MEAL Manager returned or the center sent again
+     * since then is stale, not "not allowed".
+     */
+    #[Locked]
+    public string $renderedStep = '';
+
+    /**
+     * Livewire trait hook, after the render: remember the step of the report
+     * the page just showed. A dehydrate hook, so the browser cannot call it.
+     */
+    public function dehydrateRunsMonthlyReportWorkflow(): void
+    {
+        $this->renderedStep = MonthlyReportGuard::stepOf($this->report);
+    }
+
     public function openSubmitModal(): void
     {
         Gate::authorize('submit', $this->report);
@@ -88,7 +107,7 @@ trait RunsMonthlyReportWorkflow
 
     public function validateReport(): void
     {
-        if ($this->runWorkflow(fn () => app(ValidateMonthlyReport::class)->handle($this->report, $this->renderedStatus()), __('monthly_reports.toast_validated'))) {
+        if ($this->runWorkflow(fn () => app(ValidateMonthlyReport::class)->handle($this->report, $this->renderedStatus(), $this->renderedStep), __('monthly_reports.toast_validated'))) {
             $this->showValidateModal = false;
         }
     }
@@ -106,7 +125,7 @@ trait RunsMonthlyReportWorkflow
 
     public function approveAsOfficer(): void
     {
-        if ($this->runWorkflow(fn () => app(ApproveMonthlyReportAsOfficer::class)->handle($this->report, $this->renderedStatus()), __('monthly_reports.approval.toast_officer_approved'))) {
+        if ($this->runWorkflow(fn () => app(ApproveMonthlyReportAsOfficer::class)->handle($this->report, $this->renderedStatus(), $this->renderedStep), __('monthly_reports.approval.toast_officer_approved'))) {
             $this->showOfficerApproveModal = false;
         }
     }
@@ -125,7 +144,7 @@ trait RunsMonthlyReportWorkflow
     public function returnToOfficer(): void
     {
         $succeeded = $this->runWorkflow(
-            fn () => app(ReturnMonthlyReportToOfficer::class)->handle($this->report, $this->renderedStatus(), $this->managerReturnReason),
+            fn () => app(ReturnMonthlyReportToOfficer::class)->handle($this->report, $this->renderedStatus(), $this->managerReturnReason, $this->renderedStep),
             __('monthly_reports.approval.toast_returned_to_officer'),
             ['reason' => 'managerReturnReason'],
         );
@@ -165,7 +184,7 @@ trait RunsMonthlyReportWorkflow
     public function returnReport(): void
     {
         $succeeded = $this->runWorkflow(
-            fn () => app(ReturnMonthlyReport::class)->handle($this->report, $this->renderedStatus(), $this->returnReason),
+            fn () => app(ReturnMonthlyReport::class)->handle($this->report, $this->renderedStatus(), $this->returnReason, $this->renderedStep),
             __('monthly_reports.toast_returned'),
             ['reason' => 'returnReason'],
         );

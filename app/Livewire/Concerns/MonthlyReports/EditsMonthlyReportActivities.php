@@ -46,7 +46,8 @@ trait EditsMonthlyReportActivities
     /**
      * Save the activity row whose field just changed. Livewire sends the
      * whole array (no key) when several fields changed in one request, so
-     * then every row is saved.
+     * then every row is saved; a row left entirely blank that has no saved
+     * entry is skipped (saveActivityEntry), so no empty entry appears.
      */
     public function updatedActivityEntries(mixed $value, ?string $key = null): void
     {
@@ -66,6 +67,12 @@ trait EditsMonthlyReportActivities
 
         foreach (['status', 'reason', 'started_on', 'completed_on', 'executed_on', 'note'] as $field) {
             $entry[$field] = self::filledText($state[$field] ?? null);
+        }
+
+        $blank = array_filter($entry, fn (mixed $value, string $field): bool => $field !== 'result_id' && $value !== null, ARRAY_FILTER_USE_BOTH) === [];
+
+        if ($blank && $this->report->activityEntries->firstWhere('result_id', $resultId) === null) {
+            return;
         }
 
         try {
@@ -186,10 +193,19 @@ trait EditsMonthlyReportActivities
      */
     protected function refuseNarrativeSave(): void
     {
+        $this->refuseSave();
+        $this->seedNarrative();
+    }
+
+    /**
+     * Say why a save was refused and reload the report, leaving every input
+     * as typed: the caller puts back only the inputs of what it saved.
+     */
+    protected function refuseSave(): void
+    {
         $locked = $this->report->status !== MonthlyReportStatus::Draft;
         Flux::toast(variant: 'danger', text: $locked ? __('monthly_reports.locked') : __('monthly_reports.not_allowed'));
         $this->forgetMonthlyReport();
-        $this->seedNarrative();
     }
 
     protected function forgetErrorsUnder(string $path): void

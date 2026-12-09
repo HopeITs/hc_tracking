@@ -805,7 +805,7 @@ test('a task, report and project whose date passed with the work unfinished are 
         ->assertSeeText(__('calendar.ends_name', ['name' => $openProject->headline()]));
 });
 
-test('a monthly report appears on its due date and is marked late once that date passes as a draft', function () {
+test('a monthly report appears on its due date once its month has started, with or without lines, and is marked late once that date passes as a draft', function () {
     $this->travelTo(Carbon::create(2026, 7, 20, 9));
     $employeeId = insertHrEmployee();
     $viewer = linkUserToEmployee(User::factory()->role('Team Member')->create(), $employeeId);
@@ -814,20 +814,29 @@ test('a monthly report appears on its due date and is marked late once that date
     $draft = MonthlyReport::factory()->create(['report_template_id' => templateAtRow($row)->id, 'period' => Carbon::create(2026, 6, 1)]);
     $validated = MonthlyReport::factory()->validated()->create(['report_template_id' => templateAtRow($row)->id, 'period' => Carbon::create(2026, 5, 1)]);
     $lineless = MonthlyReport::factory()->create(['report_template_id' => templateAtRow($row)->id, 'period' => Carbon::create(2026, 4, 1)]);
+    $notStarted = MonthlyReport::factory()->create(['report_template_id' => templateAtRow($row)->id, 'period' => Carbon::create(2026, 8, 1)]);
     MonthlyReportLine::factory()->for($draft)->create();
     MonthlyReportLine::factory()->for($validated)->create();
+    MonthlyReportLine::factory()->for($notStarted)->create();
 
     $periods = MonthlyReportPeriods::for($draft->template);
     $draftDue = $periods->dueDate(CarbonImmutable::create(2026, 6, 1));
     $validatedDue = $periods->dueDate(CarbonImmutable::create(2026, 5, 1));
+    $linelessDue = $periods->dueDate(CarbonImmutable::create(2026, 4, 1));
+    $notStartedDue = $periods->dueDate(CarbonImmutable::create(2026, 8, 1));
 
     $component = Livewire::actingAs($viewer)->test('pages::calendar.index');
 
     $component->set('month', $draftDue->format('Y-m'))
         ->assertSeeHtml('data-test="calendar-day-'.$draftDue->toDateString().'"')
         ->assertSee('data-test="calendar-monthly-report-'.$draft->id.'"', false)
-        ->assertSee('data-test="calendar-late-monthly-report-'.$draft->id.'"', false)
-        ->assertDontSee('data-test="calendar-monthly-report-'.$lineless->id.'"', false);
+        ->assertSee('data-test="calendar-late-monthly-report-'.$draft->id.'"', false);
+
+    $component->set('month', $linelessDue->format('Y-m'))
+        ->assertSee('data-test="calendar-late-monthly-report-'.$lineless->id.'"', false);
+
+    $component->set('month', $notStartedDue->format('Y-m'))
+        ->assertDontSee('data-test="calendar-monthly-report-'.$notStarted->id.'"', false);
 
     $component->set('month', $validatedDue->format('Y-m'))
         ->assertSee('data-test="calendar-monthly-report-'.$validated->id.'"', false)

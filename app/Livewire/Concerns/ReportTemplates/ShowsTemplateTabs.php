@@ -161,7 +161,7 @@ trait ShowsTemplateTabs
             'files' => (function () use ($template): array {
                 $settings = $template->fileKindSettings();
 
-                return array_values($template->requiredFileTypes()->ordered()->get()->map(fn ($type): array => [
+                return array_values($template->requiredFileTypes()->active()->ordered()->get()->map(fn ($type): array => [
                     'name' => $type->localizedName(),
                     'required' => $settings[$type->id]['is_required'] ?? true,
                     'instruction' => $settings[$type->id]['instruction'] ?? null,

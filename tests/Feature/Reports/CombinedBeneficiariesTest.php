@@ -5,6 +5,7 @@ use App\Enums\ProposalStatus;
 use App\Models\Activity;
 use App\Models\Indicator;
 use App\Models\LibraryIndicator;
+use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportBeneficiary;
 use App\Models\PlanIndicator;
@@ -245,4 +246,100 @@ test('a center running two programs shows two groups, each labelled with its pro
     expect($labels)->toHaveCount(2)
         ->and($labels)->toContain($first->name.' · Center A · Aleppo')
         ->and($labels)->toContain('Second Program · Center A · Aleppo');
+});
+
+/**
+ * A validated report whose beneficiaries rows follow a layout: People reached
+ * only when $reached, one row per age group when $ages is given (a report
+ * without the split saves its one row with an empty age group).
+ *
+ * @param  list<string>|null  $ages
+ */
+function cbLaidOutReport(ReportTemplate $template, string $period, bool $reached, ?array $ages = null): MonthlyReport
+{
+    return Activity::withoutRecording(function () use ($template, $period, $reached, $ages): MonthlyReport {
+        $report = MonthlyReport::factory()->validated()->create(['report_template_id' => $template->id, 'period' => $period]);
+
+        foreach ($reached ? [BeneficiaryKind::Completed, BeneficiaryKind::Reached] : [BeneficiaryKind::Completed] as $kind) {
+            foreach ($ages ?? [''] as $age) {
+                MonthlyReportBeneficiary::factory()->create(['monthly_report_id' => $report->id, 'kind' => $kind, 'age_group' => $age, 'male' => 2, 'female' => 3, 'with_disability' => 1]);
+            }
+        }
+
+        return $report;
+    });
+}
+
+test('People reached is left out of the page and the files where no program in scope counts it', function () {
+    [$a, $b] = $this->cb['templates'];
+    cbLaidOutReport($a, '2026-10-01', reached: false);
+    cbLaidOutReport($b, '2026-10-01', reached: false);
+
+    $page = Livewire::actingAs(userWithRole('MEAL'))->withQueryParams(['from' => '2026-01', 'to' => '2026-11'])->test('pages::reports.monthly-matrix');
+
+    expect($page->instance()->beneficiaryGroups['layout']['people_reached'])->toBeFalse();
+    $page->assertSee(__('reports.matrix.beneficiaries_total'))
+        ->assertDontSee(__('reports.matrix.people_reached_total'));
+
+    $section = invade($page->instance())->exportBeneficiaries();
+
+    expect(implode(',', $section['headings']))->not->toContain(__('reports.matrix.people_reached_total'))
+        ->and($section['rows'][0])->toHaveCount(5);
+});
+
+test('People reached shows when one program counts it, saying only those places add to it', function () {
+    [$a, $b] = $this->cb['templates'];
+    cbLaidOutReport($a, '2026-10-01', reached: true);
+    cbLaidOutReport($b, '2026-10-01', reached: false);
+
+    $page = Livewire::actingAs(userWithRole('MEAL'))->withQueryParams(['from' => '2026-01', 'to' => '2026-11'])->test('pages::reports.monthly-matrix');
+
+    expect($page->instance()->beneficiaryGroups['layout'])->toMatchArray(['people_reached' => true, 'reached_partial' => true])
+        ->and($page->instance()->beneficiaryGroups['overall']['reached']['total'])->toBe(5);
+    $page->assertSee(__('reports.matrix.people_reached_total'))
+        ->assertSee(__('reports.matrix.people_reached_partial'));
+});
+
+test('the age split shows when every report splits by the same groups, and only totals with a note when they differ', function () {
+    [$a, $b] = $this->cb['templates'];
+    cbLaidOutReport($a, '2026-10-01', reached: true, ages: ['6–12', '0–5']);
+    cbLaidOutReport($b, '2026-10-01', reached: true, ages: ['0–5', '6–12']);
+    $window = ['from' => '2026-10', 'to' => '2026-10'];
+
+    $page = Livewire::actingAs(userWithRole('MEAL'))->withQueryParams($window)->test('pages::reports.monthly-matrix');
+    $block = $page->instance()->beneficiaryGroups;
+
+    expect($block['layout']['age_groups'])->toBe(['0–5', '6–12'])
+        ->and(collect($block['ages'])->pluck('completed.total')->all())->toBe([10, 10])
+        ->and($block['overall']['completed']['total'])->toBe(20);
+    $page->assertSeeHtml('data-matrix-beneficiaries-table="ages"');
+    expect(collect(invade($page->instance())->exportBeneficiaries()['rows'])->pluck(0)->all())
+        ->toContain(__('reports.matrix.beneficiaries_age', ['group' => '0–5']));
+
+    cbLaidOutReport($b, '2026-09-01', reached: true);
+    $mixed = Livewire::actingAs(userWithRole('MEAL'))->withQueryParams(['from' => '2026-09', 'to' => '2026-10'])->test('pages::reports.monthly-matrix');
+
+    expect($mixed->instance()->beneficiaryGroups['layout'])->toMatchArray(['age_groups' => null, 'ages_mixed' => true])
+        ->and($mixed->instance()->beneficiaryGroups['ages'])->toBe([])
+        ->and($mixed->instance()->beneficiaryGroups['overall']['completed']['total'])->toBe(25);
+    $mixed->assertSeeHtml('data-matrix-beneficiaries-ages-mixed')
+        ->assertDontSeeHtml('data-matrix-beneficiaries-table="ages"');
+});
+
+test('a MEAL officer sees only the places he covers in the combined reports; the MEAL Manager and MEAL staff without a place see all', function () {
+    $officerEmployee = insertHrEmployee(firstNameEn: 'Olga', lastNameEn: 'Officer');
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($this->cb['places'][0]->cityId)->create(['employee_id' => $officerEmployee]));
+    $officer = userWithRole('MEAL', $officerEmployee);
+    [$a, $b] = $this->cb['templates'];
+    cbReport($a, '2026-10-01', 'validated', 10, 20);
+    cbReport($b, '2026-10-01', 'validated', 5, 7);
+    $centers = fn ($user): array => collect(Livewire::actingAs($user)->test('pages::reports.monthly-matrix', ['from' => '2026-01', 'to' => '2026-11'])->instance()->matrix['rows'])->pluck('center')->unique()->sort()->values()->all();
+    $officerPage = Livewire::actingAs($officer)->test('pages::reports.monthly-matrix', ['from' => '2026-01', 'to' => '2026-11'])->instance();
+
+    expect($centers($officer))->toHaveCount(1)
+        ->and($centers($officer)[0])->toContain('Center A')
+        ->and($officerPage->beneficiaryGroups['overall']['completed']['total'])->toBe(30)
+        ->and($centers(userWithRole('MEAL')))->toHaveCount(2)
+        ->and($centers(mealManager()))->toHaveCount(2)
+        ->and($centers(userWithRole('General Manager')))->toHaveCount(2);
 });

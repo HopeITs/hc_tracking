@@ -1,52 +1,63 @@
 <?php
 
 use App\Actions\DonorReports\ComposeDonorReport;
-use App\Actions\DonorReports\SaveDonorReportSnapshot;
-use App\Enums\DonorReportType;
-use App\Enums\ProposalKind;
-use App\Enums\ProposalStatus;
-use App\Enums\ReportAudience;
-use App\Enums\ReportingPeriod;
-use App\Models\DonorProposal;
+use App\Actions\DonorReports\ComposeSpecialDonorReport;
+use App\Actions\DonorReports\SaveSpecialDonorReport;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\User;
-use App\Support\DonorReportResponsibles;
+use App\Support\SpecialDonorReports;
+use Carbon\CarbonImmutable;
 use Flux\Flux;
-use Illuminate\Database\Eloquent\Builder;
-use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
-use Livewire\Attributes\Locked;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
 use Livewire\Component;
 
 /*
-| Donor Report Builder (contracts §14.3, D-32): proposal → period → preview
-| → save. The preview re-reads the validated figures on every render from
-| the locked parameters it was asked for, so no snapshot (and no amount)
-| travels in the component state. Finance shows only for
-| funding-agreements.view holders; Save needs a recorded agreement.
+| Special Donor Report Builder (2026-12-09): only reports outside the normal
+| schedule. Program → its Active proposals of one donor → months inside
+| their grants (outside and unfinished months locked) → parts, indicators
+| and centers → save and track. The report on the right is composed live on
+| every choice; nothing travels in the state but the choices themselves.
+| Regular donor reports stay on the agreement and the Report Tracker.
 */
 new #[Layout('layouts::desk'), Title('titles.donor_report_builder')] class extends Component
 {
+    /** Pre-ticks a proposal from the agreement or report page. */
     #[Url(as: 'proposal', except: '')]
     public string $proposalId = '';
 
-    public string $periodType = 'quarterly';
+    public ?int $programId = null;
 
-    public string $startMonth = '';
+    /** @var list<int> */
+    public array $proposalIds = [];
 
-    public string $endMonth = '';
+    public string $search = '';
 
-    /** @var array{proposalId: int, periodType: string, startMonth: string, endMonth: ?string}|null */
-    #[Locked]
-    public ?array $previewed = null;
+    public string $fromMonth = '';
 
-    public string $type = 'narrative';
+    public string $toMonth = '';
+
+    public string $anchorMonth = '';
+
+    public string $quick = 'all';
+
+    /** @var list<string> */
+    public array $parts = ['indicators', 'narratives', 'files'];
+
+    /** @var array<int, list<int>> proposal id => hidden indicator ids */
+    public array $hiddenIndicators = [];
+
+    /** @var array<int, list<int>> proposal id => hidden location ids */
+    public array $hiddenCenters = [];
+
+    public string $title = '';
 
     public string $audience = 'donor';
 
@@ -56,175 +67,514 @@ new #[Layout('layouts::desk'), Title('titles.donor_report_builder')] class exten
 
     public string $notes = '';
 
-    public string $title = '';
-
     public function mount(): void
     {
-        $this->defaultStartMonth();
+        Gate::authorize('reports.aggregate');
+
+        $this->prefill();
     }
 
     /**
-     * Donor-approved proposals of a real donor (never self-funded, D-27a)
-     * that the user may see.
+     * A ticked proposal that can no longer be used (no longer Active, lost
+     * its agreement or grant dates, hidden from the person) is dropped
+     * before anything else runs, and named, so the page never sticks.
+     */
+    public function hydrate(): void
+    {
+        $this->cleanState();
+
+        if ($this->programId === null || $this->proposalIds === []) {
+            return;
+        }
+
+        $usable = $this->proposalRows
+            ->filter(fn (array $row): bool => $row['blocked'] === null)
+            ->map(fn (array $row): int => $row['proposal']->id)
+            ->all();
+        $dropped = array_values(array_diff($this->proposalIds, $usable));
+
+        if ($dropped === []) {
+            return;
+        }
+
+        foreach ($dropped as $id) {
+            $name = app(ComposeDonorReport::class)->visibleProposals($this->user())->whereKey($id)->value('name') ?? '#'.$id;
+            $this->addError('proposalIds', __('donor_reports.special.proposal_not_eligible', ['name' => $name]));
+            unset($this->hiddenIndicators[$id], $this->hiddenCenters[$id]);
+        }
+
+        $this->proposalIds = array_values(array_diff($this->proposalIds, $dropped));
+        $this->forgetChoices();
+    }
+
+    /**
+     * @return Collection<int, array{id: int, name: string, active: int}>
+     */
+    #[Computed]
+    public function programs(): Collection
+    {
+        return SpecialDonorReports::programs($this->user());
+    }
+
+    /**
+     * @return Collection<int, array{proposal: Proposal, blocked: string|null}>
+     */
+    #[Computed]
+    public function proposalRows(): Collection
+    {
+        return $this->programId === null ? collect() : SpecialDonorReports::proposals($this->user(), $this->programId);
+    }
+
+    /**
+     * The ticked proposals, in tick order.
      *
      * @return Collection<int, Proposal>
      */
     #[Computed]
-    public function proposals(): Collection
+    public function chosen(): Collection
     {
-        $approved = array_values(array_map(
-            fn (ProposalStatus $status): string => $status->value,
-            array_filter(ProposalStatus::cases(), fn (ProposalStatus $status): bool => $status->isApprovedByDonor()),
-        ));
+        $byId = $this->proposalRows->keyBy(fn (array $row): int => $row['proposal']->id);
 
-        return app(ComposeDonorReport::class)->visibleProposals(auth()->user())
-            ->whereIn('status', $approved)
-            ->whereHas('donor', fn (Builder $query) => $query->where('is_internal', false))
-            ->where('kind', ProposalKind::Project)
-            ->orderBy('name')
-            ->get(['id', 'name', 'internal_project_number', 'donor_id', 'status', 'actual_date_begin', 'actual_date_end', 'extended_date_end']);
-    }
-
-    #[Computed]
-    public function selectedProposal(): ?Proposal
-    {
-        return $this->proposalId === '' ? null : $this->proposals->firstWhere('id', (int) $this->proposalId);
+        return collect($this->proposalIds)->map(fn (int $id): ?Proposal => $byId->get($id)['proposal'] ?? null)->filter()->values();
     }
 
     /**
-     * The composed report for the parameters last previewed, or null.
-     *
-     * @return array<string, mixed>|null
+     * @return array{start: string, end: string}|null
      */
     #[Computed]
-    public function preview(): ?array
+    public function window(): ?array
     {
-        if ($this->previewed === null) {
-            return null;
+        return SpecialDonorReports::window($this->chosen);
+    }
+
+    /**
+     * The year grids: every month of the chosen grants' years, each locked
+     * when outside every grant or not finished yet.
+     *
+     * @return list<array{year: int, months: list<array{ym: string, label: string, state: string}>}>
+     */
+    #[Computed]
+    public function monthGrid(): array
+    {
+        $window = $this->window;
+
+        if ($window === null) {
+            return [];
         }
 
-        /** @var User $user */
-        $user = auth()->user();
+        $chosen = $this->chosen;
+        $lastYear = (int) $chosen->map(fn (Proposal $proposal): string => $proposal->effectiveDateEnd()->format('Y'))->max();
+        $years = [];
+
+        for ($year = (int) substr($window['start'], 0, 4); $year <= $lastYear; $year++) {
+            $months = [];
+
+            for ($month = 1; $month <= 12; $month++) {
+                $ym = sprintf('%04d-%02d', $year, $month);
+                $inGrant = $chosen->contains(fn (Proposal $proposal): bool => $ym >= $proposal->actual_date_begin->format('Y-m') && $ym <= $proposal->effectiveDateEnd()->format('Y-m'));
+                $months[] = [
+                    'ym' => $ym,
+                    'label' => CarbonImmutable::createFromFormat('!Y-m', $ym)->translatedFormat('M'),
+                    'state' => match (true) {
+                        ! $inGrant => 'outside',
+                        $ym > $window['end'] => 'future',
+                        $this->anchorMonth === $ym, $this->anchorMonth === '' && ($ym === $this->fromMonth || $ym === $this->toMonth) => 'edge',
+                        $this->anchorMonth === '' && $ym > $this->fromMonth && $ym < $this->toMonth => 'between',
+                        default => 'open',
+                    },
+                ];
+            }
+
+            $years[] = ['year' => $year, 'months' => $months];
+        }
+
+        return $years;
+    }
+
+    /**
+     * The report for the current choices, composed with every part so the
+     * switches can say what exists; the page hides the parts that are off.
+     *
+     * @return array{snapshot: array<string, mixed>|null, error: string|null}
+     */
+    #[Computed]
+    public function preview(): array
+    {
+        if ($this->programId === null || $this->proposalIds === [] || $this->fromMonth === '' || $this->anchorMonth !== '') {
+            return ['snapshot' => null, 'error' => null];
+        }
+
+        $user = $this->user();
+        $choices = [$this->programId, $this->proposalIds, $this->fromMonth, $this->toMonth, $this->hiddenIndicators, $this->hiddenCenters];
+        // Kept for a few minutes per person and choice, so typing a name or a date never composes again (thunder speed).
+        $key = 'special-donor-report-preview:'.$user->id.':'.(int) $this->canSeeMoney.':'.sha1((string) json_encode($choices));
 
         try {
-            return app(ComposeDonorReport::class)->handle(
-                $this->previewed['proposalId'],
-                ReportingPeriod::from($this->previewed['periodType']),
-                $this->previewed['startMonth'],
-                $this->previewed['endMonth'],
-                $user,
-            );
-        } catch (ValidationException) {
-            return null;
+            return ['snapshot' => Cache::remember($key, now()->addMinutes(5), fn (): array => app(ComposeSpecialDonorReport::class)->handle($user, $this->programId, $this->proposalIds, $this->fromMonth, $this->toMonth, [
+                'parts' => SpecialDonorReports::PARTS,
+                'hidden_indicators' => $this->hiddenIndicators,
+                'hidden_centers' => $this->hiddenCenters,
+            ])), 'error' => null];
+        } catch (ValidationException $exception) {
+            return ['snapshot' => null, 'error' => collect($exception->errors())->flatten()->first()];
         }
-    }
-
-    #[Computed]
-    public function previewHasAgreement(): bool
-    {
-        return $this->previewed !== null && DonorProposal::query()->where('proposal_id', $this->previewed['proposalId'])->exists();
     }
 
     /**
-     * Decided on the server: the preview's finance block only for money holders.
+     * What each part holds in the chosen months, over every ticked proposal.
+     *
+     * @return array<string, int>
      */
     #[Computed]
-    public function showFinance(): bool
+    public function partCounts(): array
     {
-        return auth()->user()->can('funding-agreements.view');
-    }
+        $counts = array_fill_keys(SpecialDonorReports::PARTS, 0);
 
-    public function updatedProposalId(): void
-    {
-        $this->previewed = null;
-        unset($this->selectedProposal);
-        $this->defaultStartMonth();
-    }
-
-    public function compose(): void
-    {
-        Gate::authorize('reports.aggregate');
-
-        $this->validate([
-            'proposalId' => ['required', 'integer'],
-            'periodType' => ['required', Rule::enum(ReportingPeriod::class)],
-            'startMonth' => ['required', 'date_format:Y-m'],
-            'endMonth' => ['nullable', 'required_if:periodType,'.ReportingPeriod::Custom->value, 'date_format:Y-m', 'after_or_equal:startMonth'],
-        ], [
-            'proposalId.required' => __('donor_reports.proposal_required'),
-        ]);
-
-        $parameters = [
-            'proposalId' => (int) $this->proposalId,
-            'periodType' => $this->periodType,
-            'startMonth' => $this->startMonth,
-            'endMonth' => $this->periodType === ReportingPeriod::Custom->value ? $this->endMonth : null,
-        ];
-
-        /** @var User $user */
-        $user = auth()->user();
-
-        // Run once here so a refused proposal or period shows its message next to the field.
-        app(ComposeDonorReport::class)->handle($parameters['proposalId'], ReportingPeriod::from($parameters['periodType']), $parameters['startMonth'], $parameters['endMonth'], $user);
-
-        $this->previewed = $parameters;
-        unset($this->preview, $this->previewHasAgreement);
-
-        if ($this->dueOn === '') {
-            $this->dueOn = now()->addMonth()->toDateString();
+        foreach ($this->preview['snapshot']['proposals'] ?? [] as $block) {
+            foreach ($counts as $part => $count) {
+                $counts[$part] = $count + (int) ($block['available'][$part] ?? 0);
+            }
         }
+
+        return $counts;
+    }
+
+    #[Computed]
+    public function canSeeMoney(): bool
+    {
+        return $this->user()->can('funding-agreements.view');
+    }
+
+    /**
+     * The first thing still missing before Save, or null when ready.
+     */
+    #[Computed]
+    public function missing(): ?string
+    {
+        return match (true) {
+            $this->programId === null => 'program',
+            $this->proposalIds === [] => 'proposal',
+            $this->fromMonth === '' || $this->anchorMonth !== '' => 'months',
+            collect($this->preview['snapshot']['proposals'] ?? [])->contains(fn (array $block): bool => ($block['centers_chosen'] ?? 1) === 0) => 'centers',
+            $this->shownParts() === [] => 'part',
+            $this->dueOn === '' => 'due',
+            $this->responsibleEmployeeId === '' => 'responsible',
+            default => null,
+        };
+    }
+
+    public function chooseProgram(int $programId): void
+    {
+        abort_unless($this->programs->contains(fn (array $program): bool => $program['id'] === $programId && $program['active'] > 0), 404);
+
+        $this->resetChoices();
+        $this->programId = $programId;
+    }
+
+    public function changeProgram(): void
+    {
+        $this->resetChoices();
+        $this->programId = null;
+    }
+
+    public function toggleProposal(int $proposalId): void
+    {
+        if (in_array($proposalId, $this->proposalIds, true)) {
+            $this->proposalIds = array_values(array_diff($this->proposalIds, [$proposalId]));
+            unset($this->hiddenIndicators[$proposalId], $this->hiddenCenters[$proposalId]);
+        } else {
+            $row = $this->proposalRows->first(fn (array $row): bool => $row['proposal']->id === $proposalId);
+            abort_if($row === null || $this->blockedReason($row) !== null, 404);
+            $this->proposalIds[] = $proposalId;
+        }
+
+        $this->forgetChoices();
+        $this->quickRange('all');
+    }
+
+    public function pickMonth(string $month): void
+    {
+        $window = $this->window;
+        abort_if($window === null || preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $month) !== 1 || $month < $window['start'] || $month > $window['end'], 404);
+
+        $this->quick = '';
+
+        if ($this->anchorMonth === '') {
+            $this->anchorMonth = $month;
+            $this->fromMonth = $this->toMonth = $month;
+        } else {
+            $this->fromMonth = min($this->anchorMonth, $month);
+            $this->toMonth = max($this->anchorMonth, $month);
+            $this->anchorMonth = '';
+        }
+
+        $this->forgetPreview();
+    }
+
+    public function quickRange(string $key): void
+    {
+        $window = $this->window;
+        $this->anchorMonth = '';
+        $this->quick = in_array($key, ['all', '3', '6', 'year'], true) ? $key : 'all';
+
+        if ($window === null) {
+            $this->fromMonth = $this->toMonth = '';
+            $this->forgetPreview();
+
+            return;
+        }
+
+        $end = CarbonImmutable::createFromFormat('!Y-m', $window['end']);
+        $this->toMonth = $window['end'];
+        $this->fromMonth = max($window['start'], match ($this->quick) {
+            '3' => $end->subMonthsNoOverflow(2)->format('Y-m'),
+            '6' => $end->subMonthsNoOverflow(5)->format('Y-m'),
+            'year' => $end->format('Y').'-01',
+            default => $window['start'],
+        });
+
+        $this->forgetPreview();
+    }
+
+    public function togglePart(string $part): void
+    {
+        abort_unless(in_array($part, SpecialDonorReports::PARTS, true) && ($part !== 'finance' || $this->canSeeMoney), 404);
+
+        $this->parts = in_array($part, $this->parts, true)
+            ? array_values(array_diff($this->parts, [$part]))
+            : array_values(array_intersect(SpecialDonorReports::PARTS, [...$this->parts, $part]));
+        unset($this->missing);
+    }
+
+    /**
+     * Any value the browser sets is cleaned before the page renders with it:
+     * a half-typed date or a tampered list never breaks the page.
+     */
+    public function updated(): void
+    {
+        $this->cleanState();
+        $this->forgetChoices();
+
+        // Ticked proposals always come with months: never render a range that is not there.
+        if ($this->proposalIds !== [] && $this->fromMonth === '' && $this->anchorMonth === '') {
+            $this->quickRange('all');
+        }
+    }
+
+    public function toggleIndicator(int $proposalId, int $indicatorId): void
+    {
+        $this->hiddenIndicators = $this->toggleHidden($this->hiddenIndicators, $proposalId, $indicatorId);
+        $this->forgetPreview();
+    }
+
+    public function toggleCenter(int $proposalId, int $locationId): void
+    {
+        $this->hiddenCenters = $this->toggleHidden($this->hiddenCenters, $proposalId, $locationId);
+        $this->forgetPreview();
     }
 
     public function save(): void
     {
         Gate::authorize('reports.aggregate');
 
-        if ($this->previewed === null) {
-            return;
-        }
-
-        /** @var User $user */
-        $user = auth()->user();
-        $proposal = Proposal::query()->findOrFail($this->previewed['proposalId']);
-
-        $report = app(SaveDonorReportSnapshot::class)->handle($proposal, [
-            'period_type' => $this->previewed['periodType'],
-            'start_month' => $this->previewed['startMonth'],
-            'end_month' => $this->previewed['endMonth'],
-            'type' => $this->type,
+        $report = app(SaveSpecialDonorReport::class)->handle($this->user(), [
+            'programId' => $this->programId,
+            'proposalIds' => $this->proposalIds,
+            'fromMonth' => $this->fromMonth,
+            'toMonth' => $this->toMonth,
+            'settings' => [
+                'parts' => $this->shownParts(),
+                'hidden_indicators' => $this->hiddenIndicators,
+                'hidden_centers' => $this->hiddenCenters,
+            ],
+            'title' => $this->title,
             'audience' => $this->audience,
-            'due_on' => $this->dueOn,
-            'responsible_employee_id' => $this->responsibleEmployeeId === '' ? null : (int) $this->responsibleEmployeeId,
+            'dueOn' => $this->dueOn,
+            'responsibleEmployeeId' => $this->responsibleEmployeeId === '' ? null : (int) $this->responsibleEmployeeId,
             'notes' => $this->notes,
-            'title' => trim($this->title),
-        ], $user);
+        ]);
 
         Flux::toast(variant: 'success', text: __('donor_reports.saved_toast', ['version' => $report->version]));
 
         $this->redirectRoute('donor-reports.show', $report, navigate: true);
     }
 
-    private function defaultStartMonth(): void
+    /**
+     * Why a proposal row cannot be ticked: its own block, or another donor
+     * than the proposals already ticked.
+     *
+     * @param  array{proposal: Proposal, blocked: string|null}  $row
+     */
+    public function blockedReason(array $row): ?string
     {
-        $this->startMonth = $this->selectedProposal?->actual_date_begin?->format('Y-m') ?? '';
-        $this->endMonth = '';
+        if ($row['blocked'] !== null) {
+            return $row['blocked'];
+        }
+
+        $first = $this->chosen->first();
+
+        return $first !== null && $first->donor_id !== $row['proposal']->donor_id && ! in_array($row['proposal']->id, $this->proposalIds, true)
+            ? 'special.blocked.other_donor'
+            : null;
+    }
+
+    /**
+     * The program's location rows of a ticked proposal.
+     *
+     * @return Collection<int, ProposalLocation>
+     */
+    public function programCenters(Proposal $proposal): Collection
+    {
+        return $proposal->locations->filter(fn (ProposalLocation $row): bool => (int) $row->program_id === $this->programId)->values();
+    }
+
+    /**
+     * The parts that are on and hold something.
+     *
+     * @return list<string>
+     */
+    public function shownParts(): array
+    {
+        return array_values(array_filter($this->parts, fn (string $part): bool => ($this->partCounts[$part] ?? 0) > 0
+            && ($part !== 'finance' || $this->canSeeMoney)));
+    }
+
+    /**
+     * A block with the switched-off parts taken out, for display.
+     *
+     * @param  array<string, mixed>  $block
+     * @return array<string, mixed>
+     */
+    public function shownBlock(array $block): array
+    {
+        $shown = $this->shownParts();
+
+        if (! in_array('indicators', $shown, true)) {
+            unset($block['indicators'], $block['historical'], $block['activities']);
+        }
+
+        foreach (['narratives', 'files', 'finance'] as $part) {
+            if (! in_array($part, $shown, true)) {
+                unset($block[$part]);
+            }
+        }
+
+        return $block;
+    }
+
+    /**
+     * @param  array<int, list<int>>  $hidden
+     * @return array<int, list<int>>
+     */
+    private function toggleHidden(array $hidden, int $proposalId, int $id): array
+    {
+        abort_unless(in_array($proposalId, $this->proposalIds, true), 404);
+
+        $list = $hidden[$proposalId] ?? [];
+        $list = in_array($id, $list, true) ? array_values(array_diff($list, [$id])) : [...$list, $id];
+
+        if ($list === []) {
+            unset($hidden[$proposalId]);
+        } else {
+            $hidden[$proposalId] = $list;
+        }
+
+        return $hidden;
+    }
+
+    private function prefill(): void
+    {
+        if ($this->proposalId === '' || ! ctype_digit($this->proposalId)) {
+            return;
+        }
+
+        $proposal = SpecialDonorReports::activeProposals($this->user())->with('locations')->find((int) $this->proposalId);
+        $programId = $proposal?->locations->pluck('program_id')->filter()->first();
+
+        if ($programId === null) {
+            return;
+        }
+
+        $this->programId = (int) $programId;
+        $row = $this->proposalRows->first(fn (array $row): bool => $row['proposal']->id === $proposal->id);
+
+        if ($row !== null && $row['blocked'] === null) {
+            $this->proposalIds = [$proposal->id];
+            $this->forgetChoices();
+            $this->quickRange('all');
+        }
+    }
+
+    /**
+     * Public state can be set by the browser: keep every choice in the shape
+     * the page expects, so a tampered value is ignored instead of breaking it.
+     */
+    private function cleanState(): void
+    {
+        $ids = fn (mixed $list): array => array_values(array_unique(array_map('intval', array_filter(is_array($list) ? $list : [], fn (mixed $id): bool => is_int($id) || (is_string($id) && ctype_digit($id))))));
+        $lists = function (mixed $map) use ($ids): array {
+            $clean = [];
+
+            foreach (is_array($map) ? $map : [] as $key => $list) {
+                if ((is_int($key) || ctype_digit((string) $key)) && ($values = $ids($list)) !== []) {
+                    $clean[(int) $key] = $values;
+                }
+            }
+
+            return $clean;
+        };
+        $month = fn (string $value): string => preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $value) === 1 ? $value : '';
+
+        $this->proposalIds = $ids($this->proposalIds);
+        $this->hiddenIndicators = $lists($this->hiddenIndicators);
+        $this->hiddenCenters = $lists($this->hiddenCenters);
+        $this->parts = array_values(array_intersect(SpecialDonorReports::PARTS, is_array($this->parts) ? $this->parts : []));
+        $this->fromMonth = $month($this->fromMonth);
+        $this->toMonth = $month($this->toMonth);
+        $this->anchorMonth = $month($this->anchorMonth);
+        $this->dueOn = preg_match('/^\d{4}-\d{2}-\d{2}$/', $this->dueOn) === 1 && strtotime($this->dueOn) !== false ? $this->dueOn : '';
+        $this->audience = in_array($this->audience, ['donor', 'internal'], true) ? $this->audience : 'donor';
+    }
+
+    private function resetChoices(): void
+    {
+        $this->proposalIds = [];
+        $this->search = '';
+        $this->hiddenIndicators = [];
+        $this->hiddenCenters = [];
+        $this->fromMonth = $this->toMonth = $this->anchorMonth = '';
+        $this->quick = 'all';
+        unset($this->proposalRows);
+        $this->forgetChoices();
+    }
+
+    private function forgetChoices(): void
+    {
+        unset($this->chosen, $this->window);
+        $this->forgetPreview();
+    }
+
+    private function forgetPreview(): void
+    {
+        unset($this->monthGrid, $this->preview, $this->partCounts, $this->missing);
+    }
+
+    private function user(): User
+    {
+        /** @var User $user */
+        $user = auth()->user();
+
+        return $user;
     }
 };
 ?>
 
 @php
-    $muted = 'text-secondary-medium dark:text-ink-muted';
-    $panel = 'rounded-panel border border-panel-border p-4 sm:p-5 dark:bg-surface-1 dark:shadow-raised';
-    $preview = $this->preview;
-    $proposal = $this->selectedProposal;
-    $assignmentOnly = $this->selectedProposal !== null && auth()->user()->cannot('view', $this->selectedProposal);
-    $slotHint = DonorReportResponsibles::slotFor(DonorReportType::tryFrom($type) ?? DonorReportType::Narrative);
-    // Back to the Report Tracker's Donor view, or the Desk for someone who may not open the Tracker.
     $canOpenTracker = auth()->user()->can('reports.view');
     $backUrl = $canOpenTracker ? route('active-reports.index', ['kind' => 'donor']) : route('dashboard');
 @endphp
 
-<section class="@container flex w-full flex-1 flex-col gap-8 text-secondary-dark dark:text-ink" data-donor-report-builder>
+<section class="@container flex w-full flex-1 flex-col gap-6 text-secondary-dark dark:text-ink" data-donor-report-builder>
     <x-ui.detail-header
         :back="\App\Support\BackUrl::for($backUrl)"
         id="donor-report-builder-heading"
@@ -233,99 +583,14 @@ new #[Layout('layouts::desk'), Title('titles.donor_report_builder')] class exten
             ['label' => __('navigation.donor_report_builder')],
         ]"
         :title="__('titles.donor_report_builder')"
-    />
+    >
+        <x-slot:meta>
+            <span>{{ __('donor_reports.special.intro') }}</span>
+        </x-slot:meta>
+    </x-ui.detail-header>
 
-    {{-- 1. Proposal and period. --}}
-    {{-- novalidate: the server names every missing field in the page's own words, not the browser's. --}}
-    <form wire:submit="compose" novalidate class="{{ $panel }} grid grid-cols-1 gap-4" data-tour="donor-report-builder-period">
-        <h2 class="text-base font-bold">{{ __('donor_reports.step_period') }}</h2>
-
-        @if ($this->proposals->isEmpty())
-            <p class="text-sm {{ $muted }}" data-no-eligible-proposals>{{ __('donor_reports.no_eligible_proposals') }}</p>
-        @else
-            <div class="grid gap-4 md:grid-cols-2">
-                <x-ui.form-select wire:model.live="proposalId" :label="__('donor_reports.proposal')" :placeholder="__('donor_reports.choose_proposal')" required searchable class="min-w-0 md:col-span-2">
-                    @foreach ($this->proposals as $option)
-                        <option value="{{ $option->id }}">{{ $option->name }} · {{ $option->internal_project_number }}</option>
-                    @endforeach
-                </x-ui.form-select>
-
-                <x-ui.form-segmented
-                    wire:model.live="periodType"
-                    :label="__('donor_reports.period_type')"
-                    required
-                    class="md:col-span-2"
-                    :options="collect(ReportingPeriod::cases())->map(fn (ReportingPeriod $case): array => ['value' => $case->value, 'label' => $case->label()])->all()"
-                />
-
-                <x-ui.form-input wire:model="startMonth" type="month" :label="__('donor_reports.start_month')" required
-                    :help="$proposal?->actual_date_begin !== null && $proposal->effectiveDateEnd() !== null ? __('donor_reports.grant_window', ['start' => $proposal->actual_date_begin->format('Y-m'), 'end' => $proposal->effectiveDateEnd()->format('Y-m')]) : null" />
-
-                @if ($periodType === ReportingPeriod::Custom->value)
-                    <x-ui.form-input wire:model="endMonth" type="month" :label="__('donor_reports.end_month')" required />
-                @endif
-            </div>
-            <flux:error name="proposalId" />
-
-            @php
-                $grantHasNoDates = $proposal !== null && ($proposal->actual_date_begin === null || $proposal->effectiveDateEnd() === null);
-            @endphp
-            @if ($grantHasNoDates)
-                {{-- Said as soon as the proposal is picked. The actual dates are only recorded with the donor's
-                     approval and no page edits them afterwards, so the message names who can fix it instead of
-                     linking to a page with nothing to do (page review follow-up, 6 Nov 2026). --}}
-                <p class="rounded-lg bg-status-warn-soft px-3 py-2 text-sm" data-grant-has-no-dates>
-                    <strong>{{ __('donor_reports.grant_has_no_dates') }}</strong>
-                    @can('update', $proposal)
-                        <a href="{{ route('proposals.show', ['proposal' => $proposal, 'grant_dates' => 1]) }}" wire:navigate class="font-semibold underline underline-offset-2" data-set-grant-dates>{{ __('donor_reports.set_grant_dates_link') }}</a>
-                    @else
-                        {{ __('donor_reports.grant_dates_who') }}
-                    @endcan
-                </p>
-            @endif
-
-            <div>
-                <x-ui.button type="submit" tone="primary" icon="eye" :disabled="$grantHasNoDates" wire:loading.attr="disabled" wire:target="compose" data-test="compose-preview">
-                    <span wire:loading.remove wire:target="compose">{{ __('donor_reports.preview') }}</span>
-                    <span wire:loading wire:target="compose">{{ __('donor_reports.composing') }}</span>
-                </x-ui.button>
-            </div>
-        @endif
-    </form>
-
-    @if ($preview !== null)
-        {{-- 2. Preview, read-only. --}}
-        <x-donor-reports.snapshot :snapshot="$preview" :show-finance="$this->showFinance" />
-
-        {{-- 3. Save as a frozen snapshot. --}}
-        <form wire:submit="save" class="{{ $panel }} grid grid-cols-1 gap-4" data-tour="donor-report-builder-save" data-save-form>
-            <h2 class="text-base font-bold">{{ __('donor_reports.step_save') }}</h2>
-            <p class="text-sm {{ $muted }}">{{ __('donor_reports.save_help') }}</p>
-
-            @unless ($this->previewHasAgreement)
-                <p class="rounded-lg bg-status-warn-soft px-3 py-2 text-sm font-medium text-status-warn" role="status" data-no-agreement>{{ __('donor_reports.agreement_required') }}</p>
-            @endunless
-
-            <div class="grid gap-4 md:grid-cols-2">
-                @unless ($assignmentOnly)
-                <x-ui.form-segmented wire:model.live="type" :label="__('common.type')" required
-                    :options="collect(DonorReportType::cases())->map(fn (DonorReportType $case): array => ['value' => $case->value, 'label' => $case->label()])->all()" />
-                @endunless
-                <x-ui.form-segmented wire:model="audience" :label="__('donor_reports.audience')" required
-                    :options="collect(ReportAudience::cases())->map(fn (ReportAudience $case): array => ['value' => $case->value, 'label' => $case->label()])->all()" />
-                <x-ui.form-input wire:model="dueOn" type="date" :label="__('funding_agreements.due')" required :help="__('donor_reports.due_help')" />
-                @unless ($assignmentOnly)
-                <x-ui.form-select wire:model="responsibleEmployeeId" :label="__('donor_reports.responsible')" :placeholder="__('donor_reports.default_responsible.'.$slotHint)" employees
-                    :help="__('donor_reports.responsible_help')" />
-                @endunless
-                <x-ui.form-input wire:model="title" :label="__('donor_reports.title')" maxlength="255" :help="__('donor_reports.title_help')" class="md:col-span-2" />
-                <x-ui.form-textarea wire:model="notes" :label="__('donor_reports.notes')" maxlength="2000" rows="3" class="md:col-span-2" />
-            </div>
-            <flux:error name="proposalId" />
-
-            <div>
-                <x-ui.button type="submit" tone="primary" icon="check" :disabled="! $this->previewHasAgreement" wire:loading.attr="disabled" wire:target="save" data-test="save-donor-report">{{ __('donor_reports.save') }}</x-ui.button>
-            </div>
-        </form>
-    @endif
+    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,27rem)_minmax(0,1fr)]">
+        @include('pages.donor-reports._builder-rail')
+        @include('pages.donor-reports._builder-sheet')
+    </div>
 </section>

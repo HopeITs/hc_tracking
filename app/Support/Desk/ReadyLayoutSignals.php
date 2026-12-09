@@ -200,7 +200,7 @@ class ReadyLayoutSignals
 
         $today = CarbonImmutable::today();
         $reports = DeskWork::newestVersions(DeskWork::openDonorReports($this->viewer)
-            ->select(['id', 'donor_proposal_id', 'type', 'period_start', 'period_end', 'version', 'due_on', 'responsible_employee_id'])
+            ->select(['id', 'donor_proposal_id', 'type', 'period_start', 'period_end', 'version', 'series', 'due_on', 'responsible_employee_id'])
             ->orderByDesc('version')
             ->get());
         $late = $reports->filter(fn (DonorReport $report): bool => $report->due_on->lt($today));

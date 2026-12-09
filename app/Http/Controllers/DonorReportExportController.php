@@ -15,14 +15,18 @@ class DonorReportExportController extends Controller
      * The saved snapshot as CSV (no live re-query): one line per indicator
      * and per center, then, only for funding-agreements.view holders, the
      * finance lines. The route checks DonorReportPolicy::view.
+     *
+     * A special report (schema_version 2) writes the same lines for each of
+     * its proposals, with a leading Proposal column.
      */
     public function __invoke(Request $request, DonorReport $donorReport): StreamedResponse
     {
         abort_unless($donorReport->isComposed() && is_array($donorReport->snapshot), 404);
 
         $snapshot = $donorReport->snapshot;
-        $centerNames = array_column(is_array($snapshot['centers'] ?? null) ? $snapshot['centers'] : [], 'name', 'project_id');
-        $showFinance = $request->user()?->can('funding-agreements.view') === true && array_key_exists('finance', $snapshot);
+        $special = ($snapshot['schema_version'] ?? 1) === 2;
+        $blocks = $special ? ($snapshot['proposals'] ?? []) : [$snapshot];
+        $canSeeMoney = $request->user()?->can('funding-agreements.view') === true;
 
         $headings = [
             __('donor_reports.export.section'), __('donor_reports.export.code'), __('donor_reports.indicator'), __('donor_reports.export.center'),
@@ -30,26 +34,41 @@ class DonorReportExportController extends Controller
             __('donor_reports.to_date'), __('donor_reports.export.to_date_numerator'), __('donor_reports.export.to_date_denominator'), __('donor_reports.achievement'),
         ];
 
-        $rows = function () use ($snapshot, $centerNames, $showFinance): iterable {
-            foreach (['indicators', 'historical'] as $section) {
-                foreach ($snapshot[$section] ?? [] as $row) {
-                    yield $this->line(__('donor_reports.sections.'.$section), $row['code'], $row['name'], '', $row, $row['achievement']);
+        if ($special) {
+            array_unshift($headings, __('donor_reports.special.proposal_column'));
+        }
 
-                    foreach ($row['centers'] as $center) {
-                        yield $this->line(__('donor_reports.sections.'.$section), $row['code'], $row['name'], (string) ($centerNames[$center['project_id']] ?? $center['project_id']), $center, $center['achievement']);
+        $rows = function () use ($blocks, $special, $canSeeMoney): iterable {
+            foreach ($blocks as $block) {
+                $lead = $special ? [(string) ($block['header']['proposal_name'] ?? '')] : [];
+                $centerNames = array_column(is_array($block['centers'] ?? null) ? $block['centers'] : [], 'name', 'project_id');
+
+                foreach (['indicators', 'historical'] as $section) {
+                    foreach ($block[$section] ?? [] as $row) {
+                        yield [...$lead, ...$this->line(__('donor_reports.sections.'.$section), $row['code'], $row['name'], '', $row, $row['achievement'])];
+
+                        foreach ($row['centers'] as $center) {
+                            yield [...$lead, ...$this->line(__('donor_reports.sections.'.$section), $row['code'], $row['name'], (string) ($centerNames[$center['project_id']] ?? $center['project_id']), $center, $center['achievement'])];
+                        }
                     }
                 }
             }
 
             // Finance gets its own block with its own headings, after a blank line.
-            if ($showFinance) {
-                yield [];
-                yield [__('donor_reports.sections.finance'), __('donor_reports.currency'), __('donor_reports.received'), __('donor_reports.fees'), __('donor_reports.net')];
+            foreach ($blocks as $block) {
+                if (! $canSeeMoney || ! array_key_exists('finance', $block)) {
+                    continue;
+                }
 
-                foreach ($snapshot['finance'] as $finance) {
+                $lead = $special ? [(string) ($block['header']['proposal_name'] ?? '')] : [];
+
+                yield [];
+                yield [...($special ? [__('donor_reports.special.proposal_column')] : []), __('donor_reports.sections.finance'), __('donor_reports.currency'), __('donor_reports.received'), __('donor_reports.fees'), __('donor_reports.net')];
+
+                foreach ($block['finance'] as $finance) {
                     $fees = implode(' + ', array_map(fn (array $fee): string => CsvExport::amount($fee['amount']).' '.$fee['currency'], $finance['fees']));
 
-                    yield [__('donor_reports.sections.finance'), $finance['currency'], CsvExport::amount($finance['received']), $fees, CsvExport::amount($finance['net'])];
+                    yield [...$lead, __('donor_reports.sections.finance'), $finance['currency'], CsvExport::amount($finance['received']), $fees, CsvExport::amount($finance['net'])];
                 }
             }
         };

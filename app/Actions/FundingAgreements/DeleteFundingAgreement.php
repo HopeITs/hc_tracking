@@ -19,7 +19,8 @@ class DeleteFundingAgreement
     {
         Gate::authorize('funding-agreements.delete');
 
-        if ($agreement->transfers()->exists() || $agreement->reports()->exists()) {
+        // A special report also covers agreements that are not its lead (2026-12-09).
+        if ($agreement->transfers()->exists() || $agreement->reports()->exists() || $agreement->specialReports()->exists()) {
             return false;
         }
 

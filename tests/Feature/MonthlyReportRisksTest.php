@@ -77,7 +77,9 @@ it('pre-ticks each risk from its last answer once the line is on', function () {
         ->assertSee('Road closure')
         ->assertSee('Staff turnover');
 
-    expect($report->fresh()->updates_risks)->toBeTrue();
+    expect($report->fresh()->updates_risks)->toBeTrue()
+        ->and($report->riskEntries()->pluck('happened', 'risk_id')->map(fn (mixed $happened): bool => (bool) $happened)->all())
+        ->toEqual([$this->risk->id => true, $this->quietRisk->id => false]);
 });
 
 it('saves a tick on the report and on the risk, and flips back on untick', function () {
@@ -137,6 +139,7 @@ it('hides the list when the line is turned off but keeps the saved answers', fun
         ->set('updatesRisks', false)
         ->assertDontSee('Staff turnover');
 
+    // Switching the line on stored both shown ticks; switching it off keeps them.
     expect($report->fresh()->updates_risks)->toBeFalse()
-        ->and($report->riskEntries()->count())->toBe(1);
+        ->and($report->riskEntries()->count())->toBe(2);
 });

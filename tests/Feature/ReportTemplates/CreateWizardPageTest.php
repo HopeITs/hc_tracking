@@ -2,7 +2,9 @@
 
 use App\Actions\ReportTemplates\CreateReportTemplateForProposal;
 use App\Enums\IndicatorMeasure;
+use App\Enums\ProposalStatus;
 use App\Enums\ResultType;
+use App\Models\Activity;
 use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\NarrativeQuestion;
@@ -204,6 +206,58 @@ test('step 4 lists a logframe indicator with no target, its box filled from the 
         ->and(ReportTemplate::query()->sole()->lines()->where('plan_indicator_id', $target->id)->exists())->toBeTrue();
 });
 
+/**
+ * The fixture's place row with a target of the indicator already on it, as a
+ * legacy target never linked to the library leaves it.
+ */
+function wizardUnlinkedTarget(array $fixture, Indicator $indicator): PlanIndicator
+{
+    return Activity::withoutRecording(fn (): PlanIndicator => PlanIndicator::factory()->forProposal($fixture['proposals'][0])->create([
+        'indicator_id' => $indicator->id,
+        'proposal_location_id' => $fixture['row']->id,
+        'target' => '40',
+    ]));
+}
+
+test('an unlinked indicator that already has a target at the place starts from it, and saving as it opens links it and keeps that one target', function () {
+    ['fixture' => $fixture, 'placeKey' => $placeKey] = wizardFixture();
+    $indicator = wizardLogframeIndicator($fixture, target: '90');
+    $existing = wizardUnlinkedTarget($fixture, $indicator);
+
+    Livewire::actingAs(mealManager())
+        ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
+        ->test('pages::report-templates.create')
+        ->set('programTemplateId', '')
+        ->assertSet('newTargets.'.$indicator->id, '40')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect(PlanIndicator::query()->where('indicator_id', $indicator->id)->pluck('id')->all())->toBe([$existing->id])
+        ->and((float) $existing->fresh()->target)->toBe(40.0)
+        ->and($indicator->refresh()->library_indicator_id)->not->toBeNull()
+        ->and(ReportTemplate::query()->sole()->lines()->where('plan_indicator_id', $existing->id)->exists())->toBeTrue();
+});
+
+test('a target changed meanwhile is refused in the wizard\'s own words and nothing is written', function () {
+    ['fixture' => $fixture, 'placeKey' => $placeKey] = wizardFixture();
+    $indicator = wizardLogframeIndicator($fixture);
+    $existing = wizardUnlinkedTarget($fixture, $indicator);
+
+    $page = Livewire::actingAs(mealManager())
+        ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
+        ->test('pages::report-templates.create')
+        ->set('programTemplateId', '');
+
+    $this->travel(5)->seconds();
+    Activity::withoutRecording(fn () => $existing->forceFill(['target' => '55'])->save());
+
+    $page->call('save')
+        ->assertHasErrors(['newTargets.'.$indicator->id => __('report_template_wizard.indicators.target_stale'), 'placement' => __('report_template_wizard.indicators.targets_refused')]);
+
+    expect(ReportTemplate::query()->count())->toBe(0)
+        ->and((float) $existing->fresh()->target)->toBe(55.0);
+});
+
 test('a ticked logframe indicator with no target number is refused and nothing is written', function () {
     ['fixture' => $fixture, 'placeKey' => $placeKey] = wizardFixture();
     $indicator = wizardLogframeIndicator($fixture, target: null);
@@ -399,4 +453,126 @@ test('a place the proposal already reports at cannot be chosen again', function 
         ->assertSet('step', 2)
         ->assertSeeHtml('data-place-state="done"')
         ->set('placeKey', $template->place()->key())->call('choosePlace')->assertHasErrors(['placeKey'])->assertSet('step', 2);
+});
+
+test('a proposal at two governorates gets one template per place, the second place picked on its own', function () {
+    $fixture = placementFixture();
+    $proposal = $fixture['proposals'][0];
+    $secondCity = insertHrCity('Idlib');
+    $secondCenter = insertHrCenter($secondCity, 'Idlib center', 'مركز إدلب');
+    $row = Activity::withoutRecording(fn (): ProposalLocation => ProposalLocation::factory()->approved()->create([
+        'proposal_id' => $proposal->id, 'city_id' => $secondCity, 'program_id' => $fixture['program']->id, 'city_wide' => false,
+        'responsible_employee_id' => $fixture['responsibleId'], 'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
+    ]));
+    $row->centers()->create(['center_id' => $secondCenter]);
+    donorReportTarget($proposal, $row->fresh(), $fixture['library']);
+    $manager = mealManager();
+
+    $page = Livewire::actingAs($manager)->test('pages::report-templates.create')
+        ->set('proposalId', (string) $proposal->id)->call('chooseProposal')->assertSet('step', 2)->assertSet('placeKey', '');
+    $keys = array_column($page->instance()->places, 'key');
+    expect($keys)->toHaveCount(2);
+
+    $page->set('placeKey', $keys[0])->call('choosePlace')->assertSet('step', 4)->call('save')->assertHasNoErrors();
+
+    Livewire::actingAs($manager)->test('pages::report-templates.create')
+        ->set('proposalId', (string) $proposal->id)->call('chooseProposal')->assertSet('step', 2)
+        ->assertSet('placeKey', $keys[1])
+        ->call('choosePlace')->assertSet('step', 4)->call('save')->assertHasNoErrors();
+
+    expect(ReportTemplate::query()->pluck('city_id')->sort()->values()->all())->toBe(collect([$fixture['cityId'], $secondCity])->sort()->values()->all());
+});
+
+test('field work (no center) starts through the wizard', function () {
+    $fixture = placementFixture(cityWide: true);
+    $place = collect(app(PlaceBridge::class)->placesOfProposal($fixture['proposals'][0]))->first();
+
+    Livewire::actingAs(mealManager())
+        ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $place->key()])
+        ->test('pages::report-templates.create')->assertSet('step', 4)->call('save')->assertHasNoErrors();
+
+    $template = ReportTemplate::query()->sole();
+    expect($template->city_wide)->toBeTrue()->and($template->center_id)->toBeNull();
+});
+
+test('going back to step 1 and changing the proposal builds the template for the new proposal only', function () {
+    $fixture = placementFixture();
+
+    $page = Livewire::actingAs(mealManager())->test('pages::report-templates.create')
+        ->set('proposalId', (string) $fixture['proposals'][0]->id)->call('chooseProposal')
+        ->call('choosePlace')->assertSet('step', 4)
+        ->call('goToStep', 1)->assertSet('step', 1)
+        ->set('proposalId', (string) $fixture['proposals'][1]->id)->call('chooseProposal')->assertSet('step', 2)
+        ->call('choosePlace')->assertSet('step', 4)
+        ->call('save')->assertHasNoErrors();
+
+    $template = ReportTemplate::query()->sole();
+    expect($template->proposals()->pluck('proposals.id')->all())->toBe([$fixture['proposals'][1]->id])
+        ->and($template->lines()->pluck('plan_indicator_id')->all())->toBe([$fixture['targets'][1]->id]);
+});
+
+test('joining, then going back to choose a separate report, starts from a program template again', function () {
+    ['fixture' => $fixture, 'placement' => $placement, 'template' => $existing] = wizardOccupied();
+    $programTemplate = Activity::withoutRecording(fn () => ProgramTemplate::factory()->create(['program_id' => $fixture['program']->id]));
+    $programTemplate->indicators()->attach($fixture['library']->id, ['entered_by' => 'project_team']);
+
+    Livewire::actingAs(mealManager())
+        ->withQueryParams(['proposal' => $fixture['proposals'][1]->id, 'place' => $placement->place()->key()])
+        ->test('pages::report-templates.create')->assertSet('step', 3)
+        ->set('way', (string) $existing->id)->call('chooseWay')->assertSet('step', 4)->assertSet('programTemplateId', '')
+        ->call('goToStep', 3)->assertSet('step', 3)
+        ->set('way', 'create')->call('chooseWay')->assertSet('step', 4)->assertSet('programTemplateId', (string) $programTemplate->id)
+        ->call('save')->assertHasNoErrors();
+
+    expect(ReportTemplate::query()->count())->toBe(2)
+        ->and($placement->fresh()->status->value)->toBe('created');
+});
+
+test('no role but the MEAL Manager opens the wizard', function (string $role) {
+    holdMealManagerSlot();
+    $user = userWithRole($role, insertHrEmployee());
+
+    $this->actingAs($user)->get(route('report-templates.create'))->assertForbidden();
+    Livewire::actingAs($user)->test('pages::report-templates.create')->assertForbidden();
+})->with(['MEAL', 'Managers', 'General Manager', 'Public Relations Manager', 'Public Relations', 'Team Member', 'Financial', 'Media Team']);
+
+test('the wizard steps, the list and the library pages show no raw translation key', function (string $locale) {
+    app()->setLocale($locale);
+    ['fixture' => $fixture] = wizardOccupied();
+    $programTemplate = Activity::withoutRecording(fn () => ProgramTemplate::factory()->create(['program_id' => $fixture['program']->id]));
+    $manager = mealManager();
+    $manager->forceFill(['locale' => $locale])->save();
+
+    $page = Livewire::actingAs($manager)->test('pages::report-templates.create');
+    $html = [$page->html()];
+    $html[] = $page->set('proposalId', (string) $fixture['proposals'][1]->id)->call('chooseProposal')->html();
+    $html[] = $page->call('choosePlace')->html();
+    $html[] = $page->set('way', 'create')->call('chooseWay')->html();
+    $html[] = Livewire::actingAs($manager)->test('pages::report-templates.index')->call('setFocus', 'placement')->html();
+    $html[] = Livewire::actingAs($manager)->test('pages::report-templates.library.index')->html();
+    $html[] = Livewire::actingAs($manager)->test('pages::report-templates.library.show', ['programTemplate' => $programTemplate])->call('startEditing')->html();
+
+    foreach ($html as $chunk) {
+        expect($chunk)->not->toMatch('/\b(report_template_wizard|program_templates|report_templates|extra_fields|narrative_questions)\.[a-z_]+/');
+    }
+})->with(['en', 'ar']);
+
+test('the wizard says so when no donor-approved proposal has a place', function () {
+    Proposal::factory()->create(['status' => ProposalStatus::Submitted]);
+
+    Livewire::actingAs(mealManager())->test('pages::report-templates.create')
+        ->assertSee(__('report_template_wizard.proposal.empty'))
+        ->call('chooseProposal')->assertHasErrors('proposalId')->assertSet('step', 1);
+});
+
+test('a second press on Save adds nothing', function () {
+    ['fixture' => $fixture, 'placeKey' => $placeKey] = wizardFixture();
+
+    Livewire::actingAs(mealManager())
+        ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
+        ->test('pages::report-templates.create')
+        ->call('save')->assertHasNoErrors()
+        ->call('save');
+
+    expect(ReportTemplate::query()->count())->toBe(1);
 });

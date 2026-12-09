@@ -27,8 +27,8 @@ use Illuminate\Validation\Rule;
  * cross-cutting roots in their own group, each node with its indicators, the
  * per-center targets and their achievement, and the gaps in the line.
  *
- * One builder for the proposal Logical Framework tab, the program page and
- * the annual plan page. Each loader reads a fixed set of queries (results with
+ * One builder for the program page and the annual plan page (the proposal
+ * page's own framework box reads ProposalFramework since its redesign). Each loader reads a fixed set of queries (results with
  * indicators, library entries, targets and reports; the target sources),
  * then the tree, the filters, the gaps and the options are resolved in
  * memory, so the count never grows with the chain. Achievement is read only
@@ -82,19 +82,6 @@ final class ResultsChain
      * @var array<int, int>|null
      */
     private ?array $centerLocations = null;
-
-    /**
-     * The proposal's own framework.
-     *
-     * @param  array<string, string>  $filters
-     * @return Chain
-     */
-    public static function forProposal(Proposal $proposal, array $filters): array
-    {
-        $results = self::resultsQuery()->proposalFramework($proposal->id)->get();
-
-        return (new self($results, self::idSet($results), $filters))->build();
-    }
 
     /**
      * The program framework, with every proposal framework whose roots

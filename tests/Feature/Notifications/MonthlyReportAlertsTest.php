@@ -80,14 +80,14 @@ test('one item per started, required, unsubmitted month, due five working days a
 
     $items = collect(mraAlertItems())->keyBy('subjectId');
 
-    expect($items->keys()->all())->toEqualCanonicalizing([$october->id, $november->id])
+    expect($items->keys()->all())->toEqualCanonicalizing([$october->id, $november->id, $lineless->id])
         ->and($items[$october->id]->dueDate->toDateString())->toBe('2026-11-06')  // Sat 31 Oct + 5 working days
         ->and($items[$november->id]->dueDate->toDateString())->toBe('2026-12-07') // Mon 30 Nov + 5 working days
         ->and($items[$october->id]->eventKey)->toBe('monthly_report')
         ->and($items[$october->id]->module)->toBe('monthly-reports')
         ->and($items[$october->id]->directUserIds)->toBe([$this->owner->id])
         ->and($items[$october->id]->locationId)->toBe($this->project->id)
-        ->and($items->has($lineless->id))->toBeFalse();
+        ->and($items->has($lineless->id))->toBeTrue(); // a started month is required even before its lines are built
 });
 
 test('the due date follows the Notification Rules setting and the dueOnOrBefore window', function () {

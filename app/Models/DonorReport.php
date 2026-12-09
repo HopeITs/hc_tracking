@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 
 /**
@@ -36,12 +37,14 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
  * @property CarbonImmutable|null $submitted_on
  * @property array<string, mixed>|null $snapshot
  * @property int $version
+ * @property string $series '' for a regular report, a UUID for a special one
+ * @property int|null $program_id
  * @property int|null $responsible_employee_id
  * @property string|null $notes
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  */
-#[Fillable(['donor_proposal_id', 'title', 'type', 'audience', 'period_type', 'period_start', 'period_end', 'due_on', 'submitted_on', 'snapshot', 'version', 'responsible_employee_id', 'notes'])]
+#[Fillable(['donor_proposal_id', 'program_id', 'title', 'type', 'audience', 'period_type', 'period_start', 'period_end', 'due_on', 'submitted_on', 'snapshot', 'version', 'series', 'responsible_employee_id', 'notes'])]
 class DonorReport extends Model implements TracksActivity
 {
     /** @use HasFactory<DonorReportFactory> */
@@ -57,6 +60,7 @@ class DonorReport extends Model implements TracksActivity
         'type' => 'narrative',
         'audience' => 'donor',
         'version' => 1,
+        'series' => '',
     ];
 
     /**
@@ -67,6 +71,39 @@ class DonorReport extends Model implements TracksActivity
     public function donorProposal(): BelongsTo
     {
         return $this->belongsTo(DonorProposal::class);
+    }
+
+    /**
+     * The program a special report was built for.
+     *
+     * @return BelongsTo<Program, $this>
+     */
+    public function program(): BelongsTo
+    {
+        return $this->belongsTo(Program::class);
+    }
+
+    /**
+     * Every agreement a special report covers, the lead included, in the
+     * order they were ticked. Empty for a regular report.
+     *
+     * @return BelongsToMany<DonorProposal, $this>
+     */
+    public function agreements(): BelongsToMany
+    {
+        return $this->belongsToMany(DonorProposal::class, 'donor_proposal_donor_report', 'donor_report_id', 'donor_proposal_id')
+            ->withPivot('sort')
+            ->withTimestamps()
+            ->orderByPivot('sort');
+    }
+
+    /**
+     * Built in the builder as a special report (one or more proposals),
+     * rather than a regular report of one agreement.
+     */
+    public function isSpecial(): bool
+    {
+        return ($this->series ?? '') !== '';
     }
 
     /**

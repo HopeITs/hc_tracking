@@ -70,7 +70,7 @@ final class SaveReportTemplateBeneficiarySettings
      */
     public static function cleanGroups(array $groups): array
     {
-        $typed = array_values(array_unique(array_filter(array_map(fn (mixed $group): string => trim((string) $group), $groups), fn (string $group): bool => $group !== '')));
+        $typed = array_values(array_unique(array_filter(array_map(fn (mixed $group): string => self::normaliseGroup((string) $group), $groups), fn (string $group): bool => $group !== '')));
 
         foreach ($typed as $group) {
             if (mb_strlen($group) > self::MaxGroupLength) {
@@ -81,5 +81,15 @@ final class SaveReportTemplateBeneficiarySettings
         $standard = array_values(array_intersect(BeneficiaryLayout::DEFAULT_AGE_GROUPS, $typed));
 
         return [...$standard, ...array_values(array_diff($typed, BeneficiaryLayout::DEFAULT_AGE_GROUPS))];
+    }
+
+    /**
+     * One age group as stored: trimmed, with any hyphen or dash (-, ‐, ‑, ‒,
+     * —) written as the en dash of the standard groups and no spaces around
+     * it, so "0-5" and "0 – 5" are the standard "0–5".
+     */
+    public static function normaliseGroup(string $group): string
+    {
+        return trim((string) preg_replace('/\s*[-‐‑‒–—]\s*/u', '–', trim($group)));
     }
 }

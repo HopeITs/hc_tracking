@@ -185,6 +185,31 @@ test('a holiday on the month\'s last day moves its last working day, so the repo
     expect(MonthlyReportPeriods::for(templatesOfRow($this->row)->orderBy('id')->firstOrFail())->canSubmit($november) === __('monthly_reports.submit_too_early'))->toBe(! $holiday);
 })->with(['a working Monday 30th' => false, 'a holiday on Monday 30th' => true]);
 
+test('a holiday longer than a week at the month end moves the last working day back across all of it', function () {
+    // A center holiday from Monday 14 to Thursday 31 December 2026: the last working day is Friday 11 December.
+    insertHrHoliday('App\Models\Center', $this->center, '2026-12-14', '2026-12-31');
+    $december = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create(['report_template_id' => templateAtRow($this->row)->id, 'period' => '2026-12-01']));
+    $periods = fn (): MonthlyReportPeriods => MonthlyReportPeriods::for(templatesOfRow($this->row)->orderBy('id')->firstOrFail());
+
+    $this->travelTo('2026-12-10 10:00:00');
+    expect($periods()->canSubmit($december))->toBe(__('monthly_reports.submit_too_early'));
+
+    $this->travelTo('2026-12-11 10:00:00');
+    expect($periods()->canSubmit($december))->toBeNull();
+});
+
+test('submit opens on the last working day of the month at midnight, not a second before', function () {
+    $december = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create(['report_template_id' => templateAtRow($this->row)->id, 'period' => '2026-12-01']));
+    $periods = fn (): MonthlyReportPeriods => MonthlyReportPeriods::for(templatesOfRow($this->row)->orderBy('id')->firstOrFail());
+
+    // Thursday 31 December 2026 is the month's last day and a working day.
+    $this->travelTo('2026-12-30 23:59:59');
+    expect($periods()->canSubmit($december))->toBe(__('monthly_reports.submit_too_early'));
+
+    $this->travelTo('2026-12-31 00:00:01');
+    expect($periods()->canSubmit($december))->toBeNull();
+});
+
 /*
 | Site default (Task 2.6): the working week is Sunday to Thursday and a
 | monthly report is due 3 working days after its month ends.
@@ -196,6 +221,16 @@ test('with the site defaults the December 2026 report is due on Tuesday 5 Januar
     // Fri 1 and Sat 2 January are the weekend; Sun 3, Mon 4, Tue 5 are the three working days.
     expect(MonthlyReportPeriods::for($template)->dueDate(CarbonImmutable::parse('2026-12-01'))->toDateString())->toBe('2027-01-05');
 });
+
+test('with the site defaults a month is due on its third working day, whatever weekday it ends on, across the year end', function (string $month, string $due) {
+    Activity::withoutRecording(fn () => $this->row->forceFill(['working_days' => null])->save());
+
+    expect(MonthlyReportPeriods::for(templatesOfRow($this->row)->orderBy('id')->firstOrFail())->dueDate(CarbonImmutable::parse($month))->toDateString())->toBe($due);
+})->with([
+    'July 2026 ends on a Friday' => ['2026-07-01', '2026-08-04'],
+    'October 2026 ends on a Saturday' => ['2026-10-01', '2026-11-03'],
+    'January 2027 ends on a Sunday' => ['2027-01-01', '2027-02-03'],
+]);
 
 test('the shipped defaults are a Sunday-to-Thursday week and a 3 working day deadline', function () {
     expect(config('notifications.defaults.working_days'))->toBe([7, 1, 2, 3, 4])

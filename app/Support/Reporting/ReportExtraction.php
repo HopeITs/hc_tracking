@@ -369,6 +369,84 @@ final class ReportExtraction
     }
 
     /**
+     * The same totals per age group, keyed by the group's label, for
+     * beneficiaryLayout()'s age groups. A report that does not split by age
+     * has no rows here.
+     *
+     * @return array<string, array{completed: array{male: int, female: int, total: int, with_disability: int}, reached: array{male: int, female: int, total: int, with_disability: int}}>
+     */
+    public function beneficiaryTotalsByAge(): array
+    {
+        $rows = $this->beneficiaryQuery()
+            ->whereNotNull('b.age_group')
+            ->where('b.age_group', '!=', '')
+            ->addSelect('b.age_group')
+            ->groupBy('b.age_group')
+            ->get();
+
+        return $this->foldBeneficiaries($rows, fn (stdClass $row): string => (string) $row->age_group);
+    }
+
+    /**
+     * How the beneficiaries of the validated reports in scope may be shown,
+     * read from the rows they saved (each report keeps the layout its
+     * program had when it was filled, BeneficiaryLayout):
+     *
+     * - `people_reached`: some report counts people reached; `reached_partial`:
+     *   not all of them do, so the figure covers only those that do;
+     * - `age_groups`: the groups, when every report splits by the same ones
+     *   (standard groups first, then any others); null otherwise, and
+     *   `ages_mixed` says the reports split differently (some by other
+     *   groups, some not at all), so only totals are honest.
+     *
+     * @return array{people_reached: bool, reached_partial: bool, age_groups: list<string>|null, ages_mixed: bool}
+     */
+    public function beneficiaryLayout(): array
+    {
+        $rows = $this->reportsBase(true)
+            ->join('monthly_report_beneficiaries as b', 'b.monthly_report_id', '=', 'mr.id')
+            ->where('mr.status', MonthlyReportStatus::Validated->value)
+            ->distinct()
+            ->get(['mr.id as report_id', 'b.kind', 'b.age_group']);
+
+        $reached = [];
+        $groupsByReport = [];
+
+        foreach ($rows as $row) {
+            $reportId = (int) $row->report_id;
+            $groupsByReport[$reportId] ??= [];
+
+            if ($row->kind === BeneficiaryKind::Reached->value) {
+                $reached[$reportId] = true;
+            }
+
+            if ($row->age_group !== null && $row->age_group !== '') {
+                $groupsByReport[$reportId][(string) $row->age_group] = true;
+            }
+        }
+
+        $shapes = [];
+
+        foreach ($groupsByReport as $reportGroups) {
+            $names = array_map(strval(...), array_keys($reportGroups));
+            sort($names);
+            $shapes[(string) json_encode($names)] = $names;
+        }
+
+        $only = count($shapes) === 1 ? array_values($shapes)[0] : [];
+        $sameGroups = $only !== [];
+        $groups = $only;
+        $standard = array_values(array_intersect(BeneficiaryLayout::DEFAULT_AGE_GROUPS, $groups));
+
+        return [
+            'people_reached' => $reached !== [],
+            'reached_partial' => $reached !== [] && count($reached) < count($groupsByReport),
+            'age_groups' => $sameGroups ? [...$standard, ...array_values(array_diff($groups, BeneficiaryLayout::DEFAULT_AGE_GROUPS))] : null,
+            'ages_mixed' => count($shapes) > 1,
+        ];
+    }
+
+    /**
      * The beneficiaries rows of the validated reports in the window, summed
      * per kind; the callers add their own grouping columns.
      */
@@ -681,7 +759,7 @@ final class ReportExtraction
             ->when($filter->centerUnset, fn (Builder $q) => $q->whereNull($center)->where($cityWide, false))
             ->when($filter->pillarId !== null, fn (Builder $q) => $q->whereIn($program, DB::table('programs')->where('strategic_pillar_id', $filter->pillarId)->select('id')));
 
-        if (! $filter->mine) {
+        if (! $filter->mine && ! $filter->coveredOnly) {
             return;
         }
 

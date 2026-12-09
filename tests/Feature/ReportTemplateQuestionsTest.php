@@ -6,6 +6,7 @@ use App\Actions\ReportTemplates\SaveReportTemplateQuestion;
 use App\Actions\ReportTemplates\SetReportTemplateQuestionActive;
 use App\Enums\NarrativeQuestionFrequency;
 use App\Models\Activity;
+use App\Models\MonthlyReport;
 use App\Models\MonthlyReportAnswer;
 use App\Models\NarrativeQuestion;
 use App\Models\ReportTemplate;
@@ -312,4 +313,51 @@ test('the recorded question activities carry the question id and no text', funct
             ->and(app(ActivityPresenter::class)->sentence($activity, 'en'))->not->toStartWith('notifications.')
             ->and(app(ActivityPresenter::class)->sentence($activity, 'ar'))->not->toStartWith('notifications.');
     }
+});
+
+test('rewording a question reaches the text a draft answer will be sent with, never a sent one', function () {
+    $this->actingAs(mealManager());
+    $template = questionsTemplate();
+    $question = rtqQuestion($template, ['text_ar' => 'نص قديم']);
+    [$draft, $sent] = Activity::withoutRecording(fn (): array => [
+        MonthlyReportAnswer::factory()->create(['monthly_report_id' => MonthlyReport::factory()->create(['report_template_id' => $template->id, 'period' => '2026-10-01'])->id, 'report_template_question_id' => $question->id, 'question_text' => 'نص قديم']),
+        MonthlyReportAnswer::factory()->create(['monthly_report_id' => MonthlyReport::factory()->submitted()->create(['report_template_id' => $template->id, 'period' => '2026-09-01'])->id, 'report_template_question_id' => $question->id, 'question_text' => 'نص قديم']),
+    ]);
+
+    app(SaveReportTemplateQuestion::class)->handle($template, $question->id, ['text_ar' => 'نص جديد', 'text_en' => 'New text', 'frequency' => 'monthly']);
+
+    expect($draft->fresh()->question_text)->toBe('نص جديد')
+        ->and($sent->fresh()->question_text)->toBe('نص قديم');
+});
+
+test('an empty row a draft saved is not an answer: the question is still deleted or moved to another frequency', function () {
+    $this->actingAs(mealManager());
+    $template = questionsTemplate();
+    [$deleted, $moved] = [rtqQuestion($template), rtqQuestion($template)];
+    $empty = fn (ReportTemplateQuestion $question, string $period): MonthlyReportAnswer => Activity::withoutRecording(fn (): MonthlyReportAnswer => MonthlyReportAnswer::factory()->create([
+        'monthly_report_id' => MonthlyReport::factory()->create(['report_template_id' => $template->id, 'period' => $period])->id,
+        'report_template_question_id' => $question->id,
+        'answer' => null,
+    ]));
+    [$deletedRow, $movedRow] = [$empty($deleted, '2026-08-01'), $empty($moved, '2026-09-01')];
+
+    app(DeleteReportTemplateQuestion::class)->handle($template, $deleted->id);
+    app(SaveReportTemplateQuestion::class)->handle($template, $moved->id, ['text_ar' => $moved->text_ar, 'frequency' => 'quarter_end']);
+
+    expect($template->questions()->whereKey($deleted->id)->exists())->toBeFalse()
+        ->and($moved->fresh()->frequency)->toBe(NarrativeQuestionFrequency::QuarterEnd)
+        ->and(MonthlyReportAnswer::query()->whereKey([$deletedRow->id, $movedRow->id])->exists())->toBeFalse();
+});
+
+test('an empty row of a sent report still keeps the question', function () {
+    $this->actingAs(mealManager());
+    $template = questionsTemplate();
+    $question = rtqQuestion($template);
+    Activity::withoutRecording(fn () => MonthlyReportAnswer::factory()->create([
+        'monthly_report_id' => MonthlyReport::factory()->submitted()->create(['report_template_id' => $template->id])->id,
+        'report_template_question_id' => $question->id,
+        'answer' => null,
+    ]));
+
+    expect(rtqRefusal(fn () => app(DeleteReportTemplateQuestion::class)->handle($template, $question->id)))->toBe(__('report_templates.question_has_answers'));
 });

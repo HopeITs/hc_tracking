@@ -128,6 +128,32 @@ it('saves a row from the page', function () {
         ->toBe(['male' => 10, 'female' => 12, 'with_disability' => 3]);
 });
 
+it('reads Arabic-Indic digits as the number they are', function () {
+    $report = benReport();
+
+    Livewire::actingAs($this->owner)->test('pages::monthly-reports.show', ['monthlyReport' => $report])
+        ->assertSeeHtml('type="text" inputmode="numeric" dir="ltr"')
+        ->set('beneficiaries.completed.0.male', '١٠')
+        ->set('beneficiaries.completed.0.female', '۱۲')
+        ->set('beneficiaries.completed.0.with_disability', '٣')
+        ->assertHasNoErrors()
+        ->assertSet('beneficiaries.completed.0.male', '10');
+
+    expect(MonthlyReportBeneficiary::query()->where('monthly_report_id', $report->id)->sole()->only(['male', 'female', 'with_disability']))
+        ->toBe(['male' => 10, 'female' => 12, 'with_disability' => 3]);
+});
+
+it('refuses a figure that is not a whole number of zero or more on its field', function (string $typed) {
+    $report = benReport();
+
+    Livewire::actingAs($this->owner)->test('pages::monthly-reports.show', ['monthlyReport' => $report])
+        ->set('beneficiaries.completed.0.female', '1')
+        ->set('beneficiaries.completed.0.male', $typed)
+        ->assertHasErrors(['beneficiaries.completed.0.male' => __('monthly_reports.beneficiaries_whole_number')]);
+
+    expect(MonthlyReportBeneficiary::query()->where('monthly_report_id', $report->id)->exists())->toBeFalse();
+})->with(['decimal' => '2.5', 'negative' => '-1', 'too large' => '200000000', 'text' => 'abc']);
+
 it('refuses more people with a disability than the total of the row', function () {
     $report = benReport();
     $this->actingAs($this->owner);
@@ -399,4 +425,70 @@ it('turning the age split off ignores the typed age groups and keeps the stored 
 
     expect($fresh->splits_by_age)->toBeFalse()
         ->and($fresh->age_groups)->toBe(['0–17', '18+']);
+});
+
+it('sends each figure to the server when its input is left', function () {
+    Livewire::actingAs($this->owner)->test('pages::monthly-reports.show', ['monthlyReport' => benReport()])
+        ->assertSeeHtml('wire:model.live.blur="beneficiaries.completed.0.male"')
+        ->assertSeeHtml('wire:model.live.blur="beneficiaries.reached.0.with_disability"')
+        ->assertDontSeeHtml('wire:model.blur=');
+});
+
+it('saves every row when Livewire sends a whole row, a whole kind or the whole table at once', function () {
+    benTemplate(['splits_by_age' => true, 'age_groups' => ['0–17', '18+']]);
+    $report = benReport();
+    $filled = ['male' => '2', 'female' => '3', 'with_disability' => '0'];
+
+    $page = Livewire::actingAs($this->owner)->test('pages::monthly-reports.show', ['monthlyReport' => $report])
+        ->set('beneficiaries.completed.0', $filled)
+        ->assertHasNoErrors();
+
+    expect(MonthlyReportBeneficiary::query()->where('monthly_report_id', $report->id)->count())->toBe(1);
+
+    $page->set('beneficiaries.completed', [$filled, $filled])->assertHasNoErrors();
+
+    expect(MonthlyReportBeneficiary::query()->where('monthly_report_id', $report->id)->count())->toBe(2);
+
+    $page->set('beneficiaries', ['completed' => [$filled, $filled], 'reached' => [$filled, $filled]])->assertHasNoErrors();
+
+    expect(MonthlyReportBeneficiary::query()->where('monthly_report_id', $report->id)->pluck('female')->all())->toBe([3, 3, 3, 3])
+        ->and($page->instance()->progress['needed'])->not->toContain(trans_choice('monthly_reports.needed_beneficiaries', 1, ['count' => 1]));
+});
+
+it('keeps the save state on Saved when only the submit dialog shows why the report was refused', function () {
+    $report = benReport();
+
+    Livewire::actingAs($this->owner)->test('pages::monthly-reports.show', ['monthlyReport' => $report])
+        ->call('submitReport')
+        ->assertHasErrors('workflow')
+        ->assertDontSee(__('monthly_reports.save_needs_attention'));
+});
+
+it('keeps the table of a report sent before the layout snapshot when the template changes, reading its saved rows', function () {
+    benTemplate(['tracks_people_reached' => true, 'splits_by_age' => false]);
+    $report = benReport(MonthlyReportStatus::Validated);
+    Activity::withoutRecording(function () use ($report): void {
+        foreach (['completed', 'reached'] as $kind) {
+            foreach (['Elders', '6–12', '0–5'] as $group) {
+                MonthlyReportBeneficiary::factory()->create(['monthly_report_id' => $report->id, 'kind' => $kind, 'age_group' => $group, 'male' => 1, 'female' => 1, 'with_disability' => 0]);
+            }
+        }
+    });
+
+    benTemplate(['tracks_people_reached' => false, 'splits_by_age' => true, 'age_groups' => ['0–17', '18+']]);
+
+    expect($report->fresh()->beneficiary_layout)->toBeNull()
+        ->and(BeneficiaryLayout::forReport($report->fresh()))->toBe(['people_reached' => true, 'age_groups' => ['0–5', '6–12', 'Elders']]);
+});
+
+it('snapshots the beneficiaries layout when the report is sent', function () {
+    $report = benReport();
+    $this->actingAs($this->owner);
+    fillBeneficiaries($report);
+
+    app(SubmitMonthlyReport::class)->handle($report->fresh(), MonthlyReportStatus::Draft);
+    benTemplate(['tracks_people_reached' => false]);
+
+    expect($report->fresh()->beneficiary_layout)->toBe(['people_reached' => true, 'age_groups' => null])
+        ->and(BeneficiaryLayout::rows(BeneficiaryLayout::forReport($report->fresh())))->toHaveCount(2);
 });

@@ -55,9 +55,22 @@ trait EditsMonthlyReportRisks
         ])->all());
     }
 
+    /**
+     * Switching the line on stores the ticks it shows (each risk's last
+     * answer) as this report's answers, so what the page shows is what the
+     * report says; switching it off keeps the saved answers.
+     */
     public function updatedUpdatesRisks(): void
     {
-        $this->saveRisks([]);
+        $happened = [];
+
+        if ($this->updatesRisks) {
+            foreach ($this->risks as $risk) {
+                $happened[$risk['id']] = (bool) ($this->riskHappened[$risk['id']] ?? $risk['happened']);
+            }
+        }
+
+        $this->saveRisks($happened);
     }
 
     public function updatedRiskHappened(mixed $value, ?string $key = null): void
@@ -86,7 +99,7 @@ trait EditsMonthlyReportRisks
 
             return;
         } catch (AuthorizationException) {
-            $this->refuseNarrativeSave();
+            $this->refuseSave();
             $this->seedRisks();
 
             return;

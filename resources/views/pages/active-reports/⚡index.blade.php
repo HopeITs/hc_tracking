@@ -81,7 +81,13 @@ new #[Layout('layouts::desk'), Title('titles.active_reports')] class extends Com
             $this->kind = $remembered;
         }
 
+        $askedForDuties = $this->kind === 'duties';
         $this->normalise();
+
+        // My reporting duties is offered only beside two kinds: a viewer with monthly reports alone gets what waits on them there.
+        if ($askedForDuties && $this->kind === 'monthly' && $this->show === '') {
+            $this->show = 'needs';
+        }
     }
 
     public function updated(string $property): void
@@ -123,11 +129,44 @@ new #[Layout('layouts::desk'), Title('titles.active_reports')] class extends Com
         $this->normalise();
     }
 
+    /**
+     * Press a chip (again to release it). When none of the cells it keeps sits
+     * in the months shown, the months step back to the newest one that does,
+     * so the places it lists always show what they were listed for.
+     */
     public function setChip(string $chip): void
     {
         $this->show = $this->show === $chip ? '' : $chip;
         $this->page = 1;
         $this->normalise();
+
+        if ($this->kind === 'monthly' && $this->show !== '') {
+            $this->showKeptMonths();
+        }
+    }
+
+    private function showKeptMonths(): void
+    {
+        $months = $this->grid['months'];
+        $kept = [];
+
+        foreach ($this->grid['places'] as $place) {
+            foreach ($place['cells'] as $month => $row) {
+                if ($row !== null && $this->keepsCell($row)) {
+                    $kept[$month] = true;
+                }
+            }
+        }
+
+        $visible = array_flip($this->visibleMonths);
+
+        if ($kept === [] || array_intersect_key($kept, $visible) !== []) {
+            return;
+        }
+
+        $newest = (string) max(array_keys($kept));
+        $this->monthShift = max(0, min($this->maxMonthShift(), count($months) - 1 - (int) array_search($newest, $months, true)));
+        unset($this->visibleMonths);
     }
 
     /**
@@ -169,29 +208,29 @@ new #[Layout('layouts::desk'), Title('titles.active_reports')] class extends Com
     {
         return match ($this->show) {
             'needs' => $row->needsMe,
-            'late' => in_array($row->state(), ['late', 'returned'], true),
-            'wait' => $row->state() === 'wait',
+            'late' => $row->isBehind(),
+            'wait' => $row->waitsOnMeal(),
             'done' => $row->state() === 'done',
             default => $row->state() !== 'done',
         };
     }
 
     /**
-     * One page of places. A chip other than Open drops the places with nothing it keeps in the visible months.
+     * One page of places. A chip other than Open drops the places with nothing
+     * it keeps in the whole window, the months its count is read from.
      *
      * @return array{places: list<array<string, mixed>>, total: int, page: int, pages: int, first: int, last: int}
      */
     #[Computed]
     public function placePage(): array
     {
-        $visible = $this->visibleMonths;
-        $places = array_values(array_filter($this->grid['places'], function (array $place) use ($visible): bool {
+        $places = array_values(array_filter($this->grid['places'], function (array $place): bool {
             if ($this->show === '') {
                 return true;
             }
 
-            foreach ($visible as $month) {
-                if (($row = $place['cells'][$month] ?? null) !== null && $this->keepsCell($row)) {
+            foreach ($place['cells'] as $row) {
+                if ($row !== null && $this->keepsCell($row)) {
                     return true;
                 }
             }
@@ -214,12 +253,22 @@ new #[Layout('layouts::desk'), Title('titles.active_reports')] class extends Com
     }
 
     /**
-     * Change the monthly window. From after To, a bad month or more than twelve
+     * Change the monthly window. Both fields emptied go back to the default
+     * window. From after To, a bad or half-empty month or more than twelve
      * months is refused with a field error and the window stays as it was.
      */
     public function setRange(string $from, string $to): void
     {
         $this->resetErrorBag(['from', 'to']);
+
+        if (trim($from) === '' && trim($to) === '') {
+            [$this->from, $this->to] = ['', ''];
+            $this->monthShift = 0;
+            $this->page = 1;
+
+            return;
+        }
+
         $start = $this->parseMonth($from);
         $end = $this->parseMonth($to);
 
@@ -246,6 +295,9 @@ new #[Layout('layouts::desk'), Title('titles.active_reports')] class extends Com
         $this->page = 1;
     }
 
+    /**
+     * The Reset control: program, months, search and chip back to their defaults.
+     */
     public function clearFilters(): void
     {
         $this->reset(['search', 'show', 'program', 'donor', 'from', 'to', 'page', 'monthShift']);
@@ -454,10 +506,15 @@ new #[Layout('layouts::desk'), Title('titles.active_reports')] class extends Com
             $states = ['done' => 0, 'wait' => 0, 'draft' => 0, 'late' => 0];
 
             foreach ($grid['places'] as $place) {
-                $state = $place['cells'][$month]?->state();
+                $row = $place['cells'][$month];
 
-                if ($state !== null) {
-                    $states[$state === 'returned' ? 'late' : $state]++;
+                if ($row !== null) {
+                    $states[match (true) {
+                        $row->isBehind() => 'late',
+                        $row->waitsOnMeal() => 'wait',
+                        $row->state() === 'done' => 'done',
+                        default => 'draft',
+                    }]++;
                 }
             }
 

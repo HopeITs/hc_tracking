@@ -49,6 +49,8 @@ final class SaveMonthlyReportAnswers
                 'answers.*.question_id' => ['required', 'integer'],
                 'answers.*.proposal_id' => ['nullable', 'integer'],
                 'answers.*.answer' => ['nullable', 'string', 'max:5000'],
+            ], [
+                'answers.*.answer.max' => __('monthly_reports.answer_too_long', ['max' => 5000]),
             ])->validate();
 
             $keys = array_map(fn (array $answer): string => self::slotKey((int) $answer['question_id'], isset($answer['proposal_id']) ? (int) $answer['proposal_id'] : null), $answers);

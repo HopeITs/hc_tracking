@@ -89,11 +89,12 @@ final class ComposeDonorReport
     /**
      * The aggregate stamped with who generated it, when, and the period type.
      *
+     * @param  list<int>|null  $locationIds  only these location rows (special reports); null = all
      * @return array<string, mixed>
      */
-    public function snapshot(Proposal $proposal, ReportingPeriod $period, CarbonImmutable $start, CarbonImmutable $end, User $actor): array
+    public function snapshot(Proposal $proposal, ReportingPeriod $period, CarbonImmutable $start, CarbonImmutable $end, User $actor, ?array $locationIds = null): array
     {
-        $aggregate = $this->aggregator->aggregate($proposal, $start, $end, $actor->can('funding-agreements.view'));
+        $aggregate = $this->aggregator->aggregate($proposal, $start, $end, $actor->can('funding-agreements.view'), $locationIds);
         $aggregate['period'] = ['type' => $period->value, ...$aggregate['period']];
 
         return [

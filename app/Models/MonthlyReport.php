@@ -247,10 +247,17 @@ class MonthlyReport extends Model implements TracksActivity
     }
 
     /**
-     * Reports this user may validate based on the template place. Excludes
-     * reports they prepared or submitted. The MEAL Manager sees every place,
-     * and the MEAL role can also validate places without a responsible officer.
-     * The queue applies its submitted status filter separately.
+     * Sent reports that wait on this user's step of the two-step approval,
+     * as MonthlyReportPolicy decides it (approveAsOfficer, validate):
+     *
+     * - officer step (no officer approval yet): the place's MEAL officer, or
+     *   the MEAL Manager where he is the officer or the place has none (with
+     *   the slot vacant, any MEAL role holder there);
+     * - MEAL Manager step (the officer approved): the slot holder, or with
+     *   the slot vacant any MEAL role holder, never the officer who approved.
+     *
+     * Super Admin acts on both steps everywhere. Never the preparer or the
+     * submitter, never the General Manager.
      *
      * @param  Builder<self>  $query
      */
@@ -263,21 +270,103 @@ class MonthlyReport extends Model implements TracksActivity
             return;
         }
 
-        $query->where(fn (Builder $own) => $own->whereNull('prepared_by')->orWhere('prepared_by', '!=', $user->id))
+        $query->where('status', MonthlyReportStatus::Submitted)
+            ->where(fn (Builder $own) => $own->whereNull('prepared_by')->orWhere('prepared_by', '!=', $user->id))
             ->where(fn (Builder $own) => $own->whereNull('submitted_by')->orWhere('submitted_by', '!=', $user->id));
 
-        if ($user->hasRole('Super Admin')
-            || ($user->employee_id !== null && $user->employee_id === MealCoverage::mealManagerEmployeeId())) {
-            return;
+        $manager = MealCoverage::mealManagerEmployeeId();
+        $isSuperAdmin = $user->hasRole('Super Admin');
+        $holdsSlot = $manager !== null && $user->employee_id === $manager;
+        $mealWhileVacant = $manager === null && $user->hasRole('MEAL');
+
+        $query->where(function (Builder $steps) use ($user, $manager, $isSuperAdmin, $holdsSlot, $mealWhileVacant): void {
+            $steps->where(function (Builder $officerStep) use ($user, $manager, $isSuperAdmin, $holdsSlot, $mealWhileVacant): void {
+                $officerStep->whereNull('officer_approved_at');
+
+                if ($isSuperAdmin) {
+                    return;
+                }
+
+                $officerStep->where(function (Builder $actsHere) use ($user, $manager, $holdsSlot, $mealWhileVacant): void {
+                    $actsHere->whereIn('report_template_id', $holdsSlot
+                        ? self::templatesWhereManagerIsOfficer((int) $manager)
+                        : MealCoverage::scopeCoveredBy(ReportTemplate::query(), (int) $user->employee_id, includeUnassigned: $mealWhileVacant)->select('id'));
+
+                    if ($holdsSlot || $mealWhileVacant) {
+                        $actsHere->orWhereIn('id', self::reportsWhereOfficerStandsAside());
+                    }
+                });
+            });
+
+            if ($isSuperAdmin || $holdsSlot || $mealWhileVacant) {
+                $steps->orWhere(fn (Builder $managerStep) => $managerStep->whereNotNull('officer_approved_at')
+                    ->where(fn (Builder $other) => $other->whereNull('officer_approved_by')->orWhere('officer_approved_by', '!=', $user->id)));
+            }
+        });
+    }
+
+    /**
+     * Whether the place's MEAL officer prepared or sent this report himself:
+     * he may not approve his own work (MonthlyReportPolicy::mayApprove), so
+     * the MEAL Manager acts as the officer instead and his approval is final.
+     */
+    public static function officerStandsAside(self $report, int $officerEmployeeId): bool
+    {
+        $own = array_values(array_filter([$report->prepared_by, $report->submitted_by]));
+
+        return $own !== [] && User::query()->where('employee_id', $officerEmployeeId)->whereIn('id', $own)->exists();
+    }
+
+    /**
+     * The reports at the officer step whose place officer stands aside
+     * (officerStandsAside()). In a fixed number of queries.
+     *
+     * @return list<int>
+     */
+    private static function reportsWhereOfficerStandsAside(): array
+    {
+        $reports = self::query()->where('status', MonthlyReportStatus::Submitted)->whereNull('officer_approved_at')
+            ->where(fn (Builder $own) => $own->whereNotNull('prepared_by')->orWhereNotNull('submitted_by'))
+            ->with('template:id,city_id,program_id,center_id,city_wide')
+            ->get(['id', 'report_template_id', 'prepared_by', 'submitted_by']);
+
+        if ($reports->isEmpty()) {
+            return [];
         }
 
-        $templates = MealCoverage::scopeCoveredBy(
-            ReportTemplate::query(),
-            (int) $user->employee_id,
-            includeUnassigned: $user->hasRole('MEAL'),
-        );
+        $manager = MealCoverage::mealManagerEmployeeId();
+        $officers = MealCoverage::responsibleForPlaces($reports->pluck('template')->unique('id')->mapWithKeys(fn (ReportTemplate $template): array => [$template->id => $template->place()])->all());
+        $usersByEmployee = User::query()->whereIn('employee_id', array_values(array_filter($officers)))->get(['id', 'employee_id'])
+            ->groupBy('employee_id')->map(fn ($users): array => $users->pluck('id')->map(intval(...))->all());
 
-        $query->whereIn('report_template_id', $templates->select('id'));
+        return array_values($reports->filter(function (self $report) use ($officers, $manager, $usersByEmployee): bool {
+            $officer = $officers[$report->report_template_id] ?? null;
+
+            return $officer !== null && $officer !== $manager
+                && array_intersect($usersByEmployee->get($officer, []), array_filter([$report->prepared_by, $report->submitted_by])) !== [];
+        })->pluck('id')->map(intval(...))->all());
+    }
+
+    /**
+     * The templates with a report at the officer step whose place has the
+     * MEAL Manager as its officer, or no active officer at all: there his own
+     * approval is the final one (MonthlyReportPolicy::managerIsOfficer). Read
+     * with MealCoverage::responsibleForPlaces(), the place officer then the
+     * governorate's then the slot holder, in a fixed number of queries.
+     *
+     * @return list<int>
+     */
+    private static function templatesWhereManagerIsOfficer(int $manager): array
+    {
+        $templates = ReportTemplate::query()
+            ->whereIn('id', self::query()->where('status', MonthlyReportStatus::Submitted)->whereNull('officer_approved_at')->select('report_template_id'))
+            ->get(['id', 'city_id', 'program_id', 'center_id', 'city_wide']);
+        $responsibles = MealCoverage::responsibleForPlaces($templates->mapWithKeys(fn (ReportTemplate $template): array => [$template->id => $template->place()])->all());
+
+        return array_map(intval(...), array_keys(array_filter(
+            $responsibles,
+            fn (?int $responsible): bool => $responsible === null || $responsible === $manager,
+        )));
     }
 
     /**

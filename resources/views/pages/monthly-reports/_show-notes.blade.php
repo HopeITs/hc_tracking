@@ -35,9 +35,6 @@
         @if ($abilities['addNote'])
             <form wire:submit="addNote" class="flex flex-col gap-2" data-test="report-note-form">
                 <x-ui.form-textarea :label="__('monthly_reports.approval.note_label')" wire:model="noteBody" rows="3" maxlength="2000" :help="__('monthly_reports.approval.note_help')" />
-                @error('noteBody')
-                    <p class="text-sm font-semibold text-status-critical" role="alert">{{ $message }}</p>
-                @enderror
                 <x-ui.button type="submit" tone="primary" size="sm" icon="chat-bubble-left" class="self-start" wire:target="addNote" wire:loading.attr="disabled" data-test="add-note-button">{{ __('monthly_reports.approval.note_add') }}</x-ui.button>
             </form>
         @endif

@@ -423,9 +423,10 @@ test('each filter narrows the rows and an unknown id is ignored', function () {
     mmTarget($secondProposal, $second, $secondLibrary);
     mmTarget(mmProposal($second, '2025-01-01', '2025-12-31', name: 'Old'), $second, LibraryIndicator::factory()->create());
 
-    $employeeId = insertHrEmployee();
-    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forPlace($second->place())->create(['employee_id' => $employeeId]));
-    $viewer = userWithRole('MEAL', $employeeId);
+    // The MEAL Manager sees every place (a plain officer sees only his own); "my projects" keeps the governorate he also covers.
+    // A "Center not set" place takes no place officer (AssignMealCoverage refuses it): its governorate's officer covers it.
+    $viewer = mealManager();
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($second->place()->cityId)->create(['employee_id' => $viewer->employee_id]));
 
     $codes = fn (array $filters): array => collect(Livewire::actingAs($viewer)->withQueryParams($filters)->test('pages::reports.monthly-matrix')->instance()->matrix['rows'])->pluck('code')->sort()->values()->all();
 

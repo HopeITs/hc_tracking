@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace App\Actions\ReportTemplates;
 
+use App\Enums\MonthlyReportStatus;
 use App\Enums\NarrativeQuestionFrequency;
+use App\Models\MonthlyReport;
 use App\Models\MonthlyReportAnswer;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateQuestion;
@@ -24,8 +26,10 @@ use Throwable;
  * (`narrative_question_id` null), active and last in its frequency. An edit
  * changes the two texts and, while the question has no answers, its
  * frequency (it then goes last there). The bank (`narrative_questions`) is
- * never written. The change applies to reports still in `draft`; submitted
- * answers keep the `question_text` stored when they were given (D-41).
+ * never written. The change applies to reports still in `draft`: an answer a
+ * draft already holds takes the new Arabic text as its `question_text`;
+ * submitted and validated answers keep the text stored when they were sent
+ * (D-41).
  *
  * Records `report_template.question_added` / `.question_changed` on the
  * template, activity only (no notification), with the question id.
@@ -36,7 +40,7 @@ final class SaveReportTemplateQuestion
 
     /**
      * @param  array{text_ar: string, text_en?: ?string, frequency: string}  $data
-     * @param  string|null  $expectedUpdatedAt  the question's `updated_at` as the editor read it; any other value is stale
+     * @param  string|null  $expectedUpdatedAt  the question's versionOf() as the editor read it (the page sends it), or its `updated_at`; any other value is stale
      *
      * @throws ModelNotFoundException<ReportTemplateQuestion> when the question is not on this template
      * @throws ValidationException
@@ -65,6 +69,10 @@ final class SaveReportTemplateQuestion
 
             if ($frequencyChanged) {
                 $question->forceFill(['sort_order' => $this->nextPosition($template, $validated['frequency'])]);
+
+                if ($question->exists) {
+                    DeleteReportTemplateQuestion::clearEmptyDraftAnswers($question);
+                }
             }
 
             if (! $question->exists) {
@@ -77,7 +85,12 @@ final class SaveReportTemplateQuestion
             }
 
             if ($question->isDirty()) {
+                $reworded = $question->isDirty('text_ar');
                 $question->save();
+
+                if ($reworded) {
+                    $this->rewordDraftAnswers($question);
+                }
 
                 $this->activities->record($template, 'report_template.question_changed', properties: ['question_id' => $question->id], notify: false);
             }
@@ -87,11 +100,52 @@ final class SaveReportTemplateQuestion
     }
 
     /**
-     * Whether the question is still as the editor read it.
+     * The changed flag of a save: whether handle() created the question or
+     * wrote any of its columns. A save that changed nothing must notify nobody.
+     */
+    public static function changed(ReportTemplateQuestion $question): bool
+    {
+        return $question->wasRecentlyCreated || $question->wasChanged();
+    }
+
+    /**
+     * Answers of reports still in draft carry the question's text as it will
+     * be sent: follow the new wording.
+     */
+    private function rewordDraftAnswers(ReportTemplateQuestion $question): void
+    {
+        MonthlyReportAnswer::query()
+            ->where('report_template_question_id', $question->id)
+            ->whereIn('monthly_report_id', MonthlyReport::query()->where('status', MonthlyReportStatus::Draft->value)->select('id'))
+            ->update(['question_text' => $question->text_ar]);
+    }
+
+    /**
+     * The question as the dialog edits it, with its `updated_at`: what the
+     * page sends back so an edit made meanwhile is stale even within the same
+     * second (`updated_at` keeps whole seconds only).
+     */
+    public static function versionOf(ReportTemplateQuestion $question): string
+    {
+        return sha1((string) json_encode([
+            $question->updated_at?->format('Y-m-d H:i:s'),
+            $question->text_ar,
+            $question->text_en,
+            $question->frequency->value,
+        ]));
+    }
+
+    /**
+     * Whether the question is still as the editor read it: its versionOf(),
+     * or its `updated_at` to the second.
      */
     private function isCurrent(ReportTemplateQuestion $question, string $expectedUpdatedAt): bool
     {
-        if ($question->updated_at === null) {
+        if (hash_equals(self::versionOf($question), $expectedUpdatedAt)) {
+            return true;
+        }
+
+        if ($question->updated_at === null || preg_match('/^[0-9a-f]{40}$/', $expectedUpdatedAt) === 1) {
             return false;
         }
 
@@ -103,11 +157,13 @@ final class SaveReportTemplateQuestion
     }
 
     /**
-     * Changing when an answered question is asked would orphan its answers.
+     * Changing when an answered question is asked would orphan its answers
+     * (DeleteReportTemplateQuestion::answersThatCount(): an empty draft row
+     * is not one, and is cleared when the frequency changes).
      */
     private function hasAnswers(ReportTemplateQuestion $question): bool
     {
-        return MonthlyReportAnswer::query()->where('report_template_question_id', $question->id)->exists();
+        return DeleteReportTemplateQuestion::answersThatCount()->where('report_template_question_id', $question->id)->exists();
     }
 
     /**

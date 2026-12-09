@@ -1,9 +1,11 @@
 <?php
 
 use App\Actions\ProgramTemplates\DeleteProgramTemplate;
+use App\Actions\ProgramTemplates\SaveProgramTemplateBeneficiaries;
 use App\Actions\ProgramTemplates\UpdateProgramTemplateChoices;
 use App\Enums\IndicatorCollector;
 use App\Models\Activity;
+use App\Models\EvidenceType;
 use App\Models\LibraryIndicator;
 use App\Models\NarrativeQuestion;
 use App\Models\Program;
@@ -321,6 +323,76 @@ test('a template a report template uses, or the last of its program, cannot be d
         ->and(fn () => app(DeleteProgramTemplate::class)->handle($last))->toThrow(ValidationException::class, __('program_templates.show.delete_blocked_last'))
         ->and(ProgramTemplate::query()->whereKey([$used->id, $last->id])->count())->toBe(2);
 });
+
+test('Delete stays offered when refused, so pressing it says why', function () {
+    $last = libraryTemplate();
+
+    Livewire::actingAs(libraryManager())->test('pages::report-templates.library.show', ['programTemplate' => $last])
+        ->assertSeeHtml('data-test="delete-program-template"')
+        ->call('openDeleteModal')
+        ->assertSet('showDeleteModal', false)
+        ->assertDispatched('toast-show', fn (string $name, array $params): bool => ($params['slots']['text'] ?? null) === __('program_templates.show.delete_blocked_last'));
+});
+
+test('a second Duplicate press queued behind the first makes no second copy', function () {
+    $template = libraryTemplate(['name' => 'Standard']);
+
+    Livewire::actingAs(libraryManager())->test('pages::report-templates.library.show', ['programTemplate' => $template])
+        ->call('openDuplicateModal')
+        ->call('duplicate')
+        ->call('duplicate');
+
+    expect(ProgramTemplate::query()->count())->toBe(2);
+});
+
+test('program template age groups typed with a hyphen are written with the standard en dash', function () {
+    $template = libraryTemplate();
+    $this->actingAs(libraryManager());
+
+    app(SaveProgramTemplateBeneficiaries::class)->handle($template, true, true, '0-5, 6 – 12, 0–5, 13‑17');
+
+    expect($template->fresh()->age_groups)->toBe(['0–5', '6–12', '13–17']);
+});
+
+test('a reader of the library cannot change a program template through any page method', function (string $method, array $arguments) {
+    holdMealManagerSlot();
+    $template = libraryTemplate();
+    libraryTemplate(['program_id' => $template->program_id]);
+    $library = LibraryIndicator::factory()->create(['program_id' => null, 'is_active' => true]);
+    $template->indicators()->attach($library->id, ['entered_by' => 'project_team']);
+    $field = Activity::withoutRecording(fn () => ProgramTemplateField::factory()->create(['program_template_id' => $template->id]));
+    $type = EvidenceType::query()->first() ?? EvidenceType::factory()->create();
+    $before = ProgramTemplate::query()->count();
+    $user = userWithRole('MEAL', insertHrEmployee());
+    $resolved = array_map(fn (mixed $argument): mixed => match ($argument) {
+        'LIBRARY' => $library->id,
+        'FIELD' => $field->id,
+        'TYPE' => $type->id,
+        default => $argument,
+    }, $arguments);
+
+    Livewire::actingAs($user)->test('pages::report-templates.library.show', ['programTemplate' => $template])
+        ->set('fieldLabelEn', 'X')->set('fieldLabelAr', 'س')->set('name', 'Renamed')
+        ->call($method, ...$resolved)->assertForbidden();
+
+    expect(ProgramTemplate::query()->count())->toBe($before)
+        ->and($template->fresh()->name)->not->toBe('Renamed')
+        ->and($template->fresh()->has_unapplied_changes)->toBeFalse()
+        ->and(ProgramTemplateField::query()->whereKey($field->id)->exists())->toBeTrue();
+})->with([
+    'duplicate' => ['duplicate', []],
+    'deleteTemplate' => ['deleteTemplate', []],
+    'saveName' => ['saveName', []],
+    'toggleIndicator' => ['toggleIndicator', ['LIBRARY']],
+    'setEnteredBy' => ['setEnteredBy', ['LIBRARY', 'meal']],
+    'toggleFileType' => ['toggleFileType', ['TYPE']],
+    'toggleTracksPeopleReached' => ['toggleTracksPeopleReached', []],
+    'toggleSplitsByAge' => ['toggleSplitsByAge', []],
+    'saveAgeGroups' => ['saveAgeGroups', []],
+    'addField' => ['addField', []],
+    'removeField' => ['removeField', ['FIELD']],
+    'apply' => ['apply', [false]],
+]);
 
 test('the seeding rule makes one standard template per active program from its framework and the bank', function () {
     $program = Program::factory()->create(['name_en' => 'Health']);

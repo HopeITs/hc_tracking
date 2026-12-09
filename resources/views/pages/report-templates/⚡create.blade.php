@@ -71,6 +71,16 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
     /** @var array<int|string, string> indicator id => the target typed for the place */
     public array $newTargets = [];
 
+    /**
+     * The version (SaveProposalTargetsGrid::versionOf()) of the target an
+     * offered indicator already has on the place's row, as step 4 read it;
+     * absent when it has none. Saving sends it, so that target is kept and
+     * linked to the library, and one changed meanwhile is refused as stale.
+     *
+     * @var array<int|string, string>
+     */
+    public array $newTargetVersions = [];
+
     public function mount(): void
     {
         $this->authorizeBuild();
@@ -239,12 +249,16 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
     }
 
     /**
-     * The proposal's logframe indicators of the place's program that have no
-     * target at the place yet: ticking one creates its target on save. The
-     * box starts from the logframe's own target when the proposal has one
-     * location for the program (or the indicator is a percentage), else empty.
+     * The proposal's logframe indicators of the place's program that step 4
+     * does not list as targets (those carry a library link): ticking one
+     * creates its target on save. The box starts from the logframe's own
+     * target when the proposal has one location for the program (or the
+     * indicator is a percentage), else empty. An indicator that already has a
+     * target on the place's row (one never linked to the library) starts from
+     * that target and carries its version, so saving keeps that target and
+     * links the indicator instead of adding a second one.
      *
-     * @return list<array{id: int, name: string, libraryId: int|null, percent: bool, prefill: string}>
+     * @return list<array{id: int, name: string, libraryId: int|null, percent: bool, prefill: string, version: string|null}>
      */
     #[Computed]
     public function newIndicators(): array
@@ -256,24 +270,37 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
         $programId = $this->placeEntry['place']->programId;
         $taken = array_column($this->targets, 'indicatorId');
         $single = $this->proposal->locations()->where('program_id', $programId)->count() === 1;
-
-        return array_values(Indicator::query()
+        $indicators = Indicator::query()
             ->whereIn('result_id', Result::query()->proposalFramework($this->proposal->id)
                 ->where(fn ($query) => $query->whereNull('program_id')->orWhere('program_id', $programId))->select('id'))
             ->whereNotIn('id', $taken)
             ->orderBy('result_id')->orderBy('id')
-            ->get(['id', 'name', 'library_indicator_id', 'measure', 'target'])
-            ->map(function (Indicator $indicator) use ($single): array {
-                $percent = $indicator->measure === IndicatorMeasure::Percentage;
+            ->get(['id', 'name', 'library_indicator_id', 'measure', 'target']);
+        $existing = PlanIndicator::query()
+            ->where('source_type', SaveProposalTargetsGrid::SourceType)->where('source_id', $this->proposal->id)
+            ->where('proposal_location_id', $this->locationForPlace->id)
+            ->whereIn('indicator_id', $indicators->modelKeys())
+            ->get(['id', 'indicator_id', 'target', 'updated_at'])
+            ->keyBy('indicator_id');
+        $figure = fn (mixed $value): string => rtrim(rtrim(number_format((float) $value, 2, '.', ''), '0'), '.');
 
-                return [
-                    'id' => $indicator->id,
-                    'name' => (string) $indicator->name,
-                    'libraryId' => $indicator->library_indicator_id,
-                    'percent' => $percent,
-                    'prefill' => $indicator->target !== null && ($single || $percent) ? rtrim(rtrim(number_format((float) $indicator->target, 2, '.', ''), '0'), '.') : '',
-                ];
-            })->all());
+        return array_values($indicators->map(function (Indicator $indicator) use ($single, $existing, $figure): array {
+            $percent = $indicator->measure === IndicatorMeasure::Percentage;
+            $target = $existing->get($indicator->id);
+
+            return [
+                'id' => $indicator->id,
+                'name' => (string) $indicator->name,
+                'libraryId' => $indicator->library_indicator_id,
+                'percent' => $percent,
+                'prefill' => match (true) {
+                    $target !== null => $target->target === null ? '' : $figure($target->target),
+                    $indicator->target !== null && ($single || $percent) => $figure($indicator->target),
+                    default => '',
+                },
+                'version' => $target === null ? null : SaveProposalTargetsGrid::versionOf($target),
+            ];
+        })->all());
     }
 
     /**
@@ -407,6 +434,7 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
         $this->selectedPlacementTargets = $this->defaultTargets();
         $this->selectedIndicators = $this->defaultIndicators();
         $this->newTargets = array_column($this->newIndicators, 'prefill', 'id');
+        $this->newTargetVersions = array_filter(array_column($this->newIndicators, 'version', 'id'), fn (?string $version): bool => $version !== null);
         $this->step = 4;
     }
 
@@ -523,20 +551,44 @@ new #[Layout('layouts::desk'), Title('report_template_wizard.title')] class exte
             'value' => trim((string) $this->newTargets[$id]),
             'period' => $frequencies->get($id)?->frequency?->value ?? Period::Monthly->value,
             'target_population' => null,
-            'version' => null,
+            'version' => isset($this->newTargetVersions[$id]) ? (string) $this->newTargetVersions[$id] : null,
         ], $ticked);
 
         try {
             app(SaveProposalTargetsGrid::class)->handle($proposal, $cells);
         } catch (ValidationException $exception) {
-            throw ValidationException::withMessages(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => preg_match('/^cells\.(\d+)/', $key, $match) === 1
-                ? ['newTargets.'.$ticked[(int) $match[1]] => $messages]
-                : ['placement' => $messages])->all());
+            throw ValidationException::withMessages($this->wizardTargetErrors($exception, $ticked));
         }
 
         return array_values(array_map(intval(...), PlanIndicator::query()
             ->where('source_type', SaveProposalTargetsGrid::SourceType)->where('source_id', $proposal->id)
             ->where('proposal_location_id', $row->id)->whereIn('indicator_id', $ticked)->pluck('id')->all()));
+    }
+
+    /**
+     * The targets grid's refusal in the wizard's words: a cell's message
+     * goes under its indicator's target box (a stale one asks to reload this
+     * page), the grid's "fix the marked cells" summary becomes the wizard's
+     * own, and any other message stays under the step.
+     *
+     * @param  list<int>  $ticked  the indicator ids, in the order of the cells sent
+     * @return array<string, list<string>>
+     */
+    private function wizardTargetErrors(ValidationException $exception, array $ticked): array
+    {
+        $errors = [];
+
+        foreach ($exception->errors() as $key => $messages) {
+            if (preg_match('/^cells\.(\d+)/', $key, $match) === 1 && isset($ticked[(int) $match[1]])) {
+                $errors['newTargets.'.$ticked[(int) $match[1]]] = array_map(fn (string $message): string => $message === __('targets.cell_stale') ? __('report_template_wizard.indicators.target_stale') : $message, $messages);
+
+                continue;
+            }
+
+            $errors['placement'] = $key === 'cells' ? [__('report_template_wizard.indicators.targets_refused')] : $messages;
+        }
+
+        return $errors;
     }
 
     /**
