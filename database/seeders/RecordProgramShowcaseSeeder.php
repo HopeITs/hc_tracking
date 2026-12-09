@@ -42,6 +42,7 @@ use App\Models\Result;
 use App\Models\Risk;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\MealCoverage;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\UploadedFile;
@@ -304,14 +305,17 @@ class RecordProgramShowcaseSeeder extends Seeder
     }
 
     /**
-     * A MEAL officer for every governorate that has none.
+     * A MEAL officer for every governorate that has none, picked among the
+     * people who may be one (MealCoverage::eligibleOfficerEmployeeIds: an
+     * active approver account); none when nobody qualifies.
      */
     private function mealOfficers(): void
     {
         $covered = MealCoverageAssignment::query()->where('scope_type', MealCoverageScope::City->value)->pluck('city_id')->map(fn (int|string $id): int => (int) $id)->all();
+        $candidates = MealCoverage::eligibleOfficerEmployeeIds();
 
         foreach (HrCity::query()->orderBy('id')->pluck('id') as $index => $cityId) {
-            $officer = $this->person($index + 3);
+            $officer = $candidates === [] ? null : $candidates[$index % count($candidates)];
 
             if (in_array((int) $cityId, $covered, true) || $officer === null) {
                 continue;
@@ -561,7 +565,6 @@ class RecordProgramShowcaseSeeder extends Seeder
             ->whereIn('result_id', Result::query()->proposalFramework($proposal->id)
                 ->where(fn ($query) => $query->whereNull('program_id')->orWhere('program_id', $programId))->select('id'))
             ->whereNotNull('library_indicator_id')
-            ->whereNull('project_id')
             ->orderBy('id')
             ->get()
             ->toBase();

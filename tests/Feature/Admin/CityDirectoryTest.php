@@ -231,7 +231,7 @@ test('the place officers section shows direct and inherited officers and searche
 
 test('the meal manager assigns a governorate officer through the modal', function () {
     $aleppo = insertHrCity('Aleppo');
-    $officer = insertHrEmployee(firstNameEn: 'Nour', lastNameEn: 'Ali');
+    $officer = tap(insertHrEmployee(firstNameEn: 'Nour', lastNameEn: 'Ali'), fn (int $id) => userWithRole('MEAL', $id));
 
     $component = Livewire::actingAs(mealManager())
         ->test('pages::admin.cities')
@@ -253,8 +253,8 @@ test('the meal manager assigns a governorate officer through the modal', functio
 
 test('the meal manager assigns and reassigns a place officer through the modal', function () {
     $place = cityCoverageTemplate(insertHrCity('Aleppo'), 'Wells Of Hope')->place();
-    $officer = insertHrEmployee(firstNameEn: 'Lina', lastNameEn: 'Haddad');
-    $next = insertHrEmployee(firstNameEn: 'Nour', lastNameEn: 'Ali');
+    $officer = tap(insertHrEmployee(firstNameEn: 'Lina', lastNameEn: 'Haddad'), fn (int $id) => userWithRole('MEAL', $id));
+    $next = tap(insertHrEmployee(firstNameEn: 'Nour', lastNameEn: 'Ali'), fn (int $id) => userWithRole('MEAL', $id));
 
     $component = Livewire::actingAs(mealManager())
         ->test('pages::admin.cities')
@@ -289,12 +289,14 @@ test('the modal refuses an employee inactive in hr and warns about a city inacti
     expect(DB::table('meal_coverages')->count())->toBe(0);
 });
 
-test('the officer picker excludes inactive HR records and warns about the current inactive officer', function () {
+test('the officer picker offers only active people who can approve reports and warns about the current inactive officer', function () {
     $place = cityCoverageTemplate(insertHrCity('Aleppo'), 'Wells Of Hope')->place();
     $manager = mealManager();
     $current = insertHrEmployee(firstNameEn: 'Former', lastNameEn: 'Officer', isActive: false);
     $inactive = insertHrEmployee(firstNameEn: 'Other', lastNameEn: 'Inactive', isActive: false);
-    $eligible = insertHrEmployee(firstNameEn: 'Eligible', lastNameEn: 'Officer');
+    $eligible = tap(insertHrEmployee(firstNameEn: 'Eligible', lastNameEn: 'Officer'), fn (int $id) => userWithRole('MEAL', $id));
+    $cannotApprove = tap(insertHrEmployee(firstNameEn: 'Center', lastNameEn: 'Manager'), fn (int $id) => userWithRole('Managers', $id));
+    $withoutAccount = insertHrEmployee(firstNameEn: 'No', lastNameEn: 'Account');
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forPlace($place)->create(['employee_id' => $current]));
 
     Livewire::actingAs($manager)
@@ -304,6 +306,8 @@ test('the officer picker excludes inactive HR records and warns about the curren
         ->assertSee('Former Officer · '.__('cities.responsible_inactive'))
         ->assertDontSeeHtml('data-option-value="'.$current.'"')
         ->assertDontSeeHtml('data-option-value="'.$inactive.'"')
+        ->assertDontSeeHtml('data-option-value="'.$cannotApprove.'"')
+        ->assertDontSeeHtml('data-option-value="'.$withoutAccount.'"')
         ->assertSeeHtml('data-option-value="'.$eligible.'"')
         ->set('mealEmployeeId', (string) $eligible)
         ->call('saveMealCoverage')
@@ -452,7 +456,7 @@ test('a Super Admin assigns officers, and others are told who can', function () 
     Livewire::actingAs($admin)->test('pages::admin.cities')->set('view', 'grid')
         ->assertSeeHtml('data-test="assign-meal-officer-city-'.$aleppo.'"')
         ->call('openMealModal', 'city', $aleppo)
-        ->set('mealEmployeeId', (string) insertHrEmployee())
+        ->set('mealEmployeeId', (string) tap(insertHrEmployee(), fn (int $id) => userWithRole('MEAL', $id)))
         ->call('saveMealCoverage')
         ->assertHasNoErrors();
 

@@ -24,8 +24,10 @@ beforeEach(function () {
     $this->ownerEmployee = insertHrEmployee(firstNameEn: 'Omar', lastNameEn: 'Owner');
     $cityId = insertHrCity('Aleppo');
     $row = placeRowFrom(['city_id' => $cityId, 'user_id' => $this->ownerEmployee], 'active');
-    // Every governorate needs a MEAL officer before its reports can be sent (two-step approval).
-    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($cityId)->create(['employee_id' => insertHrEmployee(firstNameEn: 'Nour', lastNameEn: 'Officer')]));
+    // Every governorate needs a MEAL officer who can approve before its reports can be sent (two-step approval).
+    $officerEmployee = insertHrEmployee(firstNameEn: 'Nour', lastNameEn: 'Officer');
+    userWithRole('MEAL', $officerEmployee);
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($cityId)->create(['employee_id' => $officerEmployee]));
     $this->template = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->forPlace($row->place(), $row->proposal)->create());
     $this->owner = userWithRole('Public Relations', $this->ownerEmployee);
     $this->draft = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create([

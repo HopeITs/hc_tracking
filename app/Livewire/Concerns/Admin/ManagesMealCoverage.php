@@ -207,13 +207,18 @@ trait ManagesMealCoverage
     }
 
     /**
+     * The people the dialog offers: active in HR with an account that can
+     * approve monthly reports (MealCoverage::eligibleOfficerEmployeeIds()).
+     *
      * @return Collection<int, HrEmployee>
      */
     #[Computed]
     public function eligibleMealOfficers(): Collection
     {
-        return HrEmployee::query()
-            ->where('is_active', true)
+        $employeeIds = MealCoverage::eligibleOfficerEmployeeIds();
+
+        return $employeeIds === [] ? collect() : HrEmployee::query()
+            ->whereKey($employeeIds)
             ->get(HrEmployee::NameColumns)
             ->sortBy('name');
     }
@@ -242,7 +247,7 @@ trait ManagesMealCoverage
         $this->resetErrorBag();
         $this->mealScope = $coverageScope->value;
         $this->mealTargetId = $targetId;
-        $this->mealEmployeeId = $current !== null && $this->mealOfficers->get($current->employee_id)?->is_active
+        $this->mealEmployeeId = $current !== null && MealCoverage::eligibleOfficerEmployeeIds([$current->employee_id]) !== []
             ? (string) $current->employee_id
             : null;
         $this->showMealModal = true;

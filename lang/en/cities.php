@@ -71,6 +71,7 @@ return [
     'city_inactive_in_hr' => 'City inactive in HR',
     'city_inactive_in_hr_hint' => 'HR marks this city inactive. You can still assign an officer.',
     'choose_an_active_employee' => 'Choose an active employee.',
+    'choose_an_approver' => 'Choose someone whose account can approve monthly reports.',
     'city_not_found' => 'City not found.',
     'project_not_found' => 'Project not found.',
     'meal_officer_saved' => 'MEAL officer saved.',
