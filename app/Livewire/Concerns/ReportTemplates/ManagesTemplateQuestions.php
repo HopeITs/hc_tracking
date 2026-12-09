@@ -9,7 +9,6 @@ use App\Actions\ReportTemplates\MoveReportTemplateQuestion;
 use App\Actions\ReportTemplates\SaveReportTemplateQuestion;
 use App\Actions\ReportTemplates\SetReportTemplateQuestionActive;
 use App\Enums\NarrativeQuestionFrequency;
-use App\Models\MonthlyReportAnswer;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateQuestion;
 use Flux\Flux;
@@ -23,8 +22,9 @@ use Livewire\Attributes\Locked;
  * add, edit, reorder, switch off / on, delete). Every write goes through the
  * Y-07 actions, which authorize `manage` themselves and load each question
  * through the template; this trait only gates the dialogs and turns refusals
- * into translated toasts or field errors. A save on a confirmed template also
- * sends `report_template.changed`.
+ * into translated toasts or field errors. A save that changed something on a
+ * confirmed template also sends `report_template.changed`; one that changed
+ * nothing tells nobody.
  *
  * Used by report-templates/show together with ManagesTemplateLines, which
  * provides `authorizeTemplate()`, `notifyTemplateChanged()`,
@@ -41,6 +41,7 @@ trait ManagesTemplateQuestions
     #[Locked]
     public ?int $editingTemplateQuestionId = null;
 
+    /** The edited question's SaveReportTemplateQuestion::versionOf() as the dialog read it. */
     #[Locked]
     public string $templateQuestionUpdatedAt = '';
 
@@ -92,7 +93,7 @@ trait ManagesTemplateQuestions
 
         $this->resetTemplateQuestionForm();
         $this->editingTemplateQuestionId = $question->id;
-        $this->templateQuestionUpdatedAt = (string) $question->updated_at?->toIso8601String();
+        $this->templateQuestionUpdatedAt = SaveReportTemplateQuestion::versionOf($question);
         $this->templateQuestionTextAr = $question->text_ar;
         $this->templateQuestionTextEn = (string) $question->text_en;
         $this->templateQuestionFrequency = $question->frequency->value;
@@ -105,7 +106,7 @@ trait ManagesTemplateQuestions
         $isCreate = $this->editingTemplateQuestionId === null;
 
         try {
-            app(SaveReportTemplateQuestion::class)->handle($template, $this->editingTemplateQuestionId, [
+            $question = app(SaveReportTemplateQuestion::class)->handle($template, $this->editingTemplateQuestionId, [
                 'text_ar' => $this->templateQuestionTextAr,
                 'text_en' => $this->templateQuestionTextEn,
                 'frequency' => $this->templateQuestionFrequency,
@@ -122,6 +123,13 @@ trait ManagesTemplateQuestions
         }
 
         $this->closeTemplateQuestionModal();
+
+        if (! SaveReportTemplateQuestion::changed($question)) {
+            Flux::toast(text: __('report_templates.save.nothing_changed'));
+
+            return;
+        }
+
         $this->notifyTemplateChanged($template, 'question_saved');
         $this->forgetReportTemplate();
 
@@ -273,7 +281,7 @@ trait ManagesTemplateQuestions
         $question = $template->questions()
             ->whereKey($questionId)
             ->select('report_template_questions.*')
-            ->addSelect(['has_answers' => MonthlyReportAnswer::query()
+            ->addSelect(['has_answers' => DeleteReportTemplateQuestion::answersThatCount()
                 ->selectRaw('1')
                 ->whereColumn('monthly_report_answers.report_template_question_id', 'report_template_questions.id')
                 ->limit(1)])

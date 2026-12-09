@@ -1,5 +1,7 @@
 <?php
 
+use App\Enums\IndicatorCollector;
+use App\Enums\MonthlyReportStatus;
 use App\Enums\NarrativeQuestionFrequency;
 use App\Enums\ProjectStatus;
 use App\Enums\ReportTemplateLineStatus;
@@ -9,18 +11,23 @@ use App\Models\Activity;
 use App\Models\Indicator;
 use App\Models\LibraryIndicator;
 use App\Models\MealCoverageAssignment;
+use App\Models\MonthlyReport;
 use App\Models\MonthlyReportAnswer;
 use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
+use App\Models\ReportTemplateChangeRequest;
+use App\Models\ReportTemplateField;
 use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplateQuestion;
 use App\Models\User;
 use App\Notifications\ActivityPresenter;
 use App\Notifications\Recipients\ReportTemplateRecipients;
+use App\Support\MonthlyReportLineBuilder;
 use App\Support\Reporting\TemplateDirectory;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Event;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -96,11 +103,28 @@ function rtsChangedCount(): int
     return Activity::query()->where('event', 'report_template.changed')->count();
 }
 
+/**
+ * A month of the template, built by MonthlyReportLineBuilder as the daily
+ * prepare or Refresh does.
+ */
+function rtsBuiltMonth(ReportTemplate $template, string $period, MonthlyReportStatus $status = MonthlyReportStatus::Draft): MonthlyReport
+{
+    $report = Activity::withoutRecording(fn (): MonthlyReport => MonthlyReport::factory()->create(['report_template_id' => $template->id, 'period' => $period]));
+    app(MonthlyReportLineBuilder::class)->build($report);
+
+    if ($status !== MonthlyReportStatus::Draft) {
+        Activity::withoutRecording(fn () => $report->forceFill(['status' => $status, 'submitted_at' => now()])->save());
+    }
+
+    return $report->fresh();
+}
+
 test('the header names the place, program manager, fillers and MEAL officer', function () {
     $made = rtsTemplate();
     $managerEmployee = holdMealManagerSlot();
     $filler = userWithRole('Managers', $made['responsible']);
     $officerEmployee = insertHrEmployee($made['cityId'], 'Olga', 'Officer');
+    userWithRole('MEAL', $officerEmployee);
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($made['cityId'])->create(['employee_id' => $officerEmployee]));
 
     rtsPage(userWithRole('MEAL', $managerEmployee), $made['template'])
@@ -186,6 +210,27 @@ test('editing a line schedule on a confirmed template saves it and sends one cha
         ->and(rtsChangedCount())->toBe(1);
 });
 
+test('an edit of a confirmed line reaches its drafts at once, as the edit dialog says, and a submitted report keeps its own', function () {
+    $this->travelTo('2026-12-02 10:00:00');
+    $made = rtsTemplate(confirmed: true);
+    $made['proposal']->forceFill(['planned_date_begin' => '2026-01-10', 'planned_date_end' => '2027-12-31', 'actual_date_begin' => '2026-01-10', 'actual_date_end' => '2027-12-31'])->save();
+    $line = rtsLine($made['template'], $made['proposal'], confirmed: true, attributes: ['schedule' => 'monthly', 'entered_by' => IndicatorCollector::ProjectTeam, 'fixed_denominator' => 100]);
+    $submitted = rtsBuiltMonth($made['template'], '2026-11-01', MonthlyReportStatus::Submitted);
+    $draft = rtsBuiltMonth($made['template'], '2026-12-01');
+
+    rtsPage(mealManager(), $made['template'])
+        ->call('openTemplateLineModal', $line->id)
+        ->set('templateLineEnteredBy', IndicatorCollector::Meal->value)
+        ->set('templateLineFixedDenominator', '250')
+        ->call('saveTemplateLine')
+        ->assertHasNoErrors();
+
+    expect($draft->lines()->sole()->entered_by)->toBe(IndicatorCollector::Meal)
+        ->and($draft->lines()->sole()->fixed_denominator)->toBe(250)
+        ->and($submitted->lines()->sole()->entered_by)->toBe(IndicatorCollector::ProjectTeam)
+        ->and($submitted->lines()->sole()->fixed_denominator)->toBe(100);
+});
+
 test('editing a line of a template still pending sends no change notice', function () {
     $made = rtsTemplate();
     $line = rtsLine($made['template'], $made['proposal']);
@@ -212,6 +257,136 @@ test('retiring a confirmed line stops it and sends one change notice', function 
 
     expect($line->fresh()->status)->toBe(ReportTemplateLineStatus::Retired)
         ->and(rtsChangedCount())->toBe(1);
+});
+
+test('a line retired on the page is still due in its retire month, as the retire dialog says, and not after', function () {
+    $this->travelTo('2026-12-02 10:00:00');
+    $made = rtsTemplate(confirmed: true);
+    $made['proposal']->forceFill(['planned_date_begin' => '2026-01-10', 'planned_date_end' => '2027-12-31', 'actual_date_begin' => '2026-01-10', 'actual_date_end' => '2027-12-31'])->save();
+    $line = rtsLine($made['template'], $made['proposal'], confirmed: true, attributes: ['schedule' => 'monthly']);
+
+    rtsPage(mealManager(), $made['template'])
+        ->call('askRetireTemplateLine', $line->id)
+        ->call('retireTemplateLine');
+
+    $line = $line->fresh()->load('planIndicator.indicator.libraryIndicator');
+
+    expect($line->effective_to->toDateString())->toBe('2026-12-01')
+        ->and($line->isDueIn(CarbonImmutable::parse('2026-12-01')))->toBeTrue()
+        ->and($line->isDueIn(CarbonImmutable::parse('2027-01-01')))->toBeFalse()
+        ->and(rtsBuiltMonth($made['template'], '2026-12-01')->lines()->count())->toBe(1)
+        ->and(rtsBuiltMonth($made['template'], '2027-01-01')->lines()->count())->toBe(0);
+});
+
+test('a retired line is brought back after a confirm: it restarts this month, to its proposal\'s end, with one change notice', function () {
+    $made = rtsTemplate(confirmed: true);
+    $made['proposal']->forceFill(['planned_date_begin' => '2026-01-10', 'planned_date_end' => '2027-06-30', 'actual_date_begin' => null, 'actual_date_end' => null])->save();
+    $line = rtsLine($made['template'], $made['proposal'], confirmed: true, attributes: ['schedule' => 'monthly']);
+
+    rtsPage(mealManager(), $made['template'])
+        ->call('askRetireTemplateLine', $line->id)
+        ->call('retireTemplateLine');
+    $this->travelTo('2026-12-03 10:00:00');
+    $gapMonth = rtsBuiltMonth($made['template'], '2026-11-01');
+    $thisMonth = rtsBuiltMonth($made['template'], '2026-12-01');
+
+    expect($gapMonth->lines()->count())->toBe(0)
+        ->and($thisMonth->lines()->count())->toBe(0);
+
+    rtsPage(mealManager(), $made['template'])
+        ->assertSeeHtml('data-test="template-bring-back-line-'.$line->id.'"')
+        ->call('askBringBackTemplateLine', $line->id)
+        ->assertSet('showBringBackTemplateLineModal', true)
+        ->assertSee(__('report_templates.tab.bring_back_title'))
+        ->call('bringBackTemplateLine')
+        ->assertSet('showBringBackTemplateLineModal', false);
+
+    $line = $line->fresh();
+
+    expect($line->status)->toBe(ReportTemplateLineStatus::Confirmed)
+        ->and($line->effective_from->toDateString())->toBe('2026-12-01')
+        ->and($line->effective_to->toDateString())->toBe('2027-06-01')
+        ->and($line->isDueIn(CarbonImmutable::parse('2026-12-01')))->toBeTrue()
+        ->and($line->isDueIn(CarbonImmutable::parse('2026-11-01')))->toBeFalse()
+        ->and($thisMonth->lines()->count())->toBe(1)
+        ->and(rtsChangedCount())->toBe(2)
+        ->and(Activity::query()->where('event', 'report_template.changed')->latest('id')->first()->properties['change'])->toBe('line_brought_back');
+
+    app(MonthlyReportLineBuilder::class)->build($gapMonth->fresh());
+
+    expect($gapMonth->lines()->count())->toBe(0);
+});
+
+test('a line retired and brought back in the same month keeps its start, as no month was skipped', function () {
+    $made = rtsTemplate(confirmed: true);
+    $made['proposal']->forceFill(['planned_date_begin' => '2026-01-10', 'planned_date_end' => '2027-06-30', 'actual_date_begin' => null, 'actual_date_end' => null])->save();
+    $line = rtsLine($made['template'], $made['proposal'], confirmed: true, attributes: ['schedule' => 'monthly']);
+
+    rtsPage(mealManager(), $made['template'])
+        ->call('askRetireTemplateLine', $line->id)
+        ->call('retireTemplateLine')
+        ->call('askBringBackTemplateLine', $line->id)
+        ->call('bringBackTemplateLine');
+
+    expect($line->fresh()->status)->toBe(ReportTemplateLineStatus::Confirmed)
+        ->and($line->fresh()->effective_from->toDateString())->toBe('2026-11-01')
+        ->and($line->fresh()->effective_to->toDateString())->toBe('2027-06-01');
+});
+
+test('only a retired line with months left comes back', function () {
+    $made = rtsTemplate(confirmed: true);
+    $made['proposal']->forceFill(['planned_date_begin' => '2025-01-10', 'planned_date_end' => '2026-09-30', 'actual_date_begin' => null, 'actual_date_end' => null])->save();
+    $confirmed = rtsLine($made['template'], $made['proposal'], confirmed: true);
+    $ended = rtsLine($made['template'], $made['proposal'], attributes: ['status' => ReportTemplateLineStatus::Retired, 'effective_to' => '2026-08-01']);
+
+    rtsPage(mealManager(), $made['template'])
+        ->assertDontSeeHtml('data-test="template-bring-back-line-'.$confirmed->id.'"')
+        ->call('askBringBackTemplateLine', $confirmed->id)
+        ->call('bringBackTemplateLine')
+        ->call('askBringBackTemplateLine', $ended->id)
+        ->call('bringBackTemplateLine');
+
+    expect($confirmed->fresh()->status)->toBe(ReportTemplateLineStatus::Confirmed)
+        ->and($ended->fresh()->status)->toBe(ReportTemplateLineStatus::Retired)
+        ->and($ended->fresh()->effective_to->toDateString())->toBe('2026-08-01')
+        ->and(rtsChangedCount())->toBe(0);
+});
+
+test('saving a line or a question without changing it tells nobody', function () {
+    $made = rtsTemplate(confirmed: true);
+    $line = rtsLine($made['template'], $made['proposal'], confirmed: true);
+    $question = ReportTemplateQuestion::factory()->create(['report_template_id' => $made['template']->id]);
+
+    rtsPage(mealManager(), $made['template'])
+        ->call('openTemplateLineModal', $line->id)
+        ->call('saveTemplateLine')
+        ->assertHasNoErrors()
+        ->call('openEditTemplateQuestion', $question->id)
+        ->call('saveTemplateQuestion')
+        ->assertHasNoErrors();
+
+    expect(rtsChangedCount())->toBe(0);
+});
+
+test('a line or a question edited in another tab within the same second is stale, not overwritten', function () {
+    $made = rtsTemplate(confirmed: true);
+    $line = rtsLine($made['template'], $made['proposal'], confirmed: true);
+    $question = ReportTemplateQuestion::factory()->create(['report_template_id' => $made['template']->id, 'text_ar' => 'نص أول']);
+    $manager = mealManager();
+
+    $first = rtsPage($manager, $made['template'])->call('openTemplateLineModal', $line->id);
+    rtsPage($manager, $made['template'])->call('openTemplateLineModal', $line->id)->set('templateLineEnteredBy', 'meal')->call('saveTemplateLine');
+    $first->set('templateLineFixedDenominator', '40')->call('saveTemplateLine');
+
+    expect($line->fresh()->entered_by->value)->toBe('meal')
+        ->and($line->fresh()->fixed_denominator)->toBeNull();
+
+    $first = rtsPage($manager, $made['template'])->call('openEditTemplateQuestion', $question->id);
+    rtsPage($manager, $made['template'])->call('openEditTemplateQuestion', $question->id)->set('templateQuestionTextAr', 'نص ثان')->call('saveTemplateQuestion');
+    $first->set('templateQuestionTextEn', 'Overwrite')->call('saveTemplateQuestion');
+
+    expect($question->fresh()->text_ar)->toBe('نص ثان')
+        ->and($question->fresh()->text_en)->not->toBe('Overwrite');
 });
 
 test('the MEAL Manager adds, moves and switches questions off and on', function () {
@@ -306,6 +481,49 @@ test('a MEAL officer reads the page with no controls and cannot confirm', functi
 
     expect($made['template']->fresh()->status)->toBe(ReportTemplateStatus::Pending);
 });
+
+test('nobody but the MEAL Manager can call any write method of the page', function (string $role) {
+    $made = rtsTemplate(confirmed: true);
+    holdMealManagerSlot();
+    $line = rtsLine($made['template'], $made['proposal'], confirmed: true);
+    $retired = rtsLine($made['template'], $made['proposal'], attributes: ['status' => ReportTemplateLineStatus::Retired]);
+    $centerManager = userWithRole('Managers', $made['responsible']);
+    [$question, $field, $request] = Activity::withoutRecording(fn (): array => [
+        ReportTemplateQuestion::factory()->create(['report_template_id' => $made['template']->id]),
+        ReportTemplateField::factory()->create(['report_template_id' => $made['template']->id]),
+        ReportTemplateChangeRequest::factory()->create(['report_template_id' => $made['template']->id, 'requested_by' => $centerManager->id]),
+    ]);
+    $user = match ($role) {
+        'center manager' => $centerManager,
+        'program manager' => userWithRole('Managers', $made['programManager']),
+        default => (function () use ($made): User {
+            $officer = userWithRole('MEAL', insertHrEmployee());
+            Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity($made['cityId'])->create(['employee_id' => $officer->employee_id]));
+
+            return $officer;
+        })(),
+    };
+    $calls = [
+        ['editTemplateSection', ['beneficiaries']], ['askSaveTemplateSection', []], ['confirmTemplateSave', []],
+        ['askSaveTemplateField', []], ['askRemoveTemplateField', [$field->id]], ['moveTemplateField', [$field->id, 'down']],
+        ['editTemplateField', [$field->id]], ['addTemplateFileKind', []], ['addAgeGroup', []],
+        ['selectAllPendingTemplateLines', []], ['askConfirmReportTemplate', []], ['confirmReportTemplate', []],
+        ['openTemplateLineModal', [$line->id]], ['saveTemplateLine', []], ['askRetireTemplateLine', [$line->id]],
+        ['retireTemplateLine', []], ['askBringBackTemplateLine', [$retired->id]], ['bringBackTemplateLine', []],
+        ['remindPlaceResponsible', [1]], ['openAddTemplateQuestion', []],
+        ['openEditTemplateQuestion', [$question->id]], ['saveTemplateQuestion', []], ['moveTemplateQuestion', [$question->id, 'down']],
+        ['askSwitchOffTemplateQuestion', [$question->id]], ['switchOnTemplateQuestion', [$question->id]],
+        ['askDeleteTemplateQuestion', [$question->id]], ['markChangeDone', [$request->id]], ['declineChange', [$request->id]],
+    ];
+
+    foreach ($calls as [$method, $arguments]) {
+        rtsPage($user, $made['template'])->call($method, ...$arguments)->assertForbidden();
+    }
+
+    expect($line->fresh()->status)->toBe(ReportTemplateLineStatus::Confirmed)
+        ->and($retired->fresh()->status)->toBe(ReportTemplateLineStatus::Retired)
+        ->and($request->fresh()->isOpen())->toBeTrue();
+})->with(['center manager', 'program manager', 'covering MEAL officer']);
 
 test('a user outside the places they may see is refused by URL', function () {
     holdMealManagerSlot();

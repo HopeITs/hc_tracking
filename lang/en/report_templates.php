@@ -181,6 +181,12 @@ return [
         'confirmed' => 'Lines confirmed. The manager has been notified.',
         'activated' => 'Template confirmed. The project is now active.',
         'retired' => 'Line retired. It stops after this month.',
+        'bring_back_line' => 'Bring back :name',
+        'bring_back_title' => 'Bring this line back?',
+        'bring_back_body' => 'It starts again this month: this month\'s report gets it now. The months it was stopped stay without it, and sent reports stay as they are.',
+        'bring_back' => 'Bring back',
+        'brought_back' => 'Line brought back. It is asked again from this month.',
+        'bring_back_over' => 'This indicator has no months left to report, so it cannot come back.',
         'line_missing' => 'This line is no longer on this template. Reload the page.',
     ],
     'console' => [

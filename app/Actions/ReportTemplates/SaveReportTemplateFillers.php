@@ -25,7 +25,7 @@ final class SaveReportTemplateFillers
     /**
      * @param  list<int>  $otherUserIds
      *
-     * @throws ValidationException when the main person is missing or a user does not exist
+     * @throws ValidationException when the main person is missing or a user does not exist (`mainFillerId` for the main person, `otherFillerIds` for another)
      */
     public function handle(ReportTemplate $template, int $mainUserId, array $otherUserIds): void
     {
@@ -77,10 +77,24 @@ final class SaveReportTemplateFillers
             throw ValidationException::withMessages(['mainFillerId' => __('template_talk.fillers.main_required')]);
         }
 
-        $ids = [$mainUserId, ...$otherUserIds];
+        $unknown = self::unknownUserIds([$mainUserId, ...$otherUserIds]);
 
-        if (MonthlyReportPreparers::whereMayFill(User::query())->withActiveHrAccount()->whereNotNull('employee_id')->whereKey($ids)->count() !== count($ids)) {
-            throw ValidationException::withMessages(['mainFillerId' => __('template_talk.fillers.unknown_user')]);
+        if ($unknown !== []) {
+            throw ValidationException::withMessages([in_array($mainUserId, $unknown, true) ? 'mainFillerId' : 'otherFillerIds' => __('template_talk.fillers.unknown_user')]);
         }
+    }
+
+    /**
+     * The ids that are not a tracking user with an active HR account who may
+     * write reports, so cannot fill the report.
+     *
+     * @param  list<int>  $userIds
+     * @return list<int>
+     */
+    public static function unknownUserIds(array $userIds): array
+    {
+        $known = array_map(intval(...), MonthlyReportPreparers::whereMayFill(User::query())->withActiveHrAccount()->whereNotNull('employee_id')->whereKey($userIds)->pluck('id')->all());
+
+        return array_values(array_diff($userIds, $known));
     }
 }

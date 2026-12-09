@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Livewire\Concerns\ReportTemplates;
 
 use App\Actions\Desk\SendNudge;
+use App\Actions\ReportTemplates\BringBackReportTemplateLine;
 use App\Actions\ReportTemplates\ConfirmReportTemplate;
 use App\Actions\ReportTemplates\RetireReportTemplateLine;
 use App\Actions\ReportTemplates\SaveReportTemplateLine;
+use App\Enums\DenominatorBasis;
 use App\Enums\IndicatorCollector;
 use App\Enums\LineSchedule;
 use App\Enums\NarrativeQuestionFrequency;
@@ -18,6 +20,7 @@ use App\Models\HrEmployee;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
+use App\Models\ReportTemplateLine;
 use App\Models\User;
 use App\Support\Reporting\TemplateDirectory;
 use App\Support\ReportTemplateReader;
@@ -31,7 +34,8 @@ use Livewire\Attributes\Locked;
 
 /**
  * The lines of a report template's own page (Build tab): the lines picked for
- * confirmation, the edit-line dialog and the retire confirmation. Every write
+ * confirmation, the edit-line dialog, the retire confirmation and the bring
+ * back confirmation of a retired line. Every write
  * goes through the T33 actions, which authorize `manage` themselves and load
  * each line through the template (BOLA); this trait only gates the dialogs and
  * turns refusals into translated toasts or field errors. The template is the
@@ -74,8 +78,17 @@ trait ManagesTemplateLines
     #[Locked]
     public string $templateLineUpdatedAt = '';
 
+    /** The edited line's lineVersionOf() as the dialog read it: an edit made meanwhile is stale even within the same second. */
+    #[Locked]
+    public string $templateLineVersion = '';
+
     #[Locked]
     public ?int $retiringTemplateLineId = null;
+
+    public bool $showBringBackTemplateLineModal = false;
+
+    #[Locked]
+    public ?int $bringingBackTemplateLineId = null;
 
     public string $templateLineSchedule = '';
 
@@ -263,6 +276,7 @@ trait ManagesTemplateLines
         $this->resetValidation();
         $this->editingTemplateLineId = $line->id;
         $this->templateLineUpdatedAt = (string) $line->updated_at?->toDateTimeString();
+        $this->templateLineVersion = $this->lineVersionOf($line);
         $this->templateLineSchedule = $line->schedule->value;
         $this->templateLineMonths = array_map(fn (mixed $month): string => (string) $month, $line->schedule_months ?? []);
         $this->templateLineOnceAfter = $line->once_after_months === null ? '' : (string) $line->once_after_months;
@@ -279,8 +293,18 @@ trait ManagesTemplateLines
             return;
         }
 
+        $stored = $template->lines()->find($this->editingTemplateLineId);
+
+        if ($stored !== null && ! hash_equals($this->lineVersionOf($stored), $this->templateLineVersion)) {
+            $this->closeTemplateLineModal();
+            $this->forgetReportTemplate();
+            Flux::toast(variant: 'danger', text: __('report_templates.stale'));
+
+            return;
+        }
+
         try {
-            app(SaveReportTemplateLine::class)->handle($template, $this->editingTemplateLineId, [
+            $line = app(SaveReportTemplateLine::class)->handle($template, $this->editingTemplateLineId, [
                 'schedule' => $this->templateLineSchedule,
                 'schedule_months' => array_values(array_filter($this->templateLineMonths, fn (mixed $month): bool => $month !== '')),
                 'once_after_months' => $this->templateLineOnceAfter === '' ? null : $this->templateLineOnceAfter,
@@ -300,6 +324,13 @@ trait ManagesTemplateLines
         }
 
         $this->closeTemplateLineModal();
+
+        if (! $line->wasChanged()) {
+            Flux::toast(text: __('report_templates.save.nothing_changed'));
+
+            return;
+        }
+
         $this->notifyTemplateChanged($template, 'line_saved');
         $this->forgetReportTemplate();
 
@@ -311,6 +342,7 @@ trait ManagesTemplateLines
         $this->showTemplateLineModal = false;
         $this->editingTemplateLineId = null;
         $this->templateLineUpdatedAt = '';
+        $this->templateLineVersion = '';
         $this->templateLineSchedule = '';
         $this->templateLineMonths = [];
         $this->templateLineOnceAfter = '';
@@ -369,6 +401,60 @@ trait ManagesTemplateLines
     }
 
     /**
+     * "Bring back" on a retired line: ask first, like Retire.
+     */
+    public function askBringBackTemplateLine(int $lineId): void
+    {
+        $template = $this->authorizeTemplate('manage');
+
+        $line = $template->lines()->whereKey($lineId)->first(['id']);
+
+        if ($line === null) {
+            $this->templateLineMissing();
+
+            return;
+        }
+
+        $this->bringingBackTemplateLineId = $line->id;
+        $this->showBringBackTemplateLineModal = true;
+    }
+
+    /**
+     * Bring the retired line back (from the dialog): it is due again from
+     * this month on, and the people of the place are told.
+     */
+    public function bringBackTemplateLine(): void
+    {
+        $template = $this->authorizeTemplate('manage');
+
+        if ($this->bringingBackTemplateLineId === null) {
+            return;
+        }
+
+        $lineId = $this->bringingBackTemplateLineId;
+        $this->showBringBackTemplateLineModal = false;
+        $this->bringingBackTemplateLineId = null;
+
+        try {
+            app(BringBackReportTemplateLine::class)->handle($template, $lineId);
+        } catch (ValidationException $exception) {
+            $this->forgetReportTemplate();
+            Flux::toast(variant: 'danger', text: $exception->validator->errors()->first());
+
+            return;
+        } catch (ModelNotFoundException) {
+            $this->templateLineMissing();
+
+            return;
+        }
+
+        $this->notifyTemplateChanged($template, 'line_brought_back');
+        $this->forgetReportTemplate();
+
+        Flux::toast(variant: 'success', text: __('report_templates.tab.brought_back'));
+    }
+
+    /**
      * The confirm dialog's consequence: the first confirmation starts the
      * monthly reports, later ones add lines to reports still in draft.
      */
@@ -406,6 +492,24 @@ trait ManagesTemplateLines
         if ($template->isConfirmed()) {
             $template->recordActivity('report_template.changed', properties: ['change' => $change]);
         }
+    }
+
+    /**
+     * The line as the edit dialog writes it, with its status and
+     * `updated_at`: SaveReportTemplateLine compares `updated_at` to the
+     * second only, so the page also compares this.
+     */
+    private function lineVersionOf(ReportTemplateLine $line): string
+    {
+        return sha1((string) json_encode([
+            $line->updated_at?->format('Y-m-d H:i:s'),
+            $line->status->value,
+            $line->schedule->value,
+            array_map(intval(...), $line->schedule_months ?? []),
+            $line->once_after_months,
+            $line->entered_by->value,
+            $line->fixed_denominator,
+        ]));
     }
 
     /**

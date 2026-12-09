@@ -343,9 +343,7 @@ final class ReportTemplatePrefiller
         $unlinked = [];
         $sharedFixed = [];
 
-        $useActual = $proposal->actual_date_begin !== null && $proposal->actual_date_end !== null;
-        $begin = $useActual ? $proposal->actual_date_begin : $proposal->planned_date_begin;
-        $end = $useActual ? $proposal->effectiveDateEnd() : $proposal->planned_date_end;
+        [$begin, $end] = $this->proposalDates($proposal);
 
         $proposalTargets = PlanIndicator::query()
             ->with('indicator.libraryIndicator')
@@ -402,6 +400,59 @@ final class ReportTemplatePrefiller
         }
 
         return ['lines' => $lines, 'unlinked' => $unlinked, 'sharedFixed' => $sharedFixed];
+    }
+
+    /**
+     * The last month of a line's window as pre-fill sets it, read from its
+     * target as it stands now: the proposal's end for a proposal target, the
+     * plan year cut to the latest end of the template's proposals for an
+     * `HC.*` annual-plan target. Null when the target has no window any more.
+     * Bringing a retired line back (BringBackReportTemplateLine) gives it
+     * this end again.
+     */
+    public function windowEndOf(ReportTemplateLine $line): ?CarbonImmutable
+    {
+        $target = $line->planIndicator()->with('source')->first();
+
+        if ($target === null) {
+            return null;
+        }
+
+        if ($target->source instanceof Proposal) {
+            return $this->proposalDates($target->source)[1]->startOfMonth();
+        }
+
+        if (! $target->source instanceof AnnualPlan) {
+            return null;
+        }
+
+        $year = $target->source->year;
+        $last = null;
+
+        foreach (ReportTemplate::query()->whereKey($line->report_template_id)->firstOrFail()->proposals()->get() as $proposal) {
+            [$begin, $end] = $this->proposalDates($proposal);
+            $to = $this->planWindow($begin, $end, $year)[1] ?? null;
+
+            if ($to !== null && ($last === null || $to->greaterThan($last))) {
+                $last = $to;
+            }
+        }
+
+        return $last;
+    }
+
+    /**
+     * A proposal's dates: the actual ones once both are set, else the planned.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    private function proposalDates(Proposal $proposal): array
+    {
+        $useActual = $proposal->actual_date_begin !== null && $proposal->actual_date_end !== null;
+
+        return $useActual
+            ? [$proposal->actual_date_begin, $proposal->effectiveDateEnd() ?? $proposal->actual_date_end]
+            : [$proposal->planned_date_begin, $proposal->planned_date_end];
     }
 
     /**

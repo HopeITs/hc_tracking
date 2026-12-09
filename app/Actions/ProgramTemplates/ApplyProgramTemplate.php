@@ -22,11 +22,15 @@ use Illuminate\Support\Facades\Gate;
  * For the running ones only the CHANGES since the last carry are applied
  * (`applied_question_ids`, the choices as of then): a question chosen since is
  * added as a copy, or switched back on; a question dropped since is switched
- * off, never deleted, so its answers stay. Every other question of a report
- * template (its own, or a bank question added to it directly) is left alone.
- * The beneficiaries settings (people reached row, age split, age groups) are
- * copied whole to every running one, and so are the extra fields (see
- * carryFields()). Each template that changed records `report_template.program_template_applied`,
+ * off, never deleted, so its answers stay. A chosen question switched off in
+ * the bank is not carried (as new templates skip it) and stays out of the
+ * snapshot, so it is carried once it is switched back on. Every other
+ * question of a report template (its own, or a bank question added to it
+ * directly) is left alone. The beneficiaries settings (people reached row,
+ * age split, age groups) are copied whole to every running one, and so are
+ * the extra fields (see carryFields()) and the supporting-file kinds, unless
+ * the program template has none (a report template always keeps at least
+ * one kind). Each template that changed records `report_template.program_template_applied`,
  * which notifies the Q7 list. Choosing "new only" clears the flag but keeps
  * the snapshot, so a later "running" carries those changes too.
  */
@@ -46,8 +50,9 @@ final class ApplyProgramTemplate
                 $chosen = $programTemplate->questions()->get()->keyBy('id');
                 $chosenFields = $programTemplate->fields()->get()->keyBy('id');
                 $applied = array_map(intval(...), $programTemplate->applied_question_ids ?? []);
-                $newlyChosen = array_filter($chosen->all(), fn (NarrativeQuestion $question): bool => ! in_array($question->id, $applied, true));
+                $newlyChosen = array_filter($chosen->all(), fn (NarrativeQuestion $question): bool => $question->is_active && ! in_array($question->id, $applied, true));
                 $dropped = array_values(array_diff($applied, $chosen->keys()->all()));
+                $carried = $chosen->keys()->map(intval(...))->filter(fn (int $id): bool => in_array($id, $applied, true) || array_key_exists($id, $newlyChosen));
                 $fileTypeIds = array_values(array_map(intval(...), $programTemplate->requiredFileTypes()->pluck('evidence_types.id')->all()));
 
                 foreach ($programTemplate->reportTemplates()->orderBy('id')->lockForUpdate()->get() as $template) {
@@ -68,7 +73,7 @@ final class ApplyProgramTemplate
                     }
                 }
 
-                $programTemplate->forceFill(['applied_question_ids' => $chosen->keys()->map(intval(...))->sort()->values()->all()]);
+                $programTemplate->forceFill(['applied_question_ids' => $carried->sort()->values()->all()]);
             }
 
             $programTemplate->forceFill(['has_unapplied_changes' => false])->save();
@@ -98,7 +103,7 @@ final class ApplyProgramTemplate
                 continue;
             }
 
-            if ($field->source_field_id !== null || $template->isConfirmed() || $field->values()->exists()) {
+            if ($template->isConfirmed() || $field->values()->exists()) {
                 $field->forceFill(['removed_from' => now()->startOfMonth()->toDateString()])->save();
             } else {
                 $field->delete();
@@ -118,13 +123,19 @@ final class ApplyProgramTemplate
     }
 
     /**
-     * Give a running report template the program template's supporting-file kinds.
+     * Give a running report template the program template's supporting-file
+     * kinds. A program template with no kind gives nothing, so the report
+     * template keeps its own (it always asks at least one).
      *
      * @param  list<int>  $fileTypeIds  the program template's kinds, read once for every template
      * @return bool whether any kind was added or removed
      */
     private function copyFileTypes(array $fileTypeIds, ReportTemplate $template): bool
     {
+        if ($fileTypeIds === []) {
+            return false;
+        }
+
         $changes = $template->requiredFileTypes()->sync($fileTypeIds);
 
         return $changes['attached'] !== [] || $changes['detached'] !== [];

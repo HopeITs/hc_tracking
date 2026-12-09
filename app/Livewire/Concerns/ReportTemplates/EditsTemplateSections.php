@@ -6,6 +6,7 @@ namespace App\Livewire\Concerns\ReportTemplates;
 
 use App\Actions\EvidenceTypes\SaveEvidenceType;
 use App\Actions\ReportTemplates\SaveReportTemplateBeneficiarySettings;
+use App\Actions\ReportTemplates\SaveReportTemplateField;
 use App\Enums\ExtraFieldType;
 use App\Enums\MonthlyReportStatus;
 use App\Enums\NarrativeQuestionFrequency;
@@ -149,13 +150,14 @@ trait EditsTemplateSections
 
     /**
      * Add one of the MEAL Manager's own age groups (e.g. 15–19) to the
-     * Beneficiaries card being edited.
+     * Beneficiaries card being edited, written the standard way (a typed
+     * "0-5" is the standard "0–5", not a second copy of it).
      */
     public function addAgeGroup(): void
     {
         $this->authorizeTemplate('manage');
         $this->resetErrorBag('ageGroups');
-        $group = trim($this->newAgeGroup);
+        $group = SaveReportTemplateBeneficiarySettings::normaliseGroup($this->newAgeGroup);
 
         if ($group === '') {
             return;
@@ -167,7 +169,7 @@ trait EditsTemplateSections
             return;
         }
 
-        if (! in_array($group, $this->draftAgeGroups, true)) {
+        if (! in_array($group, array_map(fn (mixed $kept): string => SaveReportTemplateBeneficiarySettings::normaliseGroup((string) $kept), $this->draftAgeGroups), true)) {
             $this->draftAgeGroups[] = $group;
         }
 
@@ -234,9 +236,15 @@ trait EditsTemplateSections
 
         $field = $this->editingTemplateFieldId === null ? null : $template->fields()->current()->whereKey($this->editingTemplateFieldId)->first();
 
-        if ($this->editingTemplateFieldId !== null && $field === null) {
+        if ($this->editingTemplateFieldId !== null && ($field === null || ! hash_equals(SaveReportTemplateField::versionOf($field), $this->templateFieldVersion))) {
             $this->resetTemplateFieldForm();
             $this->templateFieldMissing();
+
+            return;
+        }
+
+        if ($field !== null && SaveReportTemplateField::shapeLocked($field, $validated)) {
+            $this->addError('fieldType', __('extra_fields.locked'));
 
             return;
         }

@@ -189,6 +189,7 @@ trait ManagesTemplateFillers
         } catch (ValidationException $exception) {
             $this->setErrorBag(collect($exception->errors())->mapWithKeys(fn (array $messages, string $key): array => [match ($key) {
                 'mealEmployeeId', 'mealTargetId' => 'reviewerUserId',
+                'otherFillerIds' => $this->unknownOtherFillerKey($others),
                 default => $key,
             } => $messages])->all());
 
@@ -200,6 +201,25 @@ trait ManagesTemplateFillers
         $this->loadFillerForm();
 
         return true;
+    }
+
+    /**
+     * The select of the first other person who cannot fill the report, so
+     * the refusal shows under it.
+     *
+     * @param  list<int>  $others
+     */
+    private function unknownOtherFillerKey(array $others): string
+    {
+        $unknown = SaveReportTemplateFillers::unknownUserIds($others);
+
+        foreach ($this->otherFillerIds as $index => $id) {
+            if (in_array((int) $id, $unknown, true)) {
+                return 'otherFillerIds.'.$index;
+            }
+        }
+
+        return 'mainFillerId';
     }
 
     private function loadFillerForm(): void
