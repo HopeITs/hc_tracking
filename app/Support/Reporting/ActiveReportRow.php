@@ -21,9 +21,10 @@ final readonly class ActiveReportRow
      * @param  string|null  $periodKey  the month the report covers, 'Y-m'
      * @param  string  $search  lower-cased text the search box matches
      * @param  int|null  $templateId  the monthly report template (one place), null for donor reports
-     * @param  bool  $returned  a monthly draft MEAL sent back to its preparer
-     * @param  bool  $needsCheck  it waits on the viewer as its validator
+     * @param  bool  $returned  sent back with a note: a monthly draft MEAL returned to its center since its last sending, or a sent report the MEAL Manager returned to its MEAL officer
+     * @param  bool  $needsCheck  it waits on the viewer's own approval step
      * @param  string|null  $donorName  the donor a donor report is owed to
+     * @param  bool  $withManager  a sent monthly report its MEAL officer approved: it waits on the MEAL Manager
      */
     public function __construct(
         public ActiveReportType $type,
@@ -44,6 +45,7 @@ final readonly class ActiveReportRow
         public bool $returned = false,
         public bool $needsCheck = false,
         public ?string $donorName = null,
+        public bool $withManager = false,
     ) {}
 
     /**
@@ -73,6 +75,7 @@ final readonly class ActiveReportRow
             'returned' => $this->returned,
             'needsCheck' => $this->needsCheck,
             'donorName' => $this->donorName,
+            'withManager' => $this->withManager,
         ];
     }
 
@@ -103,6 +106,7 @@ final readonly class ActiveReportRow
             returned: $row['returned'],
             needsCheck: $row['needsCheck'],
             donorName: $row['donorName'],
+            withManager: (bool) ($row['withManager'] ?? false),
         );
     }
 
@@ -115,8 +119,11 @@ final readonly class ActiveReportRow
     }
 
     /**
-     * The one state the tracker draws: late, returned, wait, draft or done for a monthly
-     * report; overdue, due or submitted for a donor report.
+     * The one state the tracker draws. A monthly report follows the two-step
+     * approval: draft (or late), with the MEAL officer (`officer`), with the
+     * MEAL Manager (`manager`), approved (`done`), or returned with a note
+     * (`returned`, to the center or to the officer). A donor report: overdue,
+     * due or submitted.
      */
     public function state(): string
     {
@@ -126,10 +133,44 @@ final readonly class ActiveReportRow
 
         return match (true) {
             $this->status === MonthlyReportStatus::Validated => 'done',
-            $this->status === MonthlyReportStatus::Submitted => 'wait',
             $this->returned => 'returned',
+            $this->status === MonthlyReportStatus::Submitted => $this->withManager ? 'manager' : 'officer',
             $this->overdue => 'late',
             default => 'draft',
         };
+    }
+
+    /**
+     * The colour family the stylesheet draws a monthly state with: both
+     * approval steps share the "waiting on MEAL" grey (`wait`); `data-step`
+     * tells them apart.
+     */
+    public function look(): string
+    {
+        $state = $this->state();
+
+        return in_array($state, ['officer', 'manager'], true) ? 'wait' : $state;
+    }
+
+    /**
+     * A monthly report sent and not yet approved: with its MEAL officer, with
+     * the MEAL Manager, or returned by him to the officer.
+     */
+    public function waitsOnMeal(): bool
+    {
+        return $this->type === ActiveReportType::Monthly && $this->status === MonthlyReportStatus::Submitted;
+    }
+
+    /**
+     * Behind on the center's side: a monthly draft past its due date, or one
+     * MEAL sent back to the center; a donor report past its due date.
+     */
+    public function isBehind(): bool
+    {
+        if ($this->type === ActiveReportType::Donor) {
+            return $this->overdue;
+        }
+
+        return $this->status === MonthlyReportStatus::Draft && ($this->overdue || $this->returned);
     }
 }

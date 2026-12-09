@@ -63,7 +63,7 @@ final class ReportingDuties
             context: $newest->context,
             months: $oldest->type === ActiveReportType::Monthly ? array_values($ordered->pluck('periodKey')->map(fn (mixed $month): string => (string) $month)->all()) : [],
             due: $oldest->due ?? CarbonImmutable::today(),
-            late: $ordered->contains(fn (ActiveReportRow $row): bool => $row->overdue || $row->returned),
+            late: $ordered->contains(fn (ActiveReportRow $row): bool => $row->isBehind()),
             url: $oldest->url,
         );
     }

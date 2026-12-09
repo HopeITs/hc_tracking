@@ -137,6 +137,8 @@
     .rt-cell[data-state="late"] { background: var(--brand); color: #fff; }
     .rt-cell[data-state="returned"] { border: 1.5px solid var(--brand); background: var(--paper); color: var(--bad); }
     .rt-cell[data-state="wait"] { background: var(--rt-g5); color: var(--paper); }
+    /* Second approval step: outlined grey, so "With the MEAL Manager" reads apart from the solid "With the MEAL officer". */
+    .rt-cell[data-state="wait"][data-step="manager"] { background: var(--paper); color: var(--ink-2); box-shadow: inset 0 0 0 1.5px var(--rt-g5); }
     .rt-cell[data-state="draft"] { background: var(--rt-hatch), var(--paper); color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--rt-g3); }
     .rt-cell[data-state="done"] { background: var(--rt-g1); color: var(--rt-g4); }
     .rt-cell[data-state="none"] { color: var(--line-2); font-weight: 500; }

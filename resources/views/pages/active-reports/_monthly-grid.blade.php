@@ -9,8 +9,10 @@
     $monthOf = fn (string $month): \Carbon\CarbonImmutable => \Carbon\CarbonImmutable::createFromFormat('!Y-m', $month);
     $cellsIn = fn (string $month): array => array_values(array_filter(array_map(fn (array $place) => $place['cells'][$month] ?? null, $grid['places'])));
     $last = $cellsIn($lastMonth);
-    $lastIn = count(array_filter($last, fn ($row): bool => in_array($row->state(), ['wait', 'done'], true)));
-    $currentOpen = count(array_filter($cellsIn($currentMonth), fn ($row): bool => $row->state() !== 'done'));
+    $lastIn = count(array_filter($last, fn ($row): bool => $row->waitsOnMeal() || $row->state() === 'done'));
+    // "drafts for this month, not due yet": the sent ones are counted under To validate.
+    $currentOpen = count(array_filter($cellsIn($currentMonth), fn ($row): bool => $row->status === \App\Enums\MonthlyReportStatus::Draft));
+    $filtered = $program !== '' || $from !== '' || $to !== '' || $search !== '';
     $canEarlier = $visible !== [] && $visible[0] !== ($grid['months'][0] ?? null);
     $canLater = $visible !== [] && end($visible) !== end($grid['months']);
     $chips = [
@@ -47,7 +49,13 @@
 </div>
 
 @if ($grid['places'] === [])
-    <x-ui.empty-state icon="document-check" :heading="$search !== '' || $program !== '' ? __('active_reports.no_matching') : __('active_reports.none_monthly')" :body="$search !== '' || $program !== '' ? __('common.change_the_search_or_filters_and_try_again') : __('active_reports.none_monthly_body')" />
+    <x-ui.empty-state icon="document-check" :heading="$filtered ? __('active_reports.no_matching') : __('active_reports.none_monthly')" :body="$filtered ? __('common.change_the_search_or_filters_and_try_again') : __('active_reports.none_monthly_body')">
+        @if ($filtered)
+            <x-slot:action>
+                <button type="button" class="dk-btn dk-sm" wire:click="clearFilters" data-tracker-reset>{{ __('common.reset_filters') }}</button>
+            </x-slot:action>
+        @endif
+    </x-ui.empty-state>
 @else
     <div class="rt-panel">
         <div class="rt-toolbar">
@@ -59,6 +67,9 @@
                     </button>
                 @endforeach
             </div>
+            @if ($filtered)
+                <button type="button" class="dk-btn dk-sm" wire:click="clearFilters" data-tracker-reset>{{ __('common.reset_filters') }}</button>
+            @endif
             @if (count($grid['months']) > count($visible))
                 <div class="rt-monthnav" data-tracker-monthnav>
                     <button type="button" class="rt-iconbtn" wire:click="shiftMonths(1)" @disabled(! $canEarlier) aria-label="{{ __('active_reports.earlier_months') }}"><x-desk.icon name="back" class="dk-flip" /></button>
@@ -108,18 +119,22 @@
                                             $lateDays = $row->due !== null && $row->due->lessThan($today) ? (int) $row->due->diffInDays($today) : 0;
                                             $label = match ($state) {
                                                 'late' => trans_choice('active_reports.cell_late_short', $lateDays, ['count' => $lateDays]),
-                                                'returned' => __('active_reports.cell_returned'),
-                                                'wait' => __('active_reports.cell_wait'),
+                                                'returned' => __('active_reports.cell_returned_note'),
+                                                'officer' => __('active_reports.cell_with_officer'),
+                                                'manager' => __('active_reports.cell_with_manager'),
                                                 'draft' => __('active_reports.cell_draft'),
                                                 default => __('active_reports.cell_done'),
                                             };
                                             $short = match ($state) {
                                                 'late' => trans_choice('active_reports.cell_late_tiny', $lateDays, ['count' => $lateDays]),
-                                                'wait' => __('active_reports.cell_wait_short'),
+                                                'returned' => __('active_reports.cell_returned'),
+                                                'officer' => __('active_reports.cell_officer_short'),
+                                                'manager' => __('active_reports.cell_manager_short'),
                                                 default => $label,
                                             };
                                         @endphp
-                                        <a href="{{ $row->url }}" wire:navigate @class(['rt-cell', 'is-dim' => ! $this->keepsCell($row)]) data-state="{{ $state }}" data-tracker-cell="{{ $row->key() }}" title="{{ $state === 'late' ? trans_choice('active_reports.cell_late', $lateDays, ['count' => $lateDays]) : $label }}" aria-label="{{ $place['name'] }}, {{ $monthOf($month)->translatedFormat('F Y') }}: {{ $label }}">
+                                        {{-- data-state is the colour family (both approval steps share the waiting grey); data-step names the step. --}}
+                                        <a href="{{ $row->url }}" wire:navigate @class(['rt-cell', 'is-dim' => ! $this->keepsCell($row)]) data-state="{{ $row->look() }}" data-tracker-cell="{{ $row->key() }}" data-step="{{ $state }}" title="{{ $state === 'late' ? trans_choice('active_reports.cell_late', $lateDays, ['count' => $lateDays]) : $label }}" aria-label="{{ $place['name'] }}, {{ $monthOf($month)->translatedFormat('F Y') }}: {{ $label }}">
                                             @if ($state === 'done')<x-desk.icon name="check" />@else {{ $short }} @endif
                                         </a>
                                     @endif
@@ -134,8 +149,9 @@
         <div class="rt-foot">
             <div class="rt-legend" aria-hidden="true">
                 <span><i class="rt-cell" data-state="late">{{ __('active_reports.legend_late_sample') }}</i> {{ __('active_reports.legend_late') }}</span>
-                <span><i class="rt-cell" data-state="returned">{{ __('active_reports.cell_returned') }}</i> {{ __('active_reports.legend_returned') }}</span>
-                <span><i class="rt-cell" data-state="wait">{{ __('active_reports.cell_wait_short') }}</i> {{ __('active_reports.legend_wait') }}</span>
+                <span><i class="rt-cell" data-state="returned" data-step="returned">{{ __('active_reports.cell_returned') }}</i> {{ __('active_reports.legend_returned_note') }}</span>
+                <span><i class="rt-cell" data-state="wait" data-step="officer">{{ __('active_reports.cell_officer_short') }}</i> {{ __('active_reports.legend_with_officer') }}</span>
+                <span><i class="rt-cell" data-state="wait" data-step="manager">{{ __('active_reports.cell_manager_short') }}</i> {{ __('active_reports.legend_with_manager') }}</span>
                 <span><i class="rt-cell" data-state="draft">{{ __('active_reports.cell_draft') }}</i> {{ __('active_reports.legend_draft') }}</span>
                 <span><i class="rt-cell" data-state="done"><x-desk.icon name="check" /></i> {{ __('active_reports.legend_done') }}</span>
             </div>

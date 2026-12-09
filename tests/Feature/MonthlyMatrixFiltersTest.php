@@ -10,6 +10,7 @@ use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\Proposal;
 use App\Models\ReportTemplate;
+use App\Models\StrategicPillar;
 use App\Support\Reporting\ReportPlace;
 use Carbon\CarbonImmutable;
 use Livewire\Livewire;
@@ -185,4 +186,16 @@ test('a cell with no report has no link', function () {
         ->test('pages::reports.monthly-matrix')
         ->assertSeeHtml('data-matrix-cell="not_submitted"')
         ->assertDontSeeHtml('data-matrix-cell-link');
+});
+
+test('the pillar filter keeps the rows of the programs under that pillar', function () {
+    $pillar = StrategicPillar::factory()->create();
+    Program::query()->update(['strategic_pillar_id' => $pillar->id]);
+
+    $page = Livewire::actingAs(userWithRole('MEAL'))
+        ->withQueryParams(['from' => '2026-10', 'to' => '2026-10', 'pillar' => (string) $pillar->id])
+        ->test('pages::reports.monthly-matrix');
+
+    expect($page->instance()->resolvedFilters['pillar'])->toBe($pillar->id)
+        ->and(count($page->instance()->matrix['rows']))->toBe(3);
 });
