@@ -9,6 +9,7 @@ use App\Enums\ReportStatus;
 use App\Models\Activity;
 use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
+use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportReopenRequest;
 use App\Models\Program;
 use App\Models\Project;
@@ -86,6 +87,16 @@ test('the project owner opens, edits, submits and deletes a never-submitted draf
         ->and($this->owner->can('update', $draft))->toBeTrue()
         ->and($this->owner->can('submit', $draft))->toBeTrue()
         ->and($this->owner->can('delete', $draft))->toBeTrue();
+});
+
+test('a started draft with lines cannot be deleted, so no Delete is offered; a month not started yet can be', function () {
+    $this->travelTo('2026-11-10 10:00:00');
+    $started = monthlyReportIn($this->template, MonthlyReportStatus::Draft, $this->owner);
+    $upcoming = Activity::withoutRecording(fn () => MonthlyReport::factory()->create(['report_template_id' => $this->template->id, 'period' => '2026-12-01', 'prepared_by' => $this->owner->id]));
+    Activity::withoutRecording(fn () => collect([$started, $upcoming])->each(fn (MonthlyReport $report) => MonthlyReportLine::factory()->create(['monthly_report_id' => $report->id])));
+
+    expect($this->owner->can('delete', $started))->toBeFalse()
+        ->and($this->owner->can('delete', $upcoming))->toBeTrue();
 });
 
 test('a report writer who neither owns nor supervises the project is refused', function () {
@@ -294,7 +305,7 @@ test('the generic Reports policy and file actions refuse a monthly report mirror
         ->and(fn () => app(DeleteReportFile::class)->handle($draft, $file))->toThrow(AuthorizationException::class);
 });
 
-test('the validator queue holds the officer\'s projects, every project for the slot holder, none for the General Manager or the preparer', function () {
+test('the validator queue holds the officer\'s places, the slot holder only where his approval is the only one, none for the General Manager or the preparer', function () {
     $officer = governorateOfficer($this->aleppo);
     $covered = monthlyReportIn($this->template, MonthlyReportStatus::Submitted, $this->owner);
     $elsewhere = mrauHomsReport();
@@ -304,7 +315,9 @@ test('the validator queue holds the officer\'s projects, every project for the s
     $slotHolder = mealManager();
 
     expect(MonthlyReport::query()->validatableBy($officer)->pluck('id')->all())->toBe([$covered->id])
-        ->and(MonthlyReport::query()->validatableBy($slotHolder)->orderBy('id')->pluck('id')->all())->toBe([$covered->id, $elsewhere->id, $prepared->id])
+        // Two-step approval: Aleppo's reports wait on its officer first; Homs has no officer, so the slot holder's approval is final there,
+        // and so it is on the report Aleppo's officer prepared himself (he may not approve his own work).
+        ->and(MonthlyReport::query()->validatableBy($slotHolder)->orderBy('id')->pluck('id')->all())->toBe([$elsewhere->id, $prepared->id])
         ->and(MonthlyReport::query()->validatableBy(userWithRole('General Manager'))->count())->toBe(0);
 });
 
