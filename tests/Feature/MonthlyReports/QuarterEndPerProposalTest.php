@@ -71,6 +71,16 @@ it('asks no quarter-end question in a month where no proposal of the template en
     expect(qepSlots(qepReport('2026-11-01')))->toBe([[$this->monthly->id, null]]);
 });
 
+it('stops asking the quarter-end question once the proposal has ended, and asks again when it is extended', function () {
+    // December 2026 is the twelfth month of the January-start proposal: a quarter end while it runs.
+    $this->january->forceFill(['actual_date_end' => '2026-11-30'])->save();
+    expect(qepSlots(qepReport('2026-12-01')))->toBe([[$this->monthly->id, null]]);
+
+    $this->january->forceFill(['extended_date_end' => '2027-03-31'])->save();
+    expect(qepSlots(MonthlyReport::query()->where('report_template_id', $this->template->id)->whereDate('period', '2026-12-01')->sole()))
+        ->toBe([[$this->monthly->id, null], [$this->quarterly->id, $this->january->id]]);
+});
+
 it('stores one quarter-end answer per proposal and labels each block with the proposal', function () {
     $this->november->forceFill(['planned_date_begin' => '2026-10-20'])->save();
     $report = qepReport('2026-12-01');

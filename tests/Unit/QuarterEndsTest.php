@@ -56,3 +56,14 @@ it('counts from the actual begin when it differs from the planned one', function
     expect(QuarterEnds::endsIn($proposal, CarbonImmutable::parse('2026-03-01')))->toBeFalse()
         ->and(QuarterEnds::endsIn($proposal, CarbonImmutable::parse('2026-04-01')))->toBeTrue();
 });
+
+it('never ends a quarter after the proposal\'s last month, an extension counting', function (): void {
+    $proposal = new Proposal(['planned_date_begin' => '2026-01-01', 'planned_date_end' => '2026-11-30']);
+
+    expect(QuarterEnds::endsIn($proposal, CarbonImmutable::parse('2026-09-01')))->toBeTrue()
+        ->and(QuarterEnds::endsIn($proposal, CarbonImmutable::parse('2026-12-01')))->toBeFalse();
+
+    $proposal->extended_date_end = CarbonImmutable::parse('2027-03-31');
+
+    expect(QuarterEnds::endsIn($proposal, CarbonImmutable::parse('2026-12-01')))->toBeTrue();
+});
