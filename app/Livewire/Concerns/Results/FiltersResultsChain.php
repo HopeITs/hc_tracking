@@ -12,10 +12,10 @@ use Livewire\Attributes\Url;
  * The three filters of the read-only results chain (T16): library indicator,
  * center and donor, kept in the URL.
  *
- * Used by programs/show, annual-plans/show and the proposal Logical Framework
- * tab. The raw values go to App\Support\ResultsChain, which checks them against
- * the loaded sets (Rule::in) and treats an unknown value as "All"; the view
- * binds each picker's :value to the resolved filter the chain returns.
+ * Used by programs/show and annual-plans/show. The raw values go to
+ * App\Support\ResultsChain, which checks them against the loaded sets
+ * (Rule::in) and treats an unknown value as "All"; the view binds each
+ * picker's :value to the resolved filter the chain returns.
  *
  * Y-16 (D-93): the center filter holds a **location row** id. A saved link
  * with a project id is answered by the row that took that project over (D-94),
