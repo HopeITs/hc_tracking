@@ -57,8 +57,9 @@ it('gives two saves at the same program and level different codes', function () 
     $programId = Program::factory()->create(['code' => '002'])->id;
     $input = libraryIndicatorInput(['institutional' => false, 'program_id' => $programId, 'level_ref' => 'OP1.2']);
 
+    // Two different indicators: the library refuses a second entry with a name it already holds.
     $first = app(SaveLibraryIndicator::class)->handle(null, $input);
-    $second = app(SaveLibraryIndicator::class)->handle(null, $input);
+    $second = app(SaveLibraryIndicator::class)->handle(null, [...$input, 'name_ar' => 'عدد الآبار المؤهلة', 'name_en' => 'Number of wells rehabilitated']);
 
     expect([$first->code, $second->code])->toBe(['002.OP1.2.1', '002.OP1.2.2']);
 });
