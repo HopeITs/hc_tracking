@@ -10,6 +10,7 @@ use App\Enums\ReportTemplateLineStatus;
 use App\Models\EvidenceType;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
+use App\Support\MonthlyReportLineBuilder;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
@@ -27,13 +28,17 @@ use Throwable;
  * and `confirmed` lines; a `retired` line is stale. Status, dates and the
  * target never change here.
  *
- * A change to a confirmed line saves immediately and applies only to monthly
- * reports still in `draft` (T17's Refresh Lines); submitted and validated
- * reports keep what they were built with. `expected_updated_at` is the line's
- * `updated_at` as the editor read it; any other value is stale.
+ * A change to a confirmed line saves immediately and applies at once to the
+ * template's monthly reports still in `draft` whose month has started
+ * (MonthlyReportLineBuilder::reconcileStartedDrafts(): who enters each line,
+ * the fixed denominators and the fixed-ratio figures on them); submitted and
+ * validated reports keep what they were built with. `expected_updated_at` is
+ * the line's `updated_at` as the editor read it; any other value is stale.
  */
 final class SaveReportTemplateLine
 {
+    public function __construct(private MonthlyReportLineBuilder $builder) {}
+
     /**
      * @param  array{schedule?: mixed, schedule_months?: mixed, once_after_months?: mixed, entered_by?: mixed, evidence_type_ids?: mixed, fixed_denominator?: mixed, expected_updated_at?: mixed}  $input
      *
@@ -78,6 +83,10 @@ final class SaveReportTemplateLine
 
             if (array_key_exists('evidence_type_ids', $input)) {
                 $line->evidenceTypes()->sync(array_values(array_unique(array_map(intval(...), $validated['evidence_type_ids']))));
+            }
+
+            if ($line->status === ReportTemplateLineStatus::Confirmed) {
+                $this->builder->reconcileStartedDrafts($template);
             }
 
             return $line;

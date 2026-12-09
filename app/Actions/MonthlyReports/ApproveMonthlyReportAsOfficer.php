@@ -22,12 +22,14 @@ use Illuminate\Validation\ValidationException;
 final class ApproveMonthlyReportAsOfficer
 {
     /**
+     * @param  string|null  $expectedStep  the MonthlyReportGuard::stepOf() the page rendered
+     *
      * @throws ValidationException when the MEAL part is not done or the report changed meanwhile
      */
-    public function handle(MonthlyReport $report, MonthlyReportStatus $expectedStatus): MonthlyReport
+    public function handle(MonthlyReport $report, MonthlyReportStatus $expectedStatus, ?string $expectedStep = null): MonthlyReport
     {
-        return DB::transaction(function () use ($report, $expectedStatus): MonthlyReport {
-            $locked = MonthlyReportGuard::lock($report, $expectedStatus, 'approveAsOfficer');
+        return DB::transaction(function () use ($report, $expectedStatus, $expectedStep): MonthlyReport {
+            $locked = MonthlyReportGuard::lock($report, $expectedStatus, 'approveAsOfficer', expectedStep: $expectedStep);
 
             ValidateMonthlyReport::ensureMealPartDone($locked);
 

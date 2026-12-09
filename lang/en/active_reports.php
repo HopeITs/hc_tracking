@@ -141,4 +141,12 @@ return [
     'expand_all' => 'Open all',
     'collapse_all' => 'Close all',
     'no_place_matches_chip' => 'No place matches this chip in these months.',
+    'cell_returned_note' => 'Returned with a note',
+    'cell_with_officer' => 'With the MEAL officer',
+    'cell_with_manager' => 'With the MEAL Manager',
+    'cell_officer_short' => 'Officer',
+    'cell_manager_short' => 'Manager',
+    'legend_returned_note' => 'returned with a note',
+    'legend_with_officer' => 'with the MEAL officer',
+    'legend_with_manager' => 'with the MEAL Manager, for the final approval',
 ];

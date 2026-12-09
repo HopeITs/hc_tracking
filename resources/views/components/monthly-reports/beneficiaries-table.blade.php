@@ -21,7 +21,8 @@
     $groups = collect($rows)->groupBy(fn (array $row): string => $row['kind']->value);
     $totalCell = 'bg-secondary-soft/50 dark:bg-surface-2';
     $figure = fn (string $kind, int|string $index, string $field): int|string => $values[$kind][$index][$field] ?? '';
-    $totalOf = fn (string $kind, int|string $index): int|string => ($figure($kind, $index, 'male') === '' || $figure($kind, $index, 'female') === '')
+    // A figure still being corrected (text, a decimal) gives no total rather than a wrong one.
+    $totalOf = fn (string $kind, int|string $index): int|string => (! ctype_digit((string) $figure($kind, $index, 'male')) || ! ctype_digit((string) $figure($kind, $index, 'female')))
         ? '—'
         : (int) $figure($kind, $index, 'male') + (int) $figure($kind, $index, 'female');
 @endphp
@@ -72,8 +73,8 @@
                         @foreach (['male', 'female'] as $field)
                             <td class="px-3 py-2 text-center">
                                 @if ($editable)
-                                    <input type="number" min="0" step="1" inputmode="numeric"
-                                        wire:model.blur="beneficiaries.{{ $kindValue }}.{{ $index }}.{{ $field }}"
+                                    <input type="text" inputmode="numeric" dir="ltr"
+                                        wire:model.live.blur="beneficiaries.{{ $kindValue }}.{{ $index }}.{{ $field }}"
                                         class="{{ $input }}" data-beneficiary-input
                                         aria-label="{{ __('monthly_reports.beneficiaries_'.$field) }} — {{ $kind->label() }}{{ $splits ? ' — '.$row['age_group'] : '' }}">
                                 @else
@@ -84,8 +85,8 @@
                         <td class="px-3 py-2 text-center font-bold tabular-nums text-secondary-dark dark:text-ink {{ $totalCell }}" data-beneficiary-total="{{ $kindValue }}-{{ $index }}">{{ $totalOf($kindValue, $index) }}</td>
                         <td class="px-3 py-2 text-center">
                             @if ($editable)
-                                <input type="number" min="0" step="1" inputmode="numeric"
-                                    wire:model.blur="beneficiaries.{{ $kindValue }}.{{ $index }}.with_disability"
+                                <input type="text" inputmode="numeric" dir="ltr"
+                                    wire:model.live.blur="beneficiaries.{{ $kindValue }}.{{ $index }}.with_disability"
                                     class="{{ $input }}" data-beneficiary-input
                                     aria-label="{{ __('monthly_reports.beneficiaries_disability') }} — {{ $kind->label() }}{{ $splits ? ' — '.$row['age_group'] : '' }}">
                             @else

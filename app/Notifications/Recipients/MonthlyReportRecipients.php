@@ -30,6 +30,9 @@ use App\Support\Reporting\PlaceBridge;
  * - `.reopen_decided` → the requester (+ the template's responsibles).
  * - anything else (`monthly_reports.generated` is listener driven): the
  *   template's responsibles.
+ *
+ * The program manager cascade skips the MEAL steps (`.submitted`,
+ * `.officer_approved`, `.returned_to_officer`).
  */
 final class MonthlyReportRecipients extends ModuleRecipients
 {
@@ -62,6 +65,20 @@ final class MonthlyReportRecipients extends ModuleRecipients
             'monthly_report.reopen_decided' => $this->idsFromProperty($activity, 'requester_id'),
             default => [],
         };
+    }
+
+    /**
+     * The program manager hears about a report once it is approved (and of
+     * returns and reopens), never about the MEAL steps before it: "waits for
+     * your approval" and "returned to you" are not his to act on.
+     */
+    public function includesProgramManager(Activity $activity): bool
+    {
+        return ! in_array($activity->event, [
+            'monthly_report.submitted',
+            'monthly_report.officer_approved',
+            'monthly_report.returned_to_officer',
+        ], true);
     }
 
     public function watcherRoles(Activity $activity): array

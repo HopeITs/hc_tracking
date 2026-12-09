@@ -15,6 +15,11 @@ use Closure;
 final class WorkingCalendar
 {
     /**
+     * How far the nearest working day is searched: a year of holidays.
+     */
+    private const MaxSearchDays = 366;
+
+    /**
      * @param  list<int>|null  $days  a project's own ISO working days; null = the global setting
      * @param  (Closure(CarbonInterface): bool)|null  $isHoliday  official holidays, skipped like weekends; null = none
      */
@@ -97,26 +102,24 @@ final class WorkingCalendar
         return $count;
     }
 
+    /**
+     * The given day when it is a working day, else the nearest working day
+     * before it. Holidays can run longer than a week, so the search goes back
+     * up to a year; a calendar with no working day in that year (never in
+     * practice) answers the given day itself.
+     */
     public function lastWorkingDayOnOrBefore(CarbonInterface $day): CarbonImmutable
     {
-        $candidate = CarbonImmutable::parse($day)->startOfDay();
-
-        for ($step = 0; $step < 7 && ! $this->isWorkingDay($candidate); $step++) {
-            $candidate = $candidate->subDay();
-        }
-
-        return $candidate;
+        return $this->nearestWorkingDay(CarbonImmutable::parse($day)->startOfDay(), -1);
     }
 
+    /**
+     * The given day when it is a working day, else the nearest working day
+     * after it, searched up to a year ahead (see lastWorkingDayOnOrBefore()).
+     */
     public function firstWorkingDayOnOrAfter(CarbonInterface $day): CarbonImmutable
     {
-        $candidate = CarbonImmutable::parse($day)->startOfDay();
-
-        for ($step = 0; $step < 7 && ! $this->isWorkingDay($candidate); $step++) {
-            $candidate = $candidate->addDay();
-        }
-
-        return $candidate;
+        return $this->nearestWorkingDay(CarbonImmutable::parse($day)->startOfDay(), 1);
     }
 
     public function addWorkingDays(CarbonInterface $from, int $days): CarbonImmutable
@@ -149,6 +152,21 @@ final class WorkingCalendar
     public function startOfIsoWeek(CarbonInterface $day): CarbonImmutable
     {
         return CarbonImmutable::parse($day)->startOfWeek(CarbonInterface::MONDAY);
+    }
+
+    /**
+     * Walk from the day one day at a time in the direction (-1 back, 1
+     * ahead) until a working day, for at most MaxSearchDays steps.
+     */
+    private function nearestWorkingDay(CarbonImmutable $day, int $direction): CarbonImmutable
+    {
+        for ($step = 0, $candidate = $day; $step <= self::MaxSearchDays; $step++, $candidate = $candidate->addDays($direction)) {
+            if ($this->isWorkingDay($candidate)) {
+                return $candidate;
+            }
+        }
+
+        return $day;
     }
 
     /**

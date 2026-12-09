@@ -24,6 +24,8 @@ use Illuminate\Validation\ValidationException;
  * achievement until it is validated again, and the activity statuses it
  * confirmed are restored (slice 4). Granted after the month's deadline, it
  * is due by the next working day (MonthlyReportPeriods::revisedDueDateWhenSentBack()).
+ * The officer approval and the program manager's Seen of the old version
+ * are cleared, so the new version goes through both again.
  * Deny keeps it validated and needs a
  * note. The request loads through the report (BOLA); the requester is told
  * (`monthly_report.reopen_decided`).
@@ -57,6 +59,11 @@ final class DecideMonthlyReportReopen
                     'status' => MonthlyReportStatus::Draft,
                     'validated_at' => null,
                     'validated_by' => null,
+                    // The reopened draft is a new version: its officer step and the program manager's Seen start over.
+                    'officer_approved_at' => null,
+                    'officer_approved_by' => null,
+                    'program_manager_seen_at' => null,
+                    'program_manager_seen_by' => null,
                     // Dynamic Deadline rule, as for a return: reopened after its deadline, the report is
                     // due by the next working day (weekends and holidays skipped); otherwise it keeps its own.
                     'revised_due_on' => MonthlyReportPeriods::for($locked->template)->revisedDueDateWhenSentBack($locked, CarbonImmutable::now()),

@@ -38,28 +38,27 @@ beforeEach(function () {
     ]));
 });
 
-function drpBuilder(User $user)
+/**
+ * A regular donor report of the proposal, saved as the user. The builder page
+ * now builds special reports only (2026-12-09), so regular reports are saved
+ * through the action, as the agreement page and the seeders do.
+ */
+function drpSaved(User $user, string $startMonth = '2026-01'): DonorReport
 {
-    return Livewire::actingAs($user)->test('pages::donor-reports.compose')
-        ->set('proposalId', (string) test()->proposal->id)
-        ->call('compose')
-        ->assertHasNoErrors();
+    test()->actingAs($user);
+
+    return app(SaveDonorReportSnapshot::class)->handle(test()->proposal, [
+        'period_type' => 'quarterly', 'start_month' => $startMonth, 'type' => 'narrative', 'audience' => 'donor', 'due_on' => '2026-12-01',
+    ], $user);
 }
 
-function drpSaved(User $user): DonorReport
+function drpPage(User $user, DonorReport $report)
 {
-    drpBuilder($user)->set('dueOn', '2026-12-01')->call('save')->assertHasNoErrors();
-
-    return DonorReport::query()->latest('id')->firstOrFail();
+    return Livewire::actingAs($user)->test('pages::donor-reports.show', ['donorReport' => $report]);
 }
 
-test('the builder needs reports.aggregate', function () {
-    $this->actingAs(userWithRole('Financial'))->get(route('donor-reports.compose'))->assertForbidden();
-    $this->actingAs($this->aggregatorOnly)->get(route('donor-reports.compose', ['proposal' => $this->proposal->id]))->assertOk()->assertSeeText($this->proposal->name)->assertSee('data-test="compose-preview"', false);
-});
-
-test('a builder user without funding-agreements.view sees the figures but no amount', function () {
-    drpBuilder($this->aggregatorOnly)
+test('a report reader without funding-agreements.view sees the figures but no amount', function () {
+    drpPage($this->aggregatorOnly, drpSaved($this->moneyHolder))
         ->assertSeeHtml('data-donor-report-snapshot')
         ->assertSeeText('Children enrolled')
         ->assertSeeHtml('data-period-value')
@@ -68,34 +67,8 @@ test('a builder user without funding-agreements.view sees the figures but no amo
         ->assertDontSeeText('98,752.93');
 });
 
-test('monthly and half-yearly reports save only validated figures in their selected period', function (string $period, string $end, float $expected) {
-    $otherCenter = donorReportCenter($this->proposal);
-    $otherTarget = donorReportTarget($this->proposal, $otherCenter, $this->library);
-    donorReportFigures($otherCenter, '2026-01', $this->library, [$otherTarget->id => ['value' => 99]], MonthlyReportStatus::Submitted);
-    donorReportFigures($this->center, '2026-02', $this->library, [$this->target->id => ['value' => 40]]);
-
-    Livewire::actingAs($this->aggregatorOnly)->test('pages::donor-reports.compose')
-        ->assertSee('Monthly')
-        ->set('proposalId', (string) $this->proposal->id)
-        ->set('periodType', $period)
-        ->call('compose')
-        ->assertHasNoErrors()
-        ->set('dueOn', '2026-12-01')
-        ->call('save')
-        ->assertHasNoErrors();
-
-    $report = DonorReport::query()->sole();
-    expect($report->period_type->value)->toBe($period)
-        ->and($report->period_start->toDateString())->toBe('2026-01-01')
-        ->and($report->period_end->toDateString())->toBe($end)
-        ->and(collect($report->snapshot['indicators'])->sole()['period']['value'])->toEqual($expected);
-})->with([
-    'monthly' => ['monthly', '2026-01-31', 17.0],
-    'half-yearly' => ['semi-annual', '2026-06-30', 57.0],
-]);
-
 test('a money holder sees received, fees and net per currency in a separate block', function () {
-    drpBuilder($this->moneyHolder)
+    drpPage($this->moneyHolder, drpSaved($this->moneyHolder))
         ->assertSeeHtml('data-snapshot-finance')
         ->assertSeeHtml('data-finance-currency="USD"')
         ->assertSeeText('98,765.43')
@@ -106,48 +79,20 @@ test('a money holder sees received, fees and net per currency in a separate bloc
 test('months not yet validated raise the completeness warning at the top', function () {
     donorReportFigures($this->center, '2026-02', $this->library, [$this->target->id => ['value' => 5]], MonthlyReportStatus::Submitted);
 
-    drpBuilder($this->aggregatorOnly)
+    drpPage($this->aggregatorOnly, drpSaved($this->aggregatorOnly))
         ->assertSeeHtml('data-completeness-warning')
         ->assertSeeHtml('data-missing-month="'.$this->center->id.'-2026-02"')
         ->assertSeeText(__('donor_reports.states.not_validated'));
 });
 
 test('a period without validated data says so and can still be saved', function () {
-    $builder = Livewire::actingAs($this->aggregatorOnly)->test('pages::donor-reports.compose')
-        ->set('proposalId', (string) $this->proposal->id)
-        ->set('startMonth', '2026-07')
-        ->call('compose')
+    $report = drpSaved($this->aggregatorOnly, '2026-07');
+
+    drpPage($this->aggregatorOnly, $report)
         ->assertSeeHtml('data-no-validated-data')
         ->assertSeeText(__('donor_reports.no_validated_data'));
 
-    $builder->set('dueOn', '2026-12-01')->call('save')->assertHasNoErrors();
-
     expect(DonorReport::query()->sole()->period_start->toDateString())->toBe('2026-07-01');
-});
-
-test('without a funding agreement the builder previews but cannot save', function () {
-    $proposal = donorReportProposal(withAgreement: false);
-
-    Livewire::actingAs($this->aggregatorOnly)->test('pages::donor-reports.compose')
-        ->set('proposalId', (string) $proposal->id)
-        ->call('compose')
-        ->assertHasNoErrors()
-        ->assertSeeHtml('data-no-agreement')
-        ->assertSeeHtml('data-test="save-donor-report"')
-        ->set('dueOn', '2026-12-01')
-        ->call('save')
-        ->assertHasErrors(['proposalId' => __('donor_reports.agreement_required')]);
-
-    expect(DonorReport::query()->count())->toBe(0);
-});
-
-test('a period outside the grant is refused next to the field', function () {
-    Livewire::actingAs($this->aggregatorOnly)->test('pages::donor-reports.compose')
-        ->set('proposalId', (string) $this->proposal->id)
-        ->set('startMonth', '2027-02')
-        ->call('compose')
-        ->assertHasErrors(['startMonth' => __('donor_reports.period_outside_grant')])
-        ->assertDontSeeHtml('data-donor-report-snapshot');
 });
 
 test('saving lands on the saved report, read from its snapshot', function () {
@@ -261,54 +206,12 @@ test('the saved report page runs a fixed number of queries however many centers 
     expect($count(10))->toBe($count(2));
 });
 
-test('MEAL can compose from an assigned duty without receiving finance access', function () {
-    // A MEAL officer: the MEAL Manager slot holder sees every proposal and the Funding tab (2026-11-16).
-    $meal = userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Omar', lastNameEn: 'Officer'));
-    $unassigned = donorReportProposal(['name' => 'Unassigned grant']);
-    $duty = DonorReport::factory()->create([
-        'donor_proposal_id' => $this->proposal->donorProposals()->value('id'),
-        'responsible_employee_id' => $meal->employee_id,
-        'type' => 'narrative',
-        'submitted_on' => null,
-    ]);
-
-    $this->actingAs($meal)->get(route('donor-reports.show', $duty))
-        ->assertOk()->assertSee('data-test="compose-assigned-donor-report"', false);
-    $this->get(route('donor-reports.compose', ['proposal' => $this->proposal->id]))
-        ->assertOk()->assertSeeText($this->proposal->name)->assertDontSeeText($unassigned->name);
-
-    drpBuilder($meal)->assertDontSeeHtml('data-snapshot-finance')
-        ->set('dueOn', '2026-12-01')->call('save')->assertHasNoErrors();
-
-    expect((int) DonorReport::query()->latest('id')->firstOrFail()->responsible_employee_id)->toBe((int) $meal->employee_id);
-
-    drpBuilder($meal)->set('dueOn', '2026-12-01')->set('type', 'financial')->call('save')->assertForbidden();
-});
-
 /*
-| Page review, 6 Nov 2026: every proposal with an agreement had a start date
-| and no end date, so the builder answered "The period is outside the grant."
-| for every period; the report page said neither its donor nor its proposal,
-| linked "Reports" to the builder, and nobody could name its responsible.
+| Page review, 6 Nov 2026: the report page said neither its donor nor its
+| proposal, linked "Reports" to the builder, and nobody could name its
+| responsible. (The old builder's own tests were replaced by
+| SpecialDonorReportBuilderPageTest on 2026-12-09, with the owner's OK.)
 */
-
-test('a grant missing its actual end, or both actual dates, is named as such, not called outside the grant', function (array $missing) {
-    $this->proposal->forceFill([...$missing, 'extended_date_end' => null])->saveQuietly();
-
-    Livewire::actingAs($this->aggregatorOnly)->test('pages::donor-reports.compose')
-        ->set('proposalId', (string) $this->proposal->id)
-        ->assertSeeHtml('data-grant-has-no-dates')
-        ->assertSeeText(__('donor_reports.grant_has_no_dates'))
-        ->assertSeeText(__('donor_reports.grant_dates_who'))
-        ->assertSeeHtml('disabled')
-        ->set('startMonth', '2026-09')
-        ->call('compose')
-        ->assertHasErrors(['startMonth' => __('donor_reports.grant_has_no_dates')])
-        ->assertHasNoErrors(['startMonth' => __('donor_reports.period_outside_grant')]);
-})->with([
-    'no end date' => [['actual_date_end' => null]],
-    'no actual dates at all' => [['actual_date_begin' => null, 'actual_date_end' => null]],
-]);
 
 test('the report page names its donor and proposal and leads back to the Report Tracker, or to the Desk for someone who may not open it', function () {
     $report = drpSaved($this->aggregatorOnly);
@@ -366,20 +269,4 @@ test('nobody names a responsible without the right, nor on a submitted report', 
     Livewire::actingAs($this->aggregatorOnly)->test('pages::donor-reports.show', ['donorReport' => $report->fresh()])
         ->call('openAssign')
         ->assertForbidden();
-});
-
-test('the builder links straight to setting the grant dates for someone who edits proposals, and says who can for others', function () {
-    $this->proposal->forceFill(['actual_date_end' => null, 'extended_date_end' => null])->saveQuietly();
-
-    Livewire::actingAs($this->aggregatorOnly)->test('pages::donor-reports.compose')
-        ->set('proposalId', (string) $this->proposal->id)
-        ->assertSeeText(__('donor_reports.grant_dates_who'))
-        ->assertDontSeeHtml('data-set-grant-dates');
-
-    $this->aggregatorOnly->givePermissionTo('proposals.update');
-
-    Livewire::actingAs($this->aggregatorOnly->fresh())->test('pages::donor-reports.compose')
-        ->set('proposalId', (string) $this->proposal->id)
-        ->assertSeeHtml('data-set-grant-dates')
-        ->assertSee(e(route('proposals.show', ['proposal' => $this->proposal, 'grant_dates' => 1])), false);
 });

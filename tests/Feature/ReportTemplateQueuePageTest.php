@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\ProjectStatus;
+use App\Enums\ProposalStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Models\Activity;
 use App\Models\MealCoverageAssignment;
@@ -348,6 +349,33 @@ test('a covered officer sees no placement choice and cannot decide one, only the
         ->call('setFocus', 'placement')
         ->assertSeeHtml('data-placement-row="'.$placement->id.'"');
 });
+
+test('a reporting choice whose proposal no longer reports at that place leaves the MEAL Manager queue', function (string $change) {
+    $fixture = placementFixture();
+    $prefiller = app(ReportTemplatePrefiller::class);
+    $prefiller->prefillForProposal($fixture['proposals'][0]);
+    $prefiller->prefillForProposal($fixture['proposals'][1]);
+    $placement = ReportTemplatePlacement::query()->where('proposal_id', $fixture['proposals'][1]->id)->sole();
+    $manager = mealManager();
+
+    expect(Livewire::actingAs($manager)->test('pages::report-templates.index')->instance()->focusCounts['placement'])->toBe(1);
+
+    Activity::withoutRecording(function () use ($fixture, $change): void {
+        if ($change === 'row moved to another center') {
+            $fixture['rows'][1]->centers()->delete();
+            $fixture['rows'][1]->centers()->create(['center_id' => insertHrCenter($fixture['cityId'], 'Other center', 'مركز آخر')]);
+
+            return;
+        }
+
+        $fixture['proposals'][1]->forceFill(['status' => ProposalStatus::OnHold])->saveQuietly();
+    });
+
+    $page = Livewire::actingAs($manager)->test('pages::report-templates.index');
+
+    expect($page->instance()->focusCounts['placement'])->toBe(0);
+    $page->call('setFocus', 'placement')->assertDontSeeHtml('data-placement-row="'.$placement->id.'"');
+})->with(['row moved to another center', 'proposal on hold']);
 
 test('templates without a center explain that it must be set first', function (string $locale) {
     $manager = mealManager();

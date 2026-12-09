@@ -12,6 +12,7 @@ use App\Models\MonthlyReport;
 use App\Models\ReportTemplate;
 use App\Models\User;
 use App\Support\DonorReportResponsibles;
+use App\Support\MealCoverage;
 use App\Support\MonthlyReportGenerator;
 use App\Support\MonthlyReportNames;
 use App\Support\MonthlyReportPeriods;
@@ -32,10 +33,13 @@ use Illuminate\Support\Facades\Cache;
  * reports, so they stay on the Reports page only.
  *
  * Who sees what is each source's own rule, never a new one: the monthly
- * reports of the templates the viewer prepares plus the ones they validate
- * (MonthlyReportPreparers, MonthlyReport::validatableBy), donor reports as
- * DonorReportPolicy::view decides. No
- * amount is read: money stays on the funding pages.
+ * reports of the templates the viewer prepares, the ones waiting on their
+ * approval step (MonthlyReportPreparers, MonthlyReport::validatableBy), and,
+ * read-only, the reports they follow (followedBy()): a validator every report
+ * of the places they cover, drafts included; a combined-reports reader
+ * (General Manager, program manager, Public Relations) the sent and approved
+ * ones of the programs CombinedReportsScope allows. Donor reports as DonorReportPolicy::view decides. No amount is
+ * read: money stays on the funding pages.
  *
  * A fixed number of queries whatever the number of reports. The rows are
  * kept in the cache per viewer, day and locale for a few minutes, so every
@@ -107,7 +111,7 @@ final class ActiveReports
      */
     private function monthly(User $user, bool $closed): array
     {
-        $columns = ['id', 'slug', 'report_template_id', 'period', 'status', 'returned_at', 'revised_due_on'];
+        $columns = ['id', 'slug', 'report_template_id', 'period', 'status', 'submitted_at', 'returned_at', 'revised_due_on', 'officer_approved_at', 'manager_returned_at'];
         $prepared = $this->preparers->templateIdsFor($user);
 
         $mine = MonthlyReport::query()
@@ -115,14 +119,12 @@ final class ActiveReports
             ->whereIn('status', $closed ? [MonthlyReportStatus::Validated] : [MonthlyReportStatus::Draft, MonthlyReportStatus::Submitted])
             ->get($columns);
 
-        $toValidate = MonthlyReport::query()
-            ->validatableBy($user)
-            ->where('status', $closed ? MonthlyReportStatus::Validated : MonthlyReportStatus::Submitted)
-            ->get($columns);
+        $toValidate = $closed ? new EloquentCollection : MonthlyReport::query()->validatableBy($user)->get($columns);
+        $followed = $this->followedBy($user, $closed)?->get($columns) ?? new EloquentCollection;
 
-        $validatable = $closed ? [] : array_flip($toValidate->pluck('id')->all());
+        $validatable = array_flip($toValidate->pluck('id')->all());
         $preparedSet = array_flip($prepared);
-        $reports = $mine->concat($toValidate)->unique('id')->values();
+        $reports = $mine->concat($toValidate)->concat($followed)->unique('id')->values();
 
         if ($reports->isEmpty()) {
             return [];
@@ -156,6 +158,7 @@ final class ActiveReports
             }
 
             $isDraft = $report->status === MonthlyReportStatus::Draft;
+            $isSent = $report->status === MonthlyReportStatus::Submitted;
             $due = $periods[$template->id]->effectiveDueDate($report);
             $name = $names[$template->id];
             $proposalNames = $name['proposalsText'] !== '' ? $name['proposalsText'] : __('monthly_reports.no_proposal');
@@ -180,12 +183,72 @@ final class ActiveReports
                 donorId: $template->proposals->first()?->donor_id,
                 search: mb_strtolower($name['place'].' '.$proposalNames),
                 templateId: $template->id,
-                returned: $isDraft && $report->returned_at !== null,
+                returned: ($isDraft && self::isAfterSending($report->returned_at, $report->submitted_at))
+                    || ($isSent && $report->officer_approved_at === null && self::isAfterSending($report->manager_returned_at, $report->submitted_at)),
                 needsCheck: isset($validatable[$report->id]),
+                withManager: $isSent && $report->officer_approved_at !== null,
             );
         }
 
         return $rows;
+    }
+
+    /**
+     * The monthly reports the viewer follows read-only (never "needs me",
+     * never theirs to fill):
+     *
+     * - a validator (MEAL officer, MEAL Manager, Super Admin): the places they
+     *   cover, open drafts too (unsent and late months show in the grid and
+     *   count as Late, 2026-12-09), and the sent and approved ones;
+     * - anyone else with `reports.combined` (General Manager, program
+     *   manager, Public Relations): the sent and approved reports of the
+     *   programs CombinedReportsScope allows, so a matrix cell opens a
+     *   non-empty month.
+     *
+     * Null when they follow none. With `$closed` only the approved ones.
+     *
+     * @return Builder<MonthlyReport>|null
+     */
+    private function followedBy(User $user, bool $closed): ?Builder
+    {
+        if ($user->can('reports.approve') && ! $user->hasRole('General Manager')) {
+            $query = MonthlyReport::query()->whereIn('status', $closed
+                ? [MonthlyReportStatus::Validated]
+                : [MonthlyReportStatus::Draft, MonthlyReportStatus::Submitted]);
+
+            if ($user->hasRole('Super Admin')
+                || ($user->employee_id !== null && $user->employee_id === MealCoverage::mealManagerEmployeeId())) {
+                return $query;
+            }
+
+            return $query->whereIn('report_template_id', MealCoverage::scopeCoveredBy(
+                ReportTemplate::query(),
+                (int) $user->employee_id,
+                includeUnassigned: $user->hasRole('MEAL'),
+            )->select('id'));
+        }
+
+        if (! $user->can('reports.combined')) {
+            return null;
+        }
+
+        $programIds = CombinedReportsScope::programIdsFor($user);
+        $query = MonthlyReport::query()->where('status', $closed ? MonthlyReportStatus::Validated : MonthlyReportStatus::Submitted);
+
+        return match (true) {
+            $programIds === null => $query,
+            $programIds === [] => null,
+            default => $query->whereIn('report_template_id', ReportTemplate::query()->whereIn('program_id', $programIds)->select('id')),
+        };
+    }
+
+    /**
+     * Whether a return happened since the report was last sent: a report
+     * reopened or sent again after an old return is not "returned".
+     */
+    private static function isAfterSending(?CarbonImmutable $returnedAt, ?CarbonImmutable $submittedAt): bool
+    {
+        return $returnedAt !== null && ($submittedAt === null || $returnedAt->greaterThanOrEqualTo($submittedAt));
     }
 
     /**
@@ -201,7 +264,7 @@ final class ActiveReports
                 $user->can('funding-agreements.view') || $user->can('reports.aggregate'),
                 fn (Builder $query) => $query->where('responsible_employee_id', $user->employee_id ?? 0),
             )
-            ->with(['donorProposal:id,proposal_id,donor_id', 'donorProposal.proposal:id,name,slug', 'donorProposal.donor:id,name'])
+            ->with(['donorProposal:id,proposal_id,donor_id', 'donorProposal.proposal:id,name,slug', 'donorProposal.donor:id,name', 'agreements:id,proposal_id', 'agreements.proposal:id,name'])
             ->get();
 
         if ($reports->isEmpty()) {
@@ -215,12 +278,18 @@ final class ActiveReports
             $proposalName = (string) $agreement?->proposal?->name;
             $donorName = (string) $agreement?->donor?->name;
             $state = DonorReportState::of($report);
+            // A special report (2026-12-09) covers its pivot's proposals, files under its program and is found by any of their names.
+            $covered = $report->agreements->count();
+            $context = $report->isSpecial() && $covered > 1
+                ? trans_choice('donor_reports.special.proposals_count', $covered, ['count' => $covered, 'name' => $proposalName])
+                : $proposalName;
+            $otherNames = $report->agreements->map(fn ($covers): string => (string) $covers->proposal?->name)->implode(' ');
 
             return new ActiveReportRow(
                 type: ActiveReportType::Donor,
                 id: $report->id,
                 name: $report->title,
-                context: $proposalName,
+                context: $context,
                 periodKey: $report->isComposed() ? $report->period_start->format('Y-m') : null,
                 status: $state,
                 due: $report->due_on,
@@ -228,9 +297,9 @@ final class ActiveReports
                 owner: $report->responsible_employee_id === null ? null : $people[$report->responsible_employee_id]['employee']?->name,
                 url: route('donor-reports.show', $report),
                 needsMe: ! $closed && $user->employee_id !== null && $report->responsible_employee_id === $user->employee_id,
-                programId: null,
+                programId: $report->program_id,
                 donorId: $agreement?->donor_id,
-                search: mb_strtolower($report->title.' '.$proposalName.' '.$donorName),
+                search: mb_strtolower($report->title.' '.$proposalName.' '.$otherNames.' '.$donorName),
                 donorName: $donorName === '' ? null : $donorName,
             );
         })->all());

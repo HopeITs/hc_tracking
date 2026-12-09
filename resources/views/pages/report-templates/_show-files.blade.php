@@ -12,7 +12,9 @@
     $chosenFileTypes = $this->templateChosenFileTypeIds;
     $fileSettings = $this->templateFileTypeSettings;
     $isEditingFiles = $canManageTemplate && $editingTemplateSection === 'files';
-    $requiredCount = collect($fileSettings)->where('is_required', true)->count();
+    /* Send owes only the active required kinds (MonthlyReportSupportingFiles), so a switched off kind is not counted as required. */
+    $activeFileTypeIds = $this->templateFileTypeOptions->where('is_active', true)->modelKeys();
+    $requiredCount = collect($fileSettings)->only($activeFileTypeIds)->where('is_required', true)->count();
     $needBadge = fn (bool $required): string => $required
         ? 'rounded-full bg-secondary-dark px-2 py-0.5 text-[11px] font-bold text-white dark:bg-ink dark:text-surface-0'
         : 'rounded-full border border-secondary-light px-2 py-0.5 text-[11px] font-semibold text-secondary-medium dark:border-line-strong dark:text-ink-muted';

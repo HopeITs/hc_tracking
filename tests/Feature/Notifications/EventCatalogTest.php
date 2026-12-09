@@ -110,7 +110,7 @@ test('importance, oversight and critical follow the contract', function () {
             'project.activated', 'project.approved', 'proposal.approved', 'proposal.change_requested', 'proposal.status_changed',
         ])
         ->and($management)->toBe(['transfer.generated', 'transfer.late', 'transfer.received'])
-        ->and($none)->toBe(['department_task.created', 'department_task.delivered', 'department_task.due', 'department_task.returned', 'donor.approved', 'donor.declined', 'donor.requested', 'nudge.sent', 'proposal.plan_rebased',
+        ->and($none)->toBe(['department_task.created', 'department_task.delivered', 'department_task.due', 'department_task.returned', 'donor.approved', 'donor.declined', 'donor.requested', 'monthly_report.officer_approved', 'monthly_report.returned_to_officer', 'nudge.sent', 'proposal.plan_rebased',
             'report_template.change_decided', 'report_template.change_requested', 'report_template.changed', 'report_template.commented', 'report_template.program_template_applied',
             'task_review.sent_back', 'task_review.submitted']);
 });

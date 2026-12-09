@@ -61,6 +61,8 @@ return [
         'none' => 'This proposal’s logical framework has no indicator for this program yet. Add them in the logframe first.',
         'target' => 'Target',
         'target_required' => 'Enter a target for this place.',
+        'target_stale' => 'This target was changed meanwhile. Reload the page to see it.',
+        'targets_refused' => 'Nothing was saved. Fix the marked targets and try again.',
         'start_from' => 'Start from',
         'start_from_help' => 'A program template sets the questions and who enters each indicator.',
         'start_from_none' => 'No program template',

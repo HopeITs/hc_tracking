@@ -21,6 +21,12 @@ test('a passkey confirmation without a redirect falls back to the dashboard rout
         ->assertSee("response.redirect || '".route('dashboard', absolute: false)."'", false);
 });
 
+test('a desk tab only pre-loaded on hover does not pull the whole window to the confirm screen', function () {
+    $this->actingAs(User::factory()->create())
+        ->get(route('password.confirm'))
+        ->assertSee("if (frame && frame.classList.contains('dk-tabframe-warm')) { new MutationObserver(", false);
+});
+
 test('the hr password confirms the session', function () {
     $user = User::factory()->withHrAccount('hr-secret')->create();
 

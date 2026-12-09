@@ -8,6 +8,7 @@ return [
     'template_changes' => [
         'line_saved' => 'a line was edited',
         'line_retired' => 'a line was retired',
+        'line_brought_back' => 'a retired line was brought back',
         'question_saved' => 'a question was added or edited',
         'question_switched_off' => 'a question was switched off',
         'question_switched_on' => 'a question was switched on',

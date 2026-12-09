@@ -55,11 +55,13 @@ final class DonorReportAggregator
     private const ExecutionStatuses = [ActivityStatus::Started, ActivityStatus::Ongoing, ActivityStatus::Completed, ActivityStatus::Conducted];
 
     /**
+     * @param  list<int>|null  $locationIds  only these location rows (a special report's
+     *                                       program centers); null means every row
      * @return array<string, mixed>
      *
      * @throws ValidationException self_funded
      */
-    public function aggregate(Proposal $proposal, CarbonImmutable $start, CarbonImmutable $end, bool $includeFinance): array
+    public function aggregate(Proposal $proposal, CarbonImmutable $start, CarbonImmutable $end, bool $includeFinance, ?array $locationIds = null): array
     {
         $proposal->loadMissing(['donor', 'donorProposals', 'locations.program', 'locations.city', 'locations.centers']);
 
@@ -79,7 +81,9 @@ final class DonorReportAggregator
         $grantStart = ($proposal->actual_date_begin ?? $start)->startOfDay();
         $grantStart = $grantStart->gt($start) ? $start : $grantStart;
         /** @var Collection<int, ProposalLocation> $centers */
-        $centers = $proposal->locations->keyBy('id');
+        $centers = $proposal->locations
+            ->when($locationIds !== null, fn (Collection $rows): Collection => $rows->whereIn('id', $locationIds))
+            ->keyBy('id');
         $agreement = $proposal->donorProposals->first();
         $templatesByRow = $this->templateIdsByRow($centers);
         // A report reaches its centre through its template's place (Y-18:
@@ -97,7 +101,7 @@ final class DonorReportAggregator
             }
         }
 
-        $targets = $this->targets($proposal, $grantStart, $monthEnd);
+        $targets = $this->targets($proposal, $grantStart, $monthEnd, $locationIds);
         $shares = $this->shares($targets);
         $retired = $this->retiredTargetIds($targets);
         $reports = MonthlyReport::query()
@@ -163,14 +167,16 @@ final class DonorReportAggregator
      * period is a subset). A mirror is dated the last day of its month, so a
      * period clipped mid-month still counts that month.
      *
+     * @param  list<int>|null  $locationIds
      * @return Collection<int, PlanIndicator>
      */
-    private function targets(Proposal $proposal, CarbonImmutable $from, CarbonImmutable $to): Collection
+    private function targets(Proposal $proposal, CarbonImmutable $from, CarbonImmutable $to, ?array $locationIds = null): Collection
     {
         return PlanIndicator::query()
             ->where('source_type', 'proposal')
             ->where('source_id', $proposal->id)
             ->whereNotNull('proposal_location_id')
+            ->when($locationIds !== null, fn (Builder $query) => $query->whereIn('proposal_location_id', $locationIds ?: [0]))
             ->with([
                 'indicator.libraryIndicator',
                 'reports' => fn (Relation $query) => $query

@@ -141,4 +141,12 @@ return [
     'expand_all' => 'فتح الكل',
     'collapse_all' => 'إغلاق الكل',
     'no_place_matches_chip' => 'لا يوجد مكان يطابق هذا الاختيار في هذه الأشهر.',
+    'cell_returned_note' => 'أُعيد مع ملاحظة',
+    'cell_with_officer' => 'لدى ضابط المتابعة والتقييم',
+    'cell_with_manager' => 'لدى مدير المتابعة والتقييم',
+    'cell_officer_short' => 'الضابط',
+    'cell_manager_short' => 'المدير',
+    'legend_returned_note' => 'أُعيد مع ملاحظة',
+    'legend_with_officer' => 'لدى ضابط المتابعة والتقييم',
+    'legend_with_manager' => 'لدى مدير المتابعة والتقييم للاعتماد النهائي',
 ];

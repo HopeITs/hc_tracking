@@ -92,7 +92,8 @@ final class SaveDonorReportSnapshot
 
     /**
      * Insert the next version of a report: lock the agreement row, take
-     * max(version) + 1 for (agreement, type, period) and insert. The unique
+     * max(version) + 1 for (agreement, type, period, series) and insert.
+     * A regular report's series is ''; a special report carries its own. The unique
      * index is the backstop; a clash is retried once. `$guard` runs after the
      * lock, inside the transaction, and may refuse.
      *
@@ -113,6 +114,7 @@ final class SaveDonorReportSnapshot
                 ->where('type', $type)
                 ->where('period_start', $attributes['period_start'])
                 ->where('period_end', $attributes['period_end'])
+                ->where('series', $attributes['series'] ?? '')
                 ->max('version');
 
             $report = DonorReport::query()->create([

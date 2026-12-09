@@ -12,7 +12,9 @@ use Illuminate\Support\Collection;
  * The Report Tracker's monthly view: one line per place (report template),
  * one cell per month of the window, each cell the place's monthly report for
  * that month or null when there is none. Counts are read from the same cells,
- * so the door, the summary and the grid never disagree.
+ * so the door, the summary and the grid never disagree: `late` counts the
+ * drafts behind (late or returned to the center), `wait` the sent reports
+ * still with MEAL (either approval step).
  */
 final class MonthlyTrackerGrid
 {
@@ -50,11 +52,11 @@ final class MonthlyTrackerGrid
                         $counts['open']++;
                     }
 
-                    if ($state === 'late' || $state === 'returned') {
+                    if ($row->isBehind()) {
                         $counts['late']++;
                     }
 
-                    if ($state === 'wait') {
+                    if ($row->waitsOnMeal()) {
                         $counts['wait']++;
                     }
 
@@ -72,7 +74,7 @@ final class MonthlyTrackerGrid
                     'context' => $newest->context,
                     'owner' => $newest->owner,
                     'programId' => $newest->programId,
-                    'behind' => $placeRows->filter(fn (ActiveReportRow $row): bool => in_array($row->state(), ['late', 'returned'], true))->count(),
+                    'behind' => $placeRows->filter(fn (ActiveReportRow $row): bool => $row->isBehind())->count(),
                     'cells' => $cells,
                 ];
             })

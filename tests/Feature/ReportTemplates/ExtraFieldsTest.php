@@ -407,6 +407,37 @@ it('keeps a copied field removed from a pending running template when the progra
         ->and($running->fields()->current()->pluck('label_en')->all())->toBe(['Other']);
 });
 
+it('deletes the unused copy on a pending running template when the program template drops the field, and keeps one holding a value', function () {
+    $programTemplate = Activity::withoutRecording(fn (): ProgramTemplate => ProgramTemplate::factory()->create());
+    $running = Activity::withoutRecording(fn (): ReportTemplate => ReportTemplate::factory()->create(['program_id' => $programTemplate->program_id, 'program_template_id' => $programTemplate->id, 'status' => 'pending']));
+    $this->actingAs(mealManager());
+
+    $unused = app(SaveProgramTemplateField::class)->handle($programTemplate, null, fieldInput(['label_en' => 'Unused']));
+    $answered = app(SaveProgramTemplateField::class)->handle($programTemplate->fresh(), null, fieldInput(['label_en' => 'Answered']));
+    app(ApplyProgramTemplate::class)->handle($programTemplate->fresh(), true);
+    $copies = $running->fields()->get()->keyBy('label_en');
+    Activity::withoutRecording(fn () => MonthlyReportFieldValue::factory()->create(['report_template_field_id' => $copies['Answered']->id, 'value' => '3']));
+
+    app(RemoveProgramTemplateField::class)->handle($programTemplate->fresh(), $unused->id);
+    app(RemoveProgramTemplateField::class)->handle($programTemplate->fresh(), $answered->id);
+    app(ApplyProgramTemplate::class)->handle($programTemplate->fresh(), true);
+
+    expect(ReportTemplateField::query()->whereKey($copies['Unused']->id)->exists())->toBeFalse()
+        ->and($copies['Answered']->fresh()->removed_from)->not->toBeNull();
+});
+
+it('relabelling a field reaches the label a draft stored with its value, never a sent report\'s', function () {
+    $this->actingAs(mealManager());
+    $field = app(SaveReportTemplateField::class)->handle($this->template, null, fieldInput(['label_ar' => 'عنوان قديم']));
+    $draft = Activity::withoutRecording(fn () => MonthlyReportFieldValue::factory()->create(['monthly_report_id' => fieldReport('2026-12-01')->id, 'report_template_field_id' => $field->id, 'label' => 'عنوان قديم', 'value' => '3']));
+    $sent = Activity::withoutRecording(fn () => MonthlyReportFieldValue::factory()->create(['monthly_report_id' => fieldReport('2026-11-01', MonthlyReportStatus::Submitted)->id, 'report_template_field_id' => $field->id, 'label' => 'عنوان قديم', 'value' => '2']));
+
+    app(SaveReportTemplateField::class)->handle($this->template, $field->id, fieldInput(['label_ar' => 'عنوان جديد']));
+
+    expect($draft->fresh()->label)->toBe('عنوان جديد')
+        ->and($sent->fresh()->label)->toBe('عنوان قديم');
+});
+
 it('allows one value per monthly slot and one per proposal slot at the database level', function () {
     $monthly = ReportTemplateField::factory()->create(['report_template_id' => $this->template->id]);
     $quarterly = ReportTemplateField::factory()->quarterEnd()->create(['report_template_id' => $this->template->id]);

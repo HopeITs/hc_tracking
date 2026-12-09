@@ -30,7 +30,7 @@ new class extends Component {
         $today = CarbonImmutable::today();
 
         return DeskWork::newestVersions(DeskWork::openDonorReports(auth()->user())
-            ->select(['id', 'donor_proposal_id', 'title', 'type', 'period_start', 'period_end', 'version', 'due_on', 'responsible_employee_id', 'snapshot'])
+            ->select(['id', 'donor_proposal_id', 'title', 'type', 'period_start', 'period_end', 'version', 'series', 'due_on', 'responsible_employee_id', 'snapshot'])
             ->with(['donorProposal:id,donor_id,proposal_id', 'donorProposal.donor:id,name', 'donorProposal.proposal:id,name'])
             ->orderByDesc('version')
             ->get())

@@ -7,9 +7,7 @@
                     <span class="inline-flex min-w-6 items-center justify-center rounded-full bg-secondary-soft px-2 py-0.5 text-[11px] font-semibold tabular-nums text-secondary-dark dark:bg-surface-2 dark:text-ink">{{ $this->reports->count() }}</span>
                 </button>
                 <div class="flex flex-wrap items-center gap-2">
-                    @can('reports.aggregate')
-                        <x-ui.button size="sm" icon="document-chart-bar" class="min-h-10 touch-manipulation" :href="route('donor-reports.compose', ['proposal' => $agreement->proposal_id])" wire:navigate data-test="compose-donor-report">{{ __('donor_reports.compose_report') }}</x-ui.button>
-                    @endcan
+                    {{-- No "Compose report" here: the builder makes special reports only (owner, 2026-12-09). --}}
                     @can('funding-agreements.update')
                         <x-ui.button size="sm" icon="plus" class="min-h-10 touch-manipulation" wire:click="openReportCreate" data-test="add-donor-report">{{ __('funding_agreements.add_report') }}</x-ui.button>
                     @endcan

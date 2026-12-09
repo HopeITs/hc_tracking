@@ -185,11 +185,20 @@ new #[Layout('layouts::desk'), Title('titles.program_template')] class extends C
         $this->showDuplicateModal = false;
     }
 
+    /**
+     * Confirm in the Duplicate dialog. Only an open dialog duplicates, so a
+     * second click queued behind the first makes no second copy.
+     */
     public function duplicate(): void
     {
-        $copy = app(DuplicateProgramTemplate::class)->handle($this->template);
+        Gate::authorize('manage', $this->template);
+
+        if (! $this->showDuplicateModal) {
+            return;
+        }
 
         $this->showDuplicateModal = false;
+        $copy = app(DuplicateProgramTemplate::class)->handle($this->template);
 
         Flux::toast(variant: 'success', text: __('program_templates.show.duplicated'));
 
@@ -505,9 +514,8 @@ new #[Layout('layouts::desk'), Title('titles.program_template')] class extends C
             <x-slot:actions>
                 <x-ui.button tone="primary" icon="pencil-square" wire:click="startEditing" data-test="edit-program-template">{{ __('program_templates.show.edit') }}</x-ui.button>
                 <x-ui.button icon="document-duplicate" wire:click="openDuplicateModal" data-test="duplicate-program-template">{{ __('program_templates.show.duplicate') }}</x-ui.button>
-                @if ($this->deleteRefusal === null)
-                    <x-ui.button tone="ghost" icon="trash" wire:click="openDeleteModal" data-test="delete-program-template">{{ __('program_templates.show.delete') }}</x-ui.button>
-                @endif
+                {{-- Shown even when refused: openDeleteModal() then says why (in use, or the last of its program). --}}
+                <x-ui.button tone="ghost" icon="trash" wire:click="openDeleteModal" data-test="delete-program-template">{{ __('program_templates.show.delete') }}</x-ui.button>
             </x-slot:actions>
         @endif
     </x-ui.detail-header>

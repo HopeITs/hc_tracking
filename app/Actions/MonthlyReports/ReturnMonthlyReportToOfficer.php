@@ -22,9 +22,11 @@ use Illuminate\Validation\ValidationException;
 final class ReturnMonthlyReportToOfficer
 {
     /**
+     * @param  string|null  $expectedStep  the MonthlyReportGuard::stepOf() the page rendered
+     *
      * @throws ValidationException when the note is too short or the report changed meanwhile
      */
-    public function handle(MonthlyReport $report, MonthlyReportStatus $expectedStatus, string $reason): MonthlyReport
+    public function handle(MonthlyReport $report, MonthlyReportStatus $expectedStatus, string $reason, ?string $expectedStep = null): MonthlyReport
     {
         $reason = trim($reason);
 
@@ -32,8 +34,8 @@ final class ReturnMonthlyReportToOfficer
             throw ValidationException::withMessages(['reason' => __('monthly_reports.reason_min')]);
         }
 
-        return DB::transaction(function () use ($report, $expectedStatus, $reason): MonthlyReport {
-            $locked = MonthlyReportGuard::lock($report, $expectedStatus, 'returnToOfficer');
+        return DB::transaction(function () use ($report, $expectedStatus, $reason, $expectedStep): MonthlyReport {
+            $locked = MonthlyReportGuard::lock($report, $expectedStatus, 'returnToOfficer', expectedStep: $expectedStep);
 
             $locked->fill([
                 'officer_approved_at' => null,

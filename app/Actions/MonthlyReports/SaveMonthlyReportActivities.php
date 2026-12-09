@@ -46,6 +46,13 @@ final class SaveMonthlyReportActivities
                 'entries.*.completed_on' => ['nullable', 'date'],
                 'entries.*.executed_on' => ['nullable', 'date'],
                 'entries.*.note' => ['nullable', 'string', 'max:2000'],
+            ], [
+                'entries.*.status.*' => __('monthly_reports.activity_status_not_allowed'),
+                'entries.*.reason.max' => __('monthly_reports.text_too_long', ['max' => 2000]),
+                'entries.*.note.max' => __('monthly_reports.note_too_long', ['max' => 2000]),
+                'entries.*.started_on.date' => __('extra_fields.value_date'),
+                'entries.*.completed_on.date' => __('extra_fields.value_date'),
+                'entries.*.executed_on.date' => __('extra_fields.value_date'),
             ])->validate();
 
             /** @var array<int, Result> $listed */

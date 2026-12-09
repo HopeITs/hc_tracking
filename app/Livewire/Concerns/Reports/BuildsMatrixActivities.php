@@ -148,7 +148,7 @@ trait BuildsMatrixActivities
     protected function activityLinksFor(ExtractionFilter $filter, CarbonImmutable $from, CarbonImmutable $to): Collection
     {
         $statuses = array_map(fn (ProposalStatus $status): string => $status->value, ProposalStatus::approvedByDonor());
-        $covered = $filter->mine ? $this->coveredLocationIds() : null;
+        $covered = $filter->mine || $filter->coveredOnly ? $this->coveredLocationIds() : null;
 
         $begin = 'case when pp.actual_date_begin is not null and pp.actual_date_end is not null then pp.actual_date_begin else pp.planned_date_begin end';
         $end = 'case when pp.actual_date_begin is not null and pp.actual_date_end is not null then coalesce(pp.extended_date_end, pp.actual_date_end) else pp.planned_date_end end';

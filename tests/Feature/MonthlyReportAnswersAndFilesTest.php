@@ -15,12 +15,14 @@ use App\Models\LibraryIndicator;
 use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportAnswer;
+use App\Models\MonthlyReportFieldValue;
 use App\Models\MonthlyReportFile;
 use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportLineShare;
 use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\ReportTemplate;
+use App\Models\ReportTemplateField;
 use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplateQuestion;
 use App\Models\User;
@@ -155,6 +157,20 @@ function mafPage(MonthlyReport $report, ?User $as = null): Testable
     return Livewire::actingAs($as ?? test()->owner)->test('pages::monthly-reports.show', ['monthlyReport' => $report->fresh()]);
 }
 
+it('saves answers sent as one whole array and refuses an over-long one with a readable message', function () {
+    $question = ReportTemplateQuestion::factory()->create(['report_template_id' => $this->template->id]);
+    $report = mafReport();
+    $message = __('monthly_reports.answer_too_long', ['max' => 5000]);
+
+    $page = mafPage($report)->set('answers', [(string) $question->id => 'All went well'])->assertHasNoErrors();
+    expect(MonthlyReportAnswer::query()->sole()->answer)->toBe('All went well');
+
+    $page->set('answers.'.$question->id, str_repeat('a', 5001))
+        ->assertHasErrors(['answers.'.$question->id => $message])
+        ->assertSee($message);
+    expect(MonthlyReportAnswer::query()->sole()->answer)->toBe('All went well');
+});
+
 it('asks a new question in a draft at once and hides a switched-off one', function () {
     $kept = ReportTemplateQuestion::factory()->create(['report_template_id' => $this->template->id, 'text_ar' => 'سؤال باقٍ']);
     $switched = ReportTemplateQuestion::factory()->create(['report_template_id' => $this->template->id, 'text_ar' => 'سؤال سيتوقف']);
@@ -286,7 +302,8 @@ it('deletes a file from disk only after commit', function () {
 
 it('refuses to delete another report\'s file and removes the files of a deleted draft', function () {
     $report = mafReport();
-    $other = mafReport('2026-11-01');
+    // A month not started yet: a started month with lines is never deleted.
+    $other = mafReport('2027-01-01');
     $foreign = mafUpload($other, lineId: mafLine($other)->id);
     $this->actingAs($this->owner);
 
@@ -296,4 +313,33 @@ it('refuses to delete another report\'s file and removes the files of a deleted 
 
     Storage::disk('local')->assertMissing($foreign->path);
     expect(MonthlyReportFile::query()->count())->toBe(0);
+});
+
+it('sends only the questions and fields active when sent, and keeps a sent report as it was', function () {
+    $active = ReportTemplateQuestion::factory()->create(['report_template_id' => $this->template->id]);
+    $switchedOff = ReportTemplateQuestion::factory()->create(['report_template_id' => $this->template->id]);
+    $keptField = ReportTemplateField::factory()->create(['report_template_id' => $this->template->id, 'is_required' => false]);
+    $removedField = ReportTemplateField::factory()->create(['report_template_id' => $this->template->id, 'is_required' => false]);
+    $report = mafReport();
+    $this->actingAs($this->owner);
+    app(SaveMonthlyReportAnswers::class)->handle($report, MonthlyReportStatus::Draft, [
+        ['question_id' => $active->id, 'answer' => 'Kept answer.'],
+        ['question_id' => $switchedOff->id, 'answer' => 'Dropped answer.'],
+    ]);
+    foreach ([$keptField, $removedField] as $field) {
+        MonthlyReportFieldValue::factory()->create(['monthly_report_id' => $report->id, 'report_template_field_id' => $field->id, 'value' => 'Value of '.$field->id]);
+    }
+    $switchedOff->forceFill(['is_active' => false])->save();
+    $removedField->forceFill(['removed_from' => '2026-12-01'])->save();
+
+    fillBeneficiaries($report);
+    app(SubmitMonthlyReport::class)->handle($report->fresh(), MonthlyReportStatus::Draft);
+
+    expect($report->answers()->pluck('answer')->all())->toBe(['Kept answer.'])
+        ->and($report->fieldValues()->pluck('report_template_field_id')->all())->toBe([$keptField->id]);
+
+    $active->forceFill(['is_active' => false])->save();
+
+    expect($report->answers()->pluck('answer')->all())->toBe(['Kept answer.']);
+    mafPage($report, $this->officer)->assertSeeText('Kept answer.')->assertDontSeeText('Dropped answer.');
 });

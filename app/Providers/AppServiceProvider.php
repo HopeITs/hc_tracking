@@ -6,6 +6,7 @@ use App\Actions\Fortify\DisableTwoFactorAuthenticationUnlessRequired;
 use App\Enums\Locale;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Models\Account;
+use App\Models\Activity;
 use App\Models\AnnualPlan;
 use App\Models\Donor;
 use App\Models\DonorProposal;
@@ -22,6 +23,7 @@ use App\Models\ProposalLocation;
 use App\Models\ProposalStatusNote;
 use App\Models\Report;
 use App\Models\ReportTemplate;
+use App\Models\ReportTemplateFiller;
 use App\Models\Result;
 use App\Models\Risk;
 use App\Models\RiskLibrary;
@@ -177,7 +179,11 @@ class AppServiceProvider extends ServiceProvider
 
     /**
      * The Report Tracker keeps each viewer's rows for a few minutes
-     * (ActiveReports); a change to any record they are read from forgets them.
+     * (ActiveReports); a change to any record they are read from forgets them,
+     * and so does a change of who prepares, validates or follows them: MEAL
+     * coverage, template fillers, supervision, a program's manager, and the
+     * MEAL Manager slot or a role or permission change (pivots and settings
+     * fire no model events, so their recorded activity is the signal).
      */
     protected function forgetActiveReportsOnChange(): void
     {
@@ -189,12 +195,22 @@ class AppServiceProvider extends ServiceProvider
             Proposal::class,
             DonorProposal::class,
             Donor::class,
+            MealCoverageAssignment::class,
+            ReportTemplateFiller::class,
+            Supervision::class,
+            Program::class,
         ];
 
         foreach ($models as $model) {
             $model::saved(fn () => ActiveReports::forget());
             $model::deleted(fn () => ActiveReports::forget());
         }
+
+        Activity::created(function (Activity $activity): void {
+            if (in_array($activity->event, ['user.role_changed', 'user.permissions_changed', 'role.permissions_changed', 'notification_settings.meal_manager_changed'], true)) {
+                ActiveReports::forget();
+            }
+        });
     }
 
     /**
