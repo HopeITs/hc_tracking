@@ -202,6 +202,7 @@ final class ActiveReports
                 fn (Builder $query) => $query->where('responsible_employee_id', $user->employee_id ?? 0),
             )
             ->with(['donorProposal:id,proposal_id,donor_id', 'donorProposal.proposal:id,name,slug', 'donorProposal.donor:id,name'])
+            ->withCount('agreements')
             ->get();
 
         if ($reports->isEmpty()) {
@@ -215,12 +216,16 @@ final class ActiveReports
             $proposalName = (string) $agreement?->proposal?->name;
             $donorName = (string) $agreement?->donor?->name;
             $state = DonorReportState::of($report);
+            // A special report (2026-12-09) covers its pivot's proposals and files under its program.
+            $context = $report->isSpecial() && $report->agreements_count > 1
+                ? trans_choice('donor_reports.special.proposals_count', $report->agreements_count, ['count' => $report->agreements_count, 'name' => $proposalName])
+                : $proposalName;
 
             return new ActiveReportRow(
                 type: ActiveReportType::Donor,
                 id: $report->id,
                 name: $report->title,
-                context: $proposalName,
+                context: $context,
                 periodKey: $report->isComposed() ? $report->period_start->format('Y-m') : null,
                 status: $state,
                 due: $report->due_on,
@@ -228,7 +233,7 @@ final class ActiveReports
                 owner: $report->responsible_employee_id === null ? null : $people[$report->responsible_employee_id]['employee']?->name,
                 url: route('donor-reports.show', $report),
                 needsMe: ! $closed && $user->employee_id !== null && $report->responsible_employee_id === $user->employee_id,
-                programId: null,
+                programId: $report->program_id,
                 donorId: $agreement?->donor_id,
                 search: mb_strtolower($report->title.' '.$proposalName.' '.$donorName),
                 donorName: $donorName === '' ? null : $donorName,

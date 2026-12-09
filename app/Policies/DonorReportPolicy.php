@@ -85,6 +85,18 @@ class DonorReportPolicy
             return false;
         }
 
+        // A special report covers several proposals: each must be visible.
+        if ($donorReport->isSpecial()) {
+            // A report saved with its Finance part is rebuilt only by someone who may see money, so the part is never dropped quietly.
+            if (in_array('finance', $donorReport->snapshot['settings']['parts'] ?? [], true) && $user->cannot('funding-agreements.view')) {
+                return false;
+            }
+
+            $proposals = $donorReport->agreements()->with('proposal')->get()->pluck('proposal');
+
+            return $proposals->isNotEmpty() && $proposals->every(fn ($proposal): bool => $proposal !== null && $user->can('view', $proposal));
+        }
+
         $proposal = $donorReport->donorProposal?->proposal;
 
         return ($proposal !== null && $user->can('view', $proposal))
