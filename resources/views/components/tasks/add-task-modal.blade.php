@@ -7,8 +7,8 @@
 @use('App\Enums\TaskStatus')
 
 {{--
-    The quick add-task form shared by the program, project and proposal
-    pages, laid out like the tasks page's x-tasks.composer: "Related
+    The quick add-task form of record pages (today the program page, through
+    AddsQuickTask), laid out like the tasks page's x-tasks.composer: "Related
     to" on top, a large task name and quiet description, then every property
     as a chip. Each page's component owns the same properties (newTaskTitle,
     newTaskDescription, newTaskStatus, newTaskPriority, newTaskAssignedTo,
@@ -67,8 +67,8 @@
                         :data-test="$testPrefix.'-goes-to'"
                     >
                         <option value="program">{{ $places['program']['name'] }} · {{ __('tasks.move_program_itself') }}</option>
-                        @foreach ($places['projects'] as $project)
-                            <option value="location:{{ $project['id'] }}">{{ $project['name'] }}</option>
+                        @foreach ($places['centers'] as $center)
+                            <option value="location:{{ $center['id'] }}">{{ $center['name'] }}</option>
                         @endforeach
                     </x-ui.form-select>
                 @elseif ($sourceLabel !== null)

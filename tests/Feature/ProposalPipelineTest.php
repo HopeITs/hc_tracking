@@ -335,6 +335,7 @@ test('the funding flow draws one graph per currency and lists unfunded proposals
         ->and($flow['currencies'][0]['graph']['links'])->toBe([
             ['from' => 'p'.$funded->id, 'to' => 'j'.$row->id],
         ])
+        ->and(array_column($flow['currencies'][0]['centers'], 'id'))->toBe([$row->id])
         ->and($flow['unfunded'])->toBe([['id' => $unfunded->id, 'name' => 'Unfunded Proposal']]);
 });
 

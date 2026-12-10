@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\Currency;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Models\Activity;
 use App\Models\Donor;
@@ -30,7 +29,7 @@ beforeEach(function () {
         // Y-16 (D-93): the page is a place of this proposal, so the funding
         // history it reads is this proposal's and its renewals. The row has a
         // city and a centre in it, which the renewal form then validates against.
-        $this->row = ProposalLocation::factory()->create(['proposal_id' => $proposal->id, 'program_id' => $programId, 'city_id' => $cityId, 'city_wide' => false, 'status' => ProjectStatus::Active, 'target_beneficiaries' => 300]);
+        $this->row = ProposalLocation::factory()->create(['proposal_id' => $proposal->id, 'program_id' => $programId, 'city_id' => $cityId, 'city_wide' => false, 'template_confirmed_at' => '2026-01-01 00:00:00', 'target_beneficiaries' => 300]);
         $this->row->centers()->create(['center_id' => insertHrCenter($cityId)]);
 
         return $proposal;
@@ -98,12 +97,12 @@ test('the embedded proposal shows the renewal chain in both directions', functio
     Livewire::actingAs($this->user)->test('pages::proposals.show', ['proposal' => $renewal, 'embedded' => true])
         ->assertSeeHtml('data-test="renewal-chain-previous"')
         ->assertSee('HC-2026-410');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the renewal chain was drawn only in the embedded proposal view');
 
 test('a proposal outside any chain shows no chain', function () {
     Livewire::actingAs($this->user)->test('pages::proposals.show', ['proposal' => $this->previous, 'embedded' => true])
         ->assertDontSeeHtml('data-test="renewal-chain"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the renewal chain was drawn only in the embedded proposal view');
 
 test('a removed predecessor shows as removed and the renewal survives', function () {
     $renewal = Proposal::factory()->create(['previous_proposal_id' => $this->previous->id]);
@@ -123,7 +122,7 @@ test('a removed predecessor shows as removed and the renewal survives', function
         ->assertSeeHtml('data-test="renewal-chain-removed"');
 
     expect(DB::table('proposals')->where('id', $renewal->id)->value('previous_proposal_id'))->toBeNull();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the renewal chain was drawn only in the embedded proposal view');
 
 test('the project page lists its funding history oldest first without amounts', function () {
     $renewal = Activity::withoutRecording(function (): Proposal {
@@ -149,7 +148,7 @@ test('the project page lists its funding history oldest first without amounts', 
         ->assertSee('Renews HC-2026-410')
         ->assertDontSee('987654')
         ->assertDontSee('555555');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the project page and its funding history tab are gone.');
 
 test('the funding history is a fixed number of queries', function () {
     $count = function (): int {
@@ -169,4 +168,4 @@ test('the funding history is a fixed number of queries', function () {
     }
 
     expect($count())->toBe($before);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the project page and its funding history tab are gone.');

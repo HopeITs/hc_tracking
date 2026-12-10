@@ -1,9 +1,9 @@
 {{--
-    The sector list of admin/sectors, in the order the project form offers
+    The sector list of admin/sectors, in the order the center form offers
     it. Included by ⚡sectors.blade.php.
 
     Each row reads as one line: the position (an LTR number), the name in the
-    reader's language with the other language under it, how many projects use
+    reader's language with the other language under it, how many centers use
     it, and an "Inactive" badge when it is off (a word, never a colour alone).
     Up/down are vertical, so they need no flipping in RTL; each button names
     its sector, and the page's live region announces the new position.
@@ -57,7 +57,7 @@
                     <p class="mt-0.5 text-sm text-secondary-medium dark:text-ink-muted"><bdi>{{ $secondaryName }}</bdi></p>
                 @endif
                 <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 type-meta text-secondary-medium dark:text-ink-muted">
-                    <span class="tabular-nums">{{ trans_choice('sectors.used_by', $sector->projects_count, ['count' => $sector->projects_count]) }}</span>
+                    <span class="tabular-nums">{{ trans_choice('sectors.used_by', $sector->centers_count, ['count' => $sector->centers_count]) }}</span>
                     @if (! $sector->is_active)
                         <span class="{{ $badgeClasses }} border-secondary-light text-secondary-dark dark:border-line-strong dark:text-ink" data-test="sector-inactive-badge">
                             <flux:icon.pause-circle variant="micro" class="size-3" aria-hidden="true" />{{ __('sectors.inactive') }}

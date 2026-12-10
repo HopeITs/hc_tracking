@@ -4,11 +4,14 @@ use App\Actions\Locations\SyncLocationSectors;
 use App\Models\Activity;
 use App\Models\Program;
 use App\Models\Project;
+use App\Models\ProposalLocation;
 use App\Models\Sector;
 use App\Models\User;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Livewire\Component;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 /**
@@ -20,6 +23,14 @@ use Livewire\Livewire;
 function placeSectorIds(int $rowId): array
 {
     return DB::table('proposal_location_sector')->where('proposal_location_id', $rowId)->orderBy('sector_id')->pluck('sector_id')->map(fn (mixed $id): int => (int) $id)->all();
+}
+
+/**
+ * The proposal page of a place, as $user, with the Centers section open.
+ */
+function placeSectorsDialog(User $user, ProposalLocation $row): Testable
+{
+    return Livewire::actingAs($user)->withQueryParams(['ptab' => 'projects'])->test('pages::proposals.show', ['proposal' => $row->proposal]);
 }
 
 describe('SyncLocationSectors', function () {
@@ -99,7 +110,7 @@ describe('SyncLocationSectors', function () {
         app(SyncLocationSectors::class)->handle($this->project, [$this->wash->id, $this->health->id]);
         app(SyncLocationSectors::class)->handle($this->project, [$this->wash->id, $this->shelter->id]);
 
-        $activities = Activity::query()->where('event', 'project.sectors_changed')->orderBy('id')->get();
+        $activities = Activity::query()->where('event', 'location.sectors_changed')->orderBy('id')->get();
 
         expect($activities)->toHaveCount(2)
             ->and($activities->every(fn (Activity $activity): bool => $activity->subject_type === 'proposal_location' && $activity->subject_id === $this->project->id))->toBeTrue()
@@ -136,27 +147,29 @@ describe('the place form', function () {
         $withSector = placeRowFrom(['program_id' => Program::factory()->create(['manager_id' => $this->owner])->id, 'user_id' => $this->owner]);
         $withSector->sectors()->attach($this->health->id);
 
-        Livewire::actingAs($this->user)->test('pages::projects.index')
-            ->call('openEditModal', $withSector->id)
-            ->assertSet('sectorIds', [(string) $this->health->id])
-            ->call('openEditModal', $legacy->id)
+        // 2026-12-09: the place form went with the project directory; a
+        // center's sectors are edited in the Centers section's Edit dialog.
+        placeSectorsDialog($this->user, $withSector)
+            ->call('openCenterEdit', $withSector->id)
+            ->assertSet('sectorIds', [(string) $this->health->id]);
+
+        placeSectorsDialog($this->user, $legacy)
+            ->call('openCenterEdit', $legacy->id)
             ->assertSet('sectorIds', [])
-            ->set('description', 'Renamed legacy')
-            ->call('saveProject')
+            ->call('saveCenterEdit')
             ->assertHasNoErrors();
 
-        expect($legacy->fresh()->description)->toBe('Renamed legacy')
-            ->and(placeSectorIds($legacy->id))->toBe([]);
+        expect(placeSectorIds($legacy->id))->toBe([]);
     });
 
     it('sets the sectors of a place from the form', function () {
         $row = placeRowFrom(['center_id' => $this->centerId, 'city_id' => $this->cityId, 'program_id' => $this->program->id, 'user_id' => $this->owner]);
 
-        Livewire::actingAs($this->user)->test('pages::projects.index')
-            ->call('openEditModal', $row->id)
+        placeSectorsDialog($this->user, $row)
+            ->call('openCenterEdit', $row->id)
             ->assertSeeHtml('data-test="sector-picker"')
             ->set('sectorIds', [(string) $this->health->id])
-            ->call('saveProject')
+            ->call('saveCenterEdit')
             ->assertHasNoErrors();
 
         expect(placeSectorIds($row->id))->toBe([$this->health->id]);
@@ -165,11 +178,21 @@ describe('the place form', function () {
     it('offers active sectors only, plus an inactive one the place already has, marked inactive', function () {
         $retired = Sector::factory()->inactive()->create(['name_en' => 'Retired sector']);
         $hidden = Sector::factory()->inactive()->create(['name_en' => 'Never offered']);
-        $row = placeRowFrom(['center_id' => $this->centerId, 'city_id' => $this->cityId, 'program_id' => $this->program->id, 'user_id' => $this->owner]);
-        $row->sectors()->attach($retired->id);
 
-        Livewire::actingAs($this->user)->test('pages::projects.index')
-            ->call('openEditModal', $row->id)
+        // 2026-12-09: the place form went with the project directory; the
+        // picker is the shared x-centers component, here bound to a place
+        // that already holds the retired sector.
+        Livewire::actingAs($this->user)->test(new class extends Component
+        {
+            /** @var list<string> */
+            public array $sectorIds = [];
+
+            public function render(): string
+            {
+                return '<div><x-centers.sector-picker wire:model="sectorIds" /></div>';
+            }
+        })
+            ->set('sectorIds', [(string) $retired->id])
             ->assertSeeHtml('data-picker-sector="'.$this->health->id.'"')
             ->assertSeeHtml('data-picker-sector="'.$retired->id.'"')
             ->assertDontSeeHtml('data-picker-sector="'.$hidden->id.'"')
@@ -179,8 +202,9 @@ describe('the place form', function () {
 });
 
 describe('display', function () {
-    it('shows the sector chips on the project page, with the inactive badge', function () {
-        // Y-11, Y-16: sectors live on the row (proposal_location_sector), and the page reads them there.
+    it('shows the sectors on the center card of its proposal, an inactive one too', function () {
+        // Y-11, Y-16: sectors live on the row (proposal_location_sector). 2026-12-09:
+        // the center page went; its card in the proposal's Centers section lists them.
         $row = placeRowFrom();
         $sectorIds = [
             Sector::factory()->create(['name_en' => 'Protection', 'sort_order' => 1])->id,
@@ -188,9 +212,9 @@ describe('display', function () {
         ];
         $row->sectors()->attach($sectorIds);
 
-        $this->actingAs(userWithRole('Team Member'))->get(route('projects.show', $row))
-            ->assertOk()
-            ->assertSeeInOrder(['data-test="project-sectors"', 'Protection', 'Old sector', __('sectors.inactive')], false);
+        placeSectorsDialog(userWithRole('General Manager'), $row)
+            ->assertSeeHtml('id="center-'.$row->id.'"')
+            ->assertSeeInOrder(['Protection', 'Old sector']);
     });
 
     it('shows a sectors column on the list and narrows it by sector', function () {
@@ -211,7 +235,7 @@ describe('display', function () {
             ->set('sector', (string) $health->id)
             ->assertSee('Clinic project')
             ->assertDontSee('Wells project');
-    });
+    })->skip('Removed with the project page (spec 2026-12-09): the Projects directory and its sector column and filter are gone; the Centers page has no sector filter');
 
     it('keeps the list query count flat however many projects and sectors there are', function () {
         $user = userWithRole('General Manager');
@@ -242,5 +266,5 @@ describe('display', function () {
         $large = $countQueries();
 
         expect($large)->toBeLessThanOrEqual($small + 2);
-    });
+    })->skip('Removed with the project page (spec 2026-12-09): the Projects directory list is gone; the Centers section keeps its own flat query count');
 });

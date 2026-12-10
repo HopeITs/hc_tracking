@@ -212,7 +212,7 @@ new #[Layout('layouts::desk'), Title('titles.annual_plan')] class extends Compon
                 </a>
             @endif
             <span>{{ trans_choice('common.count_target', $summary['targets'], ['count' => $summary['targets']]) }}</span>
-            <span>{{ trans_choice('common.count_project', $summary['projects'], ['count' => $summary['projects']]) }}</span>
+            <span>{{ trans_choice('common.count_center', $summary['centers'], ['count' => $summary['centers']]) }}</span>
         </x-slot:meta>
 
         <x-slot:actions>
@@ -243,7 +243,7 @@ new #[Layout('layouts::desk'), Title('titles.annual_plan')] class extends Compon
             new ResizeObserver(sync).observe(target);
         "
     >
-        {{-- Connections: the program, strategy, manager and projects this plan ties together. --}}
+        {{-- Connections: the program, strategy, manager and centers this plan ties together. --}}
         <x-ui.panel x-ref="connectionsCard" :title="__('annual_plans.connections')" :subtitle="__('annual_plans.connections_hint')">
             <ul class="divide-y divide-board-line">
                 <li class="flex items-center gap-3 p-3.5">
@@ -282,8 +282,8 @@ new #[Layout('layouts::desk'), Title('titles.annual_plan')] class extends Compon
 
                 @if ($linkedPlaces->isEmpty())
                     <li class="p-3.5">
-                        <span class="block type-meta text-secondary-medium dark:text-ink-muted">{{ __('common.projects') }}</span>
-                        <p class="mt-1 type-meta text-secondary-light">{{ __('annual_plans.no_projects_attributed_yet') }}</p>
+                        <span class="block type-meta text-secondary-medium dark:text-ink-muted">{{ __('common.centers') }}</span>
+                        <p class="mt-1 type-meta text-secondary-light">{{ __('annual_plans.no_centers_attributed_yet') }}</p>
                     </li>
                 @else
                     @foreach ($linkedPlaces as $place)
@@ -293,7 +293,7 @@ new #[Layout('layouts::desk'), Title('titles.annual_plan')] class extends Compon
                             </span>
                             <span class="min-w-0 flex-1">
                                 @if ($loop->first)
-                                    <span class="block type-meta text-secondary-medium dark:text-ink-muted">{{ __('common.projects') }}</span>
+                                    <span class="block type-meta text-secondary-medium dark:text-ink-muted">{{ __('common.centers') }}</span>
                                 @endif
                                 <span class="block truncate text-sm font-semibold" dir="auto">{{ $place['name'] }}</span>
                                 <span class="block truncate type-meta text-secondary-medium dark:text-ink-muted" dir="auto">{{ $place['city'] }}</span>

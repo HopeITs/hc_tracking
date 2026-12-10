@@ -3,7 +3,7 @@
     with that day's chips. Included by ⚡index.blade.php, whose top PHP block
     defines $calendar, $today, $focusedType, $focusedGroupKeys,
     $allGroupKeys, $typeRingClasses, $typeDotClasses, $proposalTone and
-    $projectTone.
+    $centerTone.
 --}}
                 <div class="grid grid-cols-7 border-b border-secondary-soft bg-secondary-soft/40 text-center text-xs font-semibold uppercase tracking-wide text-secondary-medium dark:border-line dark:bg-surface-2 dark:text-ink-muted">
                     @foreach ($calendar['weeks'][0] as $weekdayHeader)
@@ -72,7 +72,7 @@
                                         data-test="calendar-day-content-{{ $day->toDateString() }}"
                                     @endif
                                 >
-                                    @include('pages.calendar._item-chips', ['day' => $day, 'calendar' => $calendar, 'taskTone' => $this->taskTone(...), 'reportTone' => $this->reportTone(...), 'monthlyReportTone' => $this->monthlyReportTone(...), 'isMonthlyReportLate' => $this->isMonthlyReportLate(...), 'monthlyReportPlace' => $this->monthlyReportPlace(...), 'proposalTone' => $proposalTone, 'transferTone' => $this->transferTone(...), 'donorFollowUpTone' => $this->donorFollowUpTone(...), 'donorReportTone' => $this->donorReportTone(...), 'projectTone' => $projectTone, 'projectEndTone' => $this->projectEndTone(...), 'isLate' => $this->isLate(...), 'typeDotClasses' => $typeDotClasses])
+                                    @include('pages.calendar._item-chips', ['day' => $day, 'calendar' => $calendar, 'taskTone' => $this->taskTone(...), 'reportTone' => $this->reportTone(...), 'monthlyReportTone' => $this->monthlyReportTone(...), 'isMonthlyReportLate' => $this->isMonthlyReportLate(...), 'monthlyReportPlace' => $this->monthlyReportPlace(...), 'proposalTone' => $proposalTone, 'transferTone' => $this->transferTone(...), 'donorFollowUpTone' => $this->donorFollowUpTone(...), 'donorReportTone' => $this->donorReportTone(...), 'centerTone' => $centerTone, 'centerEndTone' => $this->centerEndTone(...), 'isLate' => $this->isLate(...), 'typeDotClasses' => $typeDotClasses])
                                 </div>
 
                                 @if ($dayItemCount > 3)

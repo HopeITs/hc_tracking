@@ -202,7 +202,7 @@ class ReportTemplate extends Model implements TracksActivity
     }
 
     /**
-     * The project's own copy of the narrative questions.
+     * The place's own copy of the narrative questions.
      *
      * @return HasMany<ReportTemplateQuestion, $this>
      */

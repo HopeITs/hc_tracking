@@ -23,7 +23,7 @@ class MonthlyReportLineFactory extends Factory
         return [
             'monthly_report_id' => MonthlyReport::factory(),
             'library_indicator_id' => LibraryIndicator::factory(),
-            'entered_by' => IndicatorCollector::ProjectTeam,
+            'entered_by' => IndicatorCollector::CenterTeam,
         ];
     }
 

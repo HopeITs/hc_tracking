@@ -124,7 +124,7 @@ trait ReadsDashboardAttention
                 group: 'risks',
                 icon: 'exclamation-triangle',
                 title: $risk->name,
-                context: __('dashboard.risk_in', ['project' => $places[$risk->proposal_location_id] ?? '—']),
+                context: __('dashboard.risk_in', ['center' => $places[$risk->proposal_location_id] ?? '—']),
                 daysLate: null,
                 href: route('risks.index', ['location' => $risk->proposal_location_id, 'materialisedOnly' => 1]),
             ));

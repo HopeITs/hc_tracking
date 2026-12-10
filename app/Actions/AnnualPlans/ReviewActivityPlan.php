@@ -33,7 +33,7 @@ final class ReviewActivityPlan
                 'approved_by' => $user->id,
             ])->save();
             $this->sync->handle($locked);
-            PlanNotifier::plan($locked, 'annual_plan.plan_approved', ['program_manager', 'project_manager', 'officer'], [], $user);
+            PlanNotifier::plan($locked, 'annual_plan.plan_approved', ['program_manager', 'center_responsible', 'officer'], [], $user);
 
             return $locked;
         });

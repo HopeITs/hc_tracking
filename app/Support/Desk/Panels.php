@@ -68,7 +68,6 @@ final class Panels
      */
     private const array RoutePanels = [
         'reviews.index' => 'reviews',
-        'projects.index' => 'projects',
         'results.index' => 'targets',
         'reports.monthly-matrix' => 'matrix',
         'active-reports.index' => 'tracker',
@@ -87,14 +86,14 @@ final class Panels
      * @var array<string, list<array{0: string, 1: string}>>
      */
     private const array RoleLayouts = [
-        'General Manager' => [['needs', 'L'], ['overdue', 'L'], ['flow', 'XL'], ['glance', 'XL'], ['reviews', 'L'], ['pipeline', 'L'], ['money', 'L']],
-        'Public Relations Manager' => [['needs', 'L'], ['overdue', 'L'], ['flow', 'XL'], ['coming', 'L'], ['waiting', 'L'], ['pipeline', 'L'], ['money', 'L'], ['projects', 'XL']],
-        'Public Relations' => [['needs', 'L'], ['overdue', 'L'], ['flow', 'XL'], ['coming', 'L'], ['tasks', 'L'], ['projects', 'XL']],
-        'MEAL' => [['needs', 'L'], ['overdue', 'L'], ['flow', 'XL'], ['validate', 'L'], ['templates', 'L'], ['matrix', 'XL'], ['targets', 'XL'], ['projects', 'XL']],
-        'Financial' => [['needs', 'L'], ['overdue', 'L'], ['flow', 'XL'], ['money', 'L'], ['transfers', 'L'], ['deliverables', 'L'], ['duties', 'L'], ['projects', 'XL']],
-        'Managers' => [['needs', 'L'], ['overdue', 'L'], ['flow', 'XL'], ['coming', 'L'], ['plan-milestones', 'L'], ['matrix', 'XL'], ['tasks', 'L'], ['myteam', 'L']],
-        'Media Team' => [['needs', 'L'], ['overdue', 'L'], ['flow', 'XL'], ['deliverables', 'L'], ['coming', 'L'], ['tasks', 'XL'], ['projects', 'XL']],
-        'Team Member' => [['needs', 'L'], ['overdue', 'L'], ['flow', 'XL'], ['tasks', 'L'], ['coming', 'L'], ['projects', 'XL']],
+        'General Manager' => [['needs', 'L'], ['overdue', 'L'], ['glance', 'XL'], ['reviews', 'L'], ['pipeline', 'L'], ['money', 'L']],
+        'Public Relations Manager' => [['needs', 'L'], ['overdue', 'L'], ['coming', 'L'], ['waiting', 'L'], ['pipeline', 'L'], ['money', 'L']],
+        'Public Relations' => [['needs', 'L'], ['overdue', 'L'], ['coming', 'L'], ['tasks', 'L']],
+        'MEAL' => [['needs', 'L'], ['overdue', 'L'], ['validate', 'L'], ['templates', 'L'], ['matrix', 'XL'], ['targets', 'XL']],
+        'Financial' => [['needs', 'L'], ['overdue', 'L'], ['money', 'L'], ['transfers', 'L'], ['deliverables', 'L'], ['duties', 'L']],
+        'Managers' => [['needs', 'L'], ['overdue', 'L'], ['coming', 'L'], ['plan-milestones', 'L'], ['matrix', 'XL'], ['tasks', 'L'], ['myteam', 'L']],
+        'Media Team' => [['needs', 'L'], ['overdue', 'L'], ['deliverables', 'L'], ['coming', 'L'], ['tasks', 'XL']],
+        'Team Member' => [['needs', 'L'], ['overdue', 'L'], ['tasks', 'L'], ['coming', 'L']],
     ];
 
     /**
@@ -108,7 +107,6 @@ final class Panels
         ['key' => 'task', 'route' => 'tasks.index', 'ability' => 'tasks.create', 'icon' => 'clipboard-document-check'],
         ['key' => 'proposal', 'route' => 'proposals.index', 'ability' => 'proposals.create', 'icon' => 'document-plus'],
         ['key' => 'donor', 'route' => 'donors.index', 'ability' => 'donors.create', 'icon' => 'gift'],
-        ['key' => 'project', 'route' => 'projects.index', 'ability' => 'projects.create', 'icon' => 'folder-plus'],
         ['key' => 'agreement', 'route' => 'funding-agreements.index', 'ability' => 'funding-agreements.create', 'icon' => 'document-currency-dollar'],
         ['key' => 'transfer', 'route' => 'transfers.index', 'ability' => 'transfers.create', 'icon' => 'banknotes'],
     ];
@@ -131,11 +129,10 @@ final class Panels
      * @var array<string, list<array{0: string, 1: string}>>
      */
     private const array PageLayouts = [
-        'projects' => [['tasks', 'L'], ['coming', 'L']],
-        'programs' => [['projects', 'XL'], ['targets', 'L']],
+        'programs' => [['targets', 'L']],
         'strategies' => [['glance', 'XL'], ['targets', 'L']],
         'annual-plans' => [['targets', 'L'], ['matrix', 'XL']],
-        'risks' => [['needs', 'L'], ['projects', 'XL']],
+        'risks' => [['needs', 'L']],
         'results' => [['targets', 'L'], ['validate', 'L'], ['matrix', 'XL']],
         'indicators' => [['targets', 'L'], ['validate', 'L'], ['matrix', 'XL']],
         'indicator-library' => [['targets', 'L'], ['templates', 'L']],
@@ -190,12 +187,6 @@ final class Panels
             [['tasks', 8, 6], ['coming', 4, 6]],
             [['deliverables', 6, 4], ['waiting', 6, 4]],
         ]],
-        'delivery' => ['core' => 'projects', 'rows' => [
-            [['flow', 12, 2]],
-            [['projects', 12, 5]],
-            [['tasks', 6, 4], ['targets', 6, 4]],
-            [['p-annual-plans', 6, 3], ['p-programs', 6, 3]],
-        ]],
         'impact' => ['core' => 'targets', 'rows' => [
             [['targets', 7, 5], ['validate', 5, 5]],
             [['matrix', 12, 4]],
@@ -212,8 +203,7 @@ final class Panels
         ]],
         'overview' => ['core' => 'glance', 'rows' => [
             [['glance', 12, 2]],
-            [['needs', 4, 4], ['flow', 8, 4]],
-            [['money', 6, 4], ['projects', 6, 4]],
+            [['needs', 6, 4], ['money', 6, 4]],
             [['matrix', 8, 4], ['targets', 4, 4]],
         ]],
     ];
@@ -226,7 +216,7 @@ final class Panels
     private const array ReadyKinds = [
         'money' => 'money', 'transfers' => 'money', 'pipeline' => 'money', 'donors' => 'money',
         'myteam' => 'people', 'waiting' => 'people', 'reviews' => 'people',
-        'needs' => 'work', 'coming' => 'work', 'overdue' => 'work', 'tasks' => 'work', 'deliverables' => 'work', 'projects' => 'work', 'flow' => 'work', 'todo' => 'work', 'plan-milestones' => 'work',
+        'needs' => 'work', 'coming' => 'work', 'overdue' => 'work', 'tasks' => 'work', 'deliverables' => 'work', 'todo' => 'work', 'plan-milestones' => 'work',
         'targets' => 'results', 'validate' => 'results', 'matrix' => 'results', 'templates' => 'results', 'duties' => 'results', 'tracker' => 'results', 'glance' => 'results',
     ];
 
@@ -668,7 +658,7 @@ final class Panels
 
     /**
      * A page's starting set: the panels that complement it, by full route
-     * name or else its first segment (projects.show uses "projects").
+     * name or else its first segment (tasks.show uses "tasks").
      *
      * @return list<array{panel: string, size: string, cols: int, rows: int}>
      */
@@ -947,13 +937,11 @@ final class Panels
 
         return [
             'glance' => ['icon' => 'chart', 'size' => 'XL', 'rows' => 3, 'register' => null, 'allows' => $everyone],
-            'flow' => ['icon' => 'chart', 'size' => 'XL', 'rows' => 2, 'register' => 'projects.index', 'allows' => $can('projects.view')],
             'todo' => ['icon' => 'check', 'size' => 'S', 'rows' => 4, 'register' => null, 'allows' => $everyone],
             'overdue' => ['icon' => 'flag', 'size' => 'L', 'rows' => 4, 'register' => null, 'allows' => $everyone],
             'needs' => ['icon' => 'flag', 'size' => 'L', 'register' => null, 'allows' => $everyone],
             'waiting' => ['icon' => 'users', 'size' => 'M', 'register' => null, 'allows' => $everyone],
             'coming' => ['icon' => 'cal', 'size' => 'M', 'register' => 'calendar.index', 'allows' => $can('calendar.view')],
-            'projects' => ['icon' => 'folder', 'size' => 'XL', 'register' => 'projects.index', 'allows' => $can('projects.view')],
             'pipeline' => ['icon' => 'chart', 'size' => 'L', 'register' => 'proposals.index', 'allows' => $can('proposals.view')],
             'money' => ['icon' => 'coins', 'size' => 'L', 'register' => 'funding-agreements.index', 'allows' => fn (User $user): bool => $user->can('funding-agreements.view') && $user->can('transfers.view')],
             'transfers' => ['icon' => 'coins', 'size' => 'M', 'register' => 'transfers.index', 'allows' => $can('transfers.view')],

@@ -36,7 +36,7 @@ use Livewire\Livewire;
 function wizardFixture(): array
 {
     $fixture = placementFixture();
-    $extra = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'project_team', 'measure' => 'numeric', 'denominator_basis' => null]);
+    $extra = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'center_team', 'measure' => 'numeric', 'denominator_basis' => null]);
     $extraTarget = donorReportTarget($fixture['proposals'][0], $fixture['row'], $extra);
     $place = collect(app(PlaceBridge::class)->placesOfProposal($fixture['proposals'][0]))->first();
 
@@ -137,7 +137,7 @@ test('changing Start from re-ticks the indicators, and no program template ticks
     ['fixture' => $fixture, 'placeKey' => $placeKey, 'extraLibrary' => $extra, 'extraTargetId' => $extraTargetId] = wizardFixture();
     NarrativeQuestion::factory()->count(2)->create();
     $program = ProgramTemplate::factory()->create(['program_id' => $fixture['program']->id]);
-    $program->indicators()->attach($extra->id, ['entered_by' => 'project_team']);
+    $program->indicators()->attach($extra->id, ['entered_by' => 'center_team']);
 
     $page = Livewire::actingAs(mealManager())
         ->withQueryParams(['proposal' => $fixture['proposals'][0]->id, 'place' => $placeKey])
@@ -335,7 +335,7 @@ test('joining adds the shared indicator and decides the waiting placement', func
 test('a separate report decides the waiting placement as created from the chosen program template', function () {
     ['fixture' => $fixture, 'placement' => $placement] = wizardOccupied();
     $from = ProgramTemplate::factory()->create(['program_id' => $fixture['program']->id]);
-    $from->indicators()->attach($fixture['library']->id, ['entered_by' => 'project_team']);
+    $from->indicators()->attach($fixture['library']->id, ['entered_by' => 'center_team']);
 
     Livewire::actingAs(mealManager())
         ->withQueryParams(['proposal' => $fixture['proposals'][1]->id, 'place' => $placement->place()->key()])
@@ -462,7 +462,7 @@ test('a proposal at two governorates gets one template per place, the second pla
     $secondCenter = insertHrCenter($secondCity, 'Idlib center', 'مركز إدلب');
     $row = Activity::withoutRecording(fn (): ProposalLocation => ProposalLocation::factory()->approved()->create([
         'proposal_id' => $proposal->id, 'city_id' => $secondCity, 'program_id' => $fixture['program']->id, 'city_wide' => false,
-        'responsible_employee_id' => $fixture['responsibleId'], 'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
+        'responsible_employee_id' => $fixture['responsibleId'],
     ]));
     $row->centers()->create(['center_id' => $secondCenter]);
     donorReportTarget($proposal, $row->fresh(), $fixture['library']);
@@ -514,7 +514,7 @@ test('going back to step 1 and changing the proposal builds the template for the
 test('joining, then going back to choose a separate report, starts from a program template again', function () {
     ['fixture' => $fixture, 'placement' => $placement, 'template' => $existing] = wizardOccupied();
     $programTemplate = Activity::withoutRecording(fn () => ProgramTemplate::factory()->create(['program_id' => $fixture['program']->id]));
-    $programTemplate->indicators()->attach($fixture['library']->id, ['entered_by' => 'project_team']);
+    $programTemplate->indicators()->attach($fixture['library']->id, ['entered_by' => 'center_team']);
 
     Livewire::actingAs(mealManager())
         ->withQueryParams(['proposal' => $fixture['proposals'][1]->id, 'place' => $placement->place()->key()])

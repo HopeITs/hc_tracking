@@ -6,7 +6,7 @@ namespace Database\Seeders\Concerns;
 
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
-use Database\Seeders\RealProjectsSeeder;
+use Database\Seeders\RealPlacesSeeder;
 use Database\Seeders\RealProposalsSeeder;
 use Illuminate\Support\Collection;
 
@@ -14,7 +14,7 @@ use Illuminate\Support\Collection;
  * The real data still names its places the way the organisation's list did,
  * "Micro Projects Aleppo", but the places are location rows of proposals now
  * (Y-18, D-93). One list entry fans out to one row per proposal that funds it
- * (`RealProposalsSeeder::projectProposals()`); a record that belongs to the
+ * (`RealProposalsSeeder::placeProposals()`); a record that belongs to the
  * place as a whole goes to the row of the proposal whose period starts last
  * (D-94: the most recent proposal).
  */
@@ -25,16 +25,16 @@ trait ResolvesRealPlaces
      *
      * @return list<int>
      */
-    protected function realRowIds(string $project): array
+    protected function realRowIds(string $place): array
     {
-        $payload = collect((new RealProjectsSeeder)->projects())->firstWhere('name', $project);
+        $payload = collect((new RealPlacesSeeder)->places())->firstWhere('name', $place);
 
         if ($payload === null) {
             return [];
         }
 
-        $proposalNames = collect((new RealProposalsSeeder)->projectProposals())
-            ->where('project', $project)
+        $proposalNames = collect((new RealProposalsSeeder)->placeProposals())
+            ->where('place', $place)
             ->pluck('proposal');
 
         $proposals = Proposal::query()
@@ -58,13 +58,13 @@ trait ResolvesRealPlaces
      * The row of the named place that belongs to the given proposal, or its
      * most recent row when no proposal is given.
      */
-    protected function realRowId(string $project, ?int $proposalId = null): ?int
+    protected function realRowId(string $place, ?int $proposalId = null): ?int
     {
         if ($proposalId === null) {
-            return $this->realRowIds($project)[0] ?? null;
+            return $this->realRowIds($place)[0] ?? null;
         }
 
-        $payload = collect((new RealProjectsSeeder)->projects())->firstWhere('name', $project);
+        $payload = collect((new RealPlacesSeeder)->places())->firstWhere('name', $place);
 
         return $payload === null ? null : ProposalLocation::query()
             ->where('proposal_id', $proposalId)
@@ -78,7 +78,7 @@ trait ResolvesRealPlaces
      */
     protected function realRowIdsByName(): Collection
     {
-        return collect((new RealProjectsSeeder)->projects())
+        return collect((new RealPlacesSeeder)->places())
             ->pluck('name')
             ->mapWithKeys(fn (string $name): array => [$name => $this->realRowId($name)])
             ->reject(fn (?int $id): bool => $id === null)

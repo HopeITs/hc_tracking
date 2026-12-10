@@ -1,6 +1,6 @@
 {{--
     "Move to" on the task page (MovesTask): one list of every place inside the
-    task's program — the program itself and each project — with a search box, the current place marked, and
+    task's program — the program itself and each center — with a search box, the current place marked, and
     the subtasks moving along. Only shown for a top-level task of a program.
 --}}
 @php
@@ -36,19 +36,19 @@
                     @endif
                 </label>
 
-                {{-- Each project. A project stays visible while its name matches. --}}
-                @foreach ($destinations['projects'] as $project)
+                {{-- Each center. A center stays visible while its name matches. --}}
+                @foreach ($destinations['centers'] as $center)
                     @php
-                        $projectText = mb_strtolower($project['name']);
+                        $centerText = mb_strtolower($center['name']);
                     @endphp
-                    <div class="mt-2 grid gap-1" wire:key="move-project-{{ $project['id'] }}"
-                        x-show="find === '' || {{ Js::from($projectText) }}.includes(find.trim().toLowerCase())">
-                        <p class="px-3 pt-1 text-[11px] font-bold tracking-wide text-secondary-medium uppercase dark:text-ink-muted">{{ $project['name'] }}</p>
+                    <div class="mt-2 grid gap-1" wire:key="move-center-{{ $center['id'] }}"
+                        x-show="find === '' || {{ Js::from($centerText) }}.includes(find.trim().toLowerCase())">
+                        <p class="px-3 pt-1 text-[11px] font-bold tracking-wide text-secondary-medium uppercase dark:text-ink-muted">{{ $center['name'] }}</p>
 
-                        <label class="{{ $optionClasses }}" data-move-target="location:{{ $project['id'] }}">
-                            <input type="radio" wire:model="moveTarget" value="location:{{ $project['id'] }}" class="{{ $radioClasses }}" />
-                            <span class="min-w-0 truncate">{{ __('tasks.move_whole_project') }}</span>
-                            @if ($currentTarget === 'location:'.$project['id'])
+                        <label class="{{ $optionClasses }}" data-move-target="location:{{ $center['id'] }}">
+                            <input type="radio" wire:model="moveTarget" value="location:{{ $center['id'] }}" class="{{ $radioClasses }}" />
+                            <span class="min-w-0 truncate">{{ __('tasks.move_whole_center') }}</span>
+                            @if ($currentTarget === 'location:'.$center['id'])
                                 {!! $currentBadge !!}
                             @endif
                         </label>

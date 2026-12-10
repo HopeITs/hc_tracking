@@ -175,25 +175,24 @@ test('a place\'s funding source is its proposal once a donor approved it, with i
         ->and($approved->first()->relationLoaded('donorProposals'))->toBeFalse()
         ->and($sources(ProposalStatus::Active, 'Active one')->pluck('name')->all())->toBe(['Active one'])
         ->and($sources(ProposalStatus::ProposalDraft, 'Draft one'))->toBeEmpty();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page and its fundingSources reading are gone; a center\'s funding is its proposal\'s, shown on the proposal page');
 
-test('the funding sources panel shows donor names to everyone but amounts only to money holders', function () {
+test('a funded proposal shows its donor to a delivery role that opens it for its centers, but the amounts only to money holders', function () {
+    // 2026-12-09: the project page's funding sources panel is gone; a
+    // delivery role opens the funded proposal itself (proposals.view-funded).
     $proposal = Proposal::factory()->create(['name' => 'Harbour Clean Water', 'donor_id' => Donor::factory()->create(['name' => 'Aurora Foundation'])]);
-    // Y-16 (D-93): the page is the place's, and the place is of this proposal.
-    $row = placeRow(['proposal_id' => $proposal->id]);
+    placeRow(['proposal_id' => $proposal->id]);
     DB::table('proposals')->where('id', $proposal->id)->update(['status' => ProposalStatus::Approved->value]);
     DonorProposal::factory()->create(['proposal_id' => $proposal->id, 'budget' => '731942.00']);
 
-    $managers = Livewire::actingAs(userWithRole('Managers'))
-        ->test('pages::projects.show', ['project' => $row->slug])
-        ->assertSee('Funding sources')
+    Livewire::actingAs(userWithRole('Managers'))->withQueryParams(['ptab' => 'funding'])
+        ->test('pages::proposals.show', ['proposal' => $proposal])
+        ->assertOk()
         ->assertSee('Aurora Foundation')
         ->assertDontSee('731,942');
 
-    expect($managers->instance()->fundingSources->first()->relationLoaded('donorProposals'))->toBeFalse();
-
-    Livewire::actingAs(userWithRole('Financial'))
-        ->test('pages::projects.show', ['project' => $row->slug])
+    Livewire::actingAs(userWithRole('Financial'))->withQueryParams(['ptab' => 'funding'])
+        ->test('pages::proposals.show', ['proposal' => $proposal])
         ->assertSee('Aurora Foundation')
         ->assertSee('731,942');
 });

@@ -19,11 +19,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Collection;
 
 /**
- * A narrative question in one project's report template (contracts.md
+ * A narrative question in one place's report template (contracts.md
  * §12.4): copied from the org-wide bank when the template is created, then
- * edited, reordered, added or deactivated by MEAL for that project only.
+ * edited, reordered, added or deactivated by MEAL for that place only.
  * `narrative_question_id` points back at the bank question it came from (null
- * for a project's own question, or once the bank question is deleted).
+ * for a place's own question, or once the bank question is deleted).
  *
  * `sort_order` is fillable so the bank copy keeps its order; `is_active` is
  * not, and moves only through the Y-07 template-question actions
@@ -81,7 +81,7 @@ class ReportTemplateQuestion extends Model
     }
 
     /**
-     * Questions the project's reports still ask.
+     * Questions the place's reports still ask.
      *
      * @param  Builder<self>  $query
      */

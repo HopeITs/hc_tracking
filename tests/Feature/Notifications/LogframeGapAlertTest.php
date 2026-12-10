@@ -6,7 +6,6 @@ use App\Enums\ResultType;
 use App\Http\Middleware\SyncProgramsFromHr;
 use App\Models\Activity;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Result;
 use App\Models\User;
 use App\Models\UserNotification;
@@ -54,9 +53,9 @@ beforeEach(function () {
 });
 
 /*
-| Y-17: the four cases that created or moved a project through SaveProject
-| went with that action (the [contract] drops `projects.create`: nothing
-| creates a project by hand). A program's missing framework is still alerted
+| Y-17: the four cases that created or moved a center by hand went with that
+| action (the [contract] drops center creation by hand). A program's missing
+| framework is still alerted
 | by the daily scanner below and by CheckProgramLogframe on a new HR program;
 | the deleted cases are named in the Y-17 handoff.
 */
@@ -119,13 +118,13 @@ test('a single alert names the program and opens its pre-filled create form', fu
 });
 
 describe('the daily rule', function () {
-    test('flags programs with open projects and no framework, once', function () {
+    test('flags programs with open centers and no framework, once', function () {
         Activity::withoutRecording(fn () => placeRowFrom(['program_id' => $this->program->id], 'active'));
         $framed = Activity::withoutRecording(fn (): Program => Program::factory()->create());
         programFrameworkRoot($framed);
         Activity::withoutRecording(fn () => placeRowFrom(['program_id' => $framed->id]));
         $closed = Activity::withoutRecording(fn (): Program => Program::factory()->create());
-        Activity::withoutRecording(fn () => placeRowFrom(['program_id' => $closed->id], 'closed'));
+        Activity::withoutRecording(fn () => placeRowFrom(['program_id' => $closed->id, 'stopped_on' => '2026-09-01', 'stopped_reason' => 'Closed by HR'], 'stopped'));
         $monday = CarbonImmutable::parse('2026-09-21 06:00');
 
         app(DataGapScanner::class)->scan($monday);

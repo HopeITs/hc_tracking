@@ -26,7 +26,8 @@ new class extends Component {
     public int $step = 20;
 
     /**
-     * Plain Desk history list (the project Story side) instead of the boxed timeline.
+     * Plain Desk history list instead of the boxed timeline (first drawn for the
+     * project page's Story side, removed 2026-12-09).
      */
     #[Locked]
     public bool $compact = false;

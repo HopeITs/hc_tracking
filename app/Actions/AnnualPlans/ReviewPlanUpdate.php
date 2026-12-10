@@ -19,14 +19,14 @@ use Illuminate\Validation\ValidationException;
  * The review chain of a monthly update (2026-11-11, Rami's notes):
  *
  * 1. MEAL officer (3 days): writes Accountability & Feedback (needed to
- *    approve), then approves, returns it to the project manager with a
+ *    approve), then approves, returns it to the center's responsible with a
  *    reason, or asks a question.
  * 2. MEAL manager (3 days after the officer): marks it reviewed, returns it
- *    with a reason to the project manager or to the officer, or asks.
- * 3. Program manager: marks it seen, with an optional note to the project
- *    manager; the update stays locked.
+ *    with a reason to the center's responsible or to the officer, or asks.
+ * 3. Program manager: marks it seen, with an optional note to the center's
+ *    responsible; the update stays locked.
  *
- * A return never deletes anything: the project manager (or the officer)
+ * A return never deletes anything: the center's responsible (or the officer)
  * changes only what is needed and sends again.
  */
 final class ReviewPlanUpdate
@@ -48,7 +48,7 @@ final class ReviewPlanUpdate
             'returned_to' => null,
             'return_reason' => null,
         ]);
-        PlanNotifier::update($moved, 'annual_plan.update_officer_approved', ['project_manager', 'meal', 'program_manager'], [], $user);
+        PlanNotifier::update($moved, 'annual_plan.update_officer_approved', ['center_responsible', 'meal', 'program_manager'], [], $user);
 
         return $moved;
     }
@@ -62,10 +62,10 @@ final class ReviewPlanUpdate
             'accountability' => filled($accountability) ? trim((string) $accountability) : $update->accountability,
             'returned_at' => now(),
             'returned_by' => $user->id,
-            'returned_to' => 'project_manager',
+            'returned_to' => 'center_responsible',
             'return_reason' => $this->reason($reason),
         ]);
-        PlanNotifier::update($moved, 'annual_plan.update_returned', ['project_manager'], ['reason' => (string) $moved->return_reason], $user, true);
+        PlanNotifier::update($moved, 'annual_plan.update_returned', ['center_responsible'], ['reason' => (string) $moved->return_reason], $user, true);
 
         return $moved;
     }
@@ -81,13 +81,13 @@ final class ReviewPlanUpdate
             'reviewed_at' => now(),
             'reviewed_by' => $user->id,
         ]);
-        PlanNotifier::update($moved, 'annual_plan.update_reviewed', ['program_manager', 'project_manager', 'officer'], [], $user);
+        PlanNotifier::update($moved, 'annual_plan.update_reviewed', ['program_manager', 'center_responsible', 'officer'], [], $user);
 
         return $moved;
     }
 
     /**
-     * @param  'project_manager'|'officer'  $to
+     * @param  'center_responsible'|'officer'  $to
      */
     public function mealReturn(User $user, PlanUpdate $update, string $reason, string $to): PlanUpdate
     {
@@ -98,8 +98,8 @@ final class ReviewPlanUpdate
         $cleared = ['officer_approved_at' => null, 'officer_approved_by' => null, 'seen_at' => null, 'seen_by' => null, 'program_manager_note' => null, 'returned_at' => now(), 'returned_by' => $user->id, 'return_reason' => $reason];
         $moved = $this->move($update, [PlanUpdateStatus::OfficerApproved], $to === 'officer'
             ? ['status' => PlanUpdateStatus::Sent, 'returned_to' => 'officer', ...$cleared]
-            : ['status' => PlanUpdateStatus::Returned, 'returned_to' => 'project_manager', ...$cleared]);
-        PlanNotifier::update($moved, 'annual_plan.update_returned', [$to === 'officer' ? 'officer' : 'project_manager'], ['reason' => $reason], $user, true);
+            : ['status' => PlanUpdateStatus::Returned, 'returned_to' => 'center_responsible', ...$cleared]);
+        PlanNotifier::update($moved, 'annual_plan.update_returned', [$to === 'officer' ? 'officer' : 'center_responsible'], ['reason' => $reason], $user, true);
 
         return $moved;
     }
@@ -119,7 +119,7 @@ final class ReviewPlanUpdate
             'seen_by' => $user->id,
             'program_manager_note' => $note === '' ? null : $note,
         ]);
-        PlanNotifier::update($moved, $note === '' ? 'annual_plan.update_seen' : 'annual_plan.update_seen_note', ['project_manager', 'meal', 'officer'], ['note' => $note], $user);
+        PlanNotifier::update($moved, $note === '' ? 'annual_plan.update_seen' : 'annual_plan.update_seen_note', ['center_responsible', 'meal', 'officer'], ['note' => $note], $user);
 
         return $moved;
     }
@@ -137,7 +137,7 @@ final class ReviewPlanUpdate
         }
 
         $posted = $this->post($update, $user, $question, 'question');
-        PlanNotifier::update($update, 'annual_plan.update_question', ['project_manager'], ['question' => $posted->body], $user);
+        PlanNotifier::update($update, 'annual_plan.update_question', ['center_responsible'], ['question' => $posted->body], $user);
 
         return $posted;
     }

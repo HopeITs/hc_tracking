@@ -63,7 +63,7 @@ class ScheduleBaseline extends Model
 
     protected function parentActivityEvent(string $hook): ?string
     {
-        return $hook === 'created' ? 'project.baseline_saved' : null;
+        return $hook === 'created' ? 'location.baseline_saved' : null;
     }
 
     /**

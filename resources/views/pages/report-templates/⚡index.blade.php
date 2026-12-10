@@ -22,7 +22,7 @@ use Livewire\Component;
 /*
 | The Report templates list (Task 1.3): every template the user may see
 | (TemplateDirectory::visibleTo) as a card at its place, found by place and
-| proposals, never through a project. Only the MEAL Manager sees the status
+| proposals. Only the MEAL Manager sees the status
 | buttons, the places waiting for a reporting choice and the decision
 | controls; MEAL officers and the other readers see their templates read-only.
 | Placement decisions are authorized on the server; no money is queried.

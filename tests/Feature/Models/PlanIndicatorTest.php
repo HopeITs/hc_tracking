@@ -294,9 +294,9 @@ test('a target on another row than its indicator names every broken rule', funct
         ->create(['proposal_location_id' => ProposalLocation::factory()->create()->id]);
 
     expect(PlanIndicator::chainIssuesForRow($plan, $indicator->load('result'), $otherRow))->toBe([
-        'targets.issue_project_differs_from_indicator',
+        'targets.issue_center_differs_from_indicator',
         'targets.issue_plan_program_differs_from_result',
-        'targets.issue_project_outside_plan_program',
+        'targets.issue_center_outside_plan_program',
     ]);
 });
 
@@ -318,7 +318,7 @@ test('a proposal target may only be carried by a row of that proposal', function
 
     expect(PlanIndicator::chainIssuesForRow($proposal, $indicator, $own))->toBe([])
         ->and(PlanIndicator::chainIssuesForRow($proposal, $indicator, $foreign))
-        ->toBe(['targets.issue_project_not_on_proposal']);
+        ->toBe(['targets.issue_center_not_on_proposal']);
 });
 
 test('forPlaceInWindow finds a proposal target at the place whose proposal runs inside the window', function () {

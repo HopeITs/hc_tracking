@@ -103,7 +103,7 @@ test('the project Story shows its activity timeline in the side column', functio
 
     Livewire::actingAs(Activity::withoutRecording(fn () => User::factory()->create()))->test('pages::projects.show', ['project' => $project->slug])
         ->assertSeeLivewire('activity.timeline');
-});
+})->skip('Project removal (2026-12-09): the project page is gone and a center shows no history on its proposal (spec decision 8); listed for deletion, awaiting approval.');
 
 test('the funding agreement page shows no activity timeline', function () {
     $agreement = Activity::withoutRecording(fn () => DonorProposal::factory()->create());

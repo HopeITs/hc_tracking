@@ -1,4 +1,4 @@
-/* Desk cards: Project flow, Past the deadline, the Needs you Focus
+/* Desk cards: Past the deadline, the Needs you Focus
  * deck and the My team load meter, then the sheet card language,
  * density and the hero (briefing, command strip). Own classes only, all prefixed dk-, in
  * @layer components like desk.css. Colours are desk.css :root aliases of the
@@ -6,69 +6,6 @@
  * changes use the panel body's `pb` container, never [style*="--span"]. */
 
 @layer components {
-    /* ── Project flow: one proportional thread ────────────────────────
-     * Each stage's segment grows with its project count (flex-grow =
-     * --dk-flow-grow); empty stages keep a short stub so their label fits.
-     * Figure above, boundary dot on the thread, label and late dots below. */
-    .dk-flow-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; padding: 0 0 4px; font-size: 13.5px; color: var(--ink-2); }
-    .dk-flow-head strong { color: var(--ink); font-weight: 800; }
-    .dk-flow-you { color: var(--bad); font-weight: 700; }
-    .dk-flow-ok { color: var(--good); font-weight: 700; }
-
-    .dk-flow { list-style: none; margin: 0; padding: 4px 0 0; display: flex; align-items: flex-start; min-width: 0; }
-    .dk-pb:has(> .dk-flow) { justify-content: center; }
-    .dk-flow-step { position: relative; flex: var(--dk-flow-grow, 1) 1 0; min-width: 88px; }
-    .dk-flow-step.dk-flow-empty { flex: 0 0 88px; }
-    .dk-flow-step > a { display: grid; grid-template-rows: auto 20px auto auto; justify-items: start; gap: 4px; padding-block: 4px 8px; text-decoration: none; color: inherit; text-align: start; border-radius: 8px; }
-    .dk-flow-step > a:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 2px; }
-
-    .dk-flow-n { font-size: clamp(24px, 2.2vw, 32px); font-weight: 800; line-height: 1; letter-spacing: -.02em; color: var(--ink); padding-inline-end: 8px; }
-    .dk-flow-empty .dk-flow-n { color: var(--faint); font-weight: 700; }
-
-    .dk-flow-dot { position: relative; justify-self: stretch; height: 20px; display: flex; align-items: center; }
-    .dk-flow-dot::before { content: ""; position: absolute; inset-inline: 0; top: 50%; height: 3px; margin-top: -1.5px; background: var(--ink-2); }
-    .dk-flow-empty .dk-flow-dot::before { height: 1px; margin-top: -.5px; background: var(--line-2); }
-    .dk-flow-dot i { position: relative; width: 12px; height: 12px; border-radius: 50%; border: 2.5px solid var(--ink-2); background: var(--paper); transition: transform .2s cubic-bezier(.2, .7, .2, 1); }
-    .dk-flow-empty .dk-flow-dot i { width: 8px; height: 8px; border-width: 1.5px; border-color: var(--line-2); }
-    .dk-flow-hot .dk-flow-dot i { border-color: var(--bad); }
-    .dk-flow-step:last-child .dk-flow-dot::after { content: ""; position: absolute; inset-inline-end: 0; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 50%; background: var(--line-2); }
-    .dk-flow-step > a:hover .dk-flow-dot i, .dk-flow-step > a:focus-visible .dk-flow-dot i { transform: scale(1.3); }
-
-    .dk-flow-w { font-size: 12.5px; font-weight: 700; color: var(--ink-2); line-height: 1.3; padding-inline-end: 8px; overflow-wrap: anywhere; }
-    .dk-flow-late { display: flex; gap: 3px; }
-    .dk-flow-late i { width: 6px; height: 6px; border-radius: 50%; background: var(--bad); }
-
-    /* Hover / focus: the stage's top projects, late first. */
-    .dk-flow-tip { position: absolute; top: 40px; inset-inline-start: 0; z-index: 6; width: max-content; min-width: 180px; max-width: 260px; padding: 10px 12px; border-radius: 10px; background: var(--paper); border: 1px solid var(--line); box-shadow: var(--dk-shadow); opacity: 0; visibility: hidden; transform: translateY(-4px); transition: opacity .15s ease, transform .15s ease, visibility 0s .15s; pointer-events: none; }
-    .dk-flow-end .dk-flow-tip { inset-inline-start: auto; inset-inline-end: 0; }
-    .dk-flow-step:hover .dk-flow-tip, .dk-flow-step:focus-within .dk-flow-tip { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
-    .dk-flow-tip-h { margin: 0 0 6px; font-size: 11.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
-    [lang="ar"] .dk-flow-tip-h { letter-spacing: 0; text-transform: none; font-size: 12.5px; }
-    .dk-flow-tip ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-    .dk-flow-tip li { display: grid; grid-template-columns: 6px minmax(0, 1fr) auto; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--ink); }
-    .dk-flow-tip li i { width: 6px; height: 6px; border-radius: 50%; background: var(--ink-3); }
-    .dk-flow-tip li.dk-bad i { background: var(--bad); }
-    .dk-flow-tip li span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .dk-flow-tip li em { font-style: normal; font-size: 11.5px; color: var(--bad); }
-    .dk-flow-tip .dk-is { margin: 6px 0 0; font-size: 12px; }
-
-    /* Narrow card: the thread turns vertical, one stage a row. */
-    @container pb (max-width: 559px) {
-        .dk-flow { flex-direction: column; align-items: stretch; padding-top: 0; }
-        .dk-flow-step, .dk-flow-step.dk-flow-empty { flex: none; min-width: 0; }
-        .dk-flow-step > a { grid-template-rows: none; grid-template-columns: 20px 3ch minmax(0, 1fr) auto; align-items: center; gap: 10px; padding-block: 2px; }
-        .dk-flow-dot { grid-column: 1; grid-row: 1; height: 100%; min-height: 26px; justify-content: center; }
-        .dk-flow-dot::before, .dk-flow-empty .dk-flow-dot::before { inset-inline: auto; top: 0; bottom: 0; left: 50%; width: 2px; height: auto; margin: 0 0 0 -1px; }
-        [dir="rtl"] .dk-flow-dot::before, [dir="rtl"] .dk-flow-empty .dk-flow-dot::before { left: auto; right: 50%; margin: 0 -1px 0 0; }
-        .dk-flow-step:first-child .dk-flow-dot::before { top: 50%; }
-        .dk-flow-step:last-child .dk-flow-dot::before { bottom: 50%; }
-        .dk-flow-step:last-child .dk-flow-dot::after { display: none; }
-        .dk-flow-n { grid-column: 2; grid-row: 1; font-size: 18px; text-align: end; padding: 0; justify-self: end; }
-        .dk-flow-w { grid-column: 3; grid-row: 1; font-size: 13px; }
-        .dk-flow-late { grid-column: 4; grid-row: 1; }
-        .dk-flow-tip { display: none; }
-    }
-
     /* desk-shell.css sets .dk-pb > * to flex: none; these fill the card. */
     .dk-pb > :is(.dk-focus, .dk-celebrate) { flex: 1 1 auto; }
 
@@ -277,44 +214,18 @@
     /* ── Short cards: a card's height never collapses with the screen, so
      * data-rows is safe here (unlike its width). Each drops its secondary
      * lines and keeps its essentials rather than clipping a row. */
-    .dk-panel[data-rows="2"] .dk-flow-tip, .dk-panel[data-rows="2"]:has(.dk-focus) .dk-needs-view { display: none; }
+    .dk-panel[data-rows="2"]:has(.dk-focus) .dk-needs-view { display: none; }
     .dk-panel[data-rows="2"] [data-fit] > li { padding-block: 3px; }
-    .dk-panel[data-rows="2"] :is(.dk-load-n, .dk-pj-n .dk-is, .dk-deck-ring, .dk-ag-m .dk-is, .dk-wt-m .dk-is) { display: none; }
+    .dk-panel[data-rows="2"] :is(.dk-load-n, .dk-deck-ring, .dk-ag-m .dk-is, .dk-wt-m .dk-is) { display: none; }
     .dk-panel[data-rows="2"] .dk-pb { padding-block-end: 8px; }
     .dk-panel[data-rows="2"] .dk-wt-t { -webkit-line-clamp: 1; }
     .dk-panel[data-rows="2"] .dk-fp-tot { margin-block-end: 2px; }
     .dk-panel[data-rows="2"] .dk-pb .dk-fp > li { row-gap: 1px; }
     /* !important: the two-line clamp in desk.css is unlayered. */
     .dk-panel[data-rows="2"].dk-needs .dk-is { -webkit-line-clamp: 1 !important; }
-    .dk-panel[data-rows="2"] .dk-pb .dk-pj > li { row-gap: 0; }
-    .dk-panel[data-rows="2"] .dk-pj-l { gap: 0; }
-    @container pb (max-width: 479px) {
-        .dk-panel[data-rows="2"] .dk-pj-l:has(.dk-thread) .dk-pj-v { display: none; }
-    }
     @container pb (max-width: 379px) {
         .dk-panel[data-rows="2"] .dk-pb .dk-team > li { row-gap: 2px; }
         .dk-panel[data-rows="2"] .dk-pb .dk-team .dk-poke { grid-column: 3; grid-row: 1 / span 2; }
-    }
-    @container pb (min-width: 560px) {
-        .dk-panel[data-rows="2"] .dk-flow-step > a { padding-block: 0; gap: 2px; grid-template-rows: auto 12px auto; }
-        .dk-panel[data-rows="2"] .dk-flow-dot { height: 12px; }
-        .dk-panel[data-rows="2"] .dk-flow-n { font-size: 22px; }
-        .dk-panel[data-rows="2"] .dk-flow-w { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .dk-panel[data-rows="2"] .dk-flow-step.dk-flow-empty { flex: 0 0 auto; min-width: 88px; }
-    }
-    @container pb (max-width: 559px) {
-        .dk-panel[data-rows="2"] .dk-pb .dk-flow { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 12px; }
-        .dk-panel[data-rows="2"] .dk-pb .dk-flow-dot { display: none; }
-        .dk-panel[data-rows="2"] .dk-pb .dk-flow-step > a { padding-block: 2px; gap: 6px; grid-template-columns: 2ch minmax(0, 1fr) auto; }
-        .dk-panel[data-rows="2"] .dk-pb .dk-flow-n { grid-column: 1; font-size: 15px; }
-        .dk-panel[data-rows="2"] .dk-pb .dk-flow-w { grid-column: 2; min-width: 0; padding: 0; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .dk-panel[data-rows="2"] .dk-pb .dk-flow-w { justify-self: stretch; }
-        .dk-panel[data-rows="2"] .dk-pb .dk-flow-late { grid-column: 3; }
-    }
-    /* Too narrow for dots beside a label: the head keeps the late count and the stage's figure turns red. */
-    @container pb (max-width: 359px) {
-        .dk-panel[data-rows="2"] .dk-pb .dk-flow-late { display: none; }
-        .dk-panel[data-rows="2"] .dk-pb .dk-flow-hot .dk-flow-n { color: var(--bad); }
     }
 
     .dk-panel[data-rows="2"] .dk-pb > .dk-glance { row-gap: 6px; }

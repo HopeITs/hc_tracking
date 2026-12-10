@@ -8,6 +8,8 @@ use App\Enums\MonthlyReportStatus;
 use App\Models\Activity;
 use App\Models\MonthlyReport;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
+use App\Models\ProposalLocationCenter;
 use App\Models\ReportTemplate;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Model;
@@ -27,12 +29,13 @@ use Illuminate\Support\Str;
  * period) index backs the check. A report belongs to its template alone
  * (`monthly_reports.project_id` was dropped by Y-18). The months are written
  * in one bulk insert, so the query count does not grow with the period; no
- * activity is recorded per month. This class never reads `projects`.
+ * activity is recorded per month.
  */
 final class MonthlyReportGenerator
 {
     /**
-     * The proposal columns windowOf() reads, for callers that eager-load
+     * The proposal columns a template's window is read from
+     * (MonthlyReportPeriods::centersOf()), for callers that eager-load
      * `proposals` on many templates at once.
      */
     public const WindowColumns = ['proposals.id', 'planned_date_begin', 'planned_date_end', 'actual_date_begin', 'actual_date_end', 'extended_date_end'];
@@ -81,22 +84,32 @@ final class MonthlyReportGenerator
     }
 
     /**
-     * The months the template reports for: from the earliest start of its
-     * proposals (`actual_date_begin`, else `planned_date_begin`) to their
-     * latest end (`extended_date_end`, else `actual_date_end`, else
-     * `planned_date_end`). Null when it has no proposal. Reads `proposals`
-     * when the caller eager-loaded them, else one query.
+     * The months the template reports for: from the earliest start to the
+     * latest end of the periods of its centers (spec 2026-12-09 §5,
+     * MonthlyReportPeriods::centersOf()). A center starts on its joined date,
+     * else its proposal's start (`actual_date_begin`, else
+     * `planned_date_begin`), and ends on its stop date, else its proposal's
+     * end (`extended_date_end`, else `actual_date_end`, else
+     * `planned_date_end`); a proposal with no center at the place gives its
+     * own window. So a center stopped on 15 June gets no month after June.
+     * Null when the template has no proposal with dates. Three queries, or
+     * none when the caller hands in the template's centers (windowsOf()).
      *
+     * @param  list<array{proposal: Proposal, row: ProposalLocation|null, center: ProposalLocationCenter|null}>|null  $centers  the template's entry of MonthlyReportPeriods::centersOf(); null = read them here
      * @return array{0: CarbonImmutable, 1: CarbonImmutable}|null
      */
-    public function windowOf(ReportTemplate $template): ?array
+    public function windowOf(ReportTemplate $template, ?array $centers = null): ?array
     {
-        $proposals = $template->relationLoaded('proposals')
-            ? $template->proposals
-            : $template->proposals()->get(self::WindowColumns);
+        $centers ??= MonthlyReportPeriods::centersOf([$template])[$template->id] ?? [];
 
-        $starts = $proposals->map(fn (Proposal $proposal): CarbonImmutable => $proposal->actual_date_begin ?? $proposal->planned_date_begin)->filter();
-        $ends = $proposals->map(fn (Proposal $proposal): CarbonImmutable => $proposal->extended_date_end ?? $proposal->actual_date_end ?? $proposal->planned_date_end)->filter();
+        $windows = array_map(fn (array $entry): array => match (true) {
+            $entry['row'] !== null => $entry['row']->periodForCenter($entry['center']?->center_id),
+            default => [$entry['proposal']->periodStart(), $entry['proposal']->periodEnd()],
+        }, $centers);
+
+        $windows = array_filter($windows, fn (array $window): bool => $window[0] !== null && $window[1] !== null);
+        $starts = collect($windows)->map(fn (array $window): CarbonImmutable => $window[0]);
+        $ends = collect($windows)->map(fn (array $window): CarbonImmutable => $window[1]);
 
         if ($starts->isEmpty() || $ends->isEmpty()) {
             return null;
@@ -108,6 +121,23 @@ final class MonthlyReportGenerator
         $end = $ends->max();
 
         return [$start, $end];
+    }
+
+    /**
+     * windowOf() for many templates, with their centers read once for the
+     * batch: three queries, whatever the number of templates.
+     *
+     * @param  iterable<ReportTemplate>  $templates
+     * @return array<int, array{0: CarbonImmutable, 1: CarbonImmutable}|null> template id => its window
+     */
+    public function windowsOf(iterable $templates): array
+    {
+        $templates = collect($templates);
+        $centers = MonthlyReportPeriods::centersOf($templates);
+
+        return $templates
+            ->mapWithKeys(fn (ReportTemplate $template): array => [$template->id => $this->windowOf($template, $centers[$template->id] ?? [])])
+            ->all();
     }
 
     /**

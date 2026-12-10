@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\LocationState;
 use App\Models\Account;
 use App\Models\AnnualPlan;
 use App\Models\Donor;
@@ -84,11 +85,22 @@ test('the seeders populate every table in the schema', function () {
     expect(DB::table('proposal_location_sector')->count())->toBeGreaterThanOrEqual(ProposalLocation::query()->count());
 });
 
-test('seeded projects are placed in existing hr cities and seeding writes no cities', function () {
+test('seeded centers are placed in existing hr cities and seeding writes no cities', function () {
     $this->seed();
 
     expect(ProposalLocation::query()->pluck('city_id')->unique()->diff(range(1, 17)))->toBeEmpty()
         ->and(DB::connection('hr')->table('cities')->count())->toBe(17);
+});
+
+test('seeded centers run or stop from the facts the seeders write', function () {
+    $this->travelTo('2026-11-15 10:00:00');
+
+    $this->seed();
+
+    $states = ProposalLocation::query()->get()->map(fn (ProposalLocation $row): LocationState => $row->state());
+
+    expect($states)->toContain(LocationState::Running, LocationState::Stopped)
+        ->and(ProposalLocation::query()->running()->count())->toBe($states->filter(fn (LocationState $state): bool => $state === LocationState::Running)->count());
 });
 
 test('staff are the hr accounts and assigned programmes have hr employee managers', function () {

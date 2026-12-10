@@ -11,7 +11,8 @@ use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * A model with fields that put an HR employee in charge (a project's owner).
+ * A model with fields that put an HR employee in charge (a center's
+ * responsible on a location row).
  * Setting or changing one asks that person to acknowledge or reject it (see
  * App\Models\Assignment).
  *
@@ -115,8 +116,7 @@ trait HasAssignments
 
     /**
      * Called when the person in a field acknowledged it, including by putting
-     * themselves there. A model reacts by overriding it (a project approves
-     * itself once its owner has acknowledged).
+     * themselves there. A model may react by overriding it.
      */
     public function assignmentAcknowledged(string $field): void {}
 }

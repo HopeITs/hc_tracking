@@ -30,7 +30,7 @@ trait FiltersCalendarTypes
      *
      * @var array<int, string>
      */
-    protected const array CALENDAR_TYPES = ['task', 'report', 'monthly_report', 'proposal', 'transfer', 'donor', 'project'];
+    protected const array CALENDAR_TYPES = ['task', 'report', 'monthly_report', 'proposal', 'transfer', 'donor', 'center'];
 
     public bool $showTasks = true;
 
@@ -44,13 +44,14 @@ trait FiltersCalendarTypes
 
     public bool $showDonors = true;
 
-    public bool $showProjects = true;
+    public bool $showCenters = true;
 
     public bool $showTypeFilterMenu = false;
 
     /**
      * Applies the types named in the URL. Unknown names are ignored, so a
-     * hand-edited link cannot switch anything else.
+     * hand-edited link cannot switch anything else. A link saved before
+     * centers replaced projects (spec 2026-12-09) still names `project`.
      */
     public function mountFiltersCalendarTypes(): void
     {
@@ -58,7 +59,7 @@ trait FiltersCalendarTypes
             return;
         }
 
-        $named = explode(',', $this->shownTypes);
+        $named = array_map(fn (string $type): string => $type === 'project' ? 'center' : $type, explode(',', $this->shownTypes));
 
         foreach (self::CALENDAR_TYPES as $type) {
             $this->{$this->typeProperty($type)} = in_array($type, $named, true);
@@ -155,7 +156,7 @@ trait FiltersCalendarTypes
             'transfer' => $this->canViewTransfers(),
             'donor' => $this->canViewDonors() || $this->canViewAgreements(),
             'monthly_report' => auth()->user()?->can('viewAny', MonthlyReport::class) ?? false,
-            'task', 'report', 'project' => true,
+            'task', 'report', 'center' => true,
             default => false,
         };
     }
@@ -178,7 +179,7 @@ trait FiltersCalendarTypes
             'proposal' => 'showProposals',
             'transfer' => 'showTransfers',
             'donor' => 'showDonors',
-            'project' => 'showProjects',
+            'center' => 'showCenters',
         };
     }
 

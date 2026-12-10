@@ -18,6 +18,7 @@ use App\Models\ReportTemplate;
 use App\Models\User;
 use App\Support\Reporting\ReportPlace;
 use Carbon\CarbonImmutable;
+use Database\Seeders\Concerns\SeedsPlaceFacts;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
@@ -26,9 +27,11 @@ use Illuminate\Support\Facades\DB;
  * Loads the Report Tracker under pressure, on top of the data already there:
  * up to 30 places (one per HR center) with twelve months of monthly reports in
  * every state (validated, waiting for MEAL, returned, late and current drafts,
- * some places starting mid-year), and 60 donor reports with long titles spread
+ * some places joining mid-year), and 60 donor reports with long titles spread
  * from two months overdue to five months ahead. A third of the places and
  * donor reports are the MEAL user's own (else the first user's), so "My reporting duties" fills up.
+ * Every place runs once it has a responsible: they accepted it and its
+ * template is confirmed (spec 2026-12-09 §6.2).
  *
  * Not part of DatabaseSeeder. Run it by hand on demo data only:
  *
@@ -39,6 +42,8 @@ use Illuminate\Support\Facades\DB;
  */
 class ReportTrackerLoadSeeder extends Seeder
 {
+    use SeedsPlaceFacts;
+
     public const string Prefix = 'Load · ';
 
     private const int Places = 30;
@@ -116,6 +121,12 @@ class ReportTrackerLoadSeeder extends Seeder
             $location->centers()->create(['center_id' => $place->centerId]);
 
             $template = ReportTemplate::factory()->confirmed()->forPlace($place, $proposal)->create(['confirmed_by' => $actor->id]);
+            $this->markPlaceRunning($location);
+
+            if ($this->joinsMidYear($index)) {
+                $this->joinPlace($location, $today->startOfMonth()->subMonths(5));
+            }
+
             $this->months($template, $submitter, $index, $today);
         }
 
@@ -123,11 +134,19 @@ class ReportTrackerLoadSeeder extends Seeder
     }
 
     /**
-     * Twelve months up to this one; some places start mid-year.
+     * Whether the place joined its proposal mid-year, five months ago.
+     */
+    private function joinsMidYear(int $index): bool
+    {
+        return $index % 6 === 5;
+    }
+
+    /**
+     * Twelve months up to this one; a place that joined mid-year, six.
      */
     private function months(ReportTemplate $template, int $submitter, int $index, CarbonImmutable $today): void
     {
-        $start = $index % 6 === 5 ? 5 : 11;
+        $start = $this->joinsMidYear($index) ? 5 : 11;
 
         for ($back = $start; $back >= 0; $back--) {
             $period = $today->startOfMonth()->subMonths($back);

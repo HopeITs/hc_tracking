@@ -21,7 +21,7 @@ use Illuminate\Validation\ValidationException;
  *
  * - Who: `indicators.create`. Terminal proposals are read-only.
  * - Scope: the result is loaded through the proposal's framework (BOLA); the
- *   entry is active and belongs to a program of the proposal's projects, or
+ *   entry is active and belongs to a program of the proposal's location rows, or
  *   is institutional; the node's level equals the entry's suggested level
  *   when one is set.
  * - Copies only name, code and measure, and maps the frequency to a Period
@@ -47,7 +47,7 @@ final class AttachLibraryIndicatorToResult
                 $row = ProposalLocation::query()->findOrFail($locationId);
                 if (($result->program_id !== null && $row->program_id !== $result->program_id)
                     || ($proposal !== null && $row->proposal_id !== $proposal->id)) {
-                    $this->refuse('result', __('indicators.this_project_does_not_deliver_the_result_program'));
+                    $this->refuse('result', __('indicators.this_center_does_not_deliver_the_result_program'));
                 }
             }
 

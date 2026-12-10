@@ -140,7 +140,7 @@ trait ManagesResultForm
      *
      * Excludes the node and its descendants so ResultObserver's
      * InvalidParentException stays a backstop. There is no
-     * project constraint.
+     * center constraint.
      *
      * @return Collection<int, Result>
      */
@@ -189,7 +189,7 @@ trait ManagesResultForm
 
     /**
      * Program-framework results a proposal root may contribute to: any level,
-     * in one of the programs the proposal's projects belong to.
+     * in one of the programs the proposal's centers belong to.
      *
      * @return Collection<int, Result>
      */

@@ -32,9 +32,9 @@
 
                     <x-ui.form-select
                         wire:model="indicatorLocationId"
-                        :label="__('common.project')"
+                        :label="__('common.center')"
                         class="@2xl/modal:col-span-2"
-                        :help="$indicatorResultId !== '' ? __('indicators.only_projects_delivering_the_result_program_are_offered') : null"
+                        :help="$indicatorResultId !== '' ? __('indicators.only_centers_delivering_the_result_program_are_offered') : null"
                     >
                         <option value="">{{ __('common.organisation_wide') }}</option>
                         @foreach ($this->locationOptions as $locationOption)

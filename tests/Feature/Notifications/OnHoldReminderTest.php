@@ -69,7 +69,7 @@ function sortedOnHoldIds(array $ids): array
     return $ids;
 }
 
-test('a held proposal reminds its project owner, its editors and General Management on the remind date', function () {
+test('a held proposal reminds its center responsible, its editors and General Management on the remind date', function () {
     $proposal = heldProposal('2026-10-14');
 
     scanOnHold('2026-10-14 06:00');

@@ -49,11 +49,12 @@ test('a narrowly loaded row with a blank slug is given one too, and keeps it', f
         ->and($second)->toBe($first);
 });
 
-test('a location row with no slug still links to its page', function () {
+test('a location row links to its card on its proposal page, even when loaded narrowly', function () {
+    // 2026-12-09: a row has no slug and no page of its own; it links to the
+    // Centers section of its proposal, by the proposal's slug.
     $row = ProposalLocation::factory()->complete()->create();
-    DB::table('proposal_locations')->where('id', $row->id)->update(['slug' => null]);
+    $narrow = ProposalLocation::query()->select(['id', 'proposal_id'])->findOrFail($row->id);
 
-    $link = route('projects.show', ProposalLocation::query()->findOrFail($row->id));
-
-    expect($link)->toBe(route('projects.show', DB::table('proposal_locations')->where('id', $row->id)->value('slug')));
+    expect($narrow->url())->toBe(route('proposals.show', $row->proposal).'#center-'.$row->id)
+        ->and(ProposalLocation::urlFor((int) $row->proposal_id, $row->id))->toBe($narrow->url());
 });

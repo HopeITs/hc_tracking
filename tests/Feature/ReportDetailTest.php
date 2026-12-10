@@ -314,7 +314,7 @@ test('report detail names the place its target is committed at and links to it',
         ->get(route('reports.show', $report))
         ->assertOk()
         ->assertSeeText('Harbour Programme')
-        ->assertSee(route('projects.show', $row));
+        ->assertSee($row->url(), false);
 });
 
 test('a monthly report copy opens its monthly report instead; a hand-typed report still renders with Back to the Report Tracker', function () {

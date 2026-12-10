@@ -232,7 +232,7 @@ test('the proposal funding tab opens on its agreements and tranches as tables', 
 
     expect($page->instance()->agreementRows)->toHaveCount(1)
         ->and($page->instance()->fundingTranches)->toHaveCount(3);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the embedded proposal view, the only host of these tables, is gone');
 
 test('the proposal funding tab shows budgets without tranches to someone who may not see transfers', function () {
     $agreement = detailAgreement();

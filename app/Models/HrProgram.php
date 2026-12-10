@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Models;
 
 use App\Models\Concerns\RemembersHrLookup;
+use App\Support\AppInstance;
 use App\Support\ArabicText;
 use Carbon\CarbonImmutable;
 
@@ -78,7 +79,7 @@ class HrProgram extends HrModel
      */
     public static function slugsById(): array
     {
-        $app = spl_object_id(app());
+        $app = AppInstance::id();
 
         if (self::$slugsById === null || self::$slugsApp !== $app || microtime(true) - self::$slugsLoadedAt > 60) {
             self::$slugsById = self::loadSlugsById();

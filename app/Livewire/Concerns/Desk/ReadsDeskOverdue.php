@@ -16,7 +16,7 @@ use Livewire\Attributes\Computed;
  * agree on what is the viewer's. The host also uses ReadsDeskAgenda,
  * ReadsDashboardAttention and IsDeskPanel.
  *
- * @property-read Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, project: string|null, href: string, daysLate: int}> $overdueItems  #[Computed] overdueItems()
+ * @property-read Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, source: string|null, href: string, daysLate: int}> $overdueItems  #[Computed] overdueItems()
  */
 trait ReadsDeskOverdue
 {
@@ -26,7 +26,7 @@ trait ReadsDeskOverdue
     private const int OverdueLookBackYears = 10;
 
     /**
-     * @return Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, project: string|null, href: string, daysLate: int}>
+     * @return Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, source: string|null, href: string, daysLate: int}>
      */
     #[Computed]
     public function overdueItems(): Collection

@@ -11,7 +11,7 @@ use Illuminate\Support\Str;
  * Reads what someone typed into the Ask bar, in English or Arabic, with
  * typos: which question it asks (late, due today, this week, mine, waiting
  * for review, money, how many, create), which part of the system it is about
- * (projects, tasks, donors…), and which pages and "new …" actions match.
+ * (proposals, tasks, donors…), and which pages and "new …" actions match.
  *
  * It only interprets; the Ask bar (components/desk/⚡ask) runs the queries,
  * always through the viewer's permissions. The word lists are vocabulary to
@@ -41,8 +41,8 @@ final class AskEngine
      * @var array<string, list<string>>
      */
     private const array Entities = [
-        'projects' => ['project', 'projects', 'proj', 'مشروع', 'مشاريع', 'مشاريعي'],
-        'proposals' => ['proposal', 'proposals', 'application', 'applications', 'concept', 'مقترح', 'مقترحات', 'مقترحاتي', 'طلب'],
+        // The old "project" words stay recognised: a center is found through its proposal (2026-12-09).
+        'proposals' => ['proposal', 'proposals', 'application', 'applications', 'concept', 'مقترح', 'مقترحات', 'مقترحاتي', 'طلب', 'project', 'projects', 'مشروع', 'مشاريع'],
         'donors' => ['donor', 'donors', 'funder', 'funders', 'مانح', 'مانحين', 'مانحون', 'الجهات'],
         'tasks' => ['task', 'tasks', 'todo', 'todos', 'مهمه', 'مهام', 'مهامي'],
         'risks' => ['risk', 'risks', 'issue', 'issues', 'خطر', 'مخاطر', 'مخاطره'],
@@ -65,7 +65,6 @@ final class AskEngine
      */
     private const array Creatable = [
         'proposals' => ['route' => 'proposals.index', 'create' => 'proposals.create', 'label' => 'desk.ask_new.proposal'],
-        'projects' => ['route' => 'projects.index', 'create' => 'projects.create', 'label' => 'desk.ask_new.project'],
         'tasks' => ['route' => 'tasks.index', 'create' => 'tasks.create', 'label' => 'desk.ask_new.task'],
         'donors' => ['route' => 'donors.index', 'create' => 'donors.create', 'label' => 'desk.ask_new.donor'],
         'transfers' => ['route' => 'transfers.index', 'create' => 'transfers.create', 'label' => 'desk.ask_new.transfer'],

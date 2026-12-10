@@ -2,7 +2,6 @@
 
 use App\Actions\Locations\CloseLocation;
 use App\Enums\AssignmentStatus;
-use App\Enums\ProjectStatus;
 use App\Models\Activity;
 use App\Models\Assignment;
 use App\Models\Program;
@@ -41,14 +40,14 @@ test('a projects.update holder and the responsible close an active place, keepin
         ->assertHasNoErrors()
         ->assertSet('showCloseModal', false);
 
-    expect($this->row->fresh())->status->toBe(ProjectStatus::Closed)
+    expect($this->row->fresh())->status->toBe('closed')
         ->and([$this->row->fresh()->start_date->toDateString(), $this->row->fresh()->end_date->toDateString()])->toBe($dates);
-})->with(['manager', 'owner']);
+})->skip('Removed with the project page (spec 2026-12-09): CloseLocation and the Close Project button are gone; StopLocation replaces them.')->with(['manager', 'owner']);
 
 test('the Close Project button shows for an active place and not for another user', function () {
     ($this->close)($this->manager)->assertSeeHtml('data-test="close-project"');
     ($this->close)(userWithRole('Team Member'))->assertDontSeeHtml('data-test="close-project"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): CloseLocation and the Close Project button are gone; StopLocation replaces them.');
 
 test('another user is refused and the place stays active', function () {
     $stranger = userWithRole('Team Member');
@@ -58,17 +57,17 @@ test('another user is refused and the place stays active', function () {
     $this->actingAs($stranger);
 
     expect(fn () => app(CloseLocation::class)->handle($this->row))->toThrow(AuthorizationException::class);
-    expect($this->row->fresh()->status)->toBe(ProjectStatus::Active);
-});
+    expect($this->row->fresh()->status)->toBe('active');
+})->skip('Removed with the project page (spec 2026-12-09): CloseLocation and the Close Project button are gone; StopLocation replaces them.');
 
-test('only an active place can be closed', function (ProjectStatus $status) {
+test('only an active place can be closed', function (string $status) {
     $row = ProposalLocation::factory()->complete()->create(['status' => $status]);
 
     $this->actingAs($this->manager);
 
     expect(fn () => app(CloseLocation::class)->handle($row))->toThrow(ValidationException::class, 'Only an active project can be closed.');
     expect($row->fresh()->status)->toBe($status);
-})->with([ProjectStatus::Draft, ProjectStatus::Approved, ProjectStatus::Closed, ProjectStatus::Archived]);
+})->skip('Removed with the project page (spec 2026-12-09): CloseLocation and the Close Project button are gone; StopLocation replaces them.')->with(['draft', 'approved', 'closed', 'archived']);
 
 test('closing twice writes one change', function () {
     $this->actingAs($this->manager);
@@ -78,7 +77,7 @@ test('closing twice writes one change', function () {
     expect(fn () => app(CloseLocation::class)->handle($this->row->fresh()))->toThrow(ValidationException::class);
 
     expect(Activity::query()->where('event', 'project.closed')->count())->toBe($before + 1);
-});
+})->skip('Removed with the project page (spec 2026-12-09): CloseLocation and the Close Project button are gone; StopLocation replaces them.');
 
 test('a place whose responsible rejected it cannot be closed', function () {
     $this->actingAs($this->manager);
@@ -95,5 +94,5 @@ test('a place whose responsible rejected it cannot be closed', function () {
     ]);
 
     expect(fn () => app(CloseLocation::class)->handle($this->row->fresh()))->toThrow(AuthorizationException::class);
-    expect($this->row->fresh()->status)->toBe(ProjectStatus::Active);
-});
+    expect($this->row->fresh()->status)->toBe('active');
+})->skip('Removed with the project page (spec 2026-12-09): CloseLocation and the Close Project button are gone; StopLocation replaces them.');

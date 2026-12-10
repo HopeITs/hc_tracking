@@ -29,7 +29,7 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
      * What a place's name needs (`ProposalLocation::placeLabels()`), so a page
      * of cards costs one HR query and none per row.
      */
-    private const PlaceRelations = ['location:id,slug,proposal_id,program_id,city_id', 'location.program:id'];
+    private const PlaceRelations = ['location:id,proposal_id,program_id,city_id', 'location.program:id'];
 
     #[Url(except: '')]
     public string $search = '';
@@ -316,7 +316,7 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
 
     /**
      * The places a risk can be logged at or filtered to: every location row
-     * carrying a project, by its own name (city · program).
+     * (center), by its own name (city · program).
      *
      * @return array<int, string> row id => label
      */
@@ -400,8 +400,8 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
         ], [
             'name.required' => __('risks.enter_a_short_risk_name'),
             'impact.required' => __('risks.describe_what_happens_if_this_risk_materialises'),
-            'riskLocationId.required' => __('risks.select_the_project_this_risk_affects'),
-            'riskLocationId.exists' => __('risks.the_selected_project_is_no_longer_available'),
+            'riskLocationId.required' => __('risks.select_the_center_this_risk_affects'),
+            'riskLocationId.exists' => __('risks.the_selected_center_is_no_longer_available'),
         ]);
 
         $risk = $this->editingRiskId === null
@@ -520,13 +520,13 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
         @endcan
     </x-slot:actions>
     <x-slot:search>
-        <x-desk.register-search :label="__('risks.search_risks')" :placeholder="__('risks.risk_impact_or_project')" wire:model.live.debounce.300ms="search" />
+        <x-desk.register-search :label="__('risks.search_risks')" :placeholder="__('risks.risk_impact_or_center')" wire:model.live.debounce.300ms="search" />
     </x-slot:search>
     <x-slot:filters>
             <x-desk.strategy-chip :strategy="$this->strategyFilter" />
 
-            <x-ui.header-filter-select :label="__('common.project')" wire:model.live="location" :value="$location">
-                <option value="">{{ __('common.all_projects') }}</option>
+            <x-ui.header-filter-select :label="__('common.center')" wire:model.live="location" :value="$location">
+                <option value="">{{ __('common.all_centers') }}</option>
                 @foreach ($this->locationOptions as $locationId => $locationLabel)
                     <option value="{{ $locationId }}">{{ $locationLabel }}</option>
                 @endforeach
@@ -559,14 +559,14 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
                 class="flex min-h-12 w-full flex-wrap items-center justify-between gap-2 px-4 py-3 text-start"
             >
                 <div class="min-w-0">
-                    <p class="truncate text-base font-bold text-secondary-dark dark:text-ink">{{ __('risks.risks_by_project') }}</p>
-                    <p class="truncate text-xs text-secondary-medium dark:text-ink-muted">{{ __('risks.risks_by_project_hint') }}</p>
+                    <p class="truncate text-base font-bold text-secondary-dark dark:text-ink">{{ __('risks.risks_by_center') }}</p>
+                    <p class="truncate text-xs text-secondary-medium dark:text-ink-muted">{{ __('risks.risks_by_center_hint') }}</p>
                 </div>
                 <flux:icon.chevron-down variant="micro" class="size-4 shrink-0 text-secondary-medium transition-transform dark:text-ink-muted" x-bind:class="open && 'rotate-180'" />
             </button>
 
             <div x-show="open" x-collapse class="border-t border-secondary-soft px-2 pt-3 pb-2 dark:border-line">
-                <div class="flex flex-wrap items-center gap-4 px-2 pb-2" role="group" aria-label="{{ __('risks.risks_by_project') }}">
+                <div class="flex flex-wrap items-center gap-4 px-2 pb-2" role="group" aria-label="{{ __('risks.risks_by_center') }}">
                     <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-secondary-dark dark:text-ink">
                         <span class="size-2.5 shrink-0 rounded-full bg-primary dark:bg-status-critical" aria-hidden="true"></span>
                         {{ __('risks.challenges') }} · <span class="tabular-nums">{{ $landscape['challenges'] }}</span>
@@ -580,7 +580,7 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
                 <x-ui.chart
                     type="bar"
                     horizontal
-                    :label="__('risks.risks_by_project')"
+                    :label="__('risks.risks_by_center')"
                     :series="$chart['series']"
                     :categories="$chart['categories']"
                     :tones="['critical', 'neutral']"
@@ -623,7 +623,7 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
             <x-ui.empty-state
                 icon="exclamation-triangle"
                 :heading="$filtersAreActive ? __('risks.no_matching_risks') : __('common.no_risks_logged')"
-                :body="$filtersAreActive ? __('common.change_the_search_or_filters_and_try_again') : __('risks.log_the_first_risk_against_a_project')"
+                :body="$filtersAreActive ? __('common.change_the_search_or_filters_and_try_again') : __('risks.log_the_first_risk_against_a_center')"
             >
                 <x-slot:action>
                     @if ($filtersAreActive)
@@ -692,10 +692,10 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
 
                         <div class="min-w-0">
                             <p class="type-heading truncate text-secondary-dark dark:text-ink">{{ $risk->name }}</p>
-                            {{-- Y-13 (D-93): the risk belongs to a place — one row of a
-                                 proposal — and the link opens that row's own page (Y-16). --}}
+                            {{-- Y-13 (D-93): the risk belongs to a center — one row of a
+                                 proposal — and the link opens its card on the proposal. --}}
                             @if (isset($places[$risk->proposal_location_id]))
-                                <a href="{{ route('projects.show', $risk->location) }}" wire:navigate class="text-xs text-secondary-medium hover:underline dark:text-ink-muted" dir="auto" data-test="risk-place-{{ $risk->id }}">
+                                <a href="{{ \App\Models\ProposalLocation::urlFor((int) $risk->location->proposal_id, (int) $risk->proposal_location_id) }}" wire:navigate class="text-xs text-secondary-medium hover:underline dark:text-ink-muted" dir="auto" data-test="risk-place-{{ $risk->id }}">
                                     {{ $places[$risk->proposal_location_id] }}
                                 </a>
                             @else
@@ -756,7 +756,7 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
                 <div class="grid gap-x-4 gap-y-3 @2xl/modal:grid-cols-2">
                     <x-ui.form-input wire:model="name" :label="__('risks.risk_name')" maxlength="255" required autofocus class="@2xl/modal:col-span-2" />
 
-                    <x-ui.form-select wire:model="riskLocationId" :label="__('common.project')" :placeholder="__('common.select_a_project')" required>
+                    <x-ui.form-select wire:model="riskLocationId" :label="__('common.center')" :placeholder="__('common.select_a_center')" required>
                         @foreach ($this->locationOptions as $locationId => $locationLabel)
                             <option value="{{ $locationId }}">{{ $locationLabel }}</option>
                         @endforeach

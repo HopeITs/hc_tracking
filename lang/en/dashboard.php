@@ -1,7 +1,6 @@
 <?php
 
 return [
-    'active_projects' => 'Active projects',
     'all' => 'All',
     'all_clear' => 'Nothing is late today',
     'coming_up' => 'Coming up',
@@ -37,7 +36,6 @@ return [
     'no_funding_yet' => 'No funding recorded yet',
     'no_funding_yet_body' => 'Add a funding agreement to track money committed and received.',
     'no_pending_transfers' => 'No pending transfers',
-    'no_projects_yet' => 'No projects yet',
     'no_proposals_yet' => 'No proposals yet',
     'no_receipts_yet' => 'No money received in the last 12 months',
     'nothing_needs_attention' => 'Nothing needs attention right now',
@@ -47,9 +45,6 @@ return [
     'of_committed' => 'of :amount committed',
     'pending_transfers' => '{1} :count pending transfer · :amount :currency|[2,*] :count pending transfers · :amount :currency',
     'portfolio_pulse' => 'Portfolio pulse',
-    'projects' => 'Projects',
-    'projects_by_status' => 'Projects by status',
-    'projects_by_status_hint' => 'Every project across all programs',
     'proposal_moved' => ':proposal moved to :status',
     'proposal_pipeline' => 'Proposal pipeline',
     'proposal_pipeline_hint' => 'Open proposals by phase of work',
@@ -65,7 +60,7 @@ return [
     'report_due' => 'Report due',
     'report_submitted' => ':user submitted a report on :indicator',
     'reports_awaiting_meal_review' => 'Reports not yet seen by MEAL',
-    'risk_in' => 'Risk · :project',
+    'risk_in' => 'Risk · :center',
     'risks' => 'Risks',
     'reviews' => 'Reviews',
     'review_asked_of_you' => ':stage review, asked of you',

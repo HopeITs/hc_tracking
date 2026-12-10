@@ -91,7 +91,7 @@ describe('saving', function () {
 
         expect($entry->fresh()->only(['unit', 'denominator_basis']))->toBe(['unit' => null, 'denominator_basis' => $basis]);
     })->with([
-        'project team' => ['project_team', DenominatorBasis::Fixed],
+        'center team' => ['center_team', DenominatorBasis::Fixed],
         'MEAL' => ['meal', DenominatorBasis::Entered],
     ]);
 

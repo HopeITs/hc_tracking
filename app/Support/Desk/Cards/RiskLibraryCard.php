@@ -10,7 +10,7 @@ use Illuminate\Support\Collection;
 
 /**
  * The risk library in card form: the ready-made risks, their categories and
- * how often projects picked each one.
+ * how often each one is in use.
  */
 final class RiskLibraryCard extends PageCard
 {

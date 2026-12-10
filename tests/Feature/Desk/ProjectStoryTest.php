@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ReviewStage;
 use App\Models\Activity;
@@ -18,11 +17,11 @@ beforeEach(function () {
 /**
  * A place of one proposal at the given status, owned by the given HR employee.
  */
-function storyProject(ProposalStatus $status, ?int $ownerEmployeeId = null, ProjectStatus $projectStatus = ProjectStatus::Draft): ProposalLocation
+function storyProject(ProposalStatus $status, ?int $ownerEmployeeId = null, string $projectStatus = 'draft'): ProposalLocation
 {
     return placeRowFrom(
         ['user_id' => $ownerEmployeeId ?? insertHrEmployee(firstNameEn: 'Rana', lastNameEn: 'Darwish')],
-        $projectStatus->value,
+        $projectStatus,
         Proposal::factory()->create(['status' => $status]),
     );
 }
@@ -38,11 +37,11 @@ test('the Story marks the chapters before the lead proposal done, its own chapte
         ->assertSeeHtml('data-chapter="3" data-state="later"')
         ->assertSeeHtml('data-chapter="6" data-state="later"')
         ->assertSee('Finish the proposal and send it for review');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Story and its chapters are gone');
 
 test('a running project with last month\'s report still open is off track and asks its owner to submit it', function () {
     $owner = userWithRole('Managers', insertHrEmployee(firstNameEn: 'Rana', lastNameEn: 'Darwish'));
-    $project = storyProject(ProposalStatus::Active, $owner->employee_id, ProjectStatus::Active);
+    $project = storyProject(ProposalStatus::Active, $owner->employee_id, 'active');
     // The report must sit at the row's place for the Story to read it (Y-16).
     Activity::withoutRecording(fn () => reportAtRow($project, ['period' => '2026-08-01']));
 
@@ -53,16 +52,16 @@ test('a running project with last month\'s report still open is off track and as
         ->assertSee('Off track')
         ->assertSee('This one is yours.')
         ->assertDontSeeHtml('data-test="story-nudge"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Story and its next-step card are gone');
 
 test('the monthly reports card of a running project opens the Report Tracker', function () {
     $owner = userWithRole('Managers', insertHrEmployee(firstNameEn: 'Rana', lastNameEn: 'Darwish'));
-    $project = storyProject(ProposalStatus::Active, $owner->employee_id, ProjectStatus::Active);
+    $project = storyProject(ProposalStatus::Active, $owner->employee_id, 'active');
 
     Livewire::actingAs($owner)
         ->test('pages::projects.show', ['project' => $project->slug])
         ->assertSeeHtmlInOrder(['data-test="story-reporting"', 'href="'.route('active-reports.index', ['kind' => 'monthly']).'"', __('story.open.monthly_reports').'</a>']);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Story and its monthly reports card are gone');
 
 test('nudging the holder of the next step reaches them once a day', function () {
     $owner = userWithRole('Managers', insertHrEmployee(firstNameEn: 'Rana', lastNameEn: 'Darwish'));
@@ -79,10 +78,10 @@ test('nudging the holder of the next step reaches them once a day', function () 
     // Y-17: the Story's subject is the location row.
     expect(UserNotification::query()->forUser($owner)->count())->toBe(1)
         ->and(Activity::query()->where('event', 'nudge.logged')->where('subject_id', $project->id)->count())->toBe(1);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Story and its nudge are gone');
 
 test('the Story shows money received only to viewers who may see money', function () {
-    $project = storyProject(ProposalStatus::Active, projectStatus: ProjectStatus::Active);
+    $project = storyProject(ProposalStatus::Active, projectStatus: 'active');
     $proposal = $project->proposal;
     Activity::withoutRecording(fn () => DonorProposal::factory()->create(['proposal_id' => $proposal->id, 'budget' => 1000]));
 
@@ -93,7 +92,7 @@ test('the Story shows money received only to viewers who may see money', functio
     Livewire::actingAs(userWithRole('Team Member'))
         ->test('pages::projects.show', ['project' => $project->slug])
         ->assertDontSeeHtml('data-test="story-received"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Story is gone; money on the proposal page is covered below');
 
 // User decision 2026-11-19: a proposal link opens the proposal's own page,
 // no longer its project Story (the redirect was removed).
@@ -191,7 +190,7 @@ test('the Story embeds the chosen proposal on the asked tab and ignores a propos
 
     expect($own)->toContain($page->instance()->embeddedProposalId)
         ->and($own)->not->toContain($stranger->id);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Story and the embedded mode of proposals.show are gone');
 
 test('the compact embedded proposal hides the tabs until one is picked', function () {
     $proposal = storyProject(ProposalStatus::Submitted)->proposal;
@@ -208,7 +207,7 @@ test('the compact embedded proposal hides the tabs until one is picked', functio
         ->assertSeeHtml('data-hide-details')
         ->set('compact', true)
         ->assertDontSeeHtml('data-tab-panel');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the embedded (compact) mode of proposals.show went with its only host');
 
 test('the embedded proposal funding tab shows the table without the overview toggle', function () {
     $proposal = storyProject(ProposalStatus::Approved)->proposal;
@@ -216,21 +215,23 @@ test('the embedded proposal funding tab shows the table without the overview tog
     Livewire::actingAs(userWithRole('General Manager'))->withQueryParams(['ptab' => 'funding'])
         ->test('pages::proposals.show', ['proposal' => $proposal, 'embedded' => true])
         ->assertDontSee(__('finance_tables.view_overview'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the embedded mode of proposals.show went with its only host');
 
-test('the embedded proposal keeps money from a viewer without money permission', function () {
-    $project = storyProject(ProposalStatus::Active, projectStatus: ProjectStatus::Active);
+test('the proposal page keeps money from a viewer without money permission', function () {
+    // 2026-12-09: the embedded mode went with the project page; a delivery
+    // role now opens the funded proposal itself (proposals.view-funded), and
+    // the money still stays behind its own permissions.
+    $project = storyProject(ProposalStatus::Active, projectStatus: 'active');
     $proposal = $project->proposal;
     Activity::withoutRecording(fn () => DonorProposal::factory()->create(['proposal_id' => $proposal->id, 'budget' => 987654]));
 
     Livewire::actingAs(userWithRole('General Manager'))->withQueryParams(['ptab' => 'funding'])
-        ->test('pages::proposals.show', ['proposal' => $proposal, 'embedded' => true])
-        ->assertSet('tab', 'funding')
+        ->test('pages::proposals.show', ['proposal' => $proposal])
         ->assertSee('987,654');
 
     Livewire::actingAs(userWithRole('Team Member'))->withQueryParams(['ptab' => 'funding'])
-        ->test('pages::proposals.show', ['proposal' => $proposal, 'embedded' => true])
-        ->assertSet('tab', 'status')
+        ->test('pages::proposals.show', ['proposal' => $proposal])
+        ->assertOk()
         ->assertDontSee('987,654');
 });
 
@@ -242,4 +243,4 @@ test('a rejected proposal keeps its owner on the next step but offers no nudge',
         ->test('pages::projects.show', ['project' => $project->slug])
         ->assertSee('Waiting on Rana Darwish.')
         ->assertDontSeeHtml('data-test="story-nudge"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Story and its next-step card are gone');

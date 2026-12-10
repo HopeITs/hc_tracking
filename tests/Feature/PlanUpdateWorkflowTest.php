@@ -34,7 +34,7 @@ beforeEach(function () {
     $this->pmEmployee = insertHrEmployee(firstNameEn: 'Meghety', lastNameEn: 'Nakkashian');
     $this->programManager = userWithRole('Managers', $this->pmEmployee);
     $this->aleppoOwner = insertHrEmployee(firstNameEn: 'Youssef', lastNameEn: 'Kharbout');
-    $this->projectManager = userWithRole('Managers', $this->aleppoOwner);
+    $this->centerResponsible = userWithRole('Managers', $this->aleppoOwner);
     $this->officerEmployee = insertHrEmployee(firstNameEn: 'Araz', lastNameEn: 'Saradjian');
     $this->officer = userWithRole('MEAL', $this->officerEmployee);
     $this->mealManager = userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Rami', lastNameEn: 'Osman'));
@@ -43,7 +43,7 @@ beforeEach(function () {
     $this->program = Program::factory()->create(['manager_id' => $this->pmEmployee]);
     $this->proposal = Proposal::factory()->create(['planned_date_begin' => '2027-01-01', 'planned_date_end' => '2027-12-31']);
     $this->aleppo = insertHrCity('Aleppo', 'حلب');
-    // The centre is a location row of the plan's proposal; its responsible is the project manager (Y-15).
+    // The centre is a location row of the plan's proposal; its responsible is the center responsible (Y-15).
     $this->centre = $this->proposal->locations()->create([
         'city_id' => $this->aleppo,
         'program_id' => $this->program->id,
@@ -88,10 +88,10 @@ function januaryDraft(array $overrides = []): array
 
 function sentJanuary(): PlanUpdate
 {
-    $update = app(SavePlanUpdate::class)->handle(test()->projectManager, test()->plan, test()->centre, test()->january, januaryDraft());
-    app(ManagePlanUpdateFiles::class)->add(test()->projectManager, test()->plan, test()->centre, test()->january, UploadedFile::fake()->create('attendance.pdf', 20, 'application/pdf'));
+    $update = app(SavePlanUpdate::class)->handle(test()->centerResponsible, test()->plan, test()->centre, test()->january, januaryDraft());
+    app(ManagePlanUpdateFiles::class)->add(test()->centerResponsible, test()->plan, test()->centre, test()->january, UploadedFile::fake()->create('attendance.pdf', 20, 'application/pdf'));
 
-    return app(SendPlanUpdate::class)->handle(test()->projectManager, $update->fresh(), CarbonImmutable::parse('2027-02-01'));
+    return app(SendPlanUpdate::class)->handle(test()->centerResponsible, $update->fresh(), CarbonImmutable::parse('2027-02-01'));
 }
 
 test('a month covers the batches planned in it', function () {
@@ -101,11 +101,11 @@ test('a month covers the batches planned in it', function () {
         ->and($execution->batchesFor($this->centre, CarbonImmutable::parse('2027-04-01')))->toBe([]);
 });
 
-test('only the centre project manager fills the update; a draft keeps what was typed', function () {
+test('only the centre responsible fills the update; a draft keeps what was typed', function () {
     expect(fn () => app(SavePlanUpdate::class)->handle($this->officer, $this->plan, $this->centre, $this->january, januaryDraft()))
         ->toThrow(AuthorizationException::class);
 
-    $update = app(SavePlanUpdate::class)->handle($this->projectManager, $this->plan, $this->centre, $this->january, januaryDraft(['challenges' => '']));
+    $update = app(SavePlanUpdate::class)->handle($this->centerResponsible, $this->plan, $this->centre, $this->january, januaryDraft(['challenges' => '']));
 
     expect($update->status)->toBe(PlanUpdateStatus::Draft)
         ->and($update->weeks()->count())->toBe(4)
@@ -114,9 +114,9 @@ test('only the centre project manager fills the update; a draft keeps what was t
 });
 
 test('an update cannot be sent before its month ends', function () {
-    $update = app(SavePlanUpdate::class)->handle($this->projectManager, $this->plan, $this->centre, $this->january, januaryDraft());
+    $update = app(SavePlanUpdate::class)->handle($this->centerResponsible, $this->plan, $this->centre, $this->january, januaryDraft());
 
-    expect(fn () => app(SendPlanUpdate::class)->handle($this->projectManager, $update, CarbonImmutable::parse('2027-01-31')))
+    expect(fn () => app(SendPlanUpdate::class)->handle($this->centerResponsible, $update, CarbonImmutable::parse('2027-01-31')))
         ->toThrow(ValidationException::class);
 });
 
@@ -125,7 +125,7 @@ test('a complete update needs every planned week, a reason, a number, a file, th
     unset($draft['weeks'][$this->batch->id.'|2027-01-25']);
     $draft['weeks'][$this->batch->id.'|2027-01-18']['reason'] = '';
     $draft['with_disability'] = '99';
-    $update = app(SavePlanUpdate::class)->handle($this->projectManager, $this->plan, $this->centre, $this->january, $draft);
+    $update = app(SavePlanUpdate::class)->handle($this->centerResponsible, $this->plan, $this->centre, $this->january, $draft);
 
     $missing = SendPlanUpdate::missing(PlanExecution::for($this->plan), $this->centre, $update->load('weeks', 'numbers', 'files'));
 
@@ -197,14 +197,14 @@ test('the program manager note notifies the centre manager, the officer and the 
     $isNote = fn (AppNotification $notification): bool => $notification->payload->key === 'notifications.events.annual_plan.update_seen_note'
         && $notification->payload->params['note'] === 'Add photos next time.';
 
-    Notification::assertSentTo([$this->projectManager, $this->officer, $this->mealManager], AppNotification::class, $isNote);
+    Notification::assertSentTo([$this->centerResponsible, $this->officer, $this->mealManager], AppNotification::class, $isNote);
     Notification::assertNotSentTo($this->programManager, AppNotification::class);
 });
 
 test('a MEAL return clears a program manager seen mark left from the earlier either-order rule', function () {
     $update = app(ReviewPlanUpdate::class)->officerApprove($this->officer, sentJanuary(), 'Fine.');
     $update->forceFill(['seen_at' => now(), 'seen_by' => $this->programManager->id, 'program_manager_note' => 'ok'])->save();
-    $back = app(ReviewPlanUpdate::class)->mealReturn($this->mealManager, $update, 'Numbers look low', 'project_manager');
+    $back = app(ReviewPlanUpdate::class)->mealReturn($this->mealManager, $update, 'Numbers look low', 'center_responsible');
 
     expect($back->seen_at)->toBeNull()->and($back->program_manager_note)->toBeNull();
 });
@@ -219,27 +219,27 @@ test('a return keeps everything and is sent again', function () {
         ->and($update->accountability)->toBe('Draft accountability')
         ->and(PlanExecution::for($this->plan)->entriesFor($this->centre, $this->item))->toBe([]);
 
-    $again = app(SendPlanUpdate::class)->handle($this->projectManager, $update->fresh(), CarbonImmutable::parse('2027-02-02'));
+    $again = app(SendPlanUpdate::class)->handle($this->centerResponsible, $update->fresh(), CarbonImmutable::parse('2027-02-02'));
 
     expect($again->status)->toBe(PlanUpdateStatus::Sent)->and($again->resent)->toBeTrue();
 });
 
-test('the MEAL manager returns to the officer or to the project manager', function () {
+test('the MEAL manager returns to the officer or to the center responsible', function () {
     $update = app(ReviewPlanUpdate::class)->officerApprove($this->officer, sentJanuary(), 'Fine.');
     $toOfficer = app(ReviewPlanUpdate::class)->mealReturn($this->mealManager, $update, 'Add complaint numbers', 'officer');
 
     expect($toOfficer->status)->toBe(PlanUpdateStatus::Sent)->and($toOfficer->returned_to)->toBe('officer');
 
     $update = app(ReviewPlanUpdate::class)->officerApprove($this->officer, $toOfficer, 'Complaints #14 and #15.');
-    $toPm = app(ReviewPlanUpdate::class)->mealReturn($this->mealManager, $update, 'Numbers look low', 'project_manager');
+    $toResponsible = app(ReviewPlanUpdate::class)->mealReturn($this->mealManager, $update, 'Numbers look low', 'center_responsible');
 
-    expect($toPm->status)->toBe(PlanUpdateStatus::Returned);
+    expect($toResponsible->status)->toBe(PlanUpdateStatus::Returned)->and($toResponsible->returned_to)->toBe('center_responsible');
 });
 
-test('questions are asked by the reviewer holding the update and answered by the project manager', function () {
+test('questions are asked by the reviewer holding the update and answered by the center responsible', function () {
     $update = sentJanuary();
     app(ReviewPlanUpdate::class)->ask($this->officer, $update, 'Why only 7 sessions?');
-    app(ReviewPlanUpdate::class)->answer($this->projectManager, $update, 'The hall was closed one day.');
+    app(ReviewPlanUpdate::class)->answer($this->centerResponsible, $update, 'The hall was closed one day.');
 
     expect($update->questions()->count())->toBe(2)
         ->and($update->fresh()->status)->toBe(PlanUpdateStatus::Sent);
@@ -254,10 +254,10 @@ test('the live plan reads sent weeks and finds late and suspended activities', f
         ->and($execution->lastReportedMonday($this->centre)->toDateString())->toBe('2027-01-25');
 });
 
-test('the project manager fills the update on its page and the officer sees the decision', function () {
+test('the center responsible fills the update on its page and the officer sees the decision', function () {
     $this->travelTo(CarbonImmutable::parse('2027-02-01 10:00'));
 
-    Livewire::actingAs($this->projectManager)->test('pages::annual-plans.update', ['activityPlan' => $this->plan, 'location' => $this->centre, 'month' => '2027-01'])
+    Livewire::actingAs($this->centerResponsible)->test('pages::annual-plans.update', ['activityPlan' => $this->plan, 'location' => $this->centre, 'month' => '2027-01'])
         ->assertSet('mode', 'fill')
         ->call('fillFromPlan')
         ->assertSet('draft.weeks.'.$this->batch->id.'|2027-01-04.status', 'started')
@@ -290,7 +290,7 @@ test('only the chain of the centre reads its update, export and files', function
     $this->actingAs($this->{$reader})->get(route('plan-updates.show', [$this->plan, $this->centre, '2027-01']))->assertOk();
     $this->actingAs($this->{$reader})->get(route('plan-updates.export', [$this->plan, $this->centre, '2027-01']))->assertOk();
     $this->actingAs($this->{$reader})->get(route('plan-updates.files.download', $file))->assertOk();
-})->with(['projectManager', 'officer', 'mealManager', 'programManager']);
+})->with(['centerResponsible', 'officer', 'mealManager', 'programManager']);
 
 test('another centre manager and a team member do not read the update, export or files', function (string $role) {
     $file = sentJanuary()->files()->firstOrFail();
@@ -302,7 +302,7 @@ test('another centre manager and a team member do not read the update, export or
 })->with(['Managers', 'Team Member']);
 
 test('a supporting file of a type that is not allowed says why it was not added', function () {
-    Livewire::actingAs($this->projectManager)->test('pages::annual-plans.update', ['activityPlan' => $this->plan, 'location' => $this->centre, 'month' => '2027-01'])
+    Livewire::actingAs($this->centerResponsible)->test('pages::annual-plans.update', ['activityPlan' => $this->plan, 'location' => $this->centre, 'month' => '2027-01'])
         ->call('goToStep', 1)
         ->assertDontSeeHtml('data-test="file-rejected"')
         ->set('newFiles', [UploadedFile::fake()->create('notes.txt', 1, 'text/plain')])
@@ -314,7 +314,7 @@ test('a supporting file of a type that is not allowed says why it was not added'
 });
 
 test('an update is stored on its location row', function () {
-    $update = app(SavePlanUpdate::class)->handle($this->projectManager, $this->plan, $this->centre, $this->january, januaryDraft());
+    $update = app(SavePlanUpdate::class)->handle($this->centerResponsible, $this->plan, $this->centre, $this->january, januaryDraft());
 
     expect(DB::table('plan_updates')->where('id', $update->id)->first())
         ->proposal_location_id->toBe($this->centre->id);
@@ -326,7 +326,9 @@ test('the update page and its export answer 404 for a row that is not one of the
 
     $this->actingAs($this->mealManager)->get(route('plan-updates.show', [$this->plan, $foreign, '2027-01']))->assertNotFound();
     $this->actingAs($this->mealManager)->get(route('plan-updates.export', [$this->plan, $foreign, '2027-01']))->assertNotFound();
-    $this->actingAs($this->mealManager)->get('/annual-plans/'.$this->plan->slug.'/updates/'.$this->centre->id.'/2027-01')->assertNotFound();
+
+    // A center has no slug any more (spec 2026-12-09): its id is the route key.
+    expect(route('plan-updates.show', [$this->plan, $this->centre, '2027-01']))->toEndWith('/updates/'.$this->centre->id.'/2027-01');
 });
 
 test('a follow-up task fired by a sent update is written on the centre\'s row and sourced on it', function () {
@@ -343,12 +345,12 @@ test('a follow-up task fired by a sent update is written on the centre\'s row an
         ->and(DB::table('task_assignees')->where('task_id', $task->id)->pluck('employee_id')->map(fn ($id): int => (int) $id)->all())->toBe([$this->officerEmployee]);
 });
 
-test('the reminder tells the centre\'s project manager and links the row\'s update page', function () {
+test('the reminder tells the centre\'s responsible and links the row\'s update page', function () {
     Notification::fake();
 
     $this->artisan('annual-plans:remind', ['--date' => '2027-01-28'])->assertSuccessful();
 
-    Notification::assertSentTo($this->projectManager, AppNotification::class, fn (AppNotification $notification): bool => $notification->payload->key === 'notifications.events.annual_plan.update_due'
-        && $notification->payload->link['parameters'][1] === $this->centre->slug
+    Notification::assertSentTo($this->centerResponsible, AppNotification::class, fn (AppNotification $notification): bool => $notification->payload->key === 'notifications.events.annual_plan.update_due'
+        && $notification->payload->link['parameters'][1] === $this->centre->getRouteKey()
         && $notification->payload->params['centre'] === $this->centre->fresh(['city', 'program', 'centers'])->label());
 });

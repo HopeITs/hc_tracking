@@ -47,8 +47,8 @@ enum MediaCollection: string
 
     /**
      * Whether only a donor report holds files of this collection (the file
-     * delivered to the donor, contracts §14.2), so project and proposal file
-     * pickers never offer it.
+     * delivered to the donor, contracts §14.2), so proposal file pickers
+     * never offer it.
      */
     public function isDonorReportOnly(): bool
     {

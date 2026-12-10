@@ -15,16 +15,17 @@ use Illuminate\Console\Command;
 
 /**
  * The annual plan's two scheduled notices (Rami, 2026-11-11): in the last
- * week of a month, remind each centre's project manager that the update is
+ * week of a month, remind each center's responsible that the update is
  * due; once its due date (3rd working day, Fri/Sat off) has passed without
- * a sent update, tell the project manager, the MEAL manager and the program
- * manager it is late. Each notice goes out once per centre and month.
+ * a sent update, tell the center's responsible, the MEAL manager and the
+ * program manager it is late. Each notice goes out once per center and
+ * month.
  */
 class RemindAnnualPlanUpdates extends Command
 {
     protected $signature = 'annual-plans:remind {--date= : Pretend today is this date (Y-m-d)}';
 
-    protected $description = 'Remind project managers of due monthly plan updates and flag late ones';
+    protected $description = 'Remind center responsibles of due monthly plan updates and flag late ones';
 
     public function handle(): int
     {
@@ -47,11 +48,11 @@ class RemindAnnualPlanUpdates extends Command
                     $params = ['month' => $month->translatedFormat('F Y'), 'date' => $due->translatedFormat(__('formats.date'))];
 
                     if ($today->gte($month->endOfMonth()->subDays(6)->startOfDay()) && $today->lte($due)) {
-                        $sent += PlanNotifier::once('remind:'.$key, $plan, $centre, $month->format('Y-m'), 'annual_plan.update_due', ['project_manager'], $params);
+                        $sent += PlanNotifier::once('remind:'.$key, $plan, $centre, $month->format('Y-m'), 'annual_plan.update_due', ['center_responsible'], $params);
                     }
 
                     if ($today->gt($due) && $update?->status !== PlanUpdateStatus::Returned) {
-                        $sent += PlanNotifier::once('late:'.$key, $plan, $centre, $month->format('Y-m'), 'annual_plan.update_late', ['project_manager', 'meal', 'program_manager'], $params);
+                        $sent += PlanNotifier::once('late:'.$key, $plan, $centre, $month->format('Y-m'), 'annual_plan.update_late', ['center_responsible', 'meal', 'program_manager'], $params);
                     }
                 }
             }

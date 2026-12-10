@@ -29,20 +29,18 @@ return [
         'calendar_index' => ['intro' => ['title' => 'My calendar', 'body' => 'Your deadlines and tasks laid out by date. Click a day or an item to see or add what is happening.']],
         'strategies_index' => ['intro' => ['title' => 'Strategies', 'body' => 'The long-range goals everything else rolls up to. Open a strategy to see its programs and progress.']],
         'strategies_show' => ['intro' => ['title' => 'Strategy detail', 'body' => 'One strategy with its owner, progress and the programs that deliver it.']],
-        'programs_index' => ['intro' => ['title' => 'Programs', 'body' => 'Each program groups the projects that deliver part of a strategy. Filter by strategy or manager, open a program with the eye button, and use the pencil to link a strategy and manager.']],
+        'programs_index' => ['intro' => ['title' => 'Programs', 'body' => 'Each program groups the centers that deliver part of a strategy. Filter by strategy or manager, open a program with the eye button, and use the pencil to link a strategy and manager.']],
         'programs_show' => [
-            'intro' => ['title' => 'Program detail', 'body' => 'Everything about one program: its plan years, projects, results framework and the tasks that sit outside any project.'],
-            'loose_tasks' => ['title' => 'Program-level tasks', 'body' => 'Work that belongs to the program itself rather than to a single project.'],
+            'intro' => ['title' => 'Program detail', 'body' => 'Everything about one program: its plan years, centers, results framework and the tasks that sit outside any center.'],
+            'loose_tasks' => ['title' => 'Program-level tasks', 'body' => 'Work that belongs to the program itself rather than to a single center.'],
         ],
         'annual_plans_index' => ['intro' => ['title' => 'Annual plans', 'body' => 'The plan for each year, by program. Create one, filter by year, and open it to plan the details.']],
         'annual_plans_show' => ['intro' => ['title' => 'Annual plan detail', 'body' => 'One year of one program: its targets, budget and the people responsible.']],
-        'projects_index' => ['intro' => ['title' => 'Projects', 'body' => 'All projects with their progress, budget and team. Filter down to a program, status or lead, then open one to manage it.']],
         'reviews_index' => [
             'intro' => ['title' => 'My reviews', 'body' => 'The concept notes and proposals waiting for your review, oldest first. A wait over a week turns red.'],
-            'filters' => ['title' => 'What to show', 'body' => 'Waiting on me lists what still needs you; Finished holds the ones you are done with; Asked by me shows who still owes you a review. Search by proposal or project name.'],
+            'filters' => ['title' => 'What to show', 'body' => 'Waiting on me lists what still needs you; Finished holds the ones you are done with; Asked by me shows who still owes you a review. Search by proposal or center name.'],
             'table' => ['title' => 'Your reviews', 'body' => 'Press Review to open the proposal right on your note. Add a note if you like, then press Mark as reviewed.'],
         ],
-        'projects_show' => ['intro' => ['title' => 'Project detail', 'body' => 'One project end to end: schedule, tasks, budget, team and how it links to the results it serves.']],
         'risks_index' => ['intro' => ['title' => 'Risks', 'body' => 'What could go wrong, how likely and how serious it is, and who is handling it. Log a new risk as soon as you spot one.']],
         'results_index' => ['intro' => ['title' => 'Results framework', 'body' => 'The chain from impact to outputs, as a tree you can explore. Expand any level to see what sits beneath it.']],
         'indicators_index' => ['intro' => ['title' => 'Indicators', 'body' => 'The measures that tell you whether results are being achieved, with progress toward each.']],
@@ -62,7 +60,6 @@ return [
             'reviewers' => ['title' => 'Reviewers', 'body' => 'Who must read this proposal at each stage and whether they have reviewed it; add or remove reviewers here if you may.'],
             'logframe' => ['title' => 'Logical Framework', 'body' => 'The Impact, Outcome, Output and Activity tree of this proposal; start from the program framework or build your own.'],
             'calendar' => ['title' => 'Activity calendar', 'body' => 'The months each activity is scheduled in.'],
-            'targets' => ['title' => 'Indicators & Targets', 'body' => 'One row per indicator and one column per center; an empty cell means no target, and zero is a real target.'],
             'plan' => ['title' => 'Plan', 'body' => 'The department tasks and timeline of this proposal in one place.'],
         ],
         'donors_index' => [
@@ -74,7 +71,7 @@ return [
         ],
         'donors_show' => [
             'intro' => ['title' => 'Donor detail', 'body' => 'One donor with everything connected to them: agreements, money in and reports owed.'],
-            'river' => ['title' => 'Money flow', 'body' => 'How this donor’s funding flows into projects.'],
+            'river' => ['title' => 'Money flow', 'body' => 'How this donor’s funding flows into centers.'],
             'ledger' => ['title' => 'Transfer ledger', 'body' => 'Each payment with its due date and whether it has landed.'],
             'owed' => ['title' => 'Reports owed', 'body' => 'Donor reports still to be submitted, with their deadlines.'],
         ],
@@ -118,11 +115,11 @@ return [
             'list' => ['title' => 'The requests', 'body' => 'Each request shows who delivers it, when it is due and where it stands: requested, delivered, accepted or returned.'],
         ],
         'report_templates_index' => [
-            'intro' => ['title' => 'Templates to confirm', 'body' => 'The monthly report templates waiting for you: new projects to activate, and active projects that received lines from a new proposal.'],
-            'queue' => ['title' => 'The queue', 'body' => 'Each row shows the project, how many lines wait and from which proposals. Open it to check and confirm the lines on the project page.'],
+            'intro' => ['title' => 'Templates to confirm', 'body' => 'The monthly report templates waiting for you: new centers waiting for their first confirmation, and running centers that received lines from a new proposal.'],
+            'queue' => ['title' => 'The queue', 'body' => 'Each row shows the center, how many lines wait and from which proposals. Open it to check and confirm the lines on its template.'],
         ],
         'admin_sectors_index' => [
-            'intro' => ['title' => 'Sectors', 'body' => 'The list of sectors a project can work in. A sector that is in use is deactivated, never deleted.'],
+            'intro' => ['title' => 'Sectors', 'body' => 'The list of sectors a center can work in. A sector that is in use is deactivated, never deleted.'],
             'create' => ['title' => 'Add a sector', 'body' => 'Create a sector with an Arabic name; the English name is optional.'],
         ],
         'admin_notification_settings_edit' => [
@@ -134,7 +131,7 @@ return [
             'intro' => ['title' => 'User directory', 'body' => 'Everyone with access, their role and status. Invite people, change roles or deactivate access here.'],
             'supervision' => ['title' => 'Supervision', 'body' => 'Who supervises whom: HR direct managers by default, plus the exceptions you add here. Supervision gives no extra access.'],
         ],
-        'admin_cities_index' => ['intro' => ['title' => 'Cities', 'body' => 'The locations projects work in, as a list or on the map.']],
+        'admin_cities_index' => ['intro' => ['title' => 'Cities', 'body' => 'The places centers work in, as a list or on the map.']],
         'admin_accounts_index' => ['intro' => ['title' => 'Accounts', 'body' => 'Bank accounts that receive funds, with their balance and transfer history.']],
         'security_edit' => [
             'intro' => ['title' => 'Security', 'body' => 'Keep your account safe: sign-in codes, your authenticator app and trusted devices.'],

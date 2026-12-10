@@ -10,8 +10,8 @@
     $emptyFilterLabel = $emptyReason === null ? null : ($filterLabels[$emptyReason] ?? $emptyReason);
 
     if ($emptyReason === 'mine') {
-        $emptyStateHeading = __('reports.matrix.no_assigned_projects');
-        $emptyStateBody = __('reports.matrix.no_assigned_projects_hint');
+        $emptyStateHeading = __('reports.matrix.no_assigned_centers');
+        $emptyStateBody = __('reports.matrix.no_assigned_centers_hint');
     } elseif ($emptyFilterLabel !== null) {
         $emptyStateHeading = __('reports.matrix.empty_by_filter', ['filter' => $emptyFilterLabel]);
         $emptyStateBody = __('reports.matrix.empty_by_filter_hint');

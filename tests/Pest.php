@@ -51,6 +51,7 @@ use App\Support\Slots;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -879,20 +880,34 @@ function reportsOfRow(ProposalLocation $row): Builder
  * tied to centers or field work (D-88).
  *
  * The proposal is running unless one is given: a place exists only once a
- * proposal was approved (D-84, D-87). Pass any factory state's columns through
- * `$attributes` (`status`, the dates, the five targets).
+ * proposal was approved (D-84, D-87). Pass the row's columns through
+ * `$attributes` (the five targets, joined_on, stopped_on). An old `status`
+ * key ('approved', 'active', 'closed', 'archived') picks the matching factory
+ * state; old `start_date` / `end_date` become the new proposal's planned
+ * dates, and `description` is ignored (spec 2026-12-09: a center has no
+ * lifecycle, dates or description of its own).
  *
  * @param  array<string, mixed>  $attributes  passed to ProposalLocation::factory()
  */
 function placeRow(array $attributes = []): ProposalLocation
 {
     return Activity::withoutRecording(function () use ($attributes): ProposalLocation {
-        $attributes['proposal_id'] ??= Proposal::factory()->running()->create()->id;
+        $state = placeStateOf($attributes['status'] ?? null);
+        $dates = array_filter([
+            'planned_date_begin' => isset($attributes['start_date']) ? (string) $attributes['start_date'] : null,
+            'planned_date_end' => isset($attributes['end_date']) ? (string) $attributes['end_date'] : null,
+        ]);
+        unset($attributes['status'], $attributes['start_date'], $attributes['end_date'], $attributes['description']);
+        $attributes['proposal_id'] ??= Proposal::factory()->running()->create($dates + ($state === null ? [] : ['planned_date_begin' => '2026-01-01', 'planned_date_end' => '2026-12-31']))->id;
 
         $factory = ProposalLocation::factory()->complete();
 
         if (($attributes['city_wide'] ?? false) === false) {
             $factory = $factory->withCenters();
+        }
+
+        if ($state !== null) {
+            $factory = $factory->{$state}();
         }
 
         return $factory->create($attributes)->fresh();
@@ -904,10 +919,12 @@ function placeRow(array $attributes = []): ProposalLocation
  * project attributes in, one row of its own proposal out, with no project
  * behind it. `user_id` becomes the responsible employee, `center_id` the
  * row's one center (`center_id => null` leaves the center not set, D-82;
- * `city_wide => true` is field work, D-88), `name` the proposal's name; the dates, status, targets
- * and description are the row's own.
+ * `city_wide => true` is field work, D-88), `name` the proposal's name, the
+ * dates the proposal's planned period; the targets are the row's own. An old
+ * `status` key picks the state when `$state` is not given; `description` is
+ * ignored (spec 2026-12-09).
  *
- * @param  'draft'|'approved'|'active'|'closed'|'archived'|null  $state  a dated lifecycle state of the row
+ * @param  'draft'|'approved'|'active'|'stopped'|'closed'|'archived'|null  $state  the factory state of the row
  * @param  array<string, mixed>  $project
  */
 function placeRowFrom(array $project = [], ?string $state = null, ?Proposal $proposal = null): ProposalLocation
@@ -915,7 +932,9 @@ function placeRowFrom(array $project = [], ?string $state = null, ?Proposal $pro
     return Activity::withoutRecording(function () use ($project, $state, $proposal): ProposalLocation {
         $attributes = [];
 
-        foreach (['program_id', 'city_id', 'status', 'start_date', 'end_date', 'description', 'schedule_weekend', 'working_days',
+        $state ??= placeStateOf($project['status'] ?? null);
+
+        foreach (['program_id', 'city_id', 'schedule_weekend', 'working_days', 'joined_on', 'stopped_on', 'stopped_reason',
             'target_beneficiaries', 'target_men', 'target_women', 'target_boys', 'target_girls'] as $key) {
             if (array_key_exists($key, $project)) {
                 $attributes[$key] = $project[$key] instanceof BackedEnum ? $project[$key]->value : $project[$key];
@@ -928,8 +947,8 @@ function placeRowFrom(array $project = [], ?string $state = null, ?Proposal $pro
 
         $proposalAttributes = array_filter([
             'name' => $project['name'] ?? null,
-            'planned_date_begin' => isset($project['start_date']) ? (string) $project['start_date'] : null,
-            'planned_date_end' => isset($project['end_date']) ? (string) $project['end_date'] : null,
+            'planned_date_begin' => isset($project['start_date']) ? (string) $project['start_date'] : ($state === null || $state === 'draft' ? null : '2026-01-01'),
+            'planned_date_end' => isset($project['end_date']) ? (string) $project['end_date'] : ($state === null || $state === 'draft' ? null : '2026-12-31'),
         ]);
         $attributes['proposal_id'] = ($proposal ?? Proposal::factory()->running()->create($proposalAttributes))->id;
 
@@ -950,8 +969,66 @@ function placeRowFrom(array $project = [], ?string $state = null, ?Proposal $pro
             $row->centers()->create(['center_id' => insertHrCenter((int) $row->city_id, 'Center '.Str::random(6))]);
         }
 
+        if ($row->stopped_on !== null && $row->centers()->exists()) {
+            $row->centers()->update(['stopped_on' => $row->stopped_on->toDateString(), 'stopped_reason' => $row->stopped_reason]);
+            $row->forceFill(['stopped_on' => null, 'stopped_reason' => null])->save();
+        }
+
         return $row->fresh();
     });
+}
+
+/**
+ * The four project-removal migrations of 2026-12-09, newest first. Tests that
+ * replay migrations written before them (Y-18) rewind these first, so the
+ * old migrations meet the schema they were written for, and replay them
+ * after.
+ *
+ * @return list<Migration>
+ */
+function centerRemovalMigrations(): array
+{
+    return array_map(
+        fn (string $name): Migration => require collect(glob(database_path('migrations/2026_12_09_*_'.$name.'.php')))->sole(),
+        ['rename_project_activity_statuses_table', 'drop_lifecycle_columns_from_proposal_locations', 'create_location_redirects_table', 'add_center_dates_to_proposal_locations'],
+    );
+}
+
+/**
+ * Put the schema back to before the 2026-12-09 project removal.
+ */
+function rewindCenterRemoval(): void
+{
+    foreach (centerRemovalMigrations() as $migration) {
+        $migration->down();
+    }
+}
+
+/**
+ * Apply the 2026-12-09 project removal again, oldest first.
+ */
+function replayCenterRemoval(): void
+{
+    foreach (array_reverse(centerRemovalMigrations()) as $migration) {
+        $migration->up();
+    }
+}
+
+/**
+ * The ProposalLocationFactory state an old row `status` stood for, or null
+ * for none or a draft (spec 2026-12-09: the column is gone; the states map
+ * onto the facts that replaced it).
+ */
+function placeStateOf(mixed $status): ?string
+{
+    $value = $status instanceof BackedEnum ? $status->value : $status;
+
+    return match ($value) {
+        'approved', 'submitted' => 'approved',
+        'active' => 'active',
+        'closed', 'archived', 'stopped' => 'stopped',
+        default => null,
+    };
 }
 
 /**
@@ -977,7 +1054,7 @@ function libraryIndicatorInput(array $overrides = []): array
         'denominator_label' => null,
         'denominator_basis' => null,
         'is_disaggregated' => false,
-        'collected_by' => 'project_team',
+        'collected_by' => 'center_team',
         'is_cumulative' => false,
         'frequency' => 'monthly',
         'frequency_note' => null,
@@ -1337,11 +1414,15 @@ function donorReportRow(Proposal $proposal, ProposalLocation $center, ?int $bene
             'program_id' => $center->program_id,
             'city_wide' => $center->city_wide,
             'responsible_employee_id' => $center->responsible_employee_id,
-            'status' => $center->status,
-            'start_date' => $center->start_date,
-            'end_date' => $center->end_date,
+            'joined_on' => $center->joined_on,
+            'stopped_on' => $center->stopped_on,
+            'template_confirmed_at' => $center->template_confirmed_at,
             'target_beneficiaries' => $beneficiaries,
         ]);
+
+        if (! $center->isWaitingForResponsible()) {
+            $row->currentAssignment('responsible_employee_id')?->forceFill(['status' => AssignmentStatus::Acknowledged->value, 'responded_at' => now()])->save();
+        }
 
         foreach ($center->centerIds() as $centerId) {
             $row->centers()->create(['center_id' => $centerId]);
@@ -1415,7 +1496,7 @@ function donorReportFigures(ProposalLocation $center, string $month, LibraryIndi
         $report = donorReportMonth($center, $month, $status);
         $line = MonthlyReportLine::query()->firstOrCreate(
             ['monthly_report_id' => $report->id, 'library_indicator_id' => $library->id],
-            ['entered_by' => 'project_team'],
+            ['entered_by' => 'center_team'],
         );
         $shares = [];
 
@@ -1464,7 +1545,7 @@ function placementFixture(bool $cityWide = false): array
     $proposals = [];
     $rows = [];
     $targets = [];
-    $library = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'project_team', 'measure' => 'numeric', 'denominator_basis' => null]);
+    $library = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'center_team', 'measure' => 'numeric', 'denominator_basis' => null]);
 
     foreach (['First grant', 'Second grant'] as $name) {
         $proposal = Proposal::factory()->create([
@@ -1479,8 +1560,6 @@ function placementFixture(bool $cityWide = false): array
             'city_wide' => $cityWide,
             'responsible_employee_id' => $responsibleId,
             'target_beneficiaries' => 100,
-            'start_date' => '2026-01-01',
-            'end_date' => '2026-12-31',
         ]));
 
         if ($centerId !== null) {

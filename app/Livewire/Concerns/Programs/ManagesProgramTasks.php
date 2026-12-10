@@ -39,17 +39,17 @@ trait ManagesProgramTasks
     public const TASK_FILTERS = ['open', 'overdue', 'week', 'mine', 'done', 'all'];
 
     /** The ways the tab can group its tasks; the first is the default. */
-    public const TASK_GROUPINGS = ['project', 'due', 'assignee'];
+    public const TASK_GROUPINGS = ['center', 'due', 'assignee'];
 
     #[Url(as: 'show', except: 'open')]
     public string $taskFilter = 'open';
 
-    #[Url(as: 'group', except: 'project')]
-    public string $taskGroupBy = 'project';
+    #[Url(as: 'group', except: 'center')]
+    public string $taskGroupBy = 'center';
 
     public string $taskSearch = '';
 
-    /** The bucket picked in the side list ("all", "project-12", "overdue", "employee-7"…). */
+    /** The bucket picked in the side list ("all", "center-12", "overdue", "employee-7"…). */
     #[Url(as: 'in', except: 'all')]
     public string $taskBucket = 'all';
 
@@ -59,6 +59,22 @@ trait ManagesProgramTasks
     /** Rows per page in the task list. */
     public const TASK_PAGE_SIZE = 7;
 
+    /**
+     * Links saved before centers replaced projects (spec 2026-12-09) still
+     * carry `?group=project` and `?in=project-12`: read them as their
+     * center names.
+     */
+    public function mountManagesProgramTasks(): void
+    {
+        if ($this->taskGroupBy === 'project') {
+            $this->taskGroupBy = 'center';
+        }
+
+        if (preg_match('/^project-(\d+)$/', $this->taskBucket, $match) === 1) {
+            $this->taskBucket = 'center-'.$match[1];
+        }
+    }
+
     public function updatedTaskFilter(): void
     {
         $this->taskFilter = in_array($this->taskFilter, self::TASK_FILTERS, true) ? $this->taskFilter : 'open';
@@ -67,7 +83,7 @@ trait ManagesProgramTasks
 
     public function updatedTaskGroupBy(): void
     {
-        $this->taskGroupBy = in_array($this->taskGroupBy, self::TASK_GROUPINGS, true) ? $this->taskGroupBy : 'project';
+        $this->taskGroupBy = in_array($this->taskGroupBy, self::TASK_GROUPINGS, true) ? $this->taskGroupBy : 'center';
         $this->taskBucket = 'all';
         $this->taskPage = 1;
     }
@@ -93,7 +109,7 @@ trait ManagesProgramTasks
      */
     public function pickTaskBucket(string $bucket): void
     {
-        $this->taskBucket = preg_match('/^(all|program|unassigned|overdue|week|later|none|done|(project|employee)-\d+)$/', $bucket) === 1 ? $bucket : 'all';
+        $this->taskBucket = preg_match('/^(all|program|unassigned|overdue|week|later|none|done|(center|employee)-\d+)$/', $bucket) === 1 ? $bucket : 'all';
         $this->taskPage = 1;
     }
 
@@ -300,7 +316,7 @@ trait ManagesProgramTasks
 
     /**
      * Add a task from a group's one-line row, assigned to the person adding
-     * it. The group names where it goes, as "program" or "project:ID".
+     * it. The group names where it goes, as "program" or "location:ID".
      */
     public function addProgramTask(string $title, string $target): void
     {
@@ -392,7 +408,7 @@ trait ManagesProgramTasks
      */
     protected function programTasksChanged(string $message): void
     {
-        unset($this->tasks, $this->healthFigures, $this->attention, $this->projectLedger, $this->tabs);
+        unset($this->tasks, $this->healthFigures, $this->attention, $this->centerLedger, $this->tabs);
 
         Flux::toast(variant: 'success', text: $message);
     }

@@ -475,7 +475,7 @@ class AnnualPlanShowcaseSeeder extends Seeder
         if ($outcome === 'returned_meal_pm' || $outcome === 'returned_meal_officer') {
             $review->mealReturn($this->mealManager, $update, $outcome === 'returned_meal_pm'
                 ? 'The number of sessions done does not match the attendance sheets. Please correct the numbers.'
-                : 'The accountability note needs the feedback from the complaints box as well.', $outcome === 'returned_meal_pm' ? 'project_manager' : 'officer');
+                : 'The accountability note needs the feedback from the complaints box as well.', $outcome === 'returned_meal_pm' ? 'center_responsible' : 'officer');
 
             return;
         }

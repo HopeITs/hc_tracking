@@ -149,7 +149,7 @@ return [
 
     'modules' => [
         'tasks' => 'المهام',
-        'projects' => 'المشاريع',
+        'locations' => 'المراكز',
         'programs' => 'البرامج',
         'annual-plans' => 'الخطط السنوية',
         'strategies' => 'الاستراتيجيات',
@@ -199,15 +199,15 @@ return [
             'silent' => 'لم يُسجَّل أي تقدم للمؤشر «:subject» منذ :date',
         ],
         'responsible_inactive' => [
-            'project' => 'المشروع «:subject» ما زال باسم :person وقد غادر — أعد تعيينه',
+            'location' => 'المركز «:subject» ما زال باسم :person وقد غادر — أعد تعيينه',
         ],
         'data_gap' => [
-            'no_indicators' => 'المشروع النشط «:subject» بلا مؤشرات',
-            'past_end' => 'تجاوز المشروع «:subject» تاريخ انتهائه وما زال نشطًا',
+            'no_indicators' => 'المركز «:subject» قيد التنفيذ بلا مؤشرات',
+            'past_end' => 'تجاوز المركز «:subject» تاريخ انتهائه وما زال نشطًا',
             'report_without_files' => 'التقرير المعتمد عن «:subject» بلا ملفات مرفقة',
         ],
-        'project_started' => 'بدأ المشروع «:subject» في :date',
-        'project_ended' => 'انتهى المشروع «:subject» في :date',
+        'location_started' => 'بدأ المركز «:subject» في :date',
+        'location_ended' => 'انتهى المركز «:subject» في :date',
         'on_hold_reminder' => 'المقترح «:subject» معلّق وقد حلّ موعد مراجعته (:date)',
         'logframe_confirmed' => 'اكتمل الإطار المنطقي للمقترح «:subject» — يمكنك المتابعة بالمؤشرات المستهدفة والخطة',
         'ending_with_funds' => 'المقترح «:subject» ينتهي في :date ولا يزال في اتفاقيته مبالغ',
@@ -306,13 +306,13 @@ return [
             'nothing_pending' => 'لا يوجد شيء معلّق هذا الشهر',
             'invalid_month' => 'اختر شهرًا حاليًا أو سابقًا بصيغة YYYY-MM',
             'sections' => [
-                'projects' => 'المشاريع',
+                'centers' => 'المراكز',
                 'indicators' => 'المؤشرات',
                 'donor_reports' => 'تقارير المانحين',
             ],
             'lines' => [
-                'projects_started' => 'مشاريع بدأت',
-                'projects_ended' => 'مشاريع انتهت',
+                'centers_started' => 'مراكز بدأت',
+                'centers_ended' => 'مراكز انتهت',
                 'indicators_off_track' => 'مؤشرات خارج المسار',
                 'donor_reports_due' => 'تقارير مانحين مستحقة الشهر القادم',
                 'donor_reports_overdue' => 'تقارير مانحين متأخرة',
@@ -337,7 +337,7 @@ return [
             'report_approve' => 'اعتماد',
             'transfer_mark_received' => 'تعليم كمستلمة',
             'agreement_record' => 'تسجيل الاتفاقية',
-            'project_reassign' => 'إعادة التعيين',
+            'location_reassign' => 'إعادة التعيين',
             'proposal_request_extension' => 'طلب تمديد',
             'assignment_acknowledge' => 'تأكيد الاستلام',
             'assignment_reject' => 'رفض',
@@ -370,61 +370,71 @@ return [
             'subtask_completed' => 'أنجز :actor المهمة الفرعية «:subtask» ضمن «:subject»',
             'deleted' => 'حذف :actor المهمة «:subject»',
         ],
-        'project' => [
-            'created' => [
-                'title' => 'إنشاء مشروع',
-                'body' => 'أنشأ :actor المشروع «:subject»',
-            ],
-            'created_you' => 'جعلك :actor مالكًا للمشروع الجديد «:subject»',
-            'status_changed' => 'نقل :actor المشروع «:subject» من :from إلى :to',
-            'owner_changed' => 'جعل :actor :to مالكًا للمشروع «:subject»',
-            'owner_changed_you' => 'جعلك :actor مالكًا للمشروع «:subject»',
-            'dates_changed' => 'غيّر :actor تواريخ المشروع «:subject»',
-            'baseline_saved' => 'حفظ :actor خط الأساس الزمني «:baseline» للمشروع «:subject»',
-            'assignment_acknowledged' => 'أكّد :actor استلامه مسؤولية المشروع «:subject»',
-            'assignment_rejected' => 'رفض :actor مسؤولية المشروع «:subject»: :note',
-            'assignment_unblocked' => 'رفع :actor الحظر عن المشروع «:subject» وطلب من :employee الإقرار بمسؤوليته مرة أخرى',
-            'updated' => 'حدّث :actor المشروع «:subject»',
-            'deleted' => 'حذف :actor المشروع «:subject»',
+        // A center of a proposal (`location.*`). The first group is live; the
+        // second only labels history: events a center no longer raises since
+        // its lifecycle went with the project removal (2026-12-09).
+        'location' => [
+            'owner_changed' => 'جعل :actor :to مالكًا للمركز «:subject»',
+            'owner_changed_you' => 'جعلك :actor مالكًا للمركز «:subject»',
+            'assignment_acknowledged' => 'أكّد :actor استلامه مسؤولية المركز «:subject»',
+            'assignment_rejected' => 'رفض :actor مسؤولية المركز «:subject»: :note',
+            'assignment_unblocked' => 'رفع :actor الحظر عن المركز «:subject» وطلب من :employee الإقرار بمسؤوليته مرة أخرى',
+            'baseline_saved' => 'حفظ :actor خط الأساس الزمني «:baseline» للمركز «:subject»',
             'owner_acknowledged' => [
-                'title' => 'إقرار مالك المشروع',
-                'body' => 'أقرّ :actor بأنه مالك المشروع «:subject»',
+                'title' => 'إقرار مالك المركز',
+                'body' => 'أقرّ :actor بأنه مالك المركز «:subject»',
             ],
             'owner_declined' => [
-                'title' => 'اعتذار مالك المشروع',
-                'body' => 'اعتذر :actor عن ملكية المشروع «:subject»',
-            ],
-            'approved' => [
-                'title' => 'اعتماد مشروع',
-                'body' => 'اعتُمد المشروع «:subject»',
-            ],
-            'activated' => [
-                'title' => 'تفعيل مشروع',
-                'body' => 'أصبح المشروع «:subject» نشطًا',
+                'title' => 'اعتذار مالك المركز',
+                'body' => 'اعتذر :actor عن ملكية المركز «:subject»',
             ],
             'period_changed' => [
-                'title' => 'تغيير مدة مشروع',
-                'body' => 'تغيّرت مدة المشروع «:subject»',
+                'title' => 'تغيير تواريخ مركز',
+                'body' => 'تغيّرت تواريخ المركز «:subject»',
             ],
-            'started' => [
-                'title' => 'بدء مشروع',
-                'body' => 'يبدأ المشروع «:subject» اليوم',
+            'stopped' => [
+                'title' => 'إيقاف مركز',
+                'body' => 'أوقف :actor المركز «:subject»',
             ],
-            'ended' => [
-                'title' => 'انتهاء مشروع',
-                'body' => 'ينتهي المشروع «:subject» اليوم',
-            ],
-            'closed' => [
-                'title' => 'إغلاق مشروع',
-                'body' => 'أغلق :actor المشروع «:subject»',
-            ],
-            'archived' => [
-                'title' => 'أرشفة مشروع',
-                'body' => 'أرشف :actor المشروع «:subject»',
+            'restarted' => [
+                'title' => 'استئناف مركز',
+                'body' => 'استأنف :actor العمل في المركز «:subject»',
             ],
             'sectors_changed' => [
-                'title' => 'تغيير قطاعات مشروع',
-                'body' => 'غيّر :actor قطاعات المشروع «:subject»',
+                'title' => 'تغيير قطاعات مركز',
+                'body' => 'غيّر :actor قطاعات المركز «:subject»',
+            ],
+
+            'created' => [
+                'title' => 'إضافة مركز',
+                'body' => 'أضاف :actor المركز «:subject»',
+            ],
+            'created_you' => 'جعلك :actor مالكًا للمركز الجديد «:subject»',
+            'status_changed' => 'نقل :actor المركز «:subject» من :from إلى :to',
+            'dates_changed' => 'غيّر :actor تواريخ المركز «:subject»',
+            'updated' => 'حدّث :actor المركز «:subject»',
+            'deleted' => 'أزال :actor المركز «:subject»',
+            'reopened' => 'أعاد :actor فتح المركز «:subject» مسودةً',
+            'restored' => 'استعاد :actor المركز «:subject»',
+            'approved' => [
+                'title' => 'اعتماد مركز',
+                'body' => 'اعتُمد المركز «:subject»',
+            ],
+            'activated' => [
+                'title' => 'بدء العمل في مركز',
+                'body' => 'أصبح المركز «:subject» قيد التنفيذ',
+            ],
+            'started' => [
+                'title' => 'بدء مركز',
+                'body' => 'يبدأ المركز «:subject» اليوم',
+            ],
+            'ended' => [
+                'title' => 'انتهاء مركز',
+                'body' => 'ينتهي المركز «:subject» اليوم',
+            ],
+            'archived' => [
+                'title' => 'أرشفة مركز',
+                'body' => 'أرشف :actor المركز «:subject»',
             ],
         ],
         'program' => [
@@ -558,15 +568,16 @@ return [
             ],
             'responsible_changed_you' => 'جعلك :actor مسؤول المتابعة والتقييم في «:subject»',
             'place_assigned' => [
-                'title' => 'تعيين مسؤول متابعة وتقييم لمشروع',
+                'title' => 'تعيين مسؤول متابعة وتقييم لمركز',
                 'body' => 'جعل :actor :employee مسؤول المتابعة والتقييم للموقع «:subject»',
             ],
             'place_assigned_you' => 'جعلك :actor مسؤول المتابعة والتقييم للموقع «:subject»',
+            // History only: retired, Y-14 made it place_assigned.
             'project_assigned' => [
-                'title' => 'تعيين مسؤول متابعة وتقييم لمشروع',
-                'body' => 'جعل :actor :employee مسؤول المتابعة والتقييم للمشروع «:subject»',
+                'title' => 'تعيين مسؤول متابعة وتقييم لمركز',
+                'body' => 'جعل :actor :employee مسؤول المتابعة والتقييم للمركز «:subject»',
             ],
-            'project_assigned_you' => 'جعلك :actor مسؤول المتابعة والتقييم للمشروع «:subject»',
+            'project_assigned_you' => 'جعلك :actor مسؤول المتابعة والتقييم للمركز «:subject»',
             'updated' => 'حدّث :actor تغطية المتابعة والتقييم في «:subject»',
         ],
         'risk' => [
@@ -640,19 +651,19 @@ return [
             'waiting_on_you' => [
                 'finish_concept_note' => [
                     'title' => 'مقترح بانتظارك',
-                    'body' => 'مشروعك · أكمل مذكرة المفهوم لـ“:proposal”.',
+                    'body' => 'دورك · أكمل مذكرة المفهوم لـ“:proposal”.',
                 ],
                 'collect_concept_reviews' => [
                     'title' => 'مقترح بانتظارك',
-                    'body' => 'مشروعك · اجمع مراجعات “:proposal” وانقله للمرحلة التالية.',
+                    'body' => 'دورك · اجمع مراجعات “:proposal” وانقله للمرحلة التالية.',
                 ],
                 'finish_proposal' => [
                     'title' => 'مقترح بانتظارك',
-                    'body' => 'مشروعك · أكمل المقترح “:proposal”.',
+                    'body' => 'دورك · أكمل المقترح “:proposal”.',
                 ],
                 'send_proposal' => [
                     'title' => 'مقترح بانتظارك',
-                    'body' => 'مشروعك · أرسل “:proposal” إلى المانح.',
+                    'body' => 'دورك · أرسل “:proposal” إلى المانح.',
                 ],
             ],
             'created' => [
@@ -700,13 +711,14 @@ return [
                 'title' => 'رُفض طلب التغيير',
                 'body' => 'رفض :actor طلب التغيير على «:subject»',
             ],
+            // History only (project_linked, project_unlinked): retired with the projects.
             'project_linked' => [
-                'title' => 'ربط مشروع',
-                'body' => 'ربط :actor مشروعًا بـ«:subject»',
+                'title' => 'ربط مركز',
+                'body' => 'ربط :actor مركزًا بـ«:subject»',
             ],
             'project_unlinked' => [
-                'title' => 'فكّ ربط مشروع',
-                'body' => 'فكّ :actor ربط مشروع من «:subject»',
+                'title' => 'فكّ ربط مركز',
+                'body' => 'فكّ :actor ربط مركز من «:subject»',
             ],
             'risk_attached' => [
                 'title' => 'إضافة خطر',
@@ -924,7 +936,7 @@ return [
         'monthly_reports' => [
             'generated' => [
                 'title' => 'توليد التقارير الشهرية',
-                'body' => 'التقارير الشهرية للمشروع «:subject» جاهزة للإعداد',
+                'body' => 'التقارير الشهرية لـ«:subject» جاهزة للإعداد',
             ],
         ],
         'monthly_report' => [
@@ -978,19 +990,19 @@ return [
                 'title' => 'يلزم اختيار طريقة إعداد التقرير',
                 'body' => 'يحتاج :subject إلى اختيار طريقة إعداد التقرير.',
             ],
-            'created' => 'أُنشئ قالب تقرير المشروع «:subject»',
-            'updated' => 'عدّل :actor قالب تقرير المشروع «:subject»',
+            'created' => 'أُنشئ قالب تقرير «:subject»',
+            'updated' => 'عدّل :actor قالب تقرير «:subject»',
             'pending' => [
                 'title' => 'قالب تقرير بانتظار التأكيد',
-                'body' => 'قالب تقرير المشروع «:subject» بانتظار التأكيد',
+                'body' => 'قالب تقرير «:subject» بانتظار التأكيد',
             ],
             'confirmed' => [
                 'title' => 'تأكيد قالب التقرير',
-                'body' => 'أكّد :actor قالب تقرير المشروع «:subject»',
+                'body' => 'أكّد :actor قالب تقرير «:subject»',
             ],
             'lines_added' => [
                 'title' => 'مؤشرات جديدة للتقرير',
-                'body' => 'أضاف :actor مؤشرات المقترح «:proposal» إلى قالب تقرير المشروع «:subject»، من :from_month إلى :to_month',
+                'body' => 'أضاف :actor مؤشرات المقترح «:proposal» إلى قالب تقرير «:subject»، من :from_month إلى :to_month',
             ],
             'changed' => [
                 'title' => 'تغيّر قالب التقرير',
@@ -1012,10 +1024,10 @@ return [
                 'title' => 'تعليق على قالب تقرير',
                 'body' => 'علّق :actor على قالب التقرير «:subject»: :note',
             ],
-            'question_added' => 'أضاف :actor سؤالًا سرديًا إلى قالب تقرير المشروع «:subject»',
-            'question_changed' => 'عدّل :actor سؤالًا سرديًا في قالب تقرير المشروع «:subject»',
-            'question_switched' => 'أوقف :actor سؤالًا سرديًا في قالب تقرير المشروع «:subject» أو شغّله',
-            'question_removed' => 'حذف :actor سؤالًا سرديًا من قالب تقرير المشروع «:subject»',
+            'question_added' => 'أضاف :actor سؤالًا سرديًا إلى قالب تقرير «:subject»',
+            'question_changed' => 'عدّل :actor سؤالًا سرديًا في قالب تقرير «:subject»',
+            'question_switched' => 'أوقف :actor سؤالًا سرديًا في قالب تقرير «:subject» أو شغّله',
+            'question_removed' => 'حذف :actor سؤالًا سرديًا من قالب تقرير «:subject»',
         ],
         'department_task' => [
             'created' => [
@@ -1057,7 +1069,7 @@ return [
     'settings' => [
         'events' => [
             'title' => 'إشعارات الأحداث',
-            'hint' => 'كل حركة على مشروع أو مقترح أو تقرير. تصل كل حركة أيضًا إلى المتابعة والتقييم والإدارة العامة؛ وحدث «الملخص اليومي» يصلهم في ملخص صباح اليوم التالي.',
+            'hint' => 'كل حركة على مركز أو مقترح أو تقرير. تصل كل حركة أيضًا إلى المتابعة والتقييم والإدارة العامة؛ وحدث «الملخص اليومي» يصلهم في ملخص صباح اليوم التالي.',
             'search' => 'ابحث في الأحداث',
             'use_defaults' => 'استخدم الإعداد الافتراضي لكل الأحداث',
             'critical' => 'حرج',

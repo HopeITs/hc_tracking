@@ -2,7 +2,6 @@
 
 use App\Enums\IndicatorCollector;
 use App\Enums\LineSchedule;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Enums\ReportTemplateStatus;
@@ -57,8 +56,6 @@ function prefillRow(Proposal $proposal, Program $program, ?int $beneficiaries, ?
         $attributes = [
             'proposal_id' => $proposal->id,
             'program_id' => $program->id,
-            'start_date' => '2026-11-01',
-            'end_date' => '2027-10-31',
             'target_beneficiaries' => $beneficiaries,
         ];
 
@@ -98,7 +95,7 @@ function templateOf(ProposalLocation $row): ?ReportTemplate
 
 test('approving a two-center proposal pre-fills a pending template per center with one pending line per library target', function () {
     $fixedA = prefillTarget($this->proposal, $this->output, $this->rowA, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null, 'collected_by' => IndicatorCollector::Meal]);
-    $countA = prefillTarget($this->proposal, $this->output, $this->rowA, ['collected_by' => IndicatorCollector::ProjectTeam]);
+    $countA = prefillTarget($this->proposal, $this->output, $this->rowA, ['collected_by' => IndicatorCollector::CenterTeam]);
     $fixedB = prefillTarget($this->proposal, $this->output, $this->rowB, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null]);
 
     approveForPrefill($this->proposal);
@@ -120,7 +117,7 @@ test('approving a two-center proposal pre-fills a pending template per center wi
         ->and($line->effective_to->toDateString())->toBe('2027-10-01')
         ->and($line->evidenceTypes()->count())->toBe(0);
 
-    expect($lines[$countA->id]->entered_by)->toBe(IndicatorCollector::ProjectTeam)
+    expect($lines[$countA->id]->entered_by)->toBe(IndicatorCollector::CenterTeam)
         ->and($lines[$countA->id]->fixed_denominator)->toBeNull()
         ->and($lines[$fixedB->id]->report_template_id)->toBe(templateOf($this->rowB)->id)
         ->and($lines[$fixedB->id]->fixed_denominator)->toBeNull();
@@ -163,7 +160,7 @@ test('handling the approval twice creates no duplicate template, line or questio
 test('a new approved proposal at another place gets its own pending template and leaves the confirmed template and lines alone', function () {
     $first = prefillProposal('2025-01-01', '2026-12-31');
     $firstRow = prefillRow($first, $this->program, 50);
-    Activity::withoutRecording(fn () => $firstRow->update(['status' => ProjectStatus::Active]));
+    $firstRow->markTemplateConfirmed();
     $template = ReportTemplate::factory()->confirmed()->forPlace($firstRow->place(), $first)->create();
     $existing = ReportTemplateLine::factory()->confirmed()->create([
         'report_template_id' => $template->id,
@@ -186,7 +183,7 @@ test('a new approved proposal at another place gets its own pending template and
         ->and($added->status)->toBe(ReportTemplateLineStatus::Pending)
         ->and($added->effective_from->toDateString())->toBe('2026-12-01')
         ->and($existing->fresh()->toArray())->toBe($before)
-        ->and($firstRow->fresh()->status)->toBe(ProjectStatus::Active);
+        ->and($firstRow->fresh()->isWaitingForTemplate())->toBeFalse();
 });
 
 test('a second proposal at an occupied place waits for MEAL and a re-run adds nothing', function () {

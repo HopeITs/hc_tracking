@@ -15,7 +15,7 @@ use Livewire\Attributes\Url;
  * strategies register (?strategy=<id>). There is no picker for it: the page
  * shows a removable chip (x-desk.strategy-chip) while it applies.
  *
- * A strategy's work is everything on the projects of its programs. The page
+ * A strategy's work is everything at the centers of its programs. The page
  * uses WithPagination: clearing the filter goes back to the first page.
  *
  * @property-read Strategy|null $strategyFilter  #[Computed] strategyFilter()

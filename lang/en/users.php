@@ -25,7 +25,6 @@ return [
     'no_matching_users' => 'No matching users',
     'no_role' => 'No role',
     'default_role_option' => ':role (default)',
-    'operational_access_for_assigned_projects_tasks_and_reports' => 'Operational access for assigned projects, tasks, and reports.',
     'pending' => 'Pending',
     'pending_verification' => 'Pending verification',
     'permanently_delete_name_this_action_cannot_be_undone' => 'Permanently delete :name. This action cannot be undone.',

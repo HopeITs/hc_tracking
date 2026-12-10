@@ -22,7 +22,7 @@ function oversight(): OversightRecipients
 /**
  * A place whose MEAL officer is the given employee (Y-16, D-93).
  */
-function projectWithOfficer(int $employeeId): ProposalLocation
+function centerWithOfficer(int $employeeId): ProposalLocation
 {
     return Activity::withoutRecording(function () use ($employeeId): ProposalLocation {
         // A place with no centre is "centre not set" (D-82) and carries no
@@ -41,11 +41,11 @@ test('an all-mode event reaches MEAL, the place officer and General Management',
     $officerEmployee = insertHrEmployee();
     // A place officer must be able to approve reports, so he holds the MEAL role.
     $officer = userWithRole('MEAL', $officerEmployee);
-    $project = projectWithOfficer($officerEmployee);
+    $center = centerWithOfficer($officerEmployee);
 
-    expect(oversight()->userIdsFor('project.closed', $project->id))
+    expect(oversight()->userIdsFor('location.stopped', $center->id))
         ->toEqualCanonicalizing([$this->meal->id, $officer->id, $this->generalManager->id])
-        ->and(oversight()->meal($project->id))->toEqualCanonicalizing([$this->meal->id, $officer->id])
+        ->and(oversight()->meal($center->id))->toEqualCanonicalizing([$this->meal->id, $officer->id])
         ->and(oversight()->management())->toBe([$this->generalManager->id]);
 });
 
@@ -54,12 +54,12 @@ test('without a place only the MEAL role holders stand for MEAL', function () {
         ->toEqualCanonicalizing([$this->meal->id, $this->generalManager->id]);
 });
 
-test('an inactive project officer falls back to the MEAL role holders', function () {
+test('an inactive center officer falls back to the MEAL role holders', function () {
     $officerEmployee = insertHrEmployee(isActive: false);
     userWithRole('Managers', $officerEmployee);
-    $project = projectWithOfficer($officerEmployee);
+    $center = centerWithOfficer($officerEmployee);
 
-    expect(oversight()->meal($project->id))->toBe([$this->meal->id]);
+    expect(oversight()->meal($center->id))->toBe([$this->meal->id]);
 });
 
 test('money events reach General Management only', function () {
@@ -85,16 +85,16 @@ test('Super Admin never oversees, by role or by setting', function () {
     $dualRole = userWithRole('MEAL');
     Activity::withoutRecording(fn () => $dualRole->assignRole('Super Admin'));
     app(NotificationSettings::class)->save(['event_overrides' => [
-        'project.closed' => ['oversight_roles' => ['Super Admin']],
+        'location.stopped' => ['oversight_roles' => ['Super Admin']],
     ]]);
 
-    expect(oversight()->userIdsFor('project.closed'))->toEqualCanonicalizing([$this->meal->id, $this->generalManager->id]);
+    expect(oversight()->userIdsFor('location.stopped'))->toEqualCanonicalizing([$this->meal->id, $this->generalManager->id]);
 });
 
 test('a disabled event reaches nobody', function () {
-    app(NotificationSettings::class)->save(['event_overrides' => ['project.closed' => ['enabled' => false]]]);
+    app(NotificationSettings::class)->save(['event_overrides' => ['location.stopped' => ['enabled' => false]]]);
 
-    expect(oversight()->userIdsFor('project.closed'))->toBe([]);
+    expect(oversight()->userIdsFor('location.stopped'))->toBe([]);
 });
 
 test('department members are mapped to their users', function () {

@@ -120,8 +120,8 @@ new class extends Component {
 
     /**
      * template id => who prepares (the first responsible, D-84) and the
-     * responsible MEAL officer (through the legacy project until coverage
-     * moves to places), as names. A fixed number of queries.
+     * responsible MEAL officer (MealCoverage, by place), as names. A fixed
+     * number of queries.
      *
      * @return array<int, array{owner: string, officer: string}>
      */
@@ -257,7 +257,7 @@ new class extends Component {
         <p class="dk-mx-recent">{{ __('desk.matrix_latest_months') }}</p>
         <div class="dk-mx2" {{ $this->fitAttributes($pg) }} role="table" aria-label="{{ __('desk.panel.matrix.title') }}">
             <div class="dk-mx2-r dk-mx2-h" role="row" data-fit-head>
-                <span role="columnheader">{{ __('desk.project') }}</span>
+                <span role="columnheader">{{ __('desk.center') }}</span>
                 @foreach ($months as $month)
                     <span role="columnheader" title="{{ $month->translatedFormat('F Y') }}">{{ $this->monthLabel($month) }}</span>
                 @endforeach

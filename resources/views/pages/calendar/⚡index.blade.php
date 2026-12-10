@@ -9,9 +9,6 @@ use App\Livewire\Concerns\Calendar\ScopesCalendarPeople;
 use App\Livewire\Concerns\Calendar\ShowsCalendarDay;
 use App\Livewire\Concerns\ChecksFinanceVisibility;
 use App\Livewire\Concerns\NavigatesCalendarPeriods;
-use App\Models\ProposalLocation;
-use Illuminate\Database\Eloquent\Collection;
-use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
 use Livewire\Attributes\Url;
@@ -43,17 +40,6 @@ new #[Layout('layouts::desk'), Title('titles.calendar')] class extends Component
     /** @var array<int, string> */
     #[Url(as: 'responsible', except: [])]
     public array $filterEmployeeIds = [];
-
-    /** @return Collection<int, Project> */
-    #[Computed]
-    public function projectOptions(): Collection
-    {
-        // Y-16 (D-93): a task hangs off a place.
-        return ProposalLocation::query()
-            ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])
-            ->orderBy('id')
-            ->get(['id', 'proposal_id', 'city_id', 'city_wide', 'program_id']);
-    }
 };
 ?>
 
@@ -78,7 +64,7 @@ new #[Layout('layouts::desk'), Title('titles.calendar')] class extends Component
         return 'bg-status-active-soft text-status-active';
     };
 
-    $projectTone = 'bg-secondary-soft text-secondary-dark dark:bg-surface-2 dark:text-ink';
+    $centerTone = 'bg-secondary-soft text-secondary-dark dark:bg-surface-2 dark:text-ink';
 
     // A dot in front of each chip carries the item TYPE, independent of the
     // tone above (which carries its STATUS) — so a Done task and a
@@ -90,7 +76,7 @@ new #[Layout('layouts::desk'), Title('titles.calendar')] class extends Component
         'proposal' => 'bg-status-active',
         'transfer' => 'bg-status-good',
         'donor' => 'bg-secondary-dark dark:bg-ink-muted',
-        'project' => 'bg-secondary-medium',
+        'center' => 'bg-secondary-medium',
     ];
 
     // Literal ring-*/text-* utilities kept as their own arrays (rather than
@@ -104,7 +90,7 @@ new #[Layout('layouts::desk'), Title('titles.calendar')] class extends Component
         'proposal' => 'ring-status-active',
         'transfer' => 'ring-status-good',
         'donor' => 'ring-secondary-dark dark:ring-ink-muted',
-        'project' => 'ring-secondary-medium',
+        'center' => 'ring-secondary-medium',
     ];
 
     $typeTextClasses = [
@@ -114,7 +100,7 @@ new #[Layout('layouts::desk'), Title('titles.calendar')] class extends Component
         'proposal' => 'text-status-active',
         'transfer' => 'text-status-good',
         'donor' => 'text-secondary-dark dark:text-ink-faint',
-        'project' => 'text-secondary-medium',
+        'center' => 'text-secondary-medium',
     ];
 
     $typeLabels = [
@@ -124,7 +110,7 @@ new #[Layout('layouts::desk'), Title('titles.calendar')] class extends Component
         'proposal' => __('calendar.proposal_deadline'),
         'transfer' => __('calendar.transfer'),
         'donor' => __('calendar.donor_follow_up'),
-        'project' => __('calendar.project_timeline'),
+        'center' => __('calendar.center_timeline'),
     ];
 
     // Which per-day grouping(s) in $calendar back each type, so the grid can
@@ -134,7 +120,7 @@ new #[Layout('layouts::desk'), Title('titles.calendar')] class extends Component
     // Every per-day grouping, regardless of type — used to tell whether a
     // day has anything on it at all, so its content area can open the
     // day-detail list instead of the "add" menu.
-    $allGroupKeys = ['tasksByDay', 'reportsByDay', 'monthlyReportsByDay', 'proposalsByDay', 'transfersByDay', 'donorFollowUpsByDay', 'donorReportsByDay', 'projectStartsByDay', 'projectEndsByDay', 'reviewMeetingsByDay'];
+    $allGroupKeys = ['tasksByDay', 'reportsByDay', 'monthlyReportsByDay', 'proposalsByDay', 'transfersByDay', 'donorFollowUpsByDay', 'donorReportsByDay', 'centerStartsByDay', 'centerEndsByDay', 'reviewMeetingsByDay'];
 
     $focusedType = $this->focusedType();
 

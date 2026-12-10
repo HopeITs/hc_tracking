@@ -16,7 +16,7 @@
                 "frequency": "per-season",
                 "follow_up_months": null,
                 "frequency_note": "خط أساس، كل موسم زراعي أو كل 6 أشهر، ونهاية المشروع",
-                "collected_by": "project_team",
+                "collected_by": "center_team",
                 "activities": []
             },
             {
@@ -30,7 +30,7 @@
                 "frequency": "per-season",
                 "follow_up_months": null,
                 "frequency_note": "خط أساس، كل موسم زراعي أو كل 6 أشهر، ونهاية المشروع",
-                "collected_by": "project_team",
+                "collected_by": "center_team",
                 "activities": []
             }
         ]
@@ -51,7 +51,7 @@
                     "frequency": "per-season",
                     "follow_up_months": null,
                     "frequency_note": "مرة خلال الموسم الزراعي، ونهاية المشروع",
-                    "collected_by": "project_team",
+                    "collected_by": "center_team",
                     "activities": []
                 }
             ],
@@ -71,7 +71,7 @@
                             "frequency": "monthly",
                             "follow_up_months": null,
                             "frequency_note": "بعد كل تدريب مع تجميع شهري",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": [
                                 "تقديم تريبات للمستفيدين خول الممارسات الجيدة"
                             ]
@@ -87,7 +87,7 @@
                             "frequency": "monthly",
                             "follow_up_months": null,
                             "frequency_note": "شهري",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": []
                         },
                         {
@@ -101,7 +101,7 @@
                             "frequency": "per-event",
                             "follow_up_months": null,
                             "frequency_note": "بعد كل تدريب",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": []
                         }
                     ]
@@ -121,7 +121,7 @@
                             "frequency": "monthly",
                             "follow_up_months": null,
                             "frequency_note": "شهري",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": [
                                 "متابعة فنية ارشادية خلال الموسم"
                             ]
@@ -137,7 +137,7 @@
                             "frequency": "monthly",
                             "follow_up_months": null,
                             "frequency_note": "كل شهرين",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": []
                         }
                     ]
@@ -159,7 +159,7 @@
                     "frequency": "per-season",
                     "follow_up_months": null,
                     "frequency_note": "بعد كل موسم حصاد",
-                    "collected_by": "project_team",
+                    "collected_by": "center_team",
                     "activities": []
                 },
                 {
@@ -173,7 +173,7 @@
                     "frequency": "per-season",
                     "follow_up_months": null,
                     "frequency_note": "كل دورة إنتاج أو نهاية الموسم",
-                    "collected_by": "project_team",
+                    "collected_by": "center_team",
                     "activities": []
                 },
                 {
@@ -187,7 +187,7 @@
                     "frequency": "follow-up",
                     "follow_up_months": 12,
                     "frequency_note": "بعد 12 شهراً من بدء المشروع",
-                    "collected_by": "project_team",
+                    "collected_by": "center_team",
                     "activities": []
                 }
             ],
@@ -207,7 +207,7 @@
                             "frequency": "per-event",
                             "follow_up_months": null,
                             "frequency_note": "بعد كل عملية توزيع",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": [
                                 "تسجيل استمارة",
                                 "زيارات ميدانية",
@@ -226,7 +226,7 @@
                             "frequency": "per-event",
                             "follow_up_months": null,
                             "frequency_note": "بعد كل توزيع",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": [
                                 "توقيع عقود",
                                 "مشتريات",
@@ -250,7 +250,7 @@
                             "frequency": "monthly",
                             "follow_up_months": null,
                             "frequency_note": "شهري أو ربع سنوي",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": []
                         }
                     ]
@@ -272,7 +272,7 @@
                     "frequency": "per-season",
                     "follow_up_months": null,
                     "frequency_note": "بعد كل موسم إنتاج",
-                    "collected_by": "project_team",
+                    "collected_by": "center_team",
                     "activities": []
                 },
                 {
@@ -286,7 +286,7 @@
                     "frequency": "annual",
                     "follow_up_months": null,
                     "frequency_note": "سنوياً",
-                    "collected_by": "project_team",
+                    "collected_by": "center_team",
                     "activities": []
                 }
             ],
@@ -306,7 +306,7 @@
                             "frequency": "quarterly",
                             "follow_up_months": null,
                             "frequency_note": "ربع سنوي",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": [
                                 "دراسة سوق"
                             ]
@@ -328,7 +328,7 @@
                             "frequency": "annual",
                             "follow_up_months": null,
                             "frequency_note": "سنوياً",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": []
                         }
                     ]
@@ -350,7 +350,7 @@
                 "frequency": "semi-annual",
                 "follow_up_months": null,
                 "frequency_note": "كل 6 أشهر ونهاية المشروع",
-                "collected_by": "project_team",
+                "collected_by": "center_team",
                 "activities": [
                     "استبيانات"
                 ]
@@ -366,7 +366,7 @@
                 "frequency": "monthly",
                 "follow_up_months": null,
                 "frequency_note": "شهري",
-                "collected_by": "project_team",
+                "collected_by": "center_team",
                 "activities": []
             },
             {
@@ -380,7 +380,7 @@
                 "frequency": "annual",
                 "follow_up_months": null,
                 "frequency_note": "نهاية المشروع أو سنوياً",
-                "collected_by": "project_team",
+                "collected_by": "center_team",
                 "activities": []
             }
         ]

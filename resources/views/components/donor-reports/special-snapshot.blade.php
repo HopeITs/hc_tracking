@@ -29,6 +29,8 @@
     $periodLabel = $date($period['start'] ?? null) === $date($period['end'] ?? null) ? $date($period['start'] ?? null) : $date($period['start'] ?? null).' – '.$date($period['end'] ?? null);
     $donorName = $blocks[0]['header']['donor_name'] ?? null;
     $programPrefix = filled($snapshot['program']['name'] ?? null) ? $snapshot['program']['name'].' · ' : null;
+    // A snapshot frozen before 2026-12-10 names a centre's row under `project_id`.
+    $locationOf = fn (array $item): int => (int) ($item['location_id'] ?? $item['project_id'] ?? 0);
     $placeName = fn (string $name): string => $programPrefix !== null && str_starts_with($name, $programPrefix) ? substr($name, strlen($programPrefix)) : $name;
     $number = function (mixed $value): string {
         if ($value === null) {
@@ -77,7 +79,7 @@
             $blockHeader = $block['header'] ?? [];
             $pid = $blockHeader['proposal_id'] ?? $loop->index;
             $prefix = 'snapshot-'.$pid;
-            $centerNames = collect($block['centers'] ?? [])->mapWithKeys(fn (array $center): array => [(int) $center['project_id'] => $placeName((string) $center['name'])]);
+            $centerNames = collect($block['centers'] ?? [])->mapWithKeys(fn (array $center): array => [$locationOf($center) => $placeName((string) $center['name'])]);
             $indicatorRows = [...($block['indicators'] ?? []), ...array_map(fn (array $row): array => [...$row, 'historical' => true], $block['historical'] ?? [])];
             $narratives = collect($block['narratives'] ?? []);
             $files = $block['files'] ?? [];
@@ -189,8 +191,8 @@
                                             </summary>
                                             <ul class="divide-y divide-secondary-soft px-3 pb-2 dark:divide-line">
                                                 @foreach ($row['centers'] as $center)
-                                                    <li class="flex items-baseline justify-between gap-3 py-1.5" data-center-row="{{ $center['project_id'] }}">
-                                                        <span class="min-w-0 truncate {{ $ink }}" dir="auto">{{ $centerNames[(int) $center['project_id']] ?? '#'.$center['project_id'] }}</span>
+                                                    <li class="flex items-baseline justify-between gap-3 py-1.5" data-center-row="{{ $locationOf($center) }}">
+                                                        <span class="min-w-0 truncate {{ $ink }}" dir="auto">{{ $centerNames[$locationOf($center)] ?? '#'.$locationOf($center) }}</span>
                                                         <span class="shrink-0 tabular-nums {{ $muted }}" dir="ltr">{{ $figure($center['period'], $row['measure']) }} · {{ $figure($center['cumulative'], $row['measure']) }}</span>
                                                     </li>
                                                 @endforeach
@@ -216,7 +218,7 @@
                                     <p class="font-medium {{ $ink }}" dir="auto">{{ $activity['statement'] }}</p>
                                     <div class="flex flex-wrap gap-1.5 text-xs">
                                         @foreach ($activity['centers'] as $center)
-                                            <span class="rounded-full bg-secondary-soft/50 px-2.5 py-0.5 dark:bg-surface-2 {{ $ink }}" dir="auto">{{ $centerNames[(int) $center['project_id']] ?? '' }}: <span class="font-semibold">{{ $center['status'] === null ? __('donor_reports.no_status') : \App\Enums\ActivityStatus::from($center['status'])->label() }}</span></span>
+                                            <span class="rounded-full bg-secondary-soft/50 px-2.5 py-0.5 dark:bg-surface-2 {{ $ink }}" dir="auto">{{ $centerNames[$locationOf($center)] ?? '' }}: <span class="font-semibold">{{ $center['status'] === null ? __('donor_reports.no_status') : \App\Enums\ActivityStatus::from($center['status'])->label() }}</span></span>
                                         @endforeach
                                     </div>
                                 </li>
@@ -234,8 +236,8 @@
                     @php
                         $byMonth = $narratives->groupBy('month')->sortKeys();
                         $narrativeMonths = $byMonth->keys()->values();
-                        $severalCenters = $narratives->pluck('project_id')->unique()->count() > 1;
-                        $centerTag = fn (array $answer): string => $severalCenters ? ($centerNames[(int) $answer['project_id']] ?? '') : '';
+                        $severalCenters = $narratives->map($locationOf)->unique()->count() > 1;
+                        $centerTag = fn (array $answer): string => $severalCenters ? ($centerNames[$locationOf($answer)] ?? '') : '';
                         $chip = 'shrink-0 rounded-full px-3 py-1 text-xs font-semibold tabular-nums transition';
                     @endphp
                     <section class="{{ $sectionClass }}" aria-labelledby="{{ $prefix }}-narratives" data-snapshot-narratives
@@ -284,7 +286,7 @@
                         --}}
                         @php
                             $questions = $narratives->pluck('question')->unique()->values();
-                            $allRows = $narratives->groupBy(fn (array $answer): string => $answer['month'].'|'.$answer['project_id'])->sortKeys();
+                            $allRows = $narratives->groupBy(fn (array $answer): string => $answer['month'].'|'.$locationOf($answer))->sortKeys();
                         @endphp
                         <div class="overflow-x-auto" @unless ($print) x-show="month === 'all'" x-cloak style="display: none" @endunless data-narrative-all-view>
                             <table class="w-full border-collapse text-sm" style="min-width: {{ 9 + $questions->count() * 16 }}rem">
@@ -355,7 +357,7 @@
                                         @else
                                             <span class="block truncate font-semibold {{ $ink }}" dir="auto">{{ $file['name'] }}</span>
                                         @endif
-                                        <span class="block text-xs {{ $muted }}" dir="auto">{{ $locale === 'ar' ? $file['evidence_type_ar'] : ($file['evidence_type_en'] ?? $file['evidence_type_ar']) }} · {{ $centerNames[(int) $file['project_id']] ?? '' }} · {{ $monthLabel($file['month']) }}</span>
+                                        <span class="block text-xs {{ $muted }}" dir="auto">{{ $locale === 'ar' ? $file['evidence_type_ar'] : ($file['evidence_type_en'] ?? $file['evidence_type_ar']) }} · {{ $centerNames[$locationOf($file)] ?? '' }} · {{ $monthLabel($file['month']) }}</span>
                                     </span>
                                 </li>
                             @endforeach

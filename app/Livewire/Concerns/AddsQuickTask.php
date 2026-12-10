@@ -18,14 +18,14 @@ use Illuminate\Validation\Rules\Enum;
 use Livewire\Attributes\Computed;
 
 /**
- * The "Add task" dialog on the program, project and proposal pages: a task raised straight against the record the page shows.
+ * The "Add task" dialog on the program and proposal pages: a task raised straight against the record the page shows.
  *
  * The page renders x-tasks.add-task-modal, names its record through
  * quickTaskSource() and forgets its memoised task list in quickTaskCreated().
  *
  * When that record sits inside a program, the dialog also shows a "Goes to"
  * field listing every place in the program (the program itself and its
- * projects), pre-filled with quickTaskTarget(), so it is
+ * centers), pre-filled with quickTaskTarget(), so it is
  * always visible where the new task will land.
  */
 trait AddsQuickTask
@@ -48,7 +48,7 @@ trait AddsQuickTask
     /** Whether the task can only be marked done once a file is attached. */
     public bool $newTaskEvidenceRequired = false;
 
-    /** Where the new task goes: "program" or "project:ID". */
+    /** Where the new task goes: "program" or "location:ID". */
     public string $newTaskTarget = '';
 
     /**
@@ -65,7 +65,7 @@ trait AddsQuickTask
 
     /**
      * The place "Goes to" starts on: the page's own record unless the page
-     * knows better (the program page picks the project being viewed).
+     * knows better (the program page picks the center being viewed).
      */
     protected function quickTaskTarget(): string
     {
@@ -78,7 +78,7 @@ trait AddsQuickTask
      * Every place in the page record's program, or null when it is not in one
      * (then the task simply goes to the page's record and the field is hidden).
      *
-     * @return array{program: array{id: int, name: string}, projects: list<array{id: int, name: string}>}|null
+     * @return array{program: array{id: int, name: string}, centers: list<array{id: int, name: string}>}|null
      */
     #[Computed]
     public function quickTaskPlaces(): ?array

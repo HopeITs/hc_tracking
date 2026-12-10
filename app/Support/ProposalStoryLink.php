@@ -10,18 +10,18 @@ use App\Models\User;
 /**
  * Where a reviewer's link opens a proposal: its own page (user decision
  * 2026-11-19, which replaced the Tracking Desk stage 4 redirect to the
- * project Story), on the Status tab, at their own review row or at the
+ * Story page), on the Status tab, at their own review row or at the
  * Reviewers list.
  */
 final class ProposalStoryLink
 {
     /**
      * The id of the viewer's own row in an open review stage
-     * (pages/proposals/_show-reviewers), where the note and Mark as seen are.
+     * (pages/proposals/_sec-history), where the note and Mark as seen are.
      */
     public const MyReview = 'my-review';
 
-    /** The id of the Reviewers section on the proposal's Status tab. */
+    /** The id of the Reviewers list in the proposal's History section. */
     public const Reviewers = 'reviewers';
 
     /**

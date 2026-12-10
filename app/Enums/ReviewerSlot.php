@@ -20,7 +20,7 @@ enum ReviewerSlot: string
     case FinanceManager = 'finance_manager';
     case FundraisingManager = 'fundraising_manager';
     case Ceo = 'ceo';
-    case ProjectOwner = 'project_owner';
+    case CenterResponsible = 'center_responsible';
     case ProgramManager = 'program_manager';
     case Additional = 'additional';
 

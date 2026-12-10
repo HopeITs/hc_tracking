@@ -20,7 +20,7 @@ use Spatie\Permission\Models\Role;
 
 /**
  * Who sees, fills and hears about a report template, found by its place and
- * its proposals, never through `project_id`.
+ * its proposals.
  */
 final class TemplateDirectory
 {

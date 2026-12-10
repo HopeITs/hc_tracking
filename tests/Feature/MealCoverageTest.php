@@ -14,6 +14,7 @@ use App\Support\Reporting\ReportPlace;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 
 /**
  * A city coverage row written without recording, for routing tests.
@@ -328,4 +329,19 @@ test('the place scope includes direct and inherited places and excludes another 
 
     expect(MealCoverage::scopeCoveredBy(ReportTemplate::query(), $officer)->pluck('id')->all())
         ->toEqualCanonicalizing([$templates[0]->id, $templates[2]->id]);
+});
+
+test('the retired one-project coverage scope is refused', function () {
+    $aleppo = insertHrCity('Aleppo');
+
+    Livewire::actingAs(mealManager())
+        ->test('pages::admin.cities')
+        ->set('mealScope', 'project')
+        ->set('mealTargetId', $aleppo)
+        ->set('mealEmployeeId', (string) assignableOfficer())
+        ->call('saveMealCoverage')
+        ->assertHasErrors('mealScope');
+
+    expect(MealCoverageScope::tryFrom('project'))->toBeNull()
+        ->and(DB::table('meal_coverages')->count())->toBe(0);
 });

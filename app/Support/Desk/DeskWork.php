@@ -6,7 +6,6 @@ namespace App\Support\Desk;
 
 use App\Enums\DeliveryState;
 use App\Enums\MonthlyReportStatus;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\TaskStatus;
 use App\Models\DonorReport;
@@ -22,9 +21,9 @@ use Illuminate\Support\Collection;
 
 /**
  * The queries behind what the Desk calls "my tasks", "waiting on others",
- * "open donor reports", the proposal pipeline and the projects card, in one
- * place: the panels load their rows from them and ReadyLayoutSignals counts
- * them, so a layout's signal and the panel it describes can never disagree.
+ * "open donor reports" and the proposal pipeline, in one place: the panels
+ * load their rows from them and ReadyLayoutSignals counts them, so a
+ * layout's signal and the panel it describes can never disagree.
  */
 final class DeskWork
 {
@@ -44,34 +43,6 @@ final class DeskWork
     public static function pipelineProposals(User $user): Builder
     {
         return $user->can('proposals.view') ? Proposal::query() : Proposal::query()->whereRaw('1 = 0');
-    }
-
-    /**
-     * Every location row on the projects card, before its "mine" scope
-     * (Y-16, D-93: a row stands where a project stood).
-     *
-     * @return Builder<ProposalLocation>
-     */
-    public static function locationsOnCard(User $user): Builder
-    {
-        $rows = ProposalLocation::query()->where('status', '!=', ProjectStatus::Archived);
-
-        return $user->can('projects.view') ? $rows : $rows->whereRaw('1 = 0');
-    }
-
-    /**
-     * The projects card's default scope: an owner of some, but not all, of
-     * the rows starts on their own; anyone else on every row.
-     *
-     * @param  Collection<int, ProposalLocation>  $rows
-     * @return array{mine: Collection<int, ProposalLocation>, hasOthers: bool, shown: Collection<int, ProposalLocation>}
-     */
-    public static function locationScopeOf(Collection $rows, User $user): array
-    {
-        $mine = $rows->where('responsible_employee_id', $user->employee_id ?? 0);
-        $hasOthers = $mine->isNotEmpty() && $mine->count() !== $rows->count();
-
-        return ['mine' => $mine, 'hasOthers' => $hasOthers, 'shown' => $hasOthers ? $mine : $rows];
     }
 
     /**
@@ -119,7 +90,7 @@ final class DeskWork
 
     /**
      * Other reviewers who have not reviewed the proposals of the user's
-     * location rows; the user's own row waits on them, not on someone else.
+     * centers; the user's own center waits on them, not on someone else.
      *
      * @return Builder<ProposalReviewer>
      */
@@ -132,7 +103,7 @@ final class DeskWork
     }
 
     /**
-     * Deliverables the user's projects requested that are not delivered yet.
+     * Deliverables the user's centers requested that are not delivered yet.
      *
      * @return Builder<Task>
      */
@@ -188,7 +159,7 @@ final class DeskWork
     }
 
     /**
-     * The location rows the user is responsible for (Y-16, D-93).
+     * The centers the user is responsible for (Y-16, D-93).
      *
      * @return Builder<ProposalLocation>
      */

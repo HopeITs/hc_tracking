@@ -6,7 +6,7 @@
 --}}
 @php
     $programsCount = $this->allPrograms->count();
-    $projectsCount = (int) $this->allPrograms->sum('projects_count');
+    $centersCount = (int) $this->allPrograms->sum('centers_count');
     $funding = $rollup['funding'];
     $plans = $this->currentYearPlans;
 @endphp
@@ -23,8 +23,8 @@
     </div>
 
     <div>
-        <dt>{{ __('common.projects') }}</dt>
-        <dd><a href="{{ route('projects.index', ['strategy' => $strategy->id]) }}" wire:navigate data-test="strategy-projects-link">{{ $projectsCount }}</a></dd>
+        <dt>{{ __('common.centers') }}</dt>
+        <dd data-test="strategy-centers-count"><a href="{{ route('centers.index', ['strategy' => $strategy->id]) }}" wire:navigate data-test="strategy-centers-link">{{ $centersCount }}</a></dd>
     </div>
 
     @if ($funding !== null)

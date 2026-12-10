@@ -307,7 +307,7 @@ class RecordProposalShowcaseSeeder extends Seeder
         }
 
         $outcome = $this->saveResult($proposal, "People reached by {$proposal->name} are better able to meet their needs.", ResultType::Outcome, null);
-        $this->saveResult($proposal, 'Services delivered to the families selected for the project.', ResultType::Output, $outcome->id);
+        $this->saveResult($proposal, 'Services delivered to the families selected at each center.', ResultType::Output, $outcome->id);
         $this->saveResult($proposal, 'Staff and volunteers trained to deliver and follow up the services.', ResultType::Output, $outcome->id);
     }
 

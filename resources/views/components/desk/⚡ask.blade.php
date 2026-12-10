@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ProposalStatus;
 use App\Enums\TaskStatus;
 use App\Livewire\Concerns\Dashboard\ChartsDashboard;
 use App\Livewire\Concerns\Dashboard\ReadsDashboardAttention;
@@ -8,7 +9,6 @@ use App\Models\AnnualPlan;
 use App\Models\Donor;
 use App\Models\Indicator;
 use App\Models\Program;
-use App\Models\ProposalLocation;
 use App\Models\Proposal;
 use App\Models\Risk;
 use App\Models\Strategy;
@@ -29,7 +29,7 @@ use Livewire\Component;
 /**
  * The Ask bar: one box that answers questions ("what is late?", "due today",
  * "my tasks this week", "waiting for my review", "money", "how many
- * projects?"), takes actions ("new proposal" opens that register's create
+ * proposals?"), takes actions ("new proposal" opens that register's create
  * form), and finds records and pages, in English or Arabic, with typos.
  * AskEngine reads the text; the answers come from the same queries the Desk
  * panels read, so an answer never shows a row its panel would hide.
@@ -223,7 +223,6 @@ new class extends Component {
             $this->attentionItems->contains(fn (array $item): bool => str_starts_with($item['key'], 'review-')) ? __('desk.ask_suggest.reviews') : null,
             $this->canViewFundingPosition() ? __('desk.ask_suggest.money') : null,
             $user->can('tasks.create') ? __('desk.ask_suggest.new_task') : null,
-            $user->can('projects.view') ? __('desk.ask_suggest.count_projects') : null,
         ]));
     }
 
@@ -281,7 +280,6 @@ new class extends Component {
     private function countOf(string $module, bool $mine): ?int
     {
         $query = match ($module) {
-            'projects' => ProposalLocation::query()->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name']),
             'proposals' => Proposal::query(),
             'donors' => Donor::query(),
             'tasks' => Task::query()->whereNull('parent_task_id')->where('status', '!=', TaskStatus::Done)
@@ -305,18 +303,8 @@ new class extends Component {
      */
     private function records(string $terms, ?string $entity): array
     {
+        // A center is found through its proposal (2026-12-09): the proposals hold every place's name.
         $sources = [
-            // Y-16 (D-93): a result is a place, named by its proposal.
-            'projects' => [
-                // A row is named by its proposal, joined so the search and the
-                // order can read that one column.
-                ProposalLocation::query()
-                    ->join('proposals', 'proposals.id', '=', 'proposal_locations.proposal_id')
-                    ->select('proposal_locations.*')
-                    ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name']),
-                'proposals.name', 'folder', __('common.projects'),
-                fn (ProposalLocation $project): array => ['label' => $project->headline().' · '.$project->label(), 'sub' => __('common.projects'), 'href' => route('projects.show', $project)],
-            ],
             'proposals' => [Proposal::query(), 'name', 'file', __('common.proposals'), fn (Proposal $proposal): array => ['label' => $proposal->name, 'sub' => $proposal->status->label(), 'href' => route('proposals.show', $proposal)]],
             'donors' => [Donor::query(), 'name', 'users', __('common.donors'), fn (Donor $donor): array => ['label' => $donor->name, 'sub' => __('common.donors'), 'href' => route('donors.show', $donor)]],
             'tasks' => [Task::query()->whereNull('parent_task_id'), 'title', 'check', __('common.tasks'), fn (Task $task): array => ['label' => $task->title, 'sub' => $task->status->label(), 'href' => route('tasks.show', $task)]],
@@ -338,9 +326,11 @@ new class extends Component {
         }
 
         foreach ($sources as $module => [$query, $column, $icon, $name, $row]) {
-            if (($entity !== null && $entity !== $module) || ! $this->canView($module)) {
+            if (($entity !== null && $entity !== $module) || ! $this->canSearch($module)) {
                 continue;
             }
+
+            $query = $this->visible($query, $module);
 
             // As typed only: results() tries the other keyboard layout itself, and says so.
             foreach (preg_split('/\s+/u', $terms) ?: [] as $word) {
@@ -362,12 +352,31 @@ new class extends Component {
      */
     protected function visible(Builder $query, string $module): Builder
     {
-        return $this->canView($module) ? $query : $query->whereRaw('1 = 0');
+        return match (true) {
+            $this->canView($module) => $query,
+            $module === 'proposals' && $this->seesFundedProposals() => $query->whereIn('proposals.status', ProposalStatus::approvedByDonor()),
+            default => $query->whereRaw('1 = 0'),
+        };
     }
 
     protected function canView(string $module): bool
     {
         return auth()->user()?->can("{$module}.view") === true;
+    }
+
+    /**
+     * Whether the viewer may open some of a module's records: its view
+     * permission, or for proposals the ones the donor approved
+     * (proposals.view-funded, the delivery side the centers' people see).
+     */
+    protected function canSearch(string $module): bool
+    {
+        return $this->canView($module) || ($module === 'proposals' && $this->seesFundedProposals());
+    }
+
+    protected function seesFundedProposals(): bool
+    {
+        return auth()->user()?->can('proposals.view-funded') === true;
     }
 
     protected function canViewFundingPosition(): bool

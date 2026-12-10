@@ -18,7 +18,8 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Facades\Storage;
 
 /**
- * A file attached to a proposal or a project.
+ * A file attached to a proposal, one of its centers (a location row), a
+ * status note or a donor report.
  *
  * @property int $id
  * @property string $mediable_type
@@ -79,10 +80,10 @@ class Media extends Model
     ];
 
     /**
-     * The proposal or project this file is attached to.
+     * The record this file is attached to.
      *
-     * Resolves through the morph map, so `mediable_type` holds 'proposal',
-     * 'project', never a class name. It can resolve to NULL: `mediable_id`
+     * Resolves through the morph map, so `mediable_type` holds a short key
+     * such as 'proposal' or 'proposal_location', never a class name. It can resolve to NULL: `mediable_id`
      * carries no foreign key, because a polymorphic column cannot.
      *
      * @return MorphTo<Model, $this>

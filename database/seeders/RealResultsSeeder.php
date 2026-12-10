@@ -21,7 +21,7 @@ use RuntimeException;
  *
  * Deliberately NOT wired into DatabaseSeeder::run() — this is real programme
  * data, not demo data every fresh dev/test database should get. Depends on
- * RealProjectsSeeder and RealProposalsSeeder having already run. Run it
+ * RealPlacesSeeder and RealProposalsSeeder having already run. Run it
  * explicitly:
  *
  *     php artisan db:seed --class=RealResultsSeeder
@@ -38,11 +38,11 @@ use RuntimeException;
  * "Study Zone Syria - CDCS") — `PLAN_INDICATOR_SOURCE_PROPOSALS` below maps
  * each label to the actual proposal it names.
  *
- * The Reports tab gives no plan/project/proposal reference, only an
- * indicator name and a narrative that names a specific project — several
+ * The Reports tab gives no plan/place/proposal reference, only an
+ * indicator name and a narrative that names a specific place — several
  * indicator names are targeted by more than one plan indicator (e.g. once
- * from an MCC proposal and again from a CP proposal, for the same project
- * and the same amount). Each report row below carries the project name
+ * from an MCC proposal and again from a CP proposal, for the same place
+ * and the same amount). Each report row below carries the place name
  * needed to resolve the right plan indicator; where more than one plan
  * indicator still matches, the first one inserted is used.
  */
@@ -96,10 +96,10 @@ class RealResultsSeeder extends Seeder
 
         foreach ($this->indicators() as $indicator) {
             $resultId = $resultIds->get($indicator['result']);
-            $rowId = $this->realRowId($indicator['project']);
+            $rowId = $this->realRowId($indicator['place']);
 
             if ($resultId === null || $rowId === null) {
-                throw new RuntimeException("Unknown result \"{$indicator['result']}\" or project \"{$indicator['project']}\" for indicator \"{$indicator['name']}\".");
+                throw new RuntimeException("Unknown result \"{$indicator['result']}\" or place \"{$indicator['place']}\" for indicator \"{$indicator['name']}\".");
             }
 
             $created = Indicator::query()->firstOrCreate(
@@ -125,10 +125,10 @@ class RealResultsSeeder extends Seeder
             $proposalName = self::PLAN_INDICATOR_SOURCE_PROPOSALS[$row['source']] ?? null;
             $proposalId = $proposalName === null ? null : $proposalIds->get($proposalName);
 
-            $rowId = $proposalId === null ? null : $this->realRowId($row['project'], $proposalId);
+            $rowId = $proposalId === null ? null : $this->realRowId($row['place'], $proposalId);
 
             if ($indicatorId === null || $rowId === null) {
-                throw new RuntimeException("Unknown indicator \"{$row['indicator']}\", project \"{$row['project']}\" or source \"{$row['source']}\" for a plan indicator.");
+                throw new RuntimeException("Unknown indicator \"{$row['indicator']}\", place \"{$row['place']}\" or source \"{$row['source']}\" for a plan indicator.");
             }
 
             $place = ProposalLocation::query()->with('centers')->findOrFail($rowId)->place();
@@ -159,10 +159,10 @@ class RealResultsSeeder extends Seeder
 
         foreach ($this->reports() as $row) {
             $indicatorId = $indicatorIds->get($row['indicator']);
-            $rowIds = $this->realRowIds($row['project']);
+            $rowIds = $this->realRowIds($row['place']);
 
             if ($indicatorId === null || $rowIds === []) {
-                throw new RuntimeException("Unknown indicator \"{$row['indicator']}\" or project \"{$row['project']}\" for a report.");
+                throw new RuntimeException("Unknown indicator \"{$row['indicator']}\" or place \"{$row['place']}\" for a report.");
             }
 
             $planIndicatorId = PlanIndicator::query()
@@ -172,7 +172,7 @@ class RealResultsSeeder extends Seeder
                 ->value('id');
 
             if ($planIndicatorId === null) {
-                throw new RuntimeException("No plan indicator for \"{$row['indicator']}\" on \"{$row['project']}\".");
+                throw new RuntimeException("No plan indicator for \"{$row['indicator']}\" on \"{$row['place']}\".");
             }
 
             Report::query()->firstOrCreate(
@@ -243,39 +243,39 @@ class RealResultsSeeder extends Seeder
     protected function indicators(): array
     {
         return [
-            ['name' => 'Percentage of supported business owners reporting improved household financial stability', 'result' => 'Vulnerable individuals, farmers, and families achieve economic self-reliance and sustainable livelihoods.', 'project' => 'Micro Projects Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '75'],
-            ['name' => 'Percentage of funded micro-projects remaining operational and profitable after 6 months', 'result' => 'Target beneficiaries establish, sustain, or expand viable small businesses and agricultural enterprises.', 'project' => 'Micro Projects Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '80'],
-            ['name' => 'Number of micro-projects and small businesses funded and launched', 'result' => 'Small business grants, toolkits, and microcredit packages are distributed to approved beneficiaries.', 'project' => 'Micro Projects Aleppo', 'measure' => 'numeric', 'unit' => 'businesses', 'baseline' => '0', 'target' => '800'],
-            ['name' => 'Number of business feasibility assessments and mentoring follow-up visits conducted', 'result' => 'Feasibility assessments, business plan development, and post-funding mentoring visits are conducted.', 'project' => 'Micro Projects Aleppo', 'measure' => 'numeric', 'unit' => 'visits', 'baseline' => '0', 'target' => '1200'],
-            ['name' => 'Percentage of beneficiary families reporting ability to meet their priority basic needs', 'result' => 'Crisis-affected households maintain dignity, cover essential basic needs, and build household resilience.', 'project' => 'Family to Family Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '20', 'target' => '85'],
-            ['name' => 'Percentage of target families with improved Food Consumption Score (FCS)', 'result' => 'Target households have regular and reliable access to essential food, healthcare, and basic necessities.', 'project' => 'Family to Family Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '35', 'target' => '80'],
-            ['name' => 'Number of vulnerable households receiving monthly cash transfers', 'result' => 'Monthly multipurpose cash assistance transfers are distributed to verified vulnerable families.', 'project' => 'Family to Family Aleppo', 'measure' => 'numeric', 'unit' => 'households', 'baseline' => '0', 'target' => '3200'],
-            ['name' => 'Number of household vulnerability and PDM monitoring surveys conducted', 'result' => 'Household vulnerability assessments and post-distribution monitoring (PDM) surveys are completed.', 'project' => 'Family to Family Aleppo', 'measure' => 'numeric', 'unit' => 'surveys', 'baseline' => '0', 'target' => '3200'],
-            ['name' => 'Number of youth participants securing jobs or paid internships post-training', 'result' => 'Youth and university graduates achieve career readiness, workforce integration, and economic empowerment.', 'project' => 'DISC Aleppo', 'measure' => 'numeric', 'unit' => 'graduates', 'baseline' => '0', 'target' => '560'],
-            ['name' => 'Percentage of trainees passing end-of-course technical and employability competency evaluations', 'result' => 'Trainees acquire specialized digital, technical, and professional skills aligned with labor market demand.', 'project' => 'DISC Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '85'],
-            ['name' => 'Number of trainees completing specialized professional and digital training tracks', 'result' => 'Specialized technical, IT, digital design, and career development training sessions are delivered.', 'project' => 'DISC Aleppo', 'measure' => 'numeric', 'unit' => 'trainees', 'baseline' => '0', 'target' => '600'],
-            ['name' => 'Number of 1-on-1 career counseling and job-matching sessions completed', 'result' => 'Trainees receive career counseling, internship opportunities, and direct connections to employers.', 'project' => 'DISC Aleppo', 'measure' => 'numeric', 'unit' => 'sessions', 'baseline' => '0', 'target' => '500'],
-            ['name' => 'Percentage of students reporting that Study Zone significantly supported their academic success', 'result' => 'University students and youth have equitable access to productive learning environments that foster academic success.', 'project' => 'Study Zone Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '85'],
-            ['name' => 'Percentage of visiting students reporting high satisfaction with study space facilities and services', 'result' => 'Students utilize safe, fully-equipped study facilities that enhance academic performance and peer collaboration.', 'project' => 'Study Zone Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '80'],
-            ['name' => 'Number of unique university students registered and utilizing study facilities', 'result' => 'Fully-equipped study centers offering uninterrupted electricity, internet, and study stations are maintained.', 'project' => 'Study Zone Aleppo', 'measure' => 'numeric', 'unit' => 'students', 'baseline' => '0', 'target' => '7000'],
-            ['name' => 'Number of educational workshops and student community events hosted', 'result' => 'Academic workshops, peer-study sessions, and educational community activities are organized.', 'project' => 'Study Zone Aleppo', 'measure' => 'numeric', 'unit' => 'events', 'baseline' => '0', 'target' => '24'],
-            ['name' => 'Percentage of participating children showing improved emotional well-being and social interaction', 'result' => 'Crisis-affected children experience emotional well-being, social integration, and cognitive development.', 'project' => 'Children University Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '80'],
-            ['name' => 'Percentage of children achieving developmental milestones across learning and creative modules', 'result' => 'Children demonstrate improved psychosocial well-being, positive social behaviors, and developmental skills.', 'project' => 'Children University Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '75'],
-            ['name' => 'Number of children participating in non-formal education and interactive learning', 'result' => 'Interactive non-formal educational sessions and developmental learning activities are delivered.', 'project' => 'Children University Aleppo', 'measure' => 'numeric', 'unit' => 'children', 'baseline' => '0', 'target' => '600'],
-            ['name' => 'Number of structured PSS sessions, creative arts, and recreational events conducted', 'result' => 'Structured psychosocial support (PSS) workshops, creative arts, and recreational events are conducted.', 'project' => 'Children University Aleppo', 'measure' => 'numeric', 'unit' => 'sessions', 'baseline' => '0', 'target' => '48'],
-            ['name' => 'Percentage of participants feeling equipped with leadership skills to lead effectively in crisis', 'result' => 'Equip youth to lead within their communities more effectively, with an emphasis on crisis management.', 'project' => 'LEAP Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '80'],
-            ['name' => 'Percentage of youth leaders demonstrating mastery of core leadership and management modules', 'result' => 'Increased leadership competencies, crisis management skills, and civic responsibility among youth leaders.', 'project' => 'LEAP Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '85'],
-            ['name' => 'Number of young leaders completing the full LEAP formation and coaching cycle', 'result' => 'Comprehensive leadership curriculum, mentorship tracks, and specialized skills workshops are completed.', 'project' => 'LEAP Aleppo', 'measure' => 'numeric', 'unit' => 'leaders', 'baseline' => '0', 'target' => '60'],
-            ['name' => 'Percentage of youth-led community initiatives meeting planned social objectives and community reach', 'result' => 'Increased community engagement and participation in initiatives led by empowered youth leaders.', 'project' => 'LEAP Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '85'],
-            ['name' => 'Number of community-based initiatives successfully launched by youth leader teams', 'result' => 'Community-focused social initiatives and localized response projects are designed and implemented.', 'project' => 'LEAP Aleppo', 'measure' => 'numeric', 'unit' => 'initiatives', 'baseline' => '0', 'target' => '6'],
-            ['name' => 'Number of students benefiting from rehabilitated and equipped school facilities', 'result' => 'School-aged children access safe, protective, and well-equipped learning environments in formal schools.', 'project' => 'School to School Aleppo', 'measure' => 'numeric', 'unit' => 'students', 'baseline' => '0', 'target' => '5000'],
-            ['name' => 'Percentage of targeted schools fully functional and operational following rehabilitation', 'result' => 'Damaged schools and learning facilities are rehabilitated and equipped to resume formal educational activities.', 'project' => 'School to School Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '100'],
-            ['name' => 'Number of damaged schools undergoing physical and sanitary rehabilitation', 'result' => 'Physical rehabilitation, classroom repairs, and sanitary facility improvements are completed in schools.', 'project' => 'School to School Aleppo', 'measure' => 'numeric', 'unit' => 'schools', 'baseline' => '0', 'target' => '10'],
-            ['name' => 'Number of schools receiving educational equipment, solar systems, or winter heating units', 'result' => 'Physical rehabilitation, classroom repairs, and sanitary facility improvements are completed in schools.', 'project' => 'School to School Aleppo', 'measure' => 'numeric', 'unit' => 'schools', 'baseline' => '0', 'target' => '15'],
-            ['name' => 'Number of conflict- or disaster-affected individuals supported with emergency assistance', 'result' => 'Affected populations and displaced families receive rapid, dignified life-saving relief and shelter protection.', 'project' => 'Houses & Facility Rehabilitation', 'measure' => 'numeric', 'unit' => 'individuals', 'baseline' => '0', 'target' => '3000'],
-            ['name' => 'Percentage of assisted disaster-affected households reporting satisfied emergency shelter and NFI needs', 'result' => 'Immediate emergency basic needs and vital shelter requirements are met during sudden crises and shocks.', 'project' => 'Houses & Facility Rehabilitation', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '85'],
-            ['name' => 'Number of emergency relief kits (food, hygiene, NFIs) distributed to displaced families', 'result' => 'Emergency food parcels, hygiene kits, winterization supplies, and non-food items are distributed.', 'project' => 'Houses & Facility Rehabilitation', 'measure' => 'numeric', 'unit' => 'kits', 'baseline' => '0', 'target' => '1500'],
-            ['name' => 'Number of damaged residential houses and community facilities repaired and rehabilitated', 'result' => 'Damaged houses, workshops, and communal facilities are rehabilitated for safe re-occupancy.', 'project' => 'Houses & Facility Rehabilitation', 'measure' => 'numeric', 'unit' => 'structures', 'baseline' => '0', 'target' => '720'],
+            ['name' => 'Percentage of supported business owners reporting improved household financial stability', 'result' => 'Vulnerable individuals, farmers, and families achieve economic self-reliance and sustainable livelihoods.', 'place' => 'Micro Projects Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '75'],
+            ['name' => 'Percentage of funded micro-projects remaining operational and profitable after 6 months', 'result' => 'Target beneficiaries establish, sustain, or expand viable small businesses and agricultural enterprises.', 'place' => 'Micro Projects Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '80'],
+            ['name' => 'Number of micro-projects and small businesses funded and launched', 'result' => 'Small business grants, toolkits, and microcredit packages are distributed to approved beneficiaries.', 'place' => 'Micro Projects Aleppo', 'measure' => 'numeric', 'unit' => 'businesses', 'baseline' => '0', 'target' => '800'],
+            ['name' => 'Number of business feasibility assessments and mentoring follow-up visits conducted', 'result' => 'Feasibility assessments, business plan development, and post-funding mentoring visits are conducted.', 'place' => 'Micro Projects Aleppo', 'measure' => 'numeric', 'unit' => 'visits', 'baseline' => '0', 'target' => '1200'],
+            ['name' => 'Percentage of beneficiary families reporting ability to meet their priority basic needs', 'result' => 'Crisis-affected households maintain dignity, cover essential basic needs, and build household resilience.', 'place' => 'Family to Family Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '20', 'target' => '85'],
+            ['name' => 'Percentage of target families with improved Food Consumption Score (FCS)', 'result' => 'Target households have regular and reliable access to essential food, healthcare, and basic necessities.', 'place' => 'Family to Family Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '35', 'target' => '80'],
+            ['name' => 'Number of vulnerable households receiving monthly cash transfers', 'result' => 'Monthly multipurpose cash assistance transfers are distributed to verified vulnerable families.', 'place' => 'Family to Family Aleppo', 'measure' => 'numeric', 'unit' => 'households', 'baseline' => '0', 'target' => '3200'],
+            ['name' => 'Number of household vulnerability and PDM monitoring surveys conducted', 'result' => 'Household vulnerability assessments and post-distribution monitoring (PDM) surveys are completed.', 'place' => 'Family to Family Aleppo', 'measure' => 'numeric', 'unit' => 'surveys', 'baseline' => '0', 'target' => '3200'],
+            ['name' => 'Number of youth participants securing jobs or paid internships post-training', 'result' => 'Youth and university graduates achieve career readiness, workforce integration, and economic empowerment.', 'place' => 'DISC Aleppo', 'measure' => 'numeric', 'unit' => 'graduates', 'baseline' => '0', 'target' => '560'],
+            ['name' => 'Percentage of trainees passing end-of-course technical and employability competency evaluations', 'result' => 'Trainees acquire specialized digital, technical, and professional skills aligned with labor market demand.', 'place' => 'DISC Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '85'],
+            ['name' => 'Number of trainees completing specialized professional and digital training tracks', 'result' => 'Specialized technical, IT, digital design, and career development training sessions are delivered.', 'place' => 'DISC Aleppo', 'measure' => 'numeric', 'unit' => 'trainees', 'baseline' => '0', 'target' => '600'],
+            ['name' => 'Number of 1-on-1 career counseling and job-matching sessions completed', 'result' => 'Trainees receive career counseling, internship opportunities, and direct connections to employers.', 'place' => 'DISC Aleppo', 'measure' => 'numeric', 'unit' => 'sessions', 'baseline' => '0', 'target' => '500'],
+            ['name' => 'Percentage of students reporting that Study Zone significantly supported their academic success', 'result' => 'University students and youth have equitable access to productive learning environments that foster academic success.', 'place' => 'Study Zone Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '85'],
+            ['name' => 'Percentage of visiting students reporting high satisfaction with study space facilities and services', 'result' => 'Students utilize safe, fully-equipped study facilities that enhance academic performance and peer collaboration.', 'place' => 'Study Zone Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '80'],
+            ['name' => 'Number of unique university students registered and utilizing study facilities', 'result' => 'Fully-equipped study centers offering uninterrupted electricity, internet, and study stations are maintained.', 'place' => 'Study Zone Aleppo', 'measure' => 'numeric', 'unit' => 'students', 'baseline' => '0', 'target' => '7000'],
+            ['name' => 'Number of educational workshops and student community events hosted', 'result' => 'Academic workshops, peer-study sessions, and educational community activities are organized.', 'place' => 'Study Zone Aleppo', 'measure' => 'numeric', 'unit' => 'events', 'baseline' => '0', 'target' => '24'],
+            ['name' => 'Percentage of participating children showing improved emotional well-being and social interaction', 'result' => 'Crisis-affected children experience emotional well-being, social integration, and cognitive development.', 'place' => 'Children University Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '80'],
+            ['name' => 'Percentage of children achieving developmental milestones across learning and creative modules', 'result' => 'Children demonstrate improved psychosocial well-being, positive social behaviors, and developmental skills.', 'place' => 'Children University Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '75'],
+            ['name' => 'Number of children participating in non-formal education and interactive learning', 'result' => 'Interactive non-formal educational sessions and developmental learning activities are delivered.', 'place' => 'Children University Aleppo', 'measure' => 'numeric', 'unit' => 'children', 'baseline' => '0', 'target' => '600'],
+            ['name' => 'Number of structured PSS sessions, creative arts, and recreational events conducted', 'result' => 'Structured psychosocial support (PSS) workshops, creative arts, and recreational events are conducted.', 'place' => 'Children University Aleppo', 'measure' => 'numeric', 'unit' => 'sessions', 'baseline' => '0', 'target' => '48'],
+            ['name' => 'Percentage of participants feeling equipped with leadership skills to lead effectively in crisis', 'result' => 'Equip youth to lead within their communities more effectively, with an emphasis on crisis management.', 'place' => 'LEAP Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '80'],
+            ['name' => 'Percentage of youth leaders demonstrating mastery of core leadership and management modules', 'result' => 'Increased leadership competencies, crisis management skills, and civic responsibility among youth leaders.', 'place' => 'LEAP Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '85'],
+            ['name' => 'Number of young leaders completing the full LEAP formation and coaching cycle', 'result' => 'Comprehensive leadership curriculum, mentorship tracks, and specialized skills workshops are completed.', 'place' => 'LEAP Aleppo', 'measure' => 'numeric', 'unit' => 'leaders', 'baseline' => '0', 'target' => '60'],
+            ['name' => 'Percentage of youth-led community initiatives meeting planned social objectives and community reach', 'result' => 'Increased community engagement and participation in initiatives led by empowered youth leaders.', 'place' => 'LEAP Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '85'],
+            ['name' => 'Number of community-based initiatives successfully launched by youth leader teams', 'result' => 'Community-focused social initiatives and localized response projects are designed and implemented.', 'place' => 'LEAP Aleppo', 'measure' => 'numeric', 'unit' => 'initiatives', 'baseline' => '0', 'target' => '6'],
+            ['name' => 'Number of students benefiting from rehabilitated and equipped school facilities', 'result' => 'School-aged children access safe, protective, and well-equipped learning environments in formal schools.', 'place' => 'School to School Aleppo', 'measure' => 'numeric', 'unit' => 'students', 'baseline' => '0', 'target' => '5000'],
+            ['name' => 'Percentage of targeted schools fully functional and operational following rehabilitation', 'result' => 'Damaged schools and learning facilities are rehabilitated and equipped to resume formal educational activities.', 'place' => 'School to School Aleppo', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '100'],
+            ['name' => 'Number of damaged schools undergoing physical and sanitary rehabilitation', 'result' => 'Physical rehabilitation, classroom repairs, and sanitary facility improvements are completed in schools.', 'place' => 'School to School Aleppo', 'measure' => 'numeric', 'unit' => 'schools', 'baseline' => '0', 'target' => '10'],
+            ['name' => 'Number of schools receiving educational equipment, solar systems, or winter heating units', 'result' => 'Physical rehabilitation, classroom repairs, and sanitary facility improvements are completed in schools.', 'place' => 'School to School Aleppo', 'measure' => 'numeric', 'unit' => 'schools', 'baseline' => '0', 'target' => '15'],
+            ['name' => 'Number of conflict- or disaster-affected individuals supported with emergency assistance', 'result' => 'Affected populations and displaced families receive rapid, dignified life-saving relief and shelter protection.', 'place' => 'Houses & Facility Rehabilitation', 'measure' => 'numeric', 'unit' => 'individuals', 'baseline' => '0', 'target' => '3000'],
+            ['name' => 'Percentage of assisted disaster-affected households reporting satisfied emergency shelter and NFI needs', 'result' => 'Immediate emergency basic needs and vital shelter requirements are met during sudden crises and shocks.', 'place' => 'Houses & Facility Rehabilitation', 'measure' => 'percentage', 'unit' => '%', 'baseline' => '0', 'target' => '85'],
+            ['name' => 'Number of emergency relief kits (food, hygiene, NFIs) distributed to displaced families', 'result' => 'Emergency food parcels, hygiene kits, winterization supplies, and non-food items are distributed.', 'place' => 'Houses & Facility Rehabilitation', 'measure' => 'numeric', 'unit' => 'kits', 'baseline' => '0', 'target' => '1500'],
+            ['name' => 'Number of damaged residential houses and community facilities repaired and rehabilitated', 'result' => 'Damaged houses, workshops, and communal facilities are rehabilitated for safe re-occupancy.', 'place' => 'Houses & Facility Rehabilitation', 'measure' => 'numeric', 'unit' => 'structures', 'baseline' => '0', 'target' => '720'],
         ];
     }
 
@@ -285,51 +285,51 @@ class RealResultsSeeder extends Seeder
     protected function planIndicators(): array
     {
         return [
-            ['source' => 'Family to Family', 'indicator' => 'Number of vulnerable households receiving monthly cash transfers', 'target' => '3200', 'project' => 'Family to Family Aleppo', 'period' => 'monthly'],
-            ['source' => 'Family to Family', 'indicator' => 'Percentage of target families with improved Food Consumption Score (FCS)', 'target' => '80', 'project' => 'Family to Family Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Family to Family', 'indicator' => 'Number of household vulnerability and PDM monitoring surveys conducted', 'target' => '3200', 'project' => 'Family to Family Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Family to Family', 'indicator' => 'Percentage of beneficiary families reporting ability to meet their priority basic needs', 'target' => '85', 'project' => 'Family to Family Aleppo', 'period' => 'annual'],
-            ['source' => 'Micro Projects - CP', 'indicator' => 'Number of micro-projects and small businesses funded and launched', 'target' => '250', 'project' => 'Micro Projects Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Micro Projects - CP', 'indicator' => 'Percentage of funded micro-projects remaining operational and profitable after 6 months', 'target' => '80', 'project' => 'Micro Projects Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Micro Projects - CP', 'indicator' => 'Number of business feasibility assessments and mentoring follow-up visits conducted', 'target' => '400', 'project' => 'Micro Projects Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Micro Projects - CP', 'indicator' => 'Percentage of supported business owners reporting improved household financial stability', 'target' => '75', 'project' => 'Micro Projects Aleppo', 'period' => 'annual'],
-            ['source' => 'Micro Projects - MCC', 'indicator' => 'Number of micro-projects and small businesses funded and launched', 'target' => '100', 'project' => 'Micro Projects Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Micro Projects Damascus - 2026', 'indicator' => 'Number of micro-projects and small businesses funded and launched', 'target' => '150', 'project' => 'Micro Projects Damascus', 'period' => 'quarterly'],
-            ['source' => 'Micro Projects Homs - 2026', 'indicator' => 'Number of micro-projects and small businesses funded and launched', 'target' => '150', 'project' => 'Micro Projects Homs', 'period' => 'quarterly'],
-            ['source' => 'Micro Projects Latakia - 2026', 'indicator' => 'Number of micro-projects and small businesses funded and launched', 'target' => '100', 'project' => 'Micro Projects Latakia', 'period' => 'quarterly'],
-            ['source' => 'Micro Projects Al-Wadi - 2026', 'indicator' => 'Number of micro-projects and small businesses funded and launched', 'target' => '50', 'project' => 'Micro Projects Al-Wadi', 'period' => 'quarterly'],
-            ['source' => 'ADISC - MCC', 'indicator' => 'Number of trainees completing specialized professional and digital training tracks', 'target' => '300', 'project' => 'DISC Aleppo', 'period' => 'quarterly'],
-            ['source' => 'ADISC - MCC', 'indicator' => 'Percentage of trainees passing end-of-course technical and employability competency evaluations', 'target' => '85', 'project' => 'DISC Aleppo', 'period' => 'quarterly'],
-            ['source' => 'ADISC - MCC', 'indicator' => 'Number of 1-on-1 career counseling and job-matching sessions completed', 'target' => '250', 'project' => 'DISC Aleppo', 'period' => 'quarterly'],
-            ['source' => 'ADISC - MCC', 'indicator' => 'Number of youth participants securing jobs or paid internships post-training', 'target' => '280', 'project' => 'DISC Aleppo', 'period' => 'annual'],
-            ['source' => 'DDISC - MCC', 'indicator' => 'Number of trainees completing specialized professional and digital training tracks', 'target' => '300', 'project' => 'DISC Damascus', 'period' => 'quarterly'],
-            ['source' => 'DDISC - MCC', 'indicator' => 'Percentage of trainees passing end-of-course technical and employability competency evaluations', 'target' => '85', 'project' => 'DISC Damascus', 'period' => 'quarterly'],
-            ['source' => 'DDISC - MCC', 'indicator' => 'Number of youth participants securing jobs or paid internships post-training', 'target' => '280', 'project' => 'DISC Damascus', 'period' => 'annual'],
-            ['source' => 'Study Zone Syria - 6 Centers', 'indicator' => 'Number of unique university students registered and utilizing study facilities', 'target' => '7000', 'project' => 'Study Zone Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Study Zone Syria - 6 Centers', 'indicator' => 'Percentage of visiting students reporting high satisfaction with study space facilities and services', 'target' => '80', 'project' => 'Study Zone Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Study Zone Syria - 6 Centers', 'indicator' => 'Number of educational workshops and student community events hosted', 'target' => '24', 'project' => 'Study Zone Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Study Zone Syria - 6 Centers', 'indicator' => 'Percentage of students reporting that Study Zone significantly supported their academic success', 'target' => '85', 'project' => 'Study Zone Aleppo', 'period' => 'annual'],
-            ['source' => 'Children University Aleppo - MCC', 'indicator' => 'Number of children participating in non-formal education and interactive learning', 'target' => '300', 'project' => 'Children University Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Children University Aleppo - MCC', 'indicator' => 'Number of structured PSS sessions, creative arts, and recreational events conducted', 'target' => '24', 'project' => 'Children University Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Children University Aleppo - MCC', 'indicator' => 'Percentage of children achieving developmental milestones across learning and creative modules', 'target' => '75', 'project' => 'Children University Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Children University Aleppo - MCC', 'indicator' => 'Percentage of participating children showing improved emotional well-being and social interaction', 'target' => '80', 'project' => 'Children University Aleppo', 'period' => 'annual'],
-            ['source' => 'Children University Aleppo - CP', 'indicator' => 'Number of children participating in non-formal education and interactive learning', 'target' => '300', 'project' => 'Children University Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Children University Aleppo - CP', 'indicator' => 'Number of structured PSS sessions, creative arts, and recreational events conducted', 'target' => '24', 'project' => 'Children University Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Leadership Aleppo', 'indicator' => 'Number of young leaders completing the full LEAP formation and coaching cycle', 'target' => '30', 'project' => 'LEAP Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Leadership Aleppo', 'indicator' => 'Percentage of youth leaders demonstrating mastery of core leadership and management modules', 'target' => '85', 'project' => 'LEAP Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Leadership Aleppo', 'indicator' => 'Number of community-based initiatives successfully launched by youth leader teams', 'target' => '3', 'project' => 'LEAP Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Leadership Aleppo', 'indicator' => 'Percentage of youth-led community initiatives meeting planned social objectives and community reach', 'target' => '85', 'project' => 'LEAP Aleppo', 'period' => 'quarterly'],
-            ['source' => 'Leadership Aleppo', 'indicator' => 'Percentage of participants feeling equipped with leadership skills to lead effectively in crisis', 'target' => '80', 'project' => 'LEAP Aleppo', 'period' => 'annual'],
-            ['source' => 'Leadership Homs - Missio Achen', 'indicator' => 'Number of young leaders completing the full LEAP formation and coaching cycle', 'target' => '25', 'project' => 'LEAP Homs', 'period' => 'quarterly'],
-            ['source' => 'Leadership Homs - Missio Achen', 'indicator' => 'Number of community-based initiatives successfully launched by youth leader teams', 'target' => '3', 'project' => 'LEAP Homs', 'period' => 'quarterly'],
-            ['source' => 'School to School - Equipments', 'indicator' => 'Number of damaged schools undergoing physical and sanitary rehabilitation', 'target' => '5', 'project' => 'School to School Aleppo', 'period' => 'quarterly'],
-            ['source' => 'School to School - Equipments', 'indicator' => 'Number of schools receiving educational equipment, solar systems, or winter heating units', 'target' => '10', 'project' => 'School to School Aleppo', 'period' => 'quarterly'],
-            ['source' => 'School to School - Equipments', 'indicator' => 'Percentage of targeted schools fully functional and operational following rehabilitation', 'target' => '100', 'project' => 'School to School Aleppo', 'period' => 'quarterly'],
-            ['source' => 'School to School - Equipments', 'indicator' => 'Number of students benefiting from rehabilitated and equipped school facilities', 'target' => '2500', 'project' => 'School to School Aleppo', 'period' => 'annual'],
-            ['source' => 'Houses Restoration', 'indicator' => 'Number of damaged residential houses and community facilities repaired and rehabilitated', 'target' => '720', 'project' => 'Houses & Facility Rehabilitation', 'period' => 'quarterly'],
-            ['source' => 'Houses Restoration', 'indicator' => 'Number of emergency relief kits (food, hygiene, NFIs) distributed to displaced families', 'target' => '1500', 'project' => 'Houses & Facility Rehabilitation', 'period' => 'quarterly'],
-            ['source' => 'Houses Restoration', 'indicator' => 'Percentage of assisted disaster-affected households reporting satisfied emergency shelter and NFI needs', 'target' => '85', 'project' => 'Houses & Facility Rehabilitation', 'period' => 'quarterly'],
-            ['source' => 'Houses Restoration', 'indicator' => 'Number of conflict- or disaster-affected individuals supported with emergency assistance', 'target' => '3000', 'project' => 'Houses & Facility Rehabilitation', 'period' => 'annual'],
+            ['source' => 'Family to Family', 'indicator' => 'Number of vulnerable households receiving monthly cash transfers', 'target' => '3200', 'place' => 'Family to Family Aleppo', 'period' => 'monthly'],
+            ['source' => 'Family to Family', 'indicator' => 'Percentage of target families with improved Food Consumption Score (FCS)', 'target' => '80', 'place' => 'Family to Family Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Family to Family', 'indicator' => 'Number of household vulnerability and PDM monitoring surveys conducted', 'target' => '3200', 'place' => 'Family to Family Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Family to Family', 'indicator' => 'Percentage of beneficiary families reporting ability to meet their priority basic needs', 'target' => '85', 'place' => 'Family to Family Aleppo', 'period' => 'annual'],
+            ['source' => 'Micro Projects - CP', 'indicator' => 'Number of micro-projects and small businesses funded and launched', 'target' => '250', 'place' => 'Micro Projects Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Micro Projects - CP', 'indicator' => 'Percentage of funded micro-projects remaining operational and profitable after 6 months', 'target' => '80', 'place' => 'Micro Projects Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Micro Projects - CP', 'indicator' => 'Number of business feasibility assessments and mentoring follow-up visits conducted', 'target' => '400', 'place' => 'Micro Projects Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Micro Projects - CP', 'indicator' => 'Percentage of supported business owners reporting improved household financial stability', 'target' => '75', 'place' => 'Micro Projects Aleppo', 'period' => 'annual'],
+            ['source' => 'Micro Projects - MCC', 'indicator' => 'Number of micro-projects and small businesses funded and launched', 'target' => '100', 'place' => 'Micro Projects Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Micro Projects Damascus - 2026', 'indicator' => 'Number of micro-projects and small businesses funded and launched', 'target' => '150', 'place' => 'Micro Projects Damascus', 'period' => 'quarterly'],
+            ['source' => 'Micro Projects Homs - 2026', 'indicator' => 'Number of micro-projects and small businesses funded and launched', 'target' => '150', 'place' => 'Micro Projects Homs', 'period' => 'quarterly'],
+            ['source' => 'Micro Projects Latakia - 2026', 'indicator' => 'Number of micro-projects and small businesses funded and launched', 'target' => '100', 'place' => 'Micro Projects Latakia', 'period' => 'quarterly'],
+            ['source' => 'Micro Projects Al-Wadi - 2026', 'indicator' => 'Number of micro-projects and small businesses funded and launched', 'target' => '50', 'place' => 'Micro Projects Al-Wadi', 'period' => 'quarterly'],
+            ['source' => 'ADISC - MCC', 'indicator' => 'Number of trainees completing specialized professional and digital training tracks', 'target' => '300', 'place' => 'DISC Aleppo', 'period' => 'quarterly'],
+            ['source' => 'ADISC - MCC', 'indicator' => 'Percentage of trainees passing end-of-course technical and employability competency evaluations', 'target' => '85', 'place' => 'DISC Aleppo', 'period' => 'quarterly'],
+            ['source' => 'ADISC - MCC', 'indicator' => 'Number of 1-on-1 career counseling and job-matching sessions completed', 'target' => '250', 'place' => 'DISC Aleppo', 'period' => 'quarterly'],
+            ['source' => 'ADISC - MCC', 'indicator' => 'Number of youth participants securing jobs or paid internships post-training', 'target' => '280', 'place' => 'DISC Aleppo', 'period' => 'annual'],
+            ['source' => 'DDISC - MCC', 'indicator' => 'Number of trainees completing specialized professional and digital training tracks', 'target' => '300', 'place' => 'DISC Damascus', 'period' => 'quarterly'],
+            ['source' => 'DDISC - MCC', 'indicator' => 'Percentage of trainees passing end-of-course technical and employability competency evaluations', 'target' => '85', 'place' => 'DISC Damascus', 'period' => 'quarterly'],
+            ['source' => 'DDISC - MCC', 'indicator' => 'Number of youth participants securing jobs or paid internships post-training', 'target' => '280', 'place' => 'DISC Damascus', 'period' => 'annual'],
+            ['source' => 'Study Zone Syria - 6 Centers', 'indicator' => 'Number of unique university students registered and utilizing study facilities', 'target' => '7000', 'place' => 'Study Zone Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Study Zone Syria - 6 Centers', 'indicator' => 'Percentage of visiting students reporting high satisfaction with study space facilities and services', 'target' => '80', 'place' => 'Study Zone Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Study Zone Syria - 6 Centers', 'indicator' => 'Number of educational workshops and student community events hosted', 'target' => '24', 'place' => 'Study Zone Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Study Zone Syria - 6 Centers', 'indicator' => 'Percentage of students reporting that Study Zone significantly supported their academic success', 'target' => '85', 'place' => 'Study Zone Aleppo', 'period' => 'annual'],
+            ['source' => 'Children University Aleppo - MCC', 'indicator' => 'Number of children participating in non-formal education and interactive learning', 'target' => '300', 'place' => 'Children University Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Children University Aleppo - MCC', 'indicator' => 'Number of structured PSS sessions, creative arts, and recreational events conducted', 'target' => '24', 'place' => 'Children University Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Children University Aleppo - MCC', 'indicator' => 'Percentage of children achieving developmental milestones across learning and creative modules', 'target' => '75', 'place' => 'Children University Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Children University Aleppo - MCC', 'indicator' => 'Percentage of participating children showing improved emotional well-being and social interaction', 'target' => '80', 'place' => 'Children University Aleppo', 'period' => 'annual'],
+            ['source' => 'Children University Aleppo - CP', 'indicator' => 'Number of children participating in non-formal education and interactive learning', 'target' => '300', 'place' => 'Children University Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Children University Aleppo - CP', 'indicator' => 'Number of structured PSS sessions, creative arts, and recreational events conducted', 'target' => '24', 'place' => 'Children University Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Leadership Aleppo', 'indicator' => 'Number of young leaders completing the full LEAP formation and coaching cycle', 'target' => '30', 'place' => 'LEAP Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Leadership Aleppo', 'indicator' => 'Percentage of youth leaders demonstrating mastery of core leadership and management modules', 'target' => '85', 'place' => 'LEAP Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Leadership Aleppo', 'indicator' => 'Number of community-based initiatives successfully launched by youth leader teams', 'target' => '3', 'place' => 'LEAP Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Leadership Aleppo', 'indicator' => 'Percentage of youth-led community initiatives meeting planned social objectives and community reach', 'target' => '85', 'place' => 'LEAP Aleppo', 'period' => 'quarterly'],
+            ['source' => 'Leadership Aleppo', 'indicator' => 'Percentage of participants feeling equipped with leadership skills to lead effectively in crisis', 'target' => '80', 'place' => 'LEAP Aleppo', 'period' => 'annual'],
+            ['source' => 'Leadership Homs - Missio Achen', 'indicator' => 'Number of young leaders completing the full LEAP formation and coaching cycle', 'target' => '25', 'place' => 'LEAP Homs', 'period' => 'quarterly'],
+            ['source' => 'Leadership Homs - Missio Achen', 'indicator' => 'Number of community-based initiatives successfully launched by youth leader teams', 'target' => '3', 'place' => 'LEAP Homs', 'period' => 'quarterly'],
+            ['source' => 'School to School - Equipments', 'indicator' => 'Number of damaged schools undergoing physical and sanitary rehabilitation', 'target' => '5', 'place' => 'School to School Aleppo', 'period' => 'quarterly'],
+            ['source' => 'School to School - Equipments', 'indicator' => 'Number of schools receiving educational equipment, solar systems, or winter heating units', 'target' => '10', 'place' => 'School to School Aleppo', 'period' => 'quarterly'],
+            ['source' => 'School to School - Equipments', 'indicator' => 'Percentage of targeted schools fully functional and operational following rehabilitation', 'target' => '100', 'place' => 'School to School Aleppo', 'period' => 'quarterly'],
+            ['source' => 'School to School - Equipments', 'indicator' => 'Number of students benefiting from rehabilitated and equipped school facilities', 'target' => '2500', 'place' => 'School to School Aleppo', 'period' => 'annual'],
+            ['source' => 'Houses Restoration', 'indicator' => 'Number of damaged residential houses and community facilities repaired and rehabilitated', 'target' => '720', 'place' => 'Houses & Facility Rehabilitation', 'period' => 'quarterly'],
+            ['source' => 'Houses Restoration', 'indicator' => 'Number of emergency relief kits (food, hygiene, NFIs) distributed to displaced families', 'target' => '1500', 'place' => 'Houses & Facility Rehabilitation', 'period' => 'quarterly'],
+            ['source' => 'Houses Restoration', 'indicator' => 'Percentage of assisted disaster-affected households reporting satisfied emergency shelter and NFI needs', 'target' => '85', 'place' => 'Houses & Facility Rehabilitation', 'period' => 'quarterly'],
+            ['source' => 'Houses Restoration', 'indicator' => 'Number of conflict- or disaster-affected individuals supported with emergency assistance', 'target' => '3000', 'place' => 'Houses & Facility Rehabilitation', 'period' => 'annual'],
         ];
     }
 
@@ -383,7 +383,7 @@ class RealResultsSeeder extends Seeder
         return [
             [
                 'indicator' => 'Number of young leaders completing the full LEAP formation and coaching cycle',
-                'project' => 'LEAP Aleppo',
+                'place' => 'LEAP Aleppo',
                 'planned_date' => '2026-03-31',
                 'period_start' => '2024-01-01',
                 'period_end' => '2026-03-31',
@@ -397,7 +397,7 @@ class RealResultsSeeder extends Seeder
             ],
             [
                 'indicator' => 'Number of community-based initiatives successfully launched by youth leader teams',
-                'project' => 'LEAP Aleppo',
+                'place' => 'LEAP Aleppo',
                 'planned_date' => '2026-03-31',
                 'period_start' => '2025-10-01',
                 'period_end' => '2026-03-31',
@@ -411,7 +411,7 @@ class RealResultsSeeder extends Seeder
             ],
             [
                 'indicator' => 'Number of vulnerable households receiving monthly cash transfers',
-                'project' => 'Family to Family Aleppo',
+                'place' => 'Family to Family Aleppo',
                 'planned_date' => '2026-03-31',
                 'period_start' => '2026-01-01',
                 'period_end' => '2026-03-31',
@@ -425,7 +425,7 @@ class RealResultsSeeder extends Seeder
             ],
             [
                 'indicator' => 'Number of micro-projects and small businesses funded and launched',
-                'project' => 'Micro Projects Aleppo',
+                'place' => 'Micro Projects Aleppo',
                 'planned_date' => '2026-03-31',
                 'period_start' => '2026-01-01',
                 'period_end' => '2026-03-31',
@@ -439,7 +439,7 @@ class RealResultsSeeder extends Seeder
             ],
             [
                 'indicator' => 'Number of trainees completing specialized professional and digital training tracks',
-                'project' => 'DISC Aleppo',
+                'place' => 'DISC Aleppo',
                 'planned_date' => '2026-03-31',
                 'period_start' => '2026-01-01',
                 'period_end' => '2026-03-31',
@@ -453,7 +453,7 @@ class RealResultsSeeder extends Seeder
             ],
             [
                 'indicator' => 'Number of unique university students registered and utilizing study facilities',
-                'project' => 'Study Zone Aleppo',
+                'place' => 'Study Zone Aleppo',
                 'planned_date' => '2026-03-31',
                 'period_start' => '2026-01-01',
                 'period_end' => '2026-03-31',
@@ -467,7 +467,7 @@ class RealResultsSeeder extends Seeder
             ],
             [
                 'indicator' => 'Number of children participating in non-formal education and interactive learning',
-                'project' => 'Children University Aleppo',
+                'place' => 'Children University Aleppo',
                 'planned_date' => '2026-03-31',
                 'period_start' => '2026-01-01',
                 'period_end' => '2026-03-31',
@@ -481,7 +481,7 @@ class RealResultsSeeder extends Seeder
             ],
             [
                 'indicator' => 'Number of damaged schools undergoing physical and sanitary rehabilitation',
-                'project' => 'School to School Aleppo',
+                'place' => 'School to School Aleppo',
                 'planned_date' => '2026-03-31',
                 'period_start' => '2026-01-01',
                 'period_end' => '2026-03-31',
@@ -495,7 +495,7 @@ class RealResultsSeeder extends Seeder
             ],
             [
                 'indicator' => 'Number of damaged residential houses and community facilities repaired and rehabilitated',
-                'project' => 'Houses & Facility Rehabilitation',
+                'place' => 'Houses & Facility Rehabilitation',
                 'planned_date' => '2026-03-31',
                 'period_start' => '2026-01-01',
                 'period_end' => '2026-03-31',

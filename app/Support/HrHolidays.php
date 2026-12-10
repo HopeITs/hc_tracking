@@ -12,14 +12,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * The official holidays HR records (`hchr_holidays`) that apply to a project,
+ * The official holidays HR records (`hchr_holidays`) that apply to a center,
  * as a "is this day a holiday?" test for WorkingCalendar::withHolidays().
  *
  * Current HR holidays cover the nation or a program/governorate pair.
  * Personal birthday windows do not close the reporting calendar. Older HR
  * schemas remain supported: a holiday row is attached to one HR record (`holidayable_type` /
- * `holidayable_id`). It applies to a project when it is attached to the
- * project's center, city or program; the type is matched on its class name,
+ * `holidayable_id`). It applies to a center when it is attached to the
+ * center's HR center, city or program; the type is matched on its class name,
  * so `App\Models\Center` and `Center` both count. A recurring holiday comes
  * back every year on the same month and day range.
  *

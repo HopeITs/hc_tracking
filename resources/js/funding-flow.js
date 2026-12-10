@@ -1,12 +1,12 @@
 /**
  * Draws the proposals page funding flow: donor → proposal ribbons sized by
- * agreement budget, and proposal → project threads.
+ * agreement budget, and proposal → center threads.
  *
  * The nodes are server-rendered HTML (real links and buttons); this component
  * only measures them and paints the SVG between the columns, so text stays
  * crisp and the flow works in RTL, where the columns mirror. It also owns the
  * trace highlight shared with the dossier rows through the `proposalFlow`
- * store: focusing any node lights its whole donor → proposal → project chain.
+ * store: focusing any node lights its whole donor → proposal → center chain.
  */
 document.addEventListener('alpine:init', () => {
     window.Alpine.store('proposalFlow', {
@@ -22,7 +22,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         /**
-         * Dossier rows only fade while a donor or project is traced; hovering one
+         * Dossier rows only fade while a donor or center is traced; hovering one
          * row must not grey out the list the pointer is travelling through.
          */
         isRowDimmed(key) {
@@ -63,7 +63,7 @@ document.addEventListener('alpine:init', () => {
             const edges = [...graph.money.map((m) => [m.from, m.to]), ...graph.links.map((l) => [l.from, l.to])];
             const seen = new Set([key]);
 
-            // Walk downstream from donors and upstream from projects, never sideways:
+            // Walk downstream from donors and upstream from centers, never sideways:
             // tracing a donor must not light a second donor that shares one of its proposals.
             const walk = (start, direction) => {
                 const queue = [start];

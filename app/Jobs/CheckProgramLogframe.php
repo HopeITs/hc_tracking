@@ -10,7 +10,7 @@ use Illuminate\Foundation\Queue\Queueable;
 
 /**
  * Checks programs for a missing program framework and alerts MEAL (T14).
- * Dispatched after commit by SaveProject and the HR program sync. Safe to
+ * Dispatched after commit by the HR program sync (ProgramImport). Safe to
  * retry: the ledger stops a program going twice to the same person.
  */
 final class CheckProgramLogframe implements ShouldQueue

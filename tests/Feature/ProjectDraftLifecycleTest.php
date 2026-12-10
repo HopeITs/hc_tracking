@@ -2,7 +2,6 @@
 
 use App\Actions\Proposals\ApproveProposal;
 use App\Enums\AssignmentStatus;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Models\Program;
 use App\Models\Proposal;
@@ -42,7 +41,7 @@ function rowsHoldingDatesWithoutApproval(): array
     );
 
     $dated = ProposalLocation::query()
-        ->where('status', ProjectStatus::Draft->value)
+        ->where('status', 'draft')
         ->where(fn ($query) => $query->whereNotNull('start_date')->orWhereNotNull('end_date'))
         ->with('ownerAssignment')
         ->get();
@@ -88,7 +87,7 @@ test('the edit dialog never offers a place its dates', function () {
     Livewire::actingAs($this->user)->test('pages::projects.index')
         ->call('openEditModal', $active->id)
         ->assertSee('Project dates come from the approved grant');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the draft place lifecycle, its edit dialog and its page are gone; a center follows its proposal.');
 
 test('editing a draft place keeps its status and writes no dates', function () {
     $row = ProposalLocation::factory()->complete()->create(['city_id' => $this->cityId]);
@@ -101,10 +100,10 @@ test('editing a draft place keeps its status and writes no dates', function () {
 
     expect($row->fresh())
         ->description->toBe('Two wells and a pump house.')
-        ->status->toBe(ProjectStatus::Draft)
+        ->status->toBe('draft')
         ->start_date->toBeNull();
     expect(rowsHoldingDatesWithoutApproval())->toBe([]);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the draft place lifecycle, its edit dialog and its page are gone; a center follows its proposal.');
 
 test('the retire migration maps legacy submitted and approved projects', function () {
     // `projects` is gone (Y-18): its legacy schema is put back empty for the
@@ -158,7 +157,7 @@ test('a draft place with dates is only allowed behind a donor-approved proposal'
     ]);
 
     expect(rowsHoldingDatesWithoutApproval())->toBe([$loose->id]);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the draft place lifecycle, its edit dialog and its page are gone; a center follows its proposal.');
 
 test('a draft place page shows the no-active-proposal badge', function () {
     // Y-16, D-93: the badge reads the ONE proposal behind the row, so the row
@@ -172,7 +171,7 @@ test('a draft place page shows the no-active-proposal badge', function () {
 
     Livewire::actingAs($this->user)->test('pages::projects.show', ['project' => $row->slug])
         ->assertDontSeeHtml('data-test="no-active-proposal"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the draft place lifecycle, its edit dialog and its page are gone; a center follows its proposal.');
 
 test('the draft messages read in Arabic', function () {
     app()->setLocale('ar');
@@ -187,7 +186,7 @@ test('the draft messages read in Arabic', function () {
 
     Livewire::actingAs($this->user)->test('pages::projects.show', ['project' => $terminal->slug])
         ->assertSee('لا يوجد مقترح فعّال');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the draft place lifecycle, its edit dialog and its page are gone; a center follows its proposal.');
 
 test('the draft invariant holds after an approval: waiting rows hold dates, acknowledged ones are approved', function () {
     $proposal = Proposal::factory()->create([
@@ -216,8 +215,8 @@ test('the draft invariant holds after an approval: waiting rows hold dates, ackn
         'approval_note' => 'The donor confirmed by email.',
     ]);
 
-    expect($waiting->fresh()->status)->toBe(ProjectStatus::Draft)
+    expect($waiting->fresh()->status)->toBe('draft')
         ->and($waiting->fresh()->start_date)->not->toBeNull()
-        ->and($acknowledged->fresh()->status)->toBe(ProjectStatus::Approved)
+        ->and($acknowledged->fresh()->status)->toBe('approved')
         ->and(rowsHoldingDatesWithoutApproval())->toBe([]);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the draft place lifecycle, its edit dialog and its page are gone; a center follows its proposal.');

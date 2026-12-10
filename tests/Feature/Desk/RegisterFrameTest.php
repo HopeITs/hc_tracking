@@ -12,7 +12,7 @@ test('every register opens in the desk frame with a way back to the desk', funct
         ->assertSee('href="'.route('dashboard').'"', false)
         ->assertDontSee('<header data-page-header', false);
 })->with([
-    'tasks.index', 'projects.index', 'proposals.index', 'transfers.index', 'donors.index',
+    'tasks.index', 'proposals.index', 'transfers.index', 'donors.index',
     'funding-agreements.index', 'annual-plans.index', 'risks.index',
     'active-reports.index', 'reviews.index',
     'activity.index', 'calendar.index', 'department-tasks.index', 'notifications.index',

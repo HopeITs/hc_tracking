@@ -50,7 +50,7 @@
         </button>
 
         <div class="dk-tkf-scrim" x-show="open" x-cloak x-on:click="open = false" aria-hidden="true"></div>
-        <div class="dk-pop dk-pjf-pop dk-tkf-pop" role="dialog" aria-label="{{ __('tasks.filters') }}" x-show="open" x-cloak x-transition.opacity.duration.120ms>
+        <div class="dk-pop dk-filter-pop dk-tkf-pop" role="dialog" aria-label="{{ __('tasks.filters') }}" x-show="open" x-cloak x-transition.opacity.duration.120ms>
             <div class="dk-tkf-sec" role="group" aria-labelledby="task-filters-work">
                 <p class="dk-tkf-h" id="task-filters-work">{{ __('tasks.filters_work') }}</p>
                 <x-ui.header-filter-select :label="__('tasks.priority')" wire:model.live="priority" :value="$priority">
@@ -122,7 +122,7 @@
                     </button>
 
                     <div class="dk-tkf-scrim" x-show="open" x-cloak x-on:click="open = false" aria-hidden="true"></div>
-                    <div class="dk-pop dk-pjf-pop dk-tkf-pop" role="dialog" aria-label="{{ __('tasks.display_options') }}" x-show="open" x-cloak x-transition.opacity.duration.120ms>
+                    <div class="dk-pop dk-filter-pop dk-tkf-pop" role="dialog" aria-label="{{ __('tasks.display_options') }}" x-show="open" x-cloak x-transition.opacity.duration.120ms>
                         <div class="dk-tkf-sec" role="group" aria-label="{{ __('tasks.task_toolbar') }}">
                             <x-ui.header-filter-select :label="__('tasks.group_by')" wire:model.live="group" :value="$group" data-test="task-group-select">
                                 <option value="none">{{ __('tasks.no_grouping') }}</option>
@@ -175,17 +175,17 @@
 </div>
 
 @if ($hiddenFilterChips !== [])
-    <div class="dk-pjq-row dk-tk-chips" data-test="task-active-filter-chips">
+    <div class="dk-filter-chips dk-tk-chips" data-test="task-active-filter-chips">
         @foreach ($hiddenFilterChips as $filterKey => $filterValue)
             <button
                 type="button"
-                class="dk-chip dk-pjq-set"
+                class="dk-chip dk-filter-chip"
                 @if ($filterKey === 'myTasksOnly') wire:click="toggleMyTasksOnly" @else wire:click="$set('{{ $filterKey }}', '')" @endif
                 wire:key="task-active-filter-{{ $filterKey }}"
                 aria-label="{{ __('tasks.remove_filter', ['filter' => $hiddenFilterLabels[$filterKey].': '.$filterValue]) }}"
                 data-test="task-active-filter-{{ $filterKey }}"
             >
-                <span class="dk-pjq-k">{{ $hiddenFilterLabels[$filterKey] }}</span> <bdi>{{ $filterValue }}</bdi> <x-desk.icon name="x" />
+                <span class="dk-filter-chip-k">{{ $hiddenFilterLabels[$filterKey] }}</span> <bdi>{{ $filterValue }}</bdi> <x-desk.icon name="x" />
             </button>
         @endforeach
     </div>

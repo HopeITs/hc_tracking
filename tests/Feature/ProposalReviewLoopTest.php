@@ -71,7 +71,7 @@ function reviewableProposal(ProposalStatus $status = ProposalStatus::ConceptNote
 function reviewablePlace(Proposal $proposal): ProposalLocation
 {
     $cityId = insertHrCity('Place '.Str::random(5), 'مكان');
-    // Two people, so the place brings both a project_owner and a
+    // Two people, so the place brings both a center_responsible and a
     // program_manager slot in: one employee would take only the first.
     $responsible = insertHrEmployee($cityId);
     $manager = insertHrEmployee($cityId);
@@ -119,11 +119,11 @@ function notificationKeysOf(User $user): array
 }
 
 /**
- * The owner and program manager of a project, as HR employee ids.
+ * The responsible and program manager of a center, as HR employee ids.
  *
  * @return array{owner: int, programManager: int}
  */
-function projectPeople(ProposalLocation $row): array
+function centerPeople(ProposalLocation $row): array
 {
     return ['owner' => (int) $row->responsible_employee_id, 'programManager' => (int) Program::query()->whereKey($row->program_id)->value('manager_id')];
 }
@@ -132,7 +132,7 @@ beforeEach(fn () => $this->travelTo('2026-10-13 10:00:00'));
 
 const ReviewRequestedForYou = 'notifications.events.proposal.review_requested_you';
 
-test('entering concept note review invites the four slots, the project owner and the program manager, one request each', function () {
+test('entering concept note review invites the four slots, the center responsible and the program manager, one request each', function () {
     $holders = [];
 
     foreach (ReviewerSlot::defaultSlots() as $slot) {
@@ -140,7 +140,7 @@ test('entering concept note review invites the four slots, the project owner and
     }
 
     $proposal = reviewableProposal();
-    $people = projectPeople($proposal->locations()->sole());
+    $people = centerPeople($proposal->locations()->sole());
     $actor = userWithRole('Financial');
     $reviewerUsers = array_map(fn (int $employeeId): User => userWithRole('Team Member', $employeeId), [...array_values($holders), ...array_values($people)]);
 
@@ -151,7 +151,7 @@ test('entering concept note review invites the four slots, the project owner and
         $holders['finance_manager'] => 'finance_manager',
         $holders['fundraising_manager'] => 'fundraising_manager',
         $holders['ceo'] => 'ceo',
-        $people['owner'] => 'project_owner',
+        $people['owner'] => 'center_responsible',
         $people['programManager'] => 'program_manager',
     ];
     ksort($expected);
@@ -160,7 +160,7 @@ test('entering concept note review invites the four slots, the project owner and
         ->and(DB::table('proposal_reviewers')->pluck('added_by')->unique()->all())->toBe([$actor->id])
         ->and(DB::table('proposal_reviewers')->whereNotNull('seen_at')->exists())->toBeFalse();
 
-    // The project owner also hears that collecting the reviews is now theirs (ProposalOwnerNotifier).
+    // The center responsible also hears that collecting the reviews is now theirs (ProposalOwnerNotifier).
     foreach ($reviewerUsers as $user) {
         expect(notificationKeysOf($user))->toEqualCanonicalizing((int) $user->employee_id === $people['owner']
             ? [ReviewRequestedForYou, 'notifications.events.proposal.waiting_on_you.collect_concept_reviews']
@@ -171,7 +171,7 @@ test('entering concept note review invites the four slots, the project owner and
 test('re-entering a review adds only newly linked people and re-notifies only those who have not seen it', function () {
     $mealManager = holdReviewSlot(ReviewerSlot::MealManager);
     $proposal = reviewableProposal();
-    $first = projectPeople($proposal->locations()->sole());
+    $first = centerPeople($proposal->locations()->sole());
     $actor = userWithRole('Financial');
     $mealUser = userWithRole('Team Member', $mealManager);
     $ownerUser = userWithRole('Team Member', $first['owner']);
@@ -186,12 +186,12 @@ test('re-entering a review adds only newly linked people and re-notifies only th
 
     moveProposal($actor, $proposal->fresh(), ProposalStatus::ConceptNoteReview);
 
-    $added = projectPeople($second);
+    $added = centerPeople($second);
     $expected = [
         $mealManager => 'meal_manager',
-        $first['owner'] => 'project_owner',
+        $first['owner'] => 'center_responsible',
         $first['programManager'] => 'program_manager',
-        $added['owner'] => 'project_owner',
+        $added['owner'] => 'center_responsible',
         $added['programManager'] => 'program_manager',
     ];
     ksort($expected);
@@ -227,7 +227,7 @@ test('the review rows of one stage never count for the other', function () {
 
 test('a person in two slots gets one row with the higher slot, and an inactive reviewer keeps the row but is not notified', function () {
     $proposal = reviewableProposal();
-    $people = projectPeople($proposal->locations()->sole());
+    $people = centerPeople($proposal->locations()->sole());
     holdReviewSlot(ReviewerSlot::Ceo, $people['owner']);
     DB::connection('hr')->table('employees')->where('id', $people['programManager'])->update(['is_active' => false]);
     $inactiveUser = userWithRole('Team Member', $people['programManager']);
@@ -273,7 +273,7 @@ test('a vacant slot adds no reviewer and the review still starts', function (Clo
 ]);
 
 test('only the four default slots can be resolved', function () {
-    expect(fn () => Slots::holderOf('project_owner'))->toThrow(InvalidArgumentException::class);
+    expect(fn () => Slots::holderOf('center_responsible'))->toThrow(InvalidArgumentException::class);
 });
 
 test('sending to the donor warns about unseen reviewers by name but never blocks', function () {
@@ -347,10 +347,10 @@ test('an added reviewer hears at once and General Management through oversight, 
         ->and(notificationKeysOf($meal))->toBe([]);
 });
 
-test('marking as seen tells the project owner at once; it is a digest event, so oversight waits for the daily summary', function () {
+test('marking as seen tells the center responsible at once; it is a digest event, so oversight waits for the daily summary', function () {
     $proposal = reviewableProposal(ProposalStatus::ConceptNoteReview);
-    $owner = projectPeople($proposal->locations()->sole())['owner'];
-    ProposalReviewer::factory()->create(['proposal_id' => $proposal->id, 'stage' => ReviewStage::ConceptNote, 'employee_id' => $owner, 'slot' => ReviewerSlot::ProjectOwner]);
+    $owner = centerPeople($proposal->locations()->sole())['owner'];
+    ProposalReviewer::factory()->create(['proposal_id' => $proposal->id, 'stage' => ReviewStage::ConceptNote, 'employee_id' => $owner, 'slot' => ReviewerSlot::CenterResponsible]);
     $ownerUser = userWithRole('Team Member', $owner);
     $readerId = insertHrEmployee(firstNameEn: 'Reader');
     $row = ProposalReviewer::factory()->create(['proposal_id' => $proposal->id, 'stage' => ReviewStage::ConceptNote, 'employee_id' => $readerId]);
@@ -367,9 +367,9 @@ test('a reviewer with results.create attaches a need assessment and the loop hea
     $mealManager = holdReviewSlot(ReviewerSlot::MealManager);
     $mealManagerUser = userWithRole('MEAL', $mealManager);
     $proposal = reviewableProposal(ProposalStatus::ConceptNoteReview);
-    $owner = projectPeople($proposal->locations()->sole())['owner'];
+    $owner = centerPeople($proposal->locations()->sole())['owner'];
     $ownerUser = userWithRole('Team Member', $owner);
-    ProposalReviewer::factory()->create(['proposal_id' => $proposal->id, 'stage' => ReviewStage::ConceptNote, 'employee_id' => $owner, 'slot' => ReviewerSlot::ProjectOwner]);
+    ProposalReviewer::factory()->create(['proposal_id' => $proposal->id, 'stage' => ReviewStage::ConceptNote, 'employee_id' => $owner, 'slot' => ReviewerSlot::CenterResponsible]);
     $officerId = insertHrEmployee(firstNameEn: 'Officer');
     ProposalReviewer::factory()->create(['proposal_id' => $proposal->id, 'stage' => ReviewStage::ConceptNote, 'employee_id' => $officerId]);
 

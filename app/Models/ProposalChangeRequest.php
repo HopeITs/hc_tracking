@@ -28,7 +28,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property ProposalChangeRequestStatus $status
  * @property int $requested_by
  * @property string $reason
- * @property list<array{field: string, from: mixed, to: mixed, row?: array{city_id: int, program_id: int|null}, project_id?: int}> $changes
+ * @property list<array{field: string, from: mixed, to: mixed, row?: array{city_id: int, program_id: int|null}, location_id?: int, project_id?: int}> $changes (`project_id`: the retired key a request recorded before the project removal may still carry)
  * @property array<string, mixed> $payload
  * @property int|null $decided_by
  * @property CarbonImmutable|null $decided_at

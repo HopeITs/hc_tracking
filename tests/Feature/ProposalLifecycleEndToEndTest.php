@@ -2,8 +2,7 @@
 
 use App\Actions\FundingAgreements\SaveAgreementInstallments;
 use App\Actions\FundingAgreements\SaveFundingAgreement;
-use App\Actions\Locations\ActivateLocation;
-use App\Actions\Locations\CloseLocation;
+use App\Actions\Locations\StopLocation;
 use App\Actions\Proposals\ApproveProposal;
 use App\Actions\Proposals\RecordFinalReportAcceptance;
 use App\Actions\Proposals\SaveProposal;
@@ -11,8 +10,8 @@ use App\Actions\Proposals\TransitionProposal;
 use App\Actions\ReportTemplates\ConfirmReportTemplate;
 use App\Enums\AssignmentStatus;
 use App\Enums\Currency;
+use App\Enums\LocationState;
 use App\Enums\MediaCollection;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalKind;
 use App\Enums\ProposalStatus;
 use App\Models\Activity;
@@ -30,6 +29,7 @@ use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\TransfersTracking;
 use App\Models\UserNotification;
+use App\Support\MonthlyReportPeriods;
 use App\Support\Reporting\ReportPlace;
 use Carbon\CarbonImmutable;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -76,9 +76,9 @@ test('a proposal goes from a draft place to an approved, active grant with an ag
     $project->currentAssignment('responsible_employee_id')?->forceFill(['status' => AssignmentStatus::Acknowledged])->save();
     $project = $project->fresh();
 
-    expect($project->status)->toBe(ProjectStatus::Draft)
-        ->and($project->start_date)->toBeNull()
-        ->and($project->end_date)->toBeNull()
+    expect($project->state())->toBe(LocationState::NotFunded)
+        ->and($project->joined_on)->toBeNull()
+        ->and($project->stopped_on)->toBeNull()
         ->and(Schema::hasTable('projects'))->toBeFalse();
 
     // 2. Concept note → review → submitted to the donor → proposal draft → review → submitted.
@@ -99,7 +99,7 @@ test('a proposal goes from a draft place to an approved, active grant with an ag
     expect($proposal->fresh()->status)->toBe(ProposalStatus::Submitted)
         ->and($proposal->statusNotes()->count())->toBe(5);
 
-    // 3. Approval: the place is approved and takes the grant dates.
+    // 3. Approval: the place is funded and follows the grant dates.
     $result = app(ApproveProposal::class)->handle($proposal->fresh(), ProposalStatus::Submitted, [
         'actual_date_begin' => '2026-11-01',
         'actual_date_end' => '2027-10-31',
@@ -110,15 +110,25 @@ test('a proposal goes from a draft place to an approved, active grant with an ag
     expect($result->approvedLocationIds)->toBe([$project->id])
         ->and($result->warnings)->toBe(['no_agreement'])
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Approved)
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Approved)
-        ->and($project->fresh()->start_date->toDateString())->toBe('2026-11-01')
-        ->and($project->fresh()->end_date->toDateString())->toBe('2027-10-31');
+        ->and($project->fresh()->state())->toBe(LocationState::WaitingForTemplate)
+        ->and($project->fresh()->periodStart()->toDateString())->toBe('2026-11-01')
+        ->and($project->fresh()->periodEnd()->toDateString())->toBe('2027-10-31');
 
-    // 4. MEAL confirms the report template: activation is called directly here.
-    $this->actingAs($meal);
-    app(ActivateLocation::class)->handle($project->fresh(), 'template_confirmation');
+    // 4. The MEAL Manager confirms the report template at the place.
+    $this->actingAs(mealManager());
+    $template = Activity::withoutRecording(function () use ($proposal, $project): ReportTemplate {
+        $template = ReportTemplate::factory()->forPlace($project->fresh()->place(), $proposal)->create();
+        $target = PlanIndicator::factory()->forProposal($proposal)->create([
+            'indicator_id' => Indicator::factory()->create(['library_indicator_id' => LibraryIndicator::factory()->create()->id])->id,
+            'proposal_location_id' => $project->id,
+        ]);
+        ReportTemplateLine::factory()->create(['report_template_id' => $template->id, 'plan_indicator_id' => $target->id, 'effective_from' => '2026-11-01', 'effective_to' => '2027-10-01']);
 
-    expect($project->fresh()->status)->toBe(ProjectStatus::Active)
+        return $template;
+    });
+    app(ConfirmReportTemplate::class)->handle($template, $template->lines()->pluck('id')->all());
+
+    expect($project->fresh()->isWaitingForTemplate())->toBeFalse()
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Active);
 
     // 5. The agreement and its installments: three installments, no transfers yet, one agreement only.
@@ -163,7 +173,7 @@ test('a proposal goes from a draft place to an approved, active grant with an ag
         ->and(UserNotification::query()->forUser($generalManager)->count())->toBeGreaterThan(0);
 });
 
-test('the whole walk, with no projects row at any point: concept note to approved, acknowledged, confirmed, active, reported, closed', function () {
+test('the whole walk, with no projects row at any point: concept note to approved, acknowledged, confirmed, active, reported, stopped', function () {
     // Y-17, Build order step 6. T33 (ConfirmReportTemplate) and T17A
     // (monthly report generation) are merged, so this no longer skips: MEAL
     // confirming the template is what activates the place, and the place is
@@ -198,7 +208,7 @@ test('the whole walk, with no projects row at any point: concept note to approve
     $row = $proposal->locations()->sole();
 
     expect($proposal->status)->toBe(ProposalStatus::ConceptNote)
-        ->and($row->status)->toBe(ProjectStatus::Draft)
+        ->and($row->state())->toBe(LocationState::NotFunded)
         ->and(Schema::hasTable('projects'))->toBeFalse();
 
     // 2. Through the stages to submitted. `proposal draft → proposal review`
@@ -227,7 +237,7 @@ test('the whole walk, with no projects row at any point: concept note to approve
 
     expect($proposal->fresh()->status)->toBe(ProposalStatus::Submitted);
 
-    // 3. The donor approves. The place is dated and waits for its responsible.
+    // 3. The donor approves. The place follows the grant and waits for its responsible.
     app(ApproveProposal::class)->handle($proposal->fresh(), ProposalStatus::Submitted, [
         'actual_date_begin' => '2026-11-01',
         'actual_date_end' => '2027-10-31',
@@ -236,20 +246,21 @@ test('the whole walk, with no projects row at any point: concept note to approve
     ]);
 
     expect($proposal->fresh()->status)->toBe(ProposalStatus::Approved)
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Draft)
-        ->and($row->fresh()->start_date->toDateString())->toBe('2026-11-01')
+        ->and($row->fresh()->state())->toBe(LocationState::WaitingForResponsible)
+        ->and($row->fresh()->periodStart()->toDateString())->toBe('2026-11-01')
         ->and(Schema::hasTable('projects'))->toBeFalse();
 
-    // 4. The responsible acknowledges being in charge: the place is approved.
+    // 4. The responsible acknowledges being in charge: the place waits for MEAL's template.
     $assignment = $row->fresh()->currentAssignment('responsible_employee_id');
     $this->actingAs(userWithRole('Managers', $employeeId));
     $assignment->acknowledge(auth()->user());
 
-    expect($row->fresh()->status)->toBe(ProjectStatus::Approved)
+    expect($row->fresh()->state())->toBe(LocationState::WaitingForTemplate)
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Approved);
 
-    // 5. MEAL confirms the report template at the place: the place activates
-    // and takes the proposal with it, and the months are generated.
+    // 5. MEAL confirms the report template at the place: the place passes
+    // its last gate and takes the proposal with it, and the months are
+    // generated.
     $template = Activity::withoutRecording(function () use ($proposal, $row, $centerId): ReportTemplate {
         $template = ReportTemplate::factory()->forPlace(
             new ReportPlace((int) $row->city_id, (int) $row->program_id, $centerId, false),
@@ -274,7 +285,7 @@ test('the whole walk, with no projects row at any point: concept note to approve
     $this->actingAs($meal);
     app(ConfirmReportTemplate::class)->handle($template, $template->lines()->pluck('id')->all());
 
-    expect($row->fresh()->status)->toBe(ProjectStatus::Active)
+    expect($row->fresh()->isWaitingForTemplate())->toBeFalse()
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Active)
         ->and(Schema::hasTable('projects'))->toBeFalse();
 
@@ -284,14 +295,15 @@ test('the whole walk, with no projects row at any point: concept note to approve
     expect($reports)->not->toBeEmpty()
         ->and(Schema::hasColumn('monthly_reports', 'project_id'))->toBeFalse();
 
-    // 7. The place is closed. It keeps its dates, and no project ever existed.
+    // 7. The place is stopped, and no project ever existed.
     $this->actingAs(userWithRole('General Manager'));
-    app(CloseLocation::class)->handle($row->fresh());
+    app(StopLocation::class)->handle($row->fresh(), $centerId, CarbonImmutable::parse('2026-11-30'), 'Closed by HR');
+    $periods = MonthlyReportPeriods::for($template);
 
-    expect($row->fresh())
-        ->status->toBe(ProjectStatus::Closed)
-        ->start_date->not->toBeNull()
-        ->end_date->not->toBeNull();
+    expect($row->fresh()->periodEnd()->toDateString())->toBe('2026-11-30')
+        ->and($row->fresh()->state(CarbonImmutable::parse('2026-12-01')))->toBe(LocationState::Stopped)
+        ->and($periods->isInsidePeriod(CarbonImmutable::parse('2026-11-01')))->toBeTrue()
+        ->and($periods->isInsidePeriod(CarbonImmutable::parse('2026-12-01')))->toBeFalse();
 
     expect(Schema::hasTable('projects'))->toBeFalse();
 });

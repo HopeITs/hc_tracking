@@ -2,7 +2,6 @@
 
 use App\Actions\Proposals\ExtendProposal;
 use App\Enums\MediaCollection;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Enums\StatusNoteKind;
@@ -46,28 +45,29 @@ beforeEach(function () {
 /**
  * @param  array<string, mixed>  $attributes
  */
-function extLinkedProject(ProjectStatus $state, array $attributes = []): ProposalLocation
+function extLinkedProject(string $state, array $attributes = []): ProposalLocation
 {
-    // Y-17: extending widens the proposal's location ROWS, not its projects.
-    $factory = match ($state) {
-        ProjectStatus::Active => ProposalLocation::factory()->active(),
-        ProjectStatus::Approved => ProposalLocation::factory()->approved(),
-        ProjectStatus::Closed => ProposalLocation::factory()->closed(),
-        default => ProposalLocation::factory()->state(['status' => $state->value]),
-    };
+    // A center follows its proposal (spec 2026-12-09): `active` is past its
+    // template gate, `approved` still waits for it, `stopped` stopped on
+    // 1 Oct 2026; `$center` attributes go on its HR center.
+    $factory = $state === 'approved' ? ProposalLocation::factory()->approved() : ProposalLocation::factory()->active();
+    $center = $attributes['center'] ?? [];
+    unset($attributes['center']);
 
     $cityId = insertHrCity('Place '.Str::random(5), 'مكان');
     $row = $factory->complete()->create([
         'proposal_id' => test()->proposal->id,
         'city_id' => $cityId,
-        'start_date' => '2026-11-01',
-        'end_date' => '2027-10-31',
         'target_beneficiaries' => 100,
         ...$attributes,
     ]);
-    $row->centers()->create(['center_id' => insertHrCenter($cityId, 'C'.Str::random(6))]);
+    $row->centers()->create([
+        'center_id' => insertHrCenter($cityId, 'C'.Str::random(6)),
+        ...($state === 'stopped' ? ['stopped_on' => '2026-10-01', 'stopped_reason' => 'Closed by HR'] : []),
+        ...$center,
+    ]);
 
-    return $row;
+    return $row->fresh();
 }
 
 /**
@@ -115,15 +115,15 @@ test('the amendment file is optional', function () {
         ->and(Media::query()->count())->toBe(0);
 });
 
-test('an active project that ends earlier is widened and raises LocationPeriodChanged', function () {
-    $project = extLinkedProject(ProjectStatus::Active);
+test('a running center follows the longer period and raises LocationPeriodChanged', function () {
+    $project = extLinkedProject('active');
     Event::fake([LocationPeriodChanged::class]);
 
     extendProposal();
 
-    expect($project->fresh()->start_date->toDateString())->toBe('2026-11-01')
-        ->and($project->fresh()->end_date->toDateString())->toBe('2028-03-31')
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Active);
+    expect($project->fresh()->periodStart()->toDateString())->toBe('2026-11-01')
+        ->and($project->fresh()->periodEnd()->toDateString())->toBe('2028-03-31')
+        ->and($project->fresh()->isWaitingForTemplate())->toBeFalse();
 
     Event::assertDispatchedTimes(LocationPeriodChanged::class, 1);
     Event::assertDispatched(LocationPeriodChanged::class, fn (LocationPeriodChanged $event): bool => $event->row->is($project)
@@ -131,38 +131,37 @@ test('an active project that ends earlier is widened and raises LocationPeriodCh
         && $event->oldStart->toDateString() === '2026-11-01' && $event->newStart->toDateString() === '2026-11-01');
 });
 
-test('an approved project is widened without the event', function () {
-    $project = extLinkedProject(ProjectStatus::Approved);
+test('a center still waiting for its template follows the period without the event', function () {
+    $project = extLinkedProject('approved');
     Event::fake([LocationPeriodChanged::class]);
 
     extendProposal();
 
-    expect($project->fresh()->end_date->toDateString())->toBe('2028-03-31')
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Approved);
+    expect($project->fresh()->periodEnd()->toDateString())->toBe('2028-03-31')
+        ->and($project->fresh()->isWaitingForTemplate())->toBeTrue();
 
     Event::assertNotDispatched(LocationPeriodChanged::class);
 });
 
-test('a project that already ends later is left alone', function () {
-    $project = extLinkedProject(ProjectStatus::Active, ['end_date' => '2028-09-30']);
+test('a center that joined later keeps its joined date in the event', function () {
+    $project = extLinkedProject('active', ['center' => ['joined_on' => '2027-01-15']]);
     Event::fake([LocationPeriodChanged::class]);
 
     extendProposal();
 
-    expect($project->fresh()->end_date->toDateString())->toBe('2028-09-30');
-
-    Event::assertNotDispatched(LocationPeriodChanged::class);
+    Event::assertDispatched(LocationPeriodChanged::class, fn (LocationPeriodChanged $event): bool => $event->row->is($project)
+        && $event->oldStart->toDateString() === '2027-01-15' && $event->newEnd->toDateString() === '2028-03-31');
 });
 
-test('closed and archived projects are not touched', function () {
-    $closed = extLinkedProject(ProjectStatus::Closed, ['end_date' => '2027-10-31']);
-    $archived = extLinkedProject(ProjectStatus::Archived);
+test('stopped centers keep their stop date and raise nothing', function () {
+    $stopped = extLinkedProject('stopped');
+    $stopsAhead = extLinkedProject('active', ['center' => ['stopped_on' => '2027-06-30']]);
     Event::fake([LocationPeriodChanged::class]);
 
     extendProposal();
 
-    expect($closed->fresh()->end_date->toDateString())->toBe('2027-10-31')
-        ->and($archived->fresh()->end_date->toDateString())->toBe('2027-10-31');
+    expect($stopped->fresh()->periodEnd()->toDateString())->toBe('2026-10-01')
+        ->and($stopsAhead->fresh()->periodEnd()->toDateString())->toBe('2027-06-30');
 
     Event::assertNotDispatched(LocationPeriodChanged::class);
 });
@@ -180,7 +179,7 @@ test('only an active proposal can be extended', function (ProposalStatus $status
 })->with([ProposalStatus::Submitted, ProposalStatus::Approved, ProposalStatus::Completed]);
 
 test('a new end that is not after the current end is refused', function (string $date) {
-    extLinkedProject(ProjectStatus::Active);
+    extLinkedProject('active');
     Event::fake([LocationPeriodChanged::class]);
 
     expect(fn () => extendProposal(['new_date_end' => $date]))
@@ -268,7 +267,7 @@ function extTemplateLine(ProposalLocation $place, string $to, ?ReportTemplateLin
 }
 
 test('extending generates the new monthly reports and runs the template lines to the new last month', function () {
-    $project = extLinkedProject(ProjectStatus::Active);
+    $project = extLinkedProject('active');
     $running = extTemplateLine($project, '2027-10-01');
     $retired = extTemplateLine($project, '2027-10-01', ReportTemplateLineStatus::Retired);
     $ended = extTemplateLine($project, '2027-03-01');
@@ -291,7 +290,7 @@ test('extending generates the new monthly reports and runs the template lines to
 test('the responsibles of the proposal places hear of the extension, with dates and names only', function () {
     $ownerEmployee = insertHrEmployee(firstNameEn: 'Rami');
     $owner = userWithRole('Managers', $ownerEmployee);
-    extLinkedProject(ProjectStatus::Active, ['responsible_employee_id' => $ownerEmployee]);
+    extLinkedProject('active', ['responsible_employee_id' => $ownerEmployee]);
 
     extendProposal();
 
@@ -324,7 +323,7 @@ test('the Extend action shows only on an active proposal, for someone who may up
 });
 
 test('the page extends the proposal and shows the new end beside the original with the amendment', function () {
-    extLinkedProject(ProjectStatus::Active);
+    extLinkedProject('active');
 
     Livewire::actingAs($this->user)
         ->test('pages::proposals.show', ['proposal' => $this->proposal])

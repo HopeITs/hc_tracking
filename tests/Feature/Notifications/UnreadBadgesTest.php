@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Notifications\AppNotification;
 use App\Notifications\NotificationPayload;
 use App\Notifications\UnreadSubjects;
+use Illuminate\Support\Facades\Route;
 
 function notifyAbout(User $user, string $module, string $type, int $id): void
 {
@@ -22,18 +23,30 @@ function notifyAbout(User $user, string $module, string $type, int $id): void
     )));
 }
 
+/**
+ * The project pages went with the project removal (2026-12-09); their rows
+ * below are listed for deletion, awaiting approval.
+ */
+function skipGoneProjectPage(string $route): void
+{
+    if (! Route::has($route)) {
+        test()->markTestSkipped("Project removal (2026-12-09): [{$route}] is gone; listed for deletion, awaiting approval.");
+    }
+}
+
 test('unread subjects are listed per type', function () {
     $user = Activity::withoutRecording(fn () => User::factory()->role('General Manager')->create());
     notifyAbout($user, 'tasks', 'task', 4);
     notifyAbout($user, 'tasks', 'task', 9);
-    notifyAbout($user, 'projects', 'project', 4);
+    notifyAbout($user, 'locations', 'proposal_location', 4);
 
     expect(app(UnreadSubjects::class)->ids($user, 'task'))->toBe([4, 9])
-        ->and(app(UnreadSubjects::class)->has($user, 'project', 4))->toBeTrue()
-        ->and(app(UnreadSubjects::class)->has($user, 'project', 9))->toBeFalse();
+        ->and(app(UnreadSubjects::class)->has($user, 'proposal_location', 4))->toBeTrue()
+        ->and(app(UnreadSubjects::class)->has($user, 'proposal_location', 9))->toBeFalse();
 });
 
 test('list rows carry a dot only for records with unread notifications', function (string $route, string $type, Closure $make) {
+    skipGoneProjectPage($route);
     $viewer = userWithRole('Super Admin');
     [$flagged, $quiet] = Activity::withoutRecording(fn () => [$make(), $make()]);
     notifyAbout($viewer, 'tasks', $type, $flagged->id);
@@ -49,6 +62,7 @@ test('list rows carry a dot only for records with unread notifications', functio
 ]);
 
 test('record headers carry the dot only while the record has unread notifications', function (string $route, string $type, Closure $make) {
+    skipGoneProjectPage($route);
     $viewer = userWithRole('Super Admin');
     [$flagged, $quiet] = Activity::withoutRecording(fn () => [$make(), $make()]);
     notifyAbout($viewer, 'tasks', $type, $flagged->id);

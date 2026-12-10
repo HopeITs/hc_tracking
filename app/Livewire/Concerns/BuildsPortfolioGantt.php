@@ -4,59 +4,36 @@ declare(strict_types=1);
 
 namespace App\Livewire\Concerns;
 
-use App\Enums\ProjectStatus;
-use App\Enums\ProposalPhase;
+use App\Enums\LocationState;
 use App\Enums\ProposalStatus;
-use App\Models\Donor;
 use App\Models\DonorProposal;
 use App\Models\HrEmployee;
-use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 
 /**
- * Read-only Gantt payloads that look across projects, for the Timeline page
- * and the funding agreement page:
+ * The read-only Gantt payload of the funding agreement page: the proposal
+ * that won the agreement, the centers its grant funds (each drawn over its
+ * own period) and the agreement's own transfers and donor reports.
  *
- * - portfolio: project groups (by program, status or owner) → project;
- * - agreement: one funding agreement's proposal, funded delivery and its own
- *   transfers and donor reports.
- *
- * Rows share the shape BuildsProjectGantt produces, so the same x-ui.gantt
+ * Rows share the shape BuildsLocationGantt produces, so the same x-ui.gantt
  * engine draws them.
  *
- * @phpstan-import-type GanttRow from BuildsProjectGantt
+ * @phpstan-import-type GanttRow from BuildsLocationGantt
  *
  * @phpstan-type GanttRelation array{from: string, to: string, type: string}
  */
 trait BuildsPortfolioGantt
 {
-    use BuildsProjectGantt;
-
-    /** The ways the timeline can group its projects. */
-    public const TIMELINE_GROUPINGS = ['program', 'status', 'owner'];
-
-    /**
-     * @return array<string, mixed>
-     */
-    protected function portfolioGanttPayload(?int $programId = null, ?string $status = null, string $groupBy = 'program'): array
-    {
-        $projects = $this->timelineProjects($programId, $status);
-
-        $rows = $this->newGanttRows();
-        $this->pushProjectGroups($projects, $groupBy, $rows);
-
-        return $this->readOnlyPayload($rows, []);
-    }
+    use BuildsLocationGantt;
 
     /**
      * @return array<string, mixed>
      */
     protected function agreementGanttPayload(DonorProposal $agreement): array
     {
-        $proposal = $agreement->proposal()->first(['id', 'name', 'status', 'planned_date_begin', 'planned_date_end', 'actual_date_begin', 'actual_date_end', 'extended_date_end']);
+        $proposal = $agreement->proposal()->first(['id', 'slug', 'name', 'status', 'planned_date_begin', 'planned_date_end', 'actual_date_begin', 'actual_date_end', 'extended_date_end']);
         $rows = $this->newGanttRows();
 
         if ($proposal !== null) {
@@ -80,23 +57,25 @@ trait BuildsPortfolioGantt
             ));
             $this->rollUp($rows, 0);
 
-            // Y-17: the proposal delivers at its own location rows (D-93), and
-            // pushProjectBranch() has taken a row since Y-16. Reading the
-            // project pivot here showed nothing for a proposal whose places
-            // have no project, which is every proposal from Y-17 on.
-            $projects = $proposal->locations()
-                ->select(['id', 'proposal_id', 'slug', 'status', 'start_date', 'end_date', 'program_id', 'city_id', 'city_wide', 'responsible_employee_id', 'schedule_weekend'])
-                ->with(['program:id', 'responsible:id,first_name_en,last_name_en,first_name_ar,last_name_ar', 'city:id,name_en,name_ar', 'centers', 'proposal:id,name'])
-                ->orderBy('start_date')
+            // The proposal delivers at its own centers (D-93). Every center
+            // follows the proposal's dates unless it joined later or stopped
+            // earlier, so each one is drawn over its own period.
+            $centers = $proposal->locations()
+                ->select(['id', 'proposal_id', 'program_id', 'city_id', 'city_wide', 'responsible_employee_id', 'joined_on', 'stopped_on', 'template_confirmed_at'])
+                ->with(['program:id', 'responsible:id,first_name_en,last_name_en,first_name_ar,last_name_ar', 'city:id,name_en,name_ar', 'centers', 'ownerAssignment'])
+                ->orderBy('sort')
                 ->orderBy('id')
-                ->get();
+                ->get()
+                ->each(fn (ProposalLocation $center) => $center->setRelation('proposal', $proposal))
+                ->sortBy(fn (ProposalLocation $center): string => ($center->periodStart()?->toDateString() ?? '9999-12-31').'#'.str_pad((string) $center->id, 10, '0', STR_PAD_LEFT))
+                ->values();
 
-            if ($projects->isNotEmpty()) {
+            if ($centers->isNotEmpty()) {
                 $groupAt = $rows->count();
                 $rows->push($this->ganttGroupRow('delivery', '2', __('gantt.delivery')));
 
-                foreach ($projects->values() as $index => $project) {
-                    $this->pushProjectBranch($project, 'delivery', 1, '2.'.($index + 1), $rows);
+                foreach ($centers as $index => $center) {
+                    $this->pushLocationBranch($center, 'delivery', 1, '2.'.($index + 1), $rows);
                 }
 
                 $this->rollUp($rows, $groupAt);
@@ -109,184 +88,34 @@ trait BuildsPortfolioGantt
     }
 
     /**
-     * The places on the timeline, narrowed by the page filters (Y-16, D-93).
-     *
-     * @return EloquentCollection<int, ProposalLocation>
-     */
-    private function timelineProjects(?int $programId, ?string $status): EloquentCollection
-    {
-        return ProposalLocation::query()
-            ->select(['id', 'proposal_id', 'slug', 'status', 'start_date', 'end_date', 'program_id', 'city_id', 'city_wide', 'responsible_employee_id', 'schedule_weekend'])
-            ->when($programId !== null, fn ($query) => $query->where('program_id', $programId))
-            ->when($status !== null && $status !== '', fn ($query) => $query->where('proposal_locations.status', $status))
-            ->with(['program:id', 'responsible:id,first_name_en,last_name_en,first_name_ar,last_name_ar', 'city:id,name_en,name_ar', 'centers', 'proposal:id,name'])
-            ->orderBy('start_date')
-            ->orderBy('id')
-            ->get();
-    }
-
-    /**
-     * One group row per program, status or owner, each followed by its
-     * projects. Group numbering continues after
-     * whatever top-level rows are already on the chart.
-     *
-     * @param  EloquentCollection<int, ProposalLocation>  $projects
-     * @param  Collection<int, GanttRow>  $rows
-     */
-    private function pushProjectGroups(EloquentCollection $projects, string $groupBy, Collection $rows): void
-    {
-        $groupIndex = $rows->where('depth', 0)->count();
-
-        foreach ($this->groupProjects($projects, $groupBy) as $group) {
-            $groupIndex++;
-            $groupAt = $rows->count();
-            $rows->push($this->ganttGroupRow($group['id'], (string) $groupIndex, $group['name']));
-
-            foreach ($group['projects']->values() as $index => $project) {
-                $this->pushProjectBranch($project, $group['id'], 1, $groupIndex.'.'.($index + 1), $rows);
-            }
-
-            $this->rollUp($rows, $groupAt);
-        }
-    }
-
-    /**
-     * @param  EloquentCollection<int, ProposalLocation>  $projects
-     * @return list<array{id: string, name: string, projects: Collection<int, ProposalLocation>}>
-     */
-    private function groupProjects(EloquentCollection $projects, string $groupBy): array
-    {
-        if ($groupBy === 'status') {
-            $groups = [];
-
-            foreach (ProjectStatus::live() as $status) {
-                $inStatus = $projects->filter(fn (ProposalLocation $project): bool => $project->status === $status);
-
-                if ($inStatus->isNotEmpty()) {
-                    $groups[] = ['id' => 'status-'.$status->value, 'name' => $status->label(), 'projects' => $inStatus];
-                }
-            }
-
-            return $groups;
-        }
-
-        if ($groupBy === 'owner') {
-            return array_values($projects
-                ->toBase()
-                ->groupBy(fn (ProposalLocation $project): int => (int) $project->responsible_employee_id)
-                ->map(
-                    /** @param Collection<int, ProposalLocation> $owned */
-                    fn (Collection $owned, int $userId): array => [
-                        'id' => 'owner-'.($userId === 0 ? 'none' : $userId),
-                        'name' => $owned->first()->responsible->name ?? (string) __('gantt.no_owner'),
-                        'projects' => $owned,
-                    ],
-                )
-                ->sortBy(fn (array $group): string => ($group['id'] === 'owner-none' ? '1' : '0').mb_strtolower($group['name']))
-                ->all());
-        }
-
-        $index = 0;
-
-        return array_values($projects
-            ->toBase()
-            ->groupBy(fn (ProposalLocation $project): string => $project->program->name ?? '—')
-            ->sortKeys()
-            ->map(
-                /** @param Collection<int, ProposalLocation> $inProgram */
-                function (Collection $inProgram, int|string $name) use (&$index): array {
-                    return ['id' => 'program-'.(++$index), 'name' => (string) $name, 'projects' => $inProgram];
-                },
-            )
-            ->all());
-    }
-
-    /**
-     * One project summary row.
+     * One center's bar, over its own period, linking to its card on the
+     * proposal page.
      *
      * @param  Collection<int, GanttRow>  $rows
      */
-    private function pushProjectBranch(ProposalLocation $project, string $parentRowId, int $depth, string $wbs, Collection $rows): void
+    private function pushLocationBranch(ProposalLocation $center, string $parentRowId, int $depth, string $wbs, Collection $rows): void
     {
-        $rowId = 'project-'.$project->id;
+        $state = $center->state();
+        $start = $center->periodStart();
 
         $rows->push($this->ganttRow(
-            id: $rowId,
+            id: 'center-'.$center->id,
             parent: $parentRowId,
             depth: $depth,
-            kind: 'project',
+            kind: 'center',
             wbs: $wbs,
-            name: $project->headline(),
-            start: $project->start_date,
-            end: $project->end_date ?? $project->start_date,
-            status: $project->status->value,
-            statusLabel: $project->status->label(),
-            tone: $this->projectTone($project),
-            owner: $project->responsible?->name,
-            ownerAvatar: $project->responsible === null ? null : HrEmployee::avatarUrl($project->responsible->id),
-            url: route('projects.show', $project),
+            name: $center->headline(),
+            start: $start,
+            end: $center->periodEnd() ?? $start,
+            status: $state->value,
+            statusLabel: $state->label(),
+            tone: $this->locationTone($state),
+            owner: $center->responsible?->name,
+            ownerAvatar: $center->responsible === null ? null : HrEmployee::avatarUrl($center->responsible->id),
+            url: $center->url(),
         ) + [
-            'planUrl' => route('projects.show', $project),
-            'program' => $project->relationLoaded('program') ? $project->program?->name : null,
+            'program' => $center->relationLoaded('program') ? $center->program?->name : null,
         ]);
-    }
-
-    /**
-     * A proposal bar: its lifecycle span, donors and, for a viewer holding
-     * funding-agreements.view, the money signed on it.
-     *
-     * @return GanttRow
-     */
-    private function proposalRow(Proposal $proposal, string $parent, int $depth, string $wbs): array
-    {
-        $donors = $proposal->relationLoaded('donors') ? $proposal->donors : $proposal->donorNames;
-
-        return $this->ganttRow(
-            id: 'proposal-'.$proposal->id,
-            parent: $parent,
-            depth: $depth,
-            kind: 'proposal',
-            wbs: $wbs,
-            name: $proposal->name,
-            start: $proposal->planned_date_begin,
-            end: $proposal->planned_date_end ?? $proposal->planned_date_begin,
-            actualStart: $proposal->actual_date_begin,
-            actualEnd: $proposal->effectiveDateEnd(),
-            progress: $this->proposalProgress($proposal->status),
-            status: $proposal->status->value,
-            statusLabel: $proposal->status->label(),
-            tone: $this->proposalTone($proposal),
-            owner: $donors->pluck('name')->unique()->implode(', ') ?: null,
-            url: route('proposals.show', $proposal),
-            money: $this->ganttViewerCan('funding-agreements.view')
-                ? $this->ganttMoney($donors->map(function (Donor $donor): array {
-                    // The donor_proposal row donors() loads with budget and currency.
-                    $pivot = $donor->getRelation('pivot');
-
-                    return [$pivot->budget, $pivot->currency];
-                }))
-                : null,
-        );
-    }
-
-    /**
-     * The donor relation to eager-load on a proposal bar. Only a viewer of
-     * funding-agreements gets the one that carries the budget pivot; everyone
-     * else gets names alone, so a budget is never loaded for them.
-     */
-    private function proposalDonorRelation(): string
-    {
-        return $this->ganttViewerCan('funding-agreements.view') ? 'donors:id,name' : 'donorNames:id,name';
-    }
-
-    /**
-     * An empty relation list for pushObligationRows() to fill.
-     *
-     * @return Collection<int, GanttRelation>
-     */
-    private function newGanttRelations(): Collection
-    {
-        return new Collection;
     }
 
     /**
@@ -317,9 +146,9 @@ trait BuildsPortfolioGantt
     /**
      * How far along the fundraising lifecycle a proposal is, for its bar.
      *
-     * The one progress map of the portfolio Gantt (percent). Rejected shows no
-     * progress; on hold keeps the submitted figure; the retired final reports
-     * status only renders history.
+     * The one progress map of the agreement Gantt (percent). Rejected shows
+     * no progress; on hold keeps the submitted figure; the retired final
+     * reports status only renders history.
      */
     private function proposalProgress(ProposalStatus $status): int
     {
@@ -338,29 +167,19 @@ trait BuildsPortfolioGantt
         };
     }
 
-    private function proposalTone(Proposal $proposal): string
+    /**
+     * The bar colour of a center, read from its state: running is work in
+     * progress, an ended center is done, a stopped one is greyed out and a
+     * declined one needs someone's attention.
+     */
+    private function locationTone(LocationState $state): string
     {
-        $phase = $proposal->status->phase();
-        $beforeApproval = in_array($phase, [ProposalPhase::Ideation, ProposalPhase::Planning], true);
-        $overdue = $proposal->planned_date_end->isPast() && $beforeApproval;
-
-        return match (true) {
-            $proposal->status === ProposalStatus::Rejected => 'muted',
-            $proposal->status === ProposalStatus::Completed => 'good',
-            $overdue => 'critical',
-            $beforeApproval => 'neutral',
-            default => 'funding',
-        };
-    }
-
-    private function projectTone(ProposalLocation $project): string
-    {
-        return match (true) {
-            $project->status === ProjectStatus::Archived => 'muted',
-            $project->status === ProjectStatus::Closed => 'good',
-            $project->end_date !== null && $project->end_date->isPast() && $project->status->isOpen() => 'critical',
-            $project->status === ProjectStatus::Active => 'warn',
-            default => 'neutral',
+        return match ($state) {
+            LocationState::Running => 'warn',
+            LocationState::Ended => 'good',
+            LocationState::Stopped => 'muted',
+            LocationState::Declined => 'critical',
+            LocationState::NotFunded, LocationState::WaitingForResponsible, LocationState::WaitingForTemplate, LocationState::NotStarted => 'neutral',
         };
     }
 }

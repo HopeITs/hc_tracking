@@ -17,7 +17,7 @@ use Throwable;
 /**
  * On donor approval, moves the proposal's plan to the grant period
  * (contracts.md §5, §12.2) through RebaseProposalPlan, with the approval's
- * status note. Listens to ProposalStatusChanged only, never ProjectActivated.
+ * status note. Listens to ProposalStatusChanged only.
  *
  * Queued, retried and idempotent: the action's ledger shifts the plan once
  * per approval note however often this runs. The approval committed before

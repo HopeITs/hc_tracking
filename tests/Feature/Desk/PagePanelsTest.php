@@ -9,22 +9,22 @@ use Livewire\Livewire;
 test('a page starts from its own default set, minus panels the viewer may not see', function () {
     $panels = app(Panels::class);
 
-    expect(array_column($panels->pageLayoutFor(User::factory()->role('Super Admin')->create(), 'projects.show'), 'panel'))->toBe(['tasks', 'coming'])
+    expect(array_column($panels->pageLayoutFor(User::factory()->role('Super Admin')->create(), 'tasks.show'), 'panel'))->toBe(['tasks', 'coming', 'waiting', 'deliverables'])
         ->and(array_column($panels->pageLayoutFor(User::factory()->role('Team Member')->create(), 'transfers.index'), 'panel'))->not->toContain('transfers', 'money');
 });
 
 test('adding, removing and resetting panels is saved per page', function () {
     $user = User::factory()->role('Super Admin')->create();
 
-    Livewire::actingAs($user)->test('desk.page-panels', ['routeName' => 'projects.index'])
+    Livewire::actingAs($user)->test('desk.page-panels', ['routeName' => 'calendar.index'])
         ->call('load')
         ->call('addPanel', 'needs')
         ->call('removePanel', 'risks');
 
-    expect(array_column(app(Panels::class)->pageLayoutFor($user->refresh(), 'projects.index'), 'panel'))->toBe(['tasks', 'coming', 'needs'])
+    expect(array_column(app(Panels::class)->pageLayoutFor($user->refresh(), 'calendar.index'), 'panel'))->toBe(['coming', 'tasks', 'needs'])
         ->and(array_column(app(Panels::class)->pageLayoutFor($user, 'tasks.index'), 'panel'))->toBe(['tasks', 'coming', 'waiting', 'deliverables']);
 
-    Livewire::actingAs($user)->test('desk.page-panels', ['routeName' => 'projects.index'])->call('resetLayout');
+    Livewire::actingAs($user)->test('desk.page-panels', ['routeName' => 'calendar.index'])->call('resetLayout');
 
     expect($user->refresh()->page_panels)->toBeNull();
 });
@@ -32,7 +32,7 @@ test('adding, removing and resetting panels is saved per page', function () {
 test('a panel the viewer may not see cannot be added, and an unknown route is never stored', function () {
     $user = User::factory()->role('Team Member')->create();
 
-    Livewire::actingAs($user)->test('desk.page-panels', ['routeName' => 'projects.index'])->call('addPanel', 'money');
+    Livewire::actingAs($user)->test('desk.page-panels', ['routeName' => 'calendar.index'])->call('addPanel', 'money');
     app(Panels::class)->savePageLayout($user, 'no.such.route', [['panel' => 'needs', 'size' => 'L']]);
 
     expect($user->refresh()->page_panels)->toBeNull();
@@ -73,9 +73,9 @@ test('Done writes only facets and the panel\'s own filter properties', function 
 
     Livewire::actingAs($admin)
         ->test('desk.panels.tasks', ['size' => 'L', 'index' => 0, 'total' => 1])
-        ->call('applyFilters', ['scope' => 'department', 'facets.project' => 'Alpha', 'page' => 5, 'perPage' => 2, 'size' => 'XL'])
+        ->call('applyFilters', ['scope' => 'department', 'facets.source' => 'Alpha', 'page' => 5, 'perPage' => 2, 'size' => 'XL'])
         ->assertSet('scope', 'department')
-        ->assertSet('facets', ['project' => 'Alpha'])
+        ->assertSet('facets', ['source' => 'Alpha'])
         ->assertSet('page', 0)
         ->assertSet('perPage', 0)
         ->assertSet('size', 'L');

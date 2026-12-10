@@ -11,8 +11,8 @@ use App\Enums\ResultType;
 use App\Models\Assumption;
 use App\Models\HrCenter;
 use App\Models\Indicator;
+use App\Models\LocationActivityStatus;
 use App\Models\PlanIndicator;
-use App\Models\ProjectActivityStatus;
 use App\Models\Result;
 use App\Models\Risk;
 use Carbon\CarbonImmutable;
@@ -47,7 +47,7 @@ trait ReadsProposalFramework
         $ids = $all->pluck('id')->all();
 
         $assumptions = Assumption::query()->where('proposal_id', $this->proposalId)->orderBy('id')->get()->groupBy('result_id');
-        $statuses = ProjectActivityStatus::query()->whereIn('result_id', $ids)->get(['result_id', 'status'])->groupBy('result_id');
+        $statuses = LocationActivityStatus::query()->whereIn('result_id', $ids)->get(['result_id', 'status'])->groupBy('result_id');
 
         $activities = [];
         $results = [];
@@ -144,17 +144,17 @@ trait ReadsProposalFramework
     }
 
     /**
-     * The activity's schedule and its status read from the projects:
-     * Done once any project finished it, In progress once any started it,
+     * The activity's schedule and its status read from the centers:
+     * Done once any center finished it, In progress once any started it,
      * Late when its own end date passed before it was done.
      *
      * @param  list<array<string, mixed>>  $indicators
-     * @param  \Illuminate\Support\Collection<int, ProjectActivityStatus>|null  $rows
+     * @param  \Illuminate\Support\Collection<int, LocationActivityStatus>|null  $rows
      * @return array<string, mixed>
      */
     private function describeActivity(Result $result, array $indicators, $rows, CarbonImmutable $today): array
     {
-        $values = collect($rows ?? [])->map(fn (ProjectActivityStatus $row): ?ActivityStatus => $row->status);
+        $values = collect($rows ?? [])->map(fn (LocationActivityStatus $row): ?ActivityStatus => $row->status);
         $done = $values->contains(fn (?ActivityStatus $status): bool => in_array($status, [ActivityStatus::Completed, ActivityStatus::Conducted], true));
         $started = $values->contains(fn (?ActivityStatus $status): bool => in_array($status, [ActivityStatus::Started, ActivityStatus::Ongoing], true));
 

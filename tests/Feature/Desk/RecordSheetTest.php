@@ -38,7 +38,7 @@ test('every record opens as its own full page, not a sheet over its register', f
     'program' => fn () => route('programs.show', Program::factory()->create()),
 ]);
 
-test('a program opens as its own page, not a sheet over the projects register', function () {
+test('a program opens as its own page, not a sheet over a register', function () {
     $program = Program::factory()->create(['name_en' => 'Children University']);
 
     $this->actingAs(User::factory()->role('Super Admin')->create())

@@ -1,9 +1,10 @@
 <?php
 
-use App\Enums\ProjectStatus;
+use App\Enums\ProposalStatus;
 use App\Enums\TaskStatus;
 use App\Models\Activity;
 use App\Models\DonorProposal;
+use App\Models\Proposal;
 use App\Models\Task;
 use App\Models\TransfersTracking;
 use App\Models\User;
@@ -21,23 +22,23 @@ function glanceFor(User $user): array
     return collect(Livewire::actingAs($user)->test('desk.panels.glance', ['size' => 'XL'])->instance()->figures)->keyBy('key')->all();
 }
 
-test('figures are computed with their trend: new running projects are good, more late tasks are bad', function () {
+test('figures are computed with their trend: new proposals in the pipeline are good, more late tasks are bad', function () {
     Activity::withoutRecording(function (): void {
-        // Y-16 (D-93): At a glance counts running places.
-        placeRowFrom(['status' => ProjectStatus::Active, 'start_date' => '2026-09-02']);
-        placeRowFrom(['status' => ProjectStatus::Active, 'start_date' => '2026-03-01']);
-        Task::factory()->create(['due_date' => '2026-09-10', 'status' => TaskStatus::Todo, 'created_at' => '2026-08-01']);
-        Task::factory()->create(['due_date' => '2026-09-12', 'status' => TaskStatus::InProgress, 'created_at' => '2026-08-01']);
+        Proposal::factory()->create(['status' => ProposalStatus::ConceptNote, 'created_at' => '2026-09-02 10:00:00']);
+        $older = Proposal::factory()->create(['status' => ProposalStatus::ProposalDraft, 'created_at' => '2026-03-01 10:00:00']);
+        Task::factory()->forProposal($older)->create(['due_date' => '2026-09-10', 'status' => TaskStatus::Todo, 'created_at' => '2026-08-01']);
+        Task::factory()->forProposal($older)->create(['due_date' => '2026-09-12', 'status' => TaskStatus::InProgress, 'created_at' => '2026-08-01']);
     });
 
     $figures = glanceFor(User::factory()->role('Super Admin')->create());
 
-    expect($figures['running'])->toMatchArray(['value' => '2', 'delta' => 1, 'good' => true])
+    expect($figures['pipeline'])->toMatchArray(['value' => '2', 'delta' => 1, 'good' => true])
         ->and($figures['late'])->toMatchArray(['value' => '2', 'delta' => 2, 'good' => false])
         ->and($figures['late']['href'])->toBe(route('tasks.index'));
 
     Livewire::actingAs(User::factory()->role('Super Admin')->create())->test('desk.panels.glance', ['size' => 'XL'])
         ->assertSeeHtml('data-trend="up"')
+        ->assertDontSeeHtml('data-figure="running"')
         ->assertDontSeeHtml('data-panel-filter');
 });
 

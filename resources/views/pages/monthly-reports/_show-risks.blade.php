@@ -4,7 +4,7 @@
     $showsRisks = $fillsNarrative || $this->report->updates_risks;
     $risks = $showsRisks && ($updatesRisks || ! $fillsNarrative) ? $this->risks : [];
     $mutedText = 'text-secondary-medium dark:text-ink-muted';
-    $tick = 'size-4 rounded border-secondary-light text-[#be1f24] focus:ring-secondary-light dark:border-line-strong';
+    $tick = 'size-4 rounded border-secondary-light text-primary focus:ring-secondary-light dark:border-line-strong';
     $groups = collect($risks)->groupBy(fn (array $risk): string => (string) $risk['proposal']);
 @endphp
 

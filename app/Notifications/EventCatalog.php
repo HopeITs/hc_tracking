@@ -7,7 +7,6 @@ namespace App\Notifications;
 use App\Enums\EventImportance;
 use App\Enums\OversightMode;
 use App\Events\FundingAgreementRecorded;
-use App\Events\LocationActivated;
 use App\Events\LocationPeriodChanged;
 use App\Events\ProposalChangeDecided;
 use App\Events\ProposalChangeRequested;
@@ -20,7 +19,7 @@ use LogicException;
 
 /**
  * The one list of notification events (contracts.md §15). Every movement on
- * a project, a proposal or a report has an entry here; EventCatalogCoverageTest
+ * a center, a proposal or a report has an entry here; EventCatalogCoverageTest
  * fails otherwise. A task registers a key by adding one entry to its module
  * group below and `events.{key}.title|body` to lang/{en,ar}/notifications.php.
  *
@@ -149,21 +148,24 @@ final class EventCatalog
         $digest = EventImportance::Digest;
 
         return [
-            // projects
+            // locations: a center of a proposal, seen and managed in the
+            // proposal's Centers section (spec 2026-12-09). A center has no
+            // lifecycle of its own any more: what moves is its responsible,
+            // its sectors, its dates and a stop. The events it no longer
+            // raises (created, approved, activated, started, ended, archived …)
+            // keep only their lang labels, for the history that shows them.
             [
-                'project.created' => self::entry('projects', $digest, 'module_map', $all, activity: 'project.created'),
-                'project.owner_acknowledged' => self::entry('projects', $now, 'module_map', $all, activity: 'project.owner_acknowledged'),
-                'project.owner_declined' => self::entry('projects', $now, 'module_map', $all, activity: 'project.owner_declined'),
-                'project.approved' => self::entry('projects', $now, 'module_map', $all, critical: true, activity: 'project.approved'),
-                'project.activated' => self::entry('projects', $now, 'listener', $all, critical: true, event: LocationActivated::class),
-                'project.period_changed' => self::entry('projects', $now, 'listener', $all, event: LocationPeriodChanged::class),
-                'project.started' => self::entry('projects', $now, 'scanner', $all),
-                'project.ended' => self::entry('projects', $now, 'scanner', $all),
-                'project.closed' => self::entry('projects', $now, 'module_map', $all, activity: 'project.closed'),
-                'project.archived' => self::entry('projects', $digest, 'module_map', $all, activity: 'project.archived'),
-                'project.sectors_changed' => self::entry('projects', $digest, 'module_map', $all, activity: 'project.sectors_changed'),
+                'location.owner_acknowledged' => self::entry('locations', $now, 'module_map', $all, activity: 'location.owner_acknowledged'),
+                'location.owner_declined' => self::entry('locations', $now, 'module_map', $all, activity: 'location.owner_declined'),
+                'location.period_changed' => self::entry('locations', $now, 'listener', $all, event: LocationPeriodChanged::class),
+                'location.stopped' => self::entry('locations', $now, 'module_map', $all, activity: 'location.stopped'),
+                'location.restarted' => self::entry('locations', $now, 'module_map', $all, activity: 'location.restarted'),
+                'location.sectors_changed' => self::entry('locations', $digest, 'module_map', $all, activity: 'location.sectors_changed'),
             ],
-            // proposals
+            // proposals. `proposal.project_linked` / `.project_unlinked` are
+            // retired (nothing raises them since a center is a place inside
+            // its proposal); their lang lines stay, for the history that
+            // shows them.
             [
                 'proposal.created' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.created'),
                 'proposal.status_changed' => self::entry('proposals', $now, 'module_map', $all, critical: true, activity: 'proposal.status_changed', event: ProposalStatusChanged::class),
@@ -191,8 +193,6 @@ final class EventCatalog
                 // W-24: the concept note changed. A movement worth recording, not worth interrupting anyone for.
                 'proposal.concept_note_updated' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.concept_note_updated'),
                 'proposal.targets_saved' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.targets_saved'),
-                'proposal.project_linked' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.project_linked'),
-                'proposal.project_unlinked' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.project_unlinked'),
                 // The department work a stage opened by itself (D-63, W-12).
                 'proposal.stage_tasks_created' => self::entry('proposals', $digest, 'module_map', $all),
                 'proposal.deleted' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.deleted'),
@@ -200,7 +200,7 @@ final class EventCatalog
                 'proposal.risk_detached' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.risk_detached'),
                 // W-34a: location rows (counts only) and the program requests they open.
                 'proposal.locations_changed' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.locations_changed', event: ProposalLocationsChanged::class),
-                // T31: the approval moved the plan to the grant period; the project owners hear of it only when a date was cut at the grant end.
+                // T31: the approval moved the plan to the grant period; the centers' responsibles hear of it only when a date was cut at the grant end.
                 'proposal.plan_rebased' => self::entry('proposals', $now, 'module_map', OversightMode::None, activity: 'proposal.plan_rebased'),
                 // Page review follow-up (6 Nov 2026): missing actual grant dates filled in after approval.
                 'proposal.grant_dates_set' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.grant_dates_set'),
@@ -279,12 +279,13 @@ final class EventCatalog
                 'library_indicator.deactivated' => self::entry('indicator-library', $digest, 'module_map', $all, activity: 'library_indicator.deactivated'),
                 'library_indicator.reactivated' => self::entry('indicator-library', $digest, 'module_map', $all, activity: 'library_indicator.reactivated'),
             ],
-            // cities (MEAL coverage)
+            // cities (MEAL coverage). `meal_coverage.project_assigned` is
+            // retired (Y-14 made it `place_assigned`); its lang lines stay,
+            // for the history that shows it.
             [
                 'meal_coverage.assigned' => self::entry('cities', $digest, 'module_map', $all, activity: 'meal_coverage.assigned'),
                 'meal_coverage.responsible_changed' => self::entry('cities', $digest, 'module_map', $all, activity: 'meal_coverage.responsible_changed'),
                 'meal_coverage.place_assigned' => self::entry('cities', $digest, 'module_map', $all, activity: 'meal_coverage.place_assigned'),
-                'meal_coverage.project_assigned' => self::entry('cities', $digest, 'module_map', $all, activity: 'meal_coverage.project_assigned'),
             ],
             // results
             [

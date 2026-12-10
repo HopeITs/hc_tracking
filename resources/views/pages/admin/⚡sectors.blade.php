@@ -57,7 +57,7 @@ new #[Layout('layouts::desk'), Title('titles.sectors')] class extends Component 
     #[Computed]
     public function sectors(): Collection
     {
-        return Sector::query()->ordered()->withCount('locations as projects_count')->get();
+        return Sector::query()->ordered()->withCount('locations as centers_count')->get();
     }
 
     public function openCreateModal(): void

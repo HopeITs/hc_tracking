@@ -219,7 +219,7 @@ test('the key figures are big typographic numbers, not stat tiles', function () 
     $this->actingAs(User::factory()->role('General Manager')->create())
         ->get(route('strategies.show', $strategy))
         ->assertSee('<dl class="dk-sfigs" data-test="strategy-figures">', false)
-        ->assertSeeTextInOrder([__('strategies.fig_pillars'), __('common.programs'), __('common.projects')])
+        ->assertSeeTextInOrder([__('strategies.fig_pillars'), __('common.programs'), __('common.centers')])
         ->assertDontSee('shrink-0 items-center justify-center rounded-xl', false)
         ->assertDontSeeText(__('strategies.plan_coverage'));
 });
@@ -235,7 +235,7 @@ test('program rows under a pillar are listed by name with their project count', 
         ->get(route('strategies.show', $strategy));
 
     $response->assertSeeTextInOrder(['Alpha Program', 'Zebra Program']);
-    expect(strategyPageRow($response->getContent(), $zebra))->toContain(trans_choice('common.count_project', 3, ['count' => 3]));
+    expect(strategyPageRow($response->getContent(), $zebra))->toContain(trans_choice('common.count_center', 3, ['count' => 3]));
 });
 
 test('every program is listed and every figure counts the whole strategy, past 15 programs', function () {
@@ -251,7 +251,7 @@ test('every program is listed and every figure counts the whole strategy, past 1
         ->toContain('data-test="strategy-program-'.$programs[0]->id.'"')
         ->toContain('data-test="strategy-program-'.$programs[16]->id.'"')
         ->toContain('data-test="strategy-programs-link">17</a>')
-        ->toContain('data-test="strategy-projects-link">2</a>')
+        ->toContain('data-test="strategy-centers-link">2</a></dd>')
         ->toContain('data-test="strategy-plans-link"><bdi>0/17</bdi></a>');
 });
 
@@ -267,7 +267,7 @@ test('the strategy page has no timeline, only the year line', function () {
         ->assertDontSeeText('Jan 1, 2026');
 });
 
-test('the programs and projects figures add up every program of the strategy', function () {
+test('the programs and centers figures add up every program of the strategy', function () {
     $strategy = Strategy::factory()->create();
     $first = Program::factory()->create(['strategy_id' => $strategy->id]);
     $second = Program::factory()->create(['strategy_id' => $strategy->id]);
@@ -278,17 +278,18 @@ test('the programs and projects figures add up every program of the strategy', f
     $this->actingAs(User::factory()->role('General Manager')->create())
         ->get(route('strategies.show', $strategy))
         ->assertSee('data-test="strategy-programs-link">2</a>', false)
-        ->assertSee('data-test="strategy-projects-link">3</a>', false);
+        ->assertSee('data-test="strategy-centers-link">3</a></dd>', false);
 });
 
-test('the programs and projects figures link to their own registers narrowed to the strategy', function () {
+test('the programs and centers figures link to their registers narrowed to the strategy', function () {
     $strategy = Strategy::factory()->create();
     Program::factory()->create(['strategy_id' => $strategy->id]);
 
     $this->actingAs(User::factory()->role('General Manager')->create())
         ->get(route('strategies.show', $strategy))
         ->assertSee('href="'.e(route('programs.index', ['strategy' => $strategy->id])).'" wire:navigate.hover data-test="strategy-programs-link"', false)
-        ->assertSee('href="'.e(route('projects.index', ['strategy' => $strategy->id])).'" wire:navigate.hover data-test="strategy-projects-link"', false);
+        ->assertSee('href="'.e(route('centers.index', ['strategy' => $strategy->id])).'" wire:navigate.hover data-test="strategy-centers-link"', false)
+        ->assertDontSee('data-test="strategy-projects-link"', false);
 });
 
 test('programs under no pillar get a notice that jumps to their group', function () {

@@ -7,19 +7,19 @@
     the markup is what sets the tab order, so keep the submit button in the actions slot, after everything.
 
     Locations holds the location rows (W-34a slice 3, EditsProposalLocations): city, program or a new
-    program request, responsible and centers per row. A row of a linked project shows its city and
-    program locked. The concept note (W-24) offers the text and the document; neither is required, and the
+    program request, responsible and centers per row. A row the proposal already delivers at (an
+    approved place) shows its city and program locked. The concept note (W-24) offers the text and the document; neither is required, and the
     document is filed on the saved proposal, so a renewal — whose contents are copied, not typed — does
     not show the section at all.
 
-    W-32: a kind switch opens Identity on create (project or payroll, one line each). A payroll proposal
+    W-32: a kind switch opens Identity on create (the "project" kind or payroll, one line each). A payroll proposal
     shows a Narrative section after Donor and leaves out Locations, the starting stage and the renewal
     preset; its attachment is filed on the proposal's Documents tab. On edit the kind is a locked chip.
 
     Each row either lists centers or is ticked "Field work, no center" (city_wide, D-88), which disables
     and clears its centers; the server stays the validator. Rows stack as cards on a narrow screen.
-    Below the rows, edit shows the linked projects, each with its beneficiaries input: links change on
-    the proposal page's Projects tab, and the form has no project picker. The budget is rendered only for a
+    Below the rows, edit shows the proposal's centers, each with its beneficiaries input: centers are
+    managed in the proposal page's Centers section, not here. The budget is rendered only for a
     money holder; for anyone else the whole section is absent, not hidden.
 --}}
 @use('App\Enums\Currency')
@@ -42,7 +42,7 @@
     'cities' => [],
     'programs' => [],
     'centersByCity' => [],
-    'linkedProjects' => [],
+    'linkedCenters' => [],
     'showsMoney' => false,
     'lockedDonorName' => null,
     'needsBeneficiariesReason' => false,
@@ -61,7 +61,7 @@
     $mutedText = 'text-secondary-medium dark:text-ink-muted';
     $isPayroll = $kind === ProposalKind::Payroll->value;
     $isRenewal = $renewal !== null && ! $isPayroll;
-    $projectRows = $editing ? $linkedProjects : ($isRenewal ? $renewal['projects'] : []);
+    $centerRows = $editing ? $linkedCenters : ($isRenewal ? $renewal['centers'] : []);
     $locationsError = $errors->first('locations');
 
     /*
@@ -79,7 +79,7 @@
             : [
                 __('proposals.section_locations') => [
                     'locations', 'beneficiaries', 'beneficiariesReason',
-                    ...array_map(fn (array $row): string => 'beneficiaries.'.$row['id'], $projectRows),
+                    ...array_map(fn (array $row): string => 'beneficiaries.'.$row['id'], $centerRows),
                     ...collect(array_keys($locations))->flatMap(fn (int $index): array => array_map(
                         fn (string $field): string => "locations.{$index}.{$field}",
                         ['city_id', 'program_id', 'responsible_employee_id', 'center_ids', 'city_wide'],
@@ -363,8 +363,7 @@
                         @foreach ($locations as $index => $location)
                             @php
                                 // Y-17: a row is locked by its own state — an
-                                // approved place is being delivered at — not by
-                                // a linked project.
+                                // approved place is being delivered at.
                                 $isLinked = $location['locked'] ?? false;
                                 $cityCenters = $location['city_id'] === '' ? [] : ($centersByCity[(int) $location['city_id']] ?? []);
                                 $isCityWide = $location['city_wide'];
@@ -420,15 +419,15 @@
                     </div>
                 @endunless
 
-                @if ($projectRows !== [])
-                    <ul class="grid gap-2" data-proposal-projects>
-                        @foreach ($projectRows as $row)
-                            <li class="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-lg border border-secondary-soft p-3 dark:border-line" wire:key="proposal-project-{{ $row['id'] }}" data-proposal-project="{{ $row['id'] }}">
+                @if ($centerRows !== [])
+                    <ul class="grid gap-2" data-proposal-centers>
+                        @foreach ($centerRows as $row)
+                            <li class="flex flex-wrap items-end gap-x-3 gap-y-2 rounded-lg border border-secondary-soft p-3 dark:border-line" wire:key="proposal-center-{{ $row['id'] }}" data-proposal-center="{{ $row['id'] }}">
                                 <div class="min-w-0 flex-1 basis-48 self-center">
                                     <p class="truncate text-sm font-semibold text-secondary-dark dark:text-ink" dir="auto">{{ $row['name'] }}</p>
                                     <p class="truncate text-xs {{ $mutedText }}">{{ $row['place'] }}</p>
-                                    <x-projects.host-center-badge :host-name="$row['hosted']" class="mt-0.5" />
-                                    <x-projects.center-inactive-badge :inactive="$row['centerInactive']" class="mt-0.5" />
+                                    <x-centers.host-center-badge :host-name="$row['hosted']" class="mt-0.5" />
+                                    <x-centers.center-inactive-badge :inactive="$row['centerInactive']" class="mt-0.5" />
                                 </div>
                                 @unless ($isRenewal)
                                     <x-ui.form-input wire:model="beneficiaries.{{ $row['id'] }}" :label="__('proposals.target_beneficiaries')" type="number" min="1" step="1" inputmode="numeric" dir="ltr" class="w-36" />
@@ -437,7 +436,7 @@
                         @endforeach
                     </ul>
                 @elseif ($editing)
-                    <p class="text-sm {{ $mutedText }}">{{ __('proposals.no_projects_linked') }}</p>
+                    <p class="text-sm {{ $mutedText }}">{{ __('proposals.no_centers_yet') }}</p>
                 @endif
 
                 @if ($needsBeneficiariesReason && ! $changeRequest)

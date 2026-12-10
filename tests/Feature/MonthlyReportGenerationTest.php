@@ -340,7 +340,7 @@ test('ConfirmReportTemplate generates the months on the first confirmation only'
     // recording, carries the responsible's assignment, acknowledged here.
     $proposalRow = ProposalLocation::factory()->approved()->create([
         'proposal_id' => $proposal->id, 'city_id' => $place->city_id, 'program_id' => $place->program_id,
-        'responsible_employee_id' => $place->responsible_employee_id, 'start_date' => '2026-11-01', 'end_date' => '2027-01-31',
+        'responsible_employee_id' => $place->responsible_employee_id,
     ]);
     $proposalRow->centers()->create(['center_id' => $place->centers()->value('center_id')]);
     $proposalRow->currentAssignment('responsible_employee_id')?->forceFill(['status' => AssignmentStatus::Acknowledged])->save();
@@ -443,6 +443,28 @@ test('generation runs in a fixed number of queries, whatever the number of month
     expect($count($short, '2027-01-31'))->toBe($count($long, '2027-10-31'))
         ->and(mrgPeriods($short))->toHaveCount(3)
         ->and(mrgPeriods($long))->toHaveCount(12);
+});
+
+test('the windows of many templates are read in a fixed number of queries, as one template\'s window', function () {
+    $templates = collect(range(1, 3))->map(fn (int $i): ReportTemplate => mrgTemplate(mrgPlace()['row'], '2026-0'.($i + 1).'-01', '2027-0'.$i.'-28'));
+    $generator = app(MonthlyReportGenerator::class);
+
+    $count = function (Closure $read): int {
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+        $read();
+        DB::disableQueryLog();
+
+        return count(DB::getQueryLog());
+    };
+
+    $windows = $generator->windowsOf($templates);
+
+    expect($count(fn () => $generator->windowsOf($templates)))->toBe($count(fn () => $generator->windowsOf($templates->take(1))))
+        ->and($count(fn () => $generator->windowsOf($templates)))->toBe($count(fn () => $generator->windowOf($templates[0])))
+        ->and(array_map(fn (?array $window): string => $window[0]->format('Y-m').' '.$window[1]->format('Y-m'), $windows))
+        ->toBe([$templates[0]->id => '2026-02 2027-01', $templates[1]->id => '2026-03 2027-02', $templates[2]->id => '2026-04 2027-03'])
+        ->and($windows[$templates[1]->id])->toEqual($generator->windowOf($templates[1]));
 });
 
 test('generate returns the ids it created and nothing for months that exist', function () {

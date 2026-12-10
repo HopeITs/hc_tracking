@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\ProjectStatus;
 use App\Models\Activity;
 use App\Models\DonorProposal;
 use App\Models\DonorReport;
@@ -37,9 +36,13 @@ beforeEach(function () {
         $this->programA = Program::factory()->create(['manager_id' => $this->pmEmployee]);
         $this->programB = Program::factory()->create(['manager_id' => null]);
 
-        $this->started = placeRowFrom(['program_id' => $this->programA->id, 'status' => ProjectStatus::Active, 'start_date' => '2026-10-05', 'end_date' => '2027-06-30']);
-        $this->ended = placeRowFrom(['program_id' => $this->programB->id, 'status' => ProjectStatus::Closed, 'start_date' => '2026-01-01', 'end_date' => '2026-10-20']);
-        placeRowFrom(['program_id' => $this->programA->id, 'status' => ProjectStatus::Draft, 'start_date' => '2026-10-10', 'end_date' => '2027-01-31']);
+        // A center's period is its proposal's unless it joined later or
+        // stopped earlier (spec 2026-12-09): this one starts with its
+        // proposal in October, the next stops in October, and the last never
+        // ran (its responsible has not accepted, MEAL has no template).
+        $this->started = placeRowFrom(['program_id' => $this->programA->id, 'start_date' => '2026-10-05', 'end_date' => '2027-06-30'], 'active');
+        $this->ended = placeRowFrom(['program_id' => $this->programB->id, 'start_date' => '2026-01-01', 'end_date' => '2027-06-30', 'stopped_on' => '2026-10-20', 'stopped_reason' => 'Closed by HR'], 'active');
+        placeRowFrom(['program_id' => $this->programA->id, 'start_date' => '2026-10-10', 'end_date' => '2027-01-31']);
 
         $indicator = Indicator::factory()->create([
             'result_id' => Result::factory()->create(['program_id' => $this->programB->id])->id,
@@ -49,10 +52,9 @@ beforeEach(function () {
         ]);
         IndicatorProgress::factory()->create(['indicator_id' => $indicator->id, 'value' => '10', 'date' => '2026-09-30']);
 
-        $agreement = DonorProposal::factory()->create(['budget' => '98765.43', 'currency' => 'USD']);
         // Y-16 (D-93): the row is of one proposal, so the agreement reaches
         // the place through it.
-        $this->started->update(['proposal_id' => $agreement->proposal_id]);
+        $agreement = DonorProposal::factory()->create(['proposal_id' => $this->started->proposal_id, 'budget' => '98765.43', 'currency' => 'USD']);
         DonorReport::factory()->create(['donor_proposal_id' => $agreement->id, 'title' => 'Interim report', 'due_on' => '2026-11-16']);
         DonorReport::factory()->create(['donor_proposal_id' => $agreement->id, 'title' => 'Quarterly update', 'due_on' => '2026-10-12']);
         DonorReport::factory()->submitted()->create(['donor_proposal_id' => $agreement->id, 'title' => 'Final report', 'due_on' => '2026-10-01']);
@@ -96,13 +98,13 @@ test('general management sees every program and a program manager only theirs, b
 
     expect(monthlyMailFor($this->gm)->allPrograms)->toBeTrue()
         ->and(monthlyMailFor($this->gm)->sections)->toBe([
-            'projects' => ['started' => 1, 'ended' => 1],
+            'centers' => ['started' => 1, 'ended' => 1],
             'indicators' => ['off_track' => 1],
             'donor_reports' => ['due' => 1, 'overdue' => 1],
         ])
         ->and(monthlyMailFor($this->pm)->allPrograms)->toBeFalse()
         ->and(monthlyMailFor($this->pm)->sections)->toBe([
-            'projects' => ['started' => 1, 'ended' => 0],
+            'centers' => ['started' => 1, 'ended' => 0],
             'indicators' => ['off_track' => 0],
         ]);
 });
@@ -165,7 +167,7 @@ test('an arabic reader gets the digest in arabic', function () {
     $message = monthlyMailFor($this->gm)->toMail($this->gm);
 
     expect($message->subject)->toBe('الملخص الشهري: تشرين الأول 2026')
-        ->and((string) $message->render())->toContain('المشاريع')->toContain('dir="ltr"');
+        ->and((string) $message->render())->toContain('المراكز')->toContain('dir="ltr"');
 });
 
 test('a user without an HR email gets the in-app digest only', function () {
@@ -235,7 +237,7 @@ test('the in-app summary lists the non-zero counts in the reader\'s language', f
     $payload = Notification::sent($this->pm, AppNotification::class)->first()->payload;
     $presenter = app(NotificationPresenter::class);
 
-    expect($presenter->param($payload->params['sections'], 'en'))->toBe('Projects started: 1')
+    expect($presenter->param($payload->params['sections'], 'en'))->toBe('Centers started: 1')
         ->and($presenter->param($payload->params['month'], 'ar'))->toBe('تشرين الأول 2026');
 });
 
@@ -256,11 +258,10 @@ test('building the digest takes a flat number of queries however many programs, 
         $employee = insertHrEmployee(firstNameEn: fake()->firstName(), lastNameEn: 'Manager');
         $program = Activity::withoutRecording(function () use ($employee): Program {
             $program = Program::factory()->create(['manager_id' => $employee]);
-            $project = placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Active, 'start_date' => '2026-10-07', 'end_date' => '2027-03-31']);
-            $indicator = Indicator::factory()->create(['result_id' => Result::factory()->create(['program_id' => $program->id])->id, 'proposal_location_id' => $project->id, 'baseline' => '0', 'target' => '100']);
+            $center = placeRowFrom(['program_id' => $program->id, 'start_date' => '2026-10-07', 'end_date' => '2027-03-31'], 'active');
+            $indicator = Indicator::factory()->create(['result_id' => Result::factory()->create(['program_id' => $program->id])->id, 'proposal_location_id' => $center->id, 'baseline' => '0', 'target' => '100']);
             IndicatorProgress::factory()->create(['indicator_id' => $indicator->id, 'value' => '5', 'date' => '2026-09-30']);
-            $agreement = DonorProposal::factory()->create();
-            $project->update(['proposal_id' => $agreement->proposal_id]);
+            $agreement = DonorProposal::factory()->create(['proposal_id' => $center->proposal_id]);
             DonorReport::factory()->create(['donor_proposal_id' => $agreement->id, 'due_on' => '2026-10-20']);
 
             return $program;

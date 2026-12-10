@@ -227,8 +227,7 @@ final class StrategyRollup
      * line that has a request.
      *
      * A row is of exactly one proposal (D-93), so the proposals of a strategy
-     * are read off the rows themselves and `project_proposal` is not touched
-     * (Y-16).
+     * are read off the rows themselves (Y-16).
      *
      * @param  Collection<int, int>  $locationStrategy
      * @return array<int, array{lines: list<FundingLine>, percent: int|null, tone: 'good'|'warn'|'critical'|null}>
@@ -317,8 +316,8 @@ final class StrategyRollup
 
     /**
      * High risks per strategy. A register risk belongs to a location row
-     * (Y-13, D-93), so it reaches a strategy through the row's program, not
-     * through a project. Logframe risks carry no row and are not counted here.
+     * (Y-13, D-93), so it reaches a strategy through the row's program.
+     * Logframe risks carry no row and are not counted here.
      *
      * @param  Collection<int, int>  $locationStrategy
      * @return array<int, int>

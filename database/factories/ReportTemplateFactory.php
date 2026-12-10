@@ -75,8 +75,7 @@ class ReportTemplateFactory extends Factory
     }
 
     /**
-     * A template of the Y-02 kind: at the place, carried by the proposal,
-     * with no legacy project.
+     * A template of the Y-02 kind: at the place, carried by the proposal.
      */
     public function forPlace(ReportPlace $place, Proposal $proposal): static
     {

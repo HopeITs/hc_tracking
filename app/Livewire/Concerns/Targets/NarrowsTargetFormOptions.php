@@ -129,8 +129,8 @@ trait NarrowsTargetFormOptions
      *
      * A proposal target: the rows of the chosen proposal. An annual-plan
      * target: the rows of the plan's program, since a plan belongs to one
-     * program — the row-keyed twin of "a project delivering an annual-plan
-     * target must sit in the plan's program". An indicator scoped to one row
+     * program: a center carrying an annual-plan target must sit in the
+     * plan's program. An indicator scoped to one row
      * allows only that row.
      *
      * @return list<array{id: int, label: string}>

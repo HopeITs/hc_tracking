@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Enums\DenominatorBasis;
-use App\Enums\ProjectStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Models\Activity;
 use App\Models\ProposalLocation;
@@ -17,9 +16,9 @@ use Illuminate\Support\Facades\DB;
 
 /**
  * Launch backfill (contracts.md §12.4, T33, D-45): creates the pending
- * report templates and lines of location rows already active at deploy (Y-18:
- * of projects). They stay active: no activation, no row or proposal status
- * write. Prints one row per location row: template new or already there, lines created, lines already
+ * report templates and lines of the centers already running at deploy
+ * (ProposalLocation::running()). They keep running: no template gate, no
+ * proposal status write. Prints one row per center: template new or already there, lines created, lines already
  * there and the unlinked targets ("link it to the library first"); a row
  * with no line to plan gets no template. Then the ids of the `fixed`-basis
  * lines with no `fixed_denominator` (a NULL
@@ -35,13 +34,13 @@ class PrefillActiveReportTemplates extends Command
     protected $signature = 'report-templates:prefill-active
         {--dry-run : Show what would be created without writing anything}';
 
-    protected $description = 'Pre-fill the pending report templates of projects already active at deploy';
+    protected $description = 'Pre-fill the pending report templates of centers already running at deploy';
 
     public function handle(ReportTemplatePrefiller $prefiller): int
     {
         $dryRun = (bool) $this->option('dry-run');
         $rows = ProposalLocation::query()
-            ->where('status', ProjectStatus::Active)
+            ->running()
             ->orderBy('id')
             ->get();
         $missingTargetIds = [];
@@ -55,7 +54,7 @@ class PrefillActiveReportTemplates extends Command
             $sharedFixedTargetIds = [...$sharedFixedTargetIds, ...$row['sharedFixed']];
 
             $this->line(__('report_templates.console.prefill_row', [
-                'project' => $location->id,
+                'center' => $location->id,
                 'template' => __(match (true) {
                     $row['templateCreated'] => 'report_templates.console.template_new',
                     $row['hasTemplate'] => 'report_templates.console.template_existing',
@@ -127,7 +126,7 @@ class PrefillActiveReportTemplates extends Command
     }
 
     /**
-     * The pending or confirmed lines of active rows whose library
+     * The pending or confirmed lines of running centers whose library
      * basis is `fixed` and that have no `fixed_denominator`, in one query.
      *
      * @return list<int>
@@ -141,7 +140,7 @@ class PrefillActiveReportTemplates extends Command
             ->join('plan_indicators', 'plan_indicators.id', '=', 'report_template_lines.plan_indicator_id')
             ->join('indicators', 'indicators.id', '=', 'plan_indicators.indicator_id')
             ->join('library_indicators', 'library_indicators.id', '=', 'indicators.library_indicator_id')
-            ->where('proposal_locations.status', ProjectStatus::Active->value)
+            ->whereIn('proposal_locations.id', ProposalLocation::query()->running()->select('proposal_locations.id'))
             ->distinct()
             ->whereIn('report_template_lines.status', [ReportTemplateLineStatus::Pending->value, ReportTemplateLineStatus::Confirmed->value])
             ->where('library_indicators.denominator_basis', DenominatorBasis::Fixed->value)

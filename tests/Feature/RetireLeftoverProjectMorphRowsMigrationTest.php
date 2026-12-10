@@ -9,6 +9,11 @@ use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
+// These replay a migration written before the 2026-12-09 project removal:
+// rewind it for each test and apply it again after.
+beforeEach(fn () => rewindCenterRemoval());
+afterEach(fn () => replayCenterRemoval());
+
 /**
  * Y-18 follow-up: rows still typed `project` after `projects` was dropped
  * move to the row `project_redirects` names, or go when there is none. The

@@ -16,7 +16,7 @@
                 "frequency": "follow-up",
                 "follow_up_months": 24,
                 "frequency_note": "مرة واحدة بين الشهر 24–36 بعد التمويل",
-                "collected_by": "project_team",
+                "collected_by": "center_team",
                 "activities": []
             }
         ]
@@ -37,7 +37,7 @@
                     "frequency": "follow-up",
                     "follow_up_months": 12,
                     "frequency_note": "بعد 12 شهراً من التمويل.",
-                    "collected_by": "project_team",
+                    "collected_by": "center_team",
                     "activities": []
                 },
                 {
@@ -51,7 +51,7 @@
                     "frequency": "follow-up",
                     "follow_up_months": 12,
                     "frequency_note": "بعد 12 شهراً من التمويل.",
-                    "collected_by": "project_team",
+                    "collected_by": "center_team",
                     "activities": []
                 },
                 {
@@ -65,7 +65,7 @@
                     "frequency": "follow-up",
                     "follow_up_months": 12,
                     "frequency_note": "بعد 12 شهراً من التمويل.",
-                    "collected_by": "project_team",
+                    "collected_by": "center_team",
                     "activities": []
                 }
             ],
@@ -85,7 +85,7 @@
                             "frequency": "monthly",
                             "follow_up_months": null,
                             "frequency_note": "شهري / ربع سنوي.",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": [
                                 "تسجيل استمارة",
                                 "زيارات ميدانية",
@@ -104,7 +104,7 @@
                             "frequency": "monthly",
                             "follow_up_months": null,
                             "frequency_note": "شهري أو ربع سنوي.",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": [
                                 "توقيع عقود",
                                 "مشتريات",
@@ -122,7 +122,7 @@
                             "frequency": "quarterly",
                             "follow_up_months": null,
                             "frequency_note": "ربع سنوي.",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": []
                         }
                     ]
@@ -142,7 +142,7 @@
                             "frequency": "per-event",
                             "follow_up_months": null,
                             "frequency_note": "بعد كل دورة تدريبية.",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": [
                                 "دورات تمكين لجميع المشاريع الجديدة ( ادارة وتسويق)"
                             ]
@@ -158,7 +158,7 @@
                             "frequency": "per-event",
                             "follow_up_months": null,
                             "frequency_note": "بعد كل دورة تدريبية.",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": []
                         }
                     ]
@@ -178,7 +178,7 @@
                             "frequency": "per-event",
                             "follow_up_months": null,
                             "frequency_note": "عند اختيار المشاريع.",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": []
                         },
                         {
@@ -192,7 +192,7 @@
                             "frequency": "per-event",
                             "follow_up_months": null,
                             "frequency_note": "حسب التنفيذ (غالباً مرة قبل التدخل ثم عند الحاجة).",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": [
                                 "مقابلة نقابات مهنية و اصخاب عمل",
                                 "اجتماع مهن للمستفيدين"
@@ -209,7 +209,7 @@
                             "frequency": "per-event",
                             "follow_up_months": null,
                             "frequency_note": "عند اختيار المشاريع.",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": []
                         }
                     ]
@@ -231,7 +231,7 @@
                     "frequency": "baseline-endline",
                     "follow_up_months": null,
                     "frequency_note": "خط أساس، ثم بعد 12 شهراً (ويمكن نهاية المشروع).",
-                    "collected_by": "project_team",
+                    "collected_by": "center_team",
                     "activities": []
                 },
                 {
@@ -245,7 +245,7 @@
                     "frequency": "follow-up",
                     "follow_up_months": 12,
                     "frequency_note": "بعد 12 شهراً.",
-                    "collected_by": "project_team",
+                    "collected_by": "center_team",
                     "activities": []
                 }
             ],
@@ -265,7 +265,7 @@
                             "frequency": "semi-annual",
                             "follow_up_months": null,
                             "frequency_note": "نصف سنوي أو نهاية المشروع.",
-                            "collected_by": "project_team",
+                            "collected_by": "center_team",
                             "activities": [
                                 "زيارات متابعة",
                                 "واستبيانات"

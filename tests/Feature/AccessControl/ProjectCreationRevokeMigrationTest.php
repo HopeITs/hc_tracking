@@ -1,12 +1,21 @@
 <?php
 
+use App\Models\Permission;
 use App\Models\Role;
 
 /**
  * An existing database where `permissions:sync` gave Financial projects.create (W-34a).
+ *
+ * The catalog no longer has projects.create (the project removal migration
+ * deletes it, 2026-12-09), so the permission and its default holders are
+ * rebuilt here as they stood before that migration.
  */
 beforeEach(function () {
-    Role::findByName('Financial', 'web')->givePermissionTo('projects.create');
+    $permission = Permission::query()->firstOrCreate(['name' => 'projects.create', 'guard_name' => 'web']);
+
+    foreach (['Super Admin', 'General Manager', 'Public Relations Manager', 'Financial'] as $role) {
+        Role::findByName($role, 'web')->givePermissionTo($permission);
+    }
 
     $this->revokeMigration = require glob(database_path('migrations/*_revoke_project_creation_from_financial.php'))[0];
 });

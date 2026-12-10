@@ -61,6 +61,22 @@ test('my agenda merges my tasks and monthly report deadlines, grouped by when', 
         ->assertDontSee('Call the contractor');
 });
 
+test('a draft for a month after its center stopped is not due on my agenda', function () {
+    $me = userWithRole('Managers', insertHrEmployee());
+    $row = placeRowFrom(['name' => 'Aleppo Wells', 'user_id' => $me->employee_id]);
+
+    Activity::withoutRecording(function () use ($row): void {
+        MonthlyReport::factory()->create(['report_template_id' => templateAtRow($row)->id, 'period' => '2026-09-01', 'status' => MonthlyReportStatus::Draft]);
+    });
+    $kinds = fn (): array => Livewire::actingAs($me)->test('desk.panels.coming', ['size' => 'L'])->instance()->events->pluck('kind')->all();
+
+    $row->centers()->update(['stopped_on' => '2026-08-31', 'stopped_reason' => 'Moved to another proposal']);
+    expect($kinds())->not->toContain('monthly-report');
+
+    $row->centers()->update(['stopped_on' => '2026-09-10']);
+    expect($kinds())->toContain('monthly-report');
+});
+
 test('picking a day in the load strip narrows the list to it, and the month view never pages', function () {
     $me = userWithRole('Managers', insertHrEmployee());
 
@@ -77,10 +93,10 @@ test('picking a day in the load strip narrows the list to it, and the month view
         ->assertSeeHtml('class="dk-mcal"');
 });
 
-test('the agenda offers a project filter from its tasks and clears it on request', function () {
+test('the agenda offers a filter by what its tasks belong to and clears it on request', function () {
     $manager = userWithRole('Managers', insertHrEmployee());
-    $alpha = placeRowFrom(['name' => 'Alpha project']);
-    $beta = placeRowFrom(['name' => 'Beta project']);
+    $alpha = placeRowFrom(['name' => 'Alpha Wells']);
+    $beta = placeRowFrom(['name' => 'Beta Clinic']);
     Task::factory()->create([
         'source_type' => 'proposal_location', 'source_id' => $alpha->id, 'created_by' => $manager->id,
         'title' => 'Call Alpha contractor', 'due_date' => '2026-09-16', 'status' => TaskStatus::Todo,
@@ -94,7 +110,7 @@ test('the agenda offers a project filter from its tasks and clears it on request
         ->assertSeeHtml('data-panel-filter')
         ->assertSee('Call Alpha contractor')
         ->assertSee('Call Beta contractor')
-        ->call('applyFilters', ['facets.project' => $alpha->label()])
+        ->call('applyFilters', ['facets.source' => $alpha->label()])
         ->assertSee('Call Alpha contractor')
         ->assertDontSee('Call Beta contractor')
         ->call('clearFilters')

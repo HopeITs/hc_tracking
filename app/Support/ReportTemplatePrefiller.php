@@ -63,9 +63,9 @@ use Illuminate\Validation\ValidationException;
  * for Dev 1.
  *
  * Targets are the proposal's own and the annual-plan targets of institutional
- * `HC.*` library entries of the projects its rows carry. Line defaults:
+ * `HC.*` library entries in the places of its rows. Line defaults:
  * `library_default` schedule, `entered_by` = the library `collected_by`,
- * `fixed_denominator` = `project_proposal.target_beneficiaries` when the
+ * `fixed_denominator` = the row's `target_beneficiaries` when the
  * library basis is `fixed`, no evidence types, and the window = the months of
  * the proposal's dates (actual once both are set, else planned) or, for an
  * `HC.*` target, the plan year cut to those dates.
@@ -73,7 +73,7 @@ use Illuminate\Validation\ValidationException;
  * A system writer, so there is no Gate: it runs from the queue after a donor
  * approval (PrefillReportTemplates) and from the launch command
  * (`report-templates:prefill-active`), where no user acts. It never writes a
- * project or proposal status. Idempotent: the proposal row is locked before
+ * center or proposal status. Idempotent: the proposal row is locked before
  * the proposal's templates are compared, so concurrent runs serialise, and
  * the unique (template, target) index backs the line check.
  */
@@ -315,7 +315,7 @@ final class ReportTemplatePrefiller
     /**
      * Whether an existing line takes the `fixed_denominator` it was created
      * without: still pending, `fixed` basis, and the
-     * `project_proposal.target_beneficiaries` filled since (D-25, T27 step
+     * row's `target_beneficiaries` filled since (D-25, T27 step
      * 8a). A confirmed or retired line is MEAL's to edit.
      *
      * @param  array{values: array<string, mixed>, fixed: bool}  $attributes

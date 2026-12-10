@@ -13,6 +13,7 @@ use App\Models\Result;
 use App\Models\Risk;
 use App\Models\Strategy;
 use App\Models\User;
+use App\Models\UserNotification;
 use App\Notifications\NotificationPresenter;
 use App\Notifications\SubjectLinks;
 use Illuminate\Support\Facades\DB;
@@ -114,4 +115,33 @@ test('preloaded subjects lead to the same pages without a query per row', functi
 
     expect($urls)->toBe([...$reports->map(fn (Report $report) => route('reports.show', $report))->all(), route('donors.show', $donor), null])
         ->and(DB::getQueryLog())->toBe([]);
+});
+
+test('a center leads to its card on its proposal, and an old project id to the center that took it over', function () {
+    $center = placeRowFrom([], 'active');
+    DB::table('location_redirects')->insert(['legacy_project_id' => 77, 'proposal_location_id' => $center->id, 'created_at' => now(), 'updated_at' => now()]);
+    $card = route('proposals.show', $center->proposal).'#center-'.$center->id;
+    $links = app(SubjectLinks::class);
+
+    expect($links->routeFor('proposal_location', $center->id))->toBe($card)
+        ->and($links->routeFor('project', 77))->toBe($card)
+        ->and($links->routeFor('project', 78))->toBeNull()
+        ->and($links->routeFor('proposal_location', 999999))->toBeNull();
+
+    $preloaded = new SubjectLinks;
+    $preloaded->preload(['proposal_location' => [$center->id], 'project' => [77]]);
+
+    expect($preloaded->routeFor('proposal_location', $center->id))->toBe($card)
+        ->and($preloaded->routeFor('project', 77))->toBe($card);
+});
+
+test('a stored link to a page that is gone opens the notification subject instead', function () {
+    $center = placeRowFrom([], 'active');
+    $notification = (new UserNotification)->forceFill([
+        'data' => ['key' => 'notifications.events.location.stopped', 'link' => ['route' => 'projects.show', 'parameters' => ['project' => 'old-slug']]],
+        'subject_type' => 'proposal_location',
+        'subject_id' => $center->id,
+    ]);
+
+    expect(app(SubjectLinks::class)->urlFor($notification))->toBe($center->url());
 });

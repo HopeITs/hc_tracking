@@ -1,7 +1,7 @@
 <?php
 
 use App\Actions\Programs\SaveProgram;
-use App\Enums\ProjectStatus;
+use App\Enums\ProposalStatus;
 use App\Support\Like;
 use App\Models\HrEmployee;
 use App\Models\Program;
@@ -120,10 +120,11 @@ new #[Layout('layouts::desk'), Title('titles.programs')] class extends Component
     #[Computed]
     public function programs(): Collection
     {
-        // Y-16 (D-93): a program's work is counted in places.
+        // Y-16 (D-93): a program's work is counted in centers; an open one
+        // still has work ahead (spec 2026-12-09 §6.2).
         $counts = [
-            'locations as projects_count',
-            'locations as open_projects_count' => fn (Builder $query) => $query->whereIn('proposal_locations.status', ProjectStatus::openValues()),
+            'locations as centers_count',
+            'locations as open_centers_count' => fn (Builder $query) => $query->open(),
         ];
 
         return $this->filteredProgramsQuery()
@@ -175,16 +176,20 @@ new #[Layout('layouts::desk'), Title('titles.programs')] class extends Component
             ->when($this->status === 'inactive', fn (Builder $query) => $query->where('is_active', false))
             ->when($this->gap === 'no_strategy', fn (Builder $query) => $query->whereNull('strategy_id'))
             ->when($this->gap === 'no_manager', fn (Builder $query) => $query->whereNull('manager_id'))
+            // Overdue: a center still delivering (not stopped) on a proposal
+            // that is approved or active although its period has ended.
             ->when($this->gap === 'overdue', fn (Builder $query) => $query->whereHas('locations', fn (Builder $places) => $places
-                ->where('proposal_locations.status', ProjectStatus::Active->value)
-                ->whereDate('end_date', '<', today())))
+                ->whereNot(fn (Builder $stopped) => $stopped->stopped())
+                ->whereHas('proposal', fn (Builder $proposal) => $proposal
+                    ->whereIn('status', [ProposalStatus::Approved->value, ProposalStatus::Active->value])
+                    ->whereRaw('coalesce(extended_date_end, actual_date_end, planned_date_end) < ?', [today()->toDateString()]))))
             ->when($this->gap === 'risk', fn (Builder $query) => $query->whereHas('locations', fn (Builder $places) => $places
-                ->whereIn('proposal_locations.status', ProjectStatus::openValues())
+                ->open()
                 ->whereHas('risks', fn (Builder $risks) => $risks->where('happened', true))))
             // Every place has a proposal (D-84, D-87), so "no proposal" is a
             // place whose proposal carries no agreement yet.
             ->when($this->gap === 'no_proposal' && $this->canSeeFunding(), fn (Builder $query) => $query->whereHas('locations', fn (Builder $places) => $places
-                ->whereIn('proposal_locations.status', ProjectStatus::openValues())
+                ->open()
                 ->whereDoesntHave('proposal.donorProposals')))
             ->when($this->gap === 'no_plan', fn (Builder $query) => $query->whereDoesntHave(
                 'annualPlans',
@@ -265,7 +270,7 @@ new #[Layout('layouts::desk'), Title('titles.programs')] class extends Component
             : $strategy->name.' ('.$strategy->start_year.'–'.$strategy->end_year.')';
     }
 
-    /** Whether the viewer may see funding signals (projects with no proposal yet). */
+    /** Whether the viewer may see funding signals (centers with no agreement yet). */
     public function canSeeFunding(): bool
     {
         return auth()->user()?->can('proposals.view') === true;
@@ -439,7 +444,7 @@ new #[Layout('layouts::desk'), Title('titles.programs')] class extends Component
                         <a href="{{ route('programs.show', $program) }}" wire:navigate class="absolute inset-0 z-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary-medium" tabindex="-1" aria-hidden="true"></a>
                         <div class="relative z-10 flex items-start justify-between gap-3 pointer-events-none"><div class="flex min-w-0 items-center gap-3"><div class="grid size-10 shrink-0 place-items-center rounded-md bg-primary text-white"><flux:icon.briefcase class="size-5" /></div><div class="min-w-0"><h2 class="line-clamp-2 break-words text-base font-semibold text-secondary-dark dark:text-ink" title="{{ $program->name }}">{{ $program->name }}</h2>@unless ($program->is_active)<span class="mt-1 inline-flex items-center rounded-full border border-secondary-light px-2 py-0.5 text-[11px] font-semibold leading-4 text-secondary-dark dark:border-line-strong dark:text-ink" data-program-inactive>{{ __('programs.inactive') }}</span>@endunless</div></div><div class="pointer-events-auto flex shrink-0 items-center gap-1"><a href="{{ route('programs.show', $program) }}" wire:navigate class="grid size-11 place-items-center rounded-md border-0! bg-transparent! text-secondary-dark! transition-colors hover:bg-secondary-soft! dark:text-ink! dark:hover:bg-surface-3! focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-secondary-medium @3xl/directory:size-8!" aria-label="{{ __('programs.open_name', ['name' => $program->name]) }}"><flux:icon.eye class="size-4.5" /></a>@can('programs.update')<x-ui.button tone="ghost" size="sm" icon="pencil-square" class="size-11! touch-manipulation hover:bg-secondary-soft! dark:hover:bg-surface-3! @3xl/directory:size-8!" wire:click="openEditModal({{ $program->id }})" aria-label="{{ __('programs.edit_name', ['name' => $program->name]) }}" title="{{ __('programs.edit_program') }}" />@endcan</div></div>
                         <dl class="relative z-10 grid grid-cols-2 gap-4 pointer-events-none"><div class="min-w-0"><dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary-medium dark:text-ink-muted">{{ __('common.strategy') }}</dt>@if ($program->strategy)<dd class="mt-1 truncate text-sm font-medium text-secondary-dark dark:text-ink" dir="auto" title="{{ $program->strategy->name }}">{{ $program->strategy->name }}</dd>@if (! str_contains($program->strategy->name, (string) $program->strategy->start_year))<p class="text-xs tabular-nums text-secondary-medium dark:text-ink-muted">{{ $program->strategy->start_year }}–{{ $program->strategy->end_year }}</p>@endif @else<dd class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium text-status-warn" data-program-unlinked>{{ __('programs.not_linked_yet') }}@can('programs.update')<button type="button" class="pointer-events-auto inline-flex min-h-11 items-center rounded-md px-2 text-xs font-semibold text-secondary-dark underline underline-offset-2 hover:bg-secondary-soft dark:text-ink dark:hover:bg-surface-3 @3xl/directory:min-h-8" wire:click="openEditModal({{ $program->id }})" aria-label="{{ __('programs.assign_name_short', ['name' => $program->name]) }}">{{ __('programs.assign') }}</button>@endcan</dd>@endif</div><div class="min-w-0"><dt class="text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary-medium dark:text-ink-muted">{{ __('programs.manager') }}</dt><dd class="mt-1">@if ($program->manager)<x-ui.employee-chip :employee="$program->manager" compact />@else<span class="text-sm text-secondary-medium dark:text-ink-muted">{{ __('common.not_assigned') }}</span>@endif</dd></div></dl>
-                        <div class="relative z-10 mt-auto grid grid-cols-2 border-t border-secondary-soft pt-3 dark:border-line pointer-events-none"><div><p class="text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary-medium dark:text-ink-muted">{{ __('programs.open_projects') }}</p><p class="mt-1 text-2xl font-bold tabular-nums text-secondary-dark dark:text-ink" data-program-open-projects>{{ $program->open_projects_count }}</p></div><div><p class="text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary-medium dark:text-ink-muted">{{ __('programs.closed_projects') }}</p><p class="mt-1 text-2xl font-bold tabular-nums text-secondary-dark dark:text-ink" data-program-closed-projects>{{ $program->projects_count - $program->open_projects_count }}</p></div></div>
+                        <div class="relative z-10 mt-auto grid grid-cols-2 border-t border-secondary-soft pt-3 dark:border-line pointer-events-none"><div><p class="text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary-medium dark:text-ink-muted">{{ __('programs.open_centers') }}</p><p class="mt-1 text-2xl font-bold tabular-nums text-secondary-dark dark:text-ink" data-program-open-centers>{{ $program->open_centers_count }}</p></div><div><p class="text-[11px] font-semibold uppercase tracking-[0.08em] text-secondary-medium dark:text-ink-muted">{{ __('programs.closed_centers') }}</p><p class="mt-1 text-2xl font-bold tabular-nums text-secondary-dark dark:text-ink" data-program-closed-centers>{{ $program->centers_count - $program->open_centers_count }}</p></div></div>
                     </article>
                 @endforeach
             </div>

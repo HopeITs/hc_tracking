@@ -24,14 +24,12 @@ test('desk panels take their radius and border from the shared panel tokens', fu
         ->not->toContain('--panel-r: 12px');
 });
 
-test('panels restyled inside registers and the project story keep the shared panel tokens', function () {
+test('panels restyled inside registers keep the shared panel tokens', function () {
     $css = deskStylesheets();
 
     preg_match('/\[data-desk-register\] \[data-panel\],\s*\[data-desk-register\] \[data-data-table\] \{([^}]*)\}/', $css, $register);
-    preg_match('/\.dk-story \.dk-pjsec \[data-panel\] \{([^}]*)\}/', $css, $story);
 
-    expect($register[1])->toContain('border: 1px solid var(--color-panel-border);')->toContain('border-radius: var(--radius-panel);')
-        ->and($story[1])->toContain('border-color: var(--color-panel-border);')->toContain('border-radius: var(--radius-panel);');
+    expect($register[1])->toContain('border: 1px solid var(--color-panel-border);')->toContain('border-radius: var(--radius-panel);');
 });
 
 test('desk stylesheets never select on the inline --span style', function () {
@@ -81,7 +79,7 @@ test('on a touch screen the desk controls are at least 44px to tap', function ()
 
     expect($coarse[1] ?? '')
         ->toContain('.dk-panel .dk-seg button { height: auto; min-height: 44px;')
-        ->toContain('.dk-panel .dk-flow-step > a { min-height: 44px; }')
+        ->not->toContain('dk-flow-step')
         ->toContain('.dk-hint .dk-btn { min-height: 44px; }')
         ->toContain('.dk-panel .dk-load { grid-template-columns: repeat(14, 44px);');
 });

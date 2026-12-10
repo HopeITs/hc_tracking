@@ -12,11 +12,11 @@ use Livewire\Attributes\Computed;
 
 /**
  * "Move to" on the task page: a small dialog that moves a top-level task,
- * with its subtasks, to the program itself or one of its projects (see
+ * with its subtasks, to the program itself or one of its centers (see
  * MoveTask). Expects the page's own task() computed.
  *
  * @property-read Task $task
- * @property-read array{program: array{id: int, name: string}, projects: list<array{id: int, name: string}>}|null $moveDestinations
+ * @property-read array{program: array{id: int, name: string}, centers: list<array{id: int, name: string}>}|null $moveDestinations
  */
 trait MovesTask
 {
@@ -26,7 +26,7 @@ trait MovesTask
     public string $moveTarget = '';
 
     /**
-     * @return array{program: array{id: int, name: string}, projects: list<array{id: int, name: string}>}|null
+     * @return array{program: array{id: int, name: string}, centers: list<array{id: int, name: string}>}|null
      */
     #[Computed]
     public function moveDestinations(): ?array

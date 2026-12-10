@@ -17,7 +17,7 @@ use Livewire\Component;
  * requested; money viewers only, .ai/rules/pages.md "Hide money"), next
  * deadline and owner. The next deadline is the proposal's on-hold review
  * date. The owner is whoever owns its
- * first linked project (proposals carry no owner of their own). Status,
+ * first center (proposals carry no owner of their own). Status,
  * donor and owner are filter-popup dropdowns; the status options carry
  * their counts.
  */

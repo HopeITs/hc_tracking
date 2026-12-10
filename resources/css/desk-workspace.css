@@ -304,7 +304,7 @@
     .dk-hero-podium li:nth-child(2) i { background: color-mix(in srgb, var(--tone) 55%, var(--paper)); }
     .dk-hero-podium b { font-size: 13px; font-weight: 800; color: var(--ink); }
 
-    /* Sectors: a bubble each, sized by its projects. */
+    /* Sectors: a bubble each, sized by its centers. */
     .dk-hero-bubbles { display: flex; flex-wrap: wrap; align-items: center; align-content: center; gap: 6px; overflow: hidden; }
     .dk-hero-bubbles li { --d: calc(26px + var(--share) * .3px); width: var(--d); height: var(--d); border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--tone) 22%, var(--paper)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 50%, transparent); }
     .dk-hero-bubbles b { font-size: 12px; font-weight: 800; color: var(--ink); }
@@ -560,7 +560,7 @@
     /* No top bar above a page in a tab: whatever sticks under it sticks to the top of the tab instead. */
     html.dk-in-tab { --top-h: 0px; }
     html.dk-in-tab .register { --register-sticky-top: 0px; }
-    html.dk-in-tab :is(.dk-rail, .dk-story .dk-pjtabs) { top: env(safe-area-inset-top, 0px); }
+    html.dk-in-tab :is(.dk-rail, .dk-story .dk-pagetabs) { top: env(safe-area-inset-top, 0px); }
     html.dk-in-tab .dk-ptk-rail { top: 8px; }
     html.dk-in-tab .dk-story-side { top: 76px; }
 

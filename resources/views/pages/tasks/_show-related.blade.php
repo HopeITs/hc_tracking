@@ -1,17 +1,17 @@
-{{-- The "Related to" card on ⚡show.blade.php, under Details: what the task belongs to and why it exists. Each source shows its own facts (a proposal its donor and dates, a place its program and dates, a program its manager); the source loads its relations in task(). The name links to the record for whoever may open it. Y-16 (D-93): a delivery task belongs to a **place**. --}}
+{{-- The "Related to" card on ⚡show.blade.php, under Details: what the task belongs to and why it exists. Each source shows its own facts (a proposal its donor and dates, a center its program and period, a program its manager); the source loads its relations in task(). The name links to the record for whoever may open it — a center to its card on the proposal. Y-16 (D-93): a delivery task belongs to a **center**. --}}
 @use('App\Enums\TaskKind')
 @php
     $relatedSource = $this->task->source;
     $relatedUrl = match (true) {
         $relatedSource instanceof \App\Models\Proposal => route('proposals.show', $relatedSource),
-        $relatedSource instanceof \App\Models\ProposalLocation => route('projects.show', $relatedSource),
+        $relatedSource instanceof \App\Models\ProposalLocation => $relatedSource->url(),
         $relatedSource instanceof \App\Models\Program => route('programs.show', $relatedSource),
         default => null,
     };
     $relatedUrl = $relatedUrl !== null && auth()->user()->can('view', $relatedSource) ? $relatedUrl : null;
     $relatedType = match (true) {
         $relatedSource instanceof \App\Models\Proposal => __('tasks.related.proposal'),
-        $relatedSource instanceof \App\Models\ProposalLocation => __('tasks.related.project'),
+        $relatedSource instanceof \App\Models\ProposalLocation => __('tasks.related.center'),
         $relatedSource instanceof \App\Models\Program => __('tasks.related.program'),
         default => null,
     };
@@ -33,15 +33,15 @@
         }
 
         if ($relatedSource->locations->isNotEmpty()) {
-            $relatedRows[] = [__('tasks.related.projects'), $relatedSource->locations->map(fn ($place): string => $place->label())->join(', ')];
+            $relatedRows[] = [__('tasks.related.centers'), $relatedSource->locations->map(fn ($place): string => $place->label())->join(', ')];
         }
     } elseif ($relatedSource instanceof \App\Models\ProposalLocation) {
         $relatedRows = [
             [__('tasks.related.program'), $relatedSource->program?->name ?? '—'],
             [__('tasks.related.manager'), $relatedSource->responsible?->name ?? '—'],
             [__('tasks.related.city'), $relatedSource->city?->name ?? '—'],
-            [__('tasks.related.start'), $formatDate($relatedSource->start_date)],
-            [__('tasks.related.end'), $formatDate($relatedSource->end_date)],
+            [__('tasks.related.start'), $formatDate($relatedSource->periodStart())],
+            [__('tasks.related.end'), $formatDate($relatedSource->periodEnd())],
         ];
 
         if ($relatedSource->target_beneficiaries) {
@@ -60,7 +60,7 @@
         $relatedRows = [
             [__('tasks.related.manager'), $relatedSource->manager?->name ?? '—'],
             [__('tasks.related.strategy'), $relatedSource->strategy?->name ?? '—'],
-            [__('tasks.related.projects_count'), (string) $relatedSource->locations_count],
+            [__('tasks.related.centers_count'), (string) $relatedSource->locations_count],
         ];
     }
 

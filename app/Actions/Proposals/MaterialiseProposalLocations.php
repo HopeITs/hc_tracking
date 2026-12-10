@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Actions\Proposals;
 
-use App\Actions\Locations\ApproveLocationFromProposal;
-use App\Enums\ProjectStatus;
 use App\Models\HrCity;
 use App\Models\Program;
 use App\Models\Proposal;
@@ -21,22 +19,22 @@ use Illuminate\Validation\ValidationException;
  * transaction, after the proposal row is locked.
  *
  * Y-17: nothing is created and nothing is linked. A place IS a row (D-93),
- * so approving the proposal simply approves its rows through
- * ApproveLocationFromProposal — which dates each row from this proposal's
- * grant and moves it to `approved` once its responsible has acknowledged.
+ * and since 2026-12-09 a center has no status or dates of its own: it
+ * follows its proposal (LocationState). So nothing is written here either;
+ * the pass checks that somebody answers for each row and sorts them.
  *
  * What the result reports, and why each list exists:
- * - **approved**: the row moved on this call.
- * - **waiting for its owner**: the row is dated and ready, and the
- *   responsible has not answered yet. They approve it themselves by
- *   acknowledging (`ProposalLocation::assignmentAcknowledged()`).
+ * - **approved**: the responsible has accepted, so the center is funded
+ *   with this approval and waits only for MEAL's report template.
+ * - **waiting for its owner**: the responsible has not answered yet. The
+ *   center is funded the moment they accept.
  * - **waiting for its program**: the row names no program. Its pending
  *   request already blocks the approval through `locations_complete`, so
  *   here it is only reported.
  *
- * A row whose responsible has rejected the appointment is skipped and stays
- * locked (ASG-03); ApproveProposal reports it under `skipped`. A row that is
- * already approved or active is left alone, so a second run writes nothing.
+ * A row whose responsible has rejected the appointment, or that was
+ * stopped, is in no list; ApproveProposal reports it under `skipped`. A
+ * second run reports the same and writes nothing.
  */
 final class MaterialiseProposalLocations
 {
@@ -50,6 +48,9 @@ final class MaterialiseProposalLocations
             $approved = [];
             $waitingForOwner = [];
             $waitingForProgram = [];
+            // Only a grant funds a center: before the donor approves, an
+            // accepted center is in no list, and nothing moves either way.
+            $funded = $locked->status->isApprovedByDonor();
 
             foreach ($this->rows($locked) as $row) {
                 if ($row->program_id === null) {
@@ -60,14 +61,14 @@ final class MaterialiseProposalLocations
 
                 $this->assertOwnable($row);
 
-                if (app(ApproveLocationFromProposal::class)->handle($row, 'proposal_approval')) {
-                    $approved[] = $row->id;
-
+                if ($row->isOwnerRejected() || $row->hasStopped()) {
                     continue;
                 }
 
-                if ($row->fresh()->status === ProjectStatus::Draft && ! $row->isOwnerRejected()) {
+                if (! $row->isAssignmentAcknowledged('responsible_employee_id')) {
                     $waitingForOwner[] = $row->id;
+                } elseif ($funded) {
+                    $approved[] = $row->id;
                 }
             }
 
@@ -99,7 +100,7 @@ final class MaterialiseProposalLocations
                 continue;
             }
 
-            if ($row->isOwnerRejected()) {
+            if ($row->isOwnerRejected() || $row->hasStopped()) {
                 continue;
             }
 
@@ -132,7 +133,7 @@ final class MaterialiseProposalLocations
     /**
      * Somebody must be able to answer for the row: its responsible, or the
      * manager of its program. With neither, the approval is refused before
-     * anything is written — the same gate the project's owner check was.
+     * anything is written — the same gate the retired owner check was.
      *
      * @throws ValidationException under `locations_complete`
      */

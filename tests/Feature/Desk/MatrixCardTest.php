@@ -5,7 +5,6 @@ use App\Enums\MonthlyReportStatus;
 use App\Models\Activity;
 use App\Models\MonthlyReport;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ReportTemplate;
 use App\Support\Reporting\ReportPlace;
@@ -33,7 +32,7 @@ test('the summary counts late reports and those waiting for validation', functio
         ->assertSee(['Late Wells', 'Waiting School', 'Fine Clinic']);
 });
 
-test('the status filter, applied with Done, shows only the projects with that state, and clearing it shows all again', function () {
+test('the status filter, applied with Done, shows only the centers with that state, and clearing it shows all again', function () {
     Livewire::actingAs(userWithRole('General Manager', insertHrEmployee()))->test('desk.panels.matrix', ['size' => 'XL'])
         ->assertDontSeeHtml('dk-legend')
         ->call('applyFilters', ['state' => 'late'])
@@ -53,7 +52,7 @@ test('the grid renders January to December of the year at L as at XL, for CSS to
         ->assertDontSeeHtml('--months');
 })->with(['L', 'XL']);
 
-test('a late report in an old month marks its project row, so a narrow card that hides the month still shows it', function () {
+test('a late report in an old month marks its center row, so a narrow card that hides the month still shows it', function () {
     Activity::withoutRecording(function (): void {
         $old = placeRowFrom(['name' => 'Old Late Farm']);
         reportAtRow($old, ['period' => '2026-01-01', 'status' => MonthlyReportStatus::Draft]);
@@ -149,7 +148,7 @@ test('the card takes a fixed number of queries whatever the number of templates'
         return $queries;
     };
 
-    // One placed pair first: a template without a legacy project adds the bridge's fixed lookup once.
+    // One placed pair first: the bridge's fixed lookup is paid once.
     $city = insertHrCity('Homs');
     $programId = Activity::withoutRecording(fn (): int => Program::factory()->create()->id);
     $first = new ReportPlace($city, $programId, insertHrCenter($city, 'Center 0'), false);

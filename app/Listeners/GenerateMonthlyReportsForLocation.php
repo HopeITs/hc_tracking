@@ -30,13 +30,14 @@ use Throwable;
 /**
  * Generates a report template's monthly reports (contracts §5, §13
  * "generate", T17A, Y-03): on ReportTemplateConfirmed one draft per month of
- * the window of the template's proposals (MonthlyReportGenerator::windowOf()),
+ * the window of the template's centers (MonthlyReportGenerator::windowOf()),
  * then one grouped `monthly_reports.generated` notification to the
  * template's preparers: the responsibles of its location rows at its place
  * (D-84, MonthlyReportPreparers), named by its proposals and place (Y-03
- * slice 3); on LocationPeriodChanged the new months of every confirmed
- * template of the row (Y-17), without a notification
- * (`project.period_changed` already tells the responsible). Existing reports are never touched or deleted.
+ * slice 3); on LocationPeriodChanged (the proposal of a running center was
+ * extended) the new months of every confirmed template of the row, without
+ * a notification (the extension already tells its people). Existing
+ * reports are never touched or deleted.
  *
  * Every draft whose month has already started then gets its lines built
  * (MonthlyReportLineBuilder::buildStartedDrafts()): a backlog month must be
@@ -89,8 +90,9 @@ final class GenerateMonthlyReportsForLocation implements ShouldQueue
 
     /**
      * The row's confirmed templates (PlaceBridge::templateIdsOfRow()) get
-     * the months of their window they do not have yet. The templates and
-     * their proposals load in two queries, whatever their number.
+     * the months of their window they do not have yet. The templates, their
+     * proposals and their centers (MonthlyReportGenerator::windowsOf()) load
+     * in a fixed number of queries, whatever their number.
      */
     public function handleLocationPeriodChanged(LocationPeriodChanged $event): void
     {
@@ -109,8 +111,10 @@ final class GenerateMonthlyReportsForLocation implements ShouldQueue
                 ->orderBy('id')
                 ->get();
 
+            $windows = $generator->windowsOf($templates);
+
             foreach ($templates as $template) {
-                $window = $generator->windowOf($template);
+                $window = $windows[$template->id] ?? null;
 
                 if ($window !== null) {
                     $generator->generate($template, $window[0], $window[1]);

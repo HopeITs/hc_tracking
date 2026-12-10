@@ -32,19 +32,19 @@ class DeliverySeeder extends Seeder
         $employeeIds = $this->hrEmployeeIds();
 
         // Y-18: the places are location rows, of one proposal each.
-        ProposalLocation::query()->each(function (ProposalLocation $project) use ($users, $employeeIds): void {
-            Risk::factory(2)->onRow($project)->create();
+        ProposalLocation::query()->each(function (ProposalLocation $row) use ($users, $employeeIds): void {
+            Risk::factory(2)->onRow($row)->create();
 
-            Risk::factory()->onRow($project)->happened()->create();
+            Risk::factory()->onRow($row)->happened()->create();
 
-            $this->seedMedia($project, $users);
+            $this->seedMedia($row, $users);
 
-            $this->seedTasks($project, $users, $employeeIds);
+            $this->seedTasks($row, $users, $employeeIds);
         });
     }
 
     /**
-     * Attach a project's paperwork.
+     * Attach a center's paperwork.
      *
      * These rows carry no file on disk: no cloud driver is installed and
      * storage/app is empty, so the paths describe files that do not exist yet.
@@ -52,36 +52,36 @@ class DeliverySeeder extends Seeder
      *
      * @param  Collection<int, User>  $users
      */
-    protected function seedMedia(ProposalLocation $project, Collection $users): void
+    protected function seedMedia(ProposalLocation $row, Collection $users): void
     {
         foreach ([MediaCollection::Proposal, MediaCollection::Agreement, MediaCollection::Photo] as $collection) {
             Media::factory()->inCollection($collection)->create([
                 'mediable_type' => 'proposal_location',
-                'mediable_id' => $project->id,
+                'mediable_id' => $row->id,
                 'uploaded_by' => $users->random()->id,
             ]);
         }
     }
 
     /**
-     * Seed a small board of tasks on a funded project.
+     * Seed a small board of tasks on a funded center.
      *
      * @param  Collection<int, User>  $users
      * @param  Collection<int, int>  $employeeIds
      */
-    protected function seedTasks(ProposalLocation $project, $users, Collection $employeeIds): void
+    protected function seedTasks(ProposalLocation $row, $users, Collection $employeeIds): void
     {
         $assignee = TaskAssignee::factory()->state(fn (): array => ['employee_id' => $employeeIds->random()]);
 
         $open = Task::factory(2)->has($assignee, 'taskAssignees')->create([
             'source_type' => 'proposal_location',
-            'source_id' => $project->id,
+            'source_id' => $row->id,
             'created_by' => fn (): int => $users->random()->id,
         ]);
 
         $done = Task::factory()->completed()->has($assignee, 'taskAssignees')->create([
             'source_type' => 'proposal_location',
-            'source_id' => $project->id,
+            'source_id' => $row->id,
             'created_by' => $users->random()->id,
         ]);
 

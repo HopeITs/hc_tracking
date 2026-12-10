@@ -5,7 +5,7 @@
      * The program's Annual plans tab: a strip of fiscal years on top, then
      * the picked year's plan (who runs it, how much of the year has gone, how
      * far its targets are), stat cards that filter its targets, and a grid of
-     * group cards (project, level, reporting or indicator) that each open to
+     * group cards (center, level, reporting or indicator) that each open to
      * list their targets with progress, and reports.
      */
     $user = auth()->user();

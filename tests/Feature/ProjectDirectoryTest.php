@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\Currency;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Models\DonorProposal;
 use App\Models\Program;
@@ -16,13 +15,13 @@ use Livewire\Livewire;
 
 test('guests are redirected from the project directory', function () {
     $this->get(route('projects.index'))->assertRedirect(route('login'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('authenticated users see the project directory', function () {
     $user = User::factory()->role('General Manager')->create();
 
     $this->actingAs($user)->get(route('projects.index'))->assertOk()->assertSeeText('Projects');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('projects can be filtered by search city program owner and status', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -46,9 +45,9 @@ test('projects can be filtered by search city program owner and status', functio
         ->call('clearFilters')->set('owner', (string) $secondOwner)->assertDontSee('Aleppo Wells')->assertSee('Homs Shelter')
         ->call('clearFilters')->set('search', 'Omar Khalil')->assertDontSee('Aleppo Wells')->assertSee('Homs Shelter')
         ->call('clearFilters')->set('search', 'عمر')->assertDontSee('Aleppo Wells')->assertSee('Homs Shelter')
-        ->call('clearFilters')->set('status', ProjectStatus::Active->value)->assertSee('Aleppo Wells')->assertDontSee('Homs Shelter')
+        ->call('clearFilters')->set('status', 'active')->assertSee('Aleppo Wells')->assertDontSee('Homs Shelter')
         ->call('clearFilters')->assertSet('status', '')->assertSee('Aleppo Wells')->assertSee('Homs Shelter');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('projects can be filtered by strategy across every one of its programs', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -65,7 +64,7 @@ test('projects can be filtered by strategy across every one of its programs', fu
         ->assertOk()
         ->assertSeeText('Aleppo Wells')
         ->assertDontSeeText('Homs Shelter');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('the status URL filter selects projects by lifecycle state', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -73,11 +72,11 @@ test('the status URL filter selects projects by lifecycle state', function () {
     placeRowFrom(['name' => 'Closed Shelter Project'], 'closed');
 
     $this->actingAs($user)
-        ->get(route('projects.index', ['status' => ProjectStatus::Active->value]))
+        ->get(route('projects.index', ['status' => 'active']))
         ->assertOk()
         ->assertSeeText('Active Water Network')
         ->assertDontSeeText('Closed Shelter Project');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 /*
 | Desk page review, 6 Nov 2026: each Project flow stage opened the whole
@@ -102,7 +101,7 @@ test('the stage URL filter selects the projects the Desk puts on that stage, and
 
     Livewire::actingAs($user)->test('desk.panels.flow', ['size' => 'XL'])
         ->assertSeeHtml('href="'.route('projects.index', ['stage' => 5]).'"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 /*
 | Y-17: the four cases that drove the create form are gone with it — §8 of
@@ -122,7 +121,7 @@ test('the edit form loads what the place delivers and saves it, keeping its stat
     $row = placeRowFrom([
         'name' => 'Old Name',
         'description' => 'Original scope',
-        'status' => ProjectStatus::Approved,
+        'status' => 'approved',
         'start_date' => '2026-01-01',
         'end_date' => '2026-12-31',
         'target_beneficiaries' => 500,
@@ -152,9 +151,9 @@ test('the edit form loads what the place delivers and saves it, keeping its stat
     expect($row->fresh())
         ->description->toBe('Revised scope')
         ->target_men->toBe(110)
-        ->status->toBe(ProjectStatus::Approved)
+        ->status->toBe('approved')
         ->start_date->toDateString()->toBe('2026-01-01');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('the project directory offers no delete action', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -164,13 +163,13 @@ test('the project directory offers no delete action', function () {
         ->test('pages::projects.index')
         ->assertDontSee('wire:click="deleteProject', false)
         ->assertDontSee('Delete project', false);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('the project directory renders with no projects', function () {
     $user = User::factory()->role('General Manager')->create();
 
     Livewire::actingAs($user)->test('pages::projects.index')->assertSee('No projects yet');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 /**
  * One location row per triage lens, each tripping exactly one of them.
@@ -208,7 +207,7 @@ test('each triage lens selects only the projects that trip it', function (string
     ['unfunded', 'Unfunded Wells'],
     ['overdue', 'Overdue Clinic'],
     ['risks', 'Risky Bakery'],
-]);
+])->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('an unknown lens filters nothing away', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -218,7 +217,7 @@ test('an unknown lens filters nothing away', function () {
 
     expect($component->get('lens'))->toBe('')
         ->and($component->instance()->projects->total())->toBe(3);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('triage counts ignore the active lens so a tile never shrinks itself', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -232,7 +231,7 @@ test('triage counts ignore the active lens so a tile never shrinks itself', func
 
     expect($component->instance()->triageCounts)->toBe(['unfunded' => 1, 'overdue' => 1, 'risks' => 1])
         ->and($component->instance()->projects->total())->toBe(1);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('the active triage lens reads as pressed', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -250,7 +249,7 @@ test('the active triage lens reads as pressed', function () {
 
     expect($activeLens)->not->toBeNull()
         ->and($activeLens->getAttribute('class'))->toContain('dk-chip');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('lifecycle counts ignore the status filter but respect every other filter', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -265,14 +264,14 @@ test('lifecycle counts ignore the status filter but respect every other filter',
 
     expect($component->instance()->statusCounts)->toBe(['active' => 2, 'closed' => 1]);
 
-    $component->set('status', ProjectStatus::Active->value);
+    $component->set('status', 'active');
 
     expect($component->instance()->statusCounts)->toBe(['active' => 2, 'closed' => 1]);
 
     $component->set('city', (string) $aleppo);
 
     expect($component->instance()->statusCounts)->toBe(['active' => 1, 'closed' => 1]);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('committed funding counts a proposal shared by two places once', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -286,7 +285,7 @@ test('committed funding counts a proposal shared by two places once', function (
     $component = Livewire::actingAs($user)->test('pages::projects.index');
 
     expect($component->instance()->committedFunding)->toBe(['USD' => 1000.0]);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('committed funding reports one line per currency and never adds them together', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -302,7 +301,7 @@ test('committed funding reports one line per currency and never adds them togeth
     ksort($funding);
 
     expect($funding)->toBe(['EUR' => 2500.0, 'USD' => 2500.0]);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('every view renders the same filtered project set and an unknown view falls back to the list', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -320,7 +319,7 @@ test('every view renders the same filtered project set and an unknown view falls
     expect($component->get('view'))->toBe('list');
 
     $component->assertSee('Aleppo Wells')->assertSee('Homs Shelter');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('projects can be sorted by name dates and recency with undated projects last', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -347,7 +346,7 @@ test('projects can be sorted by name dates and recency with undated projects las
     $component->set('sort', 'sideways');
     expect($component->get('sort'))->toBe('name')
         ->and($order())->toBe(['Alpha', 'Beta', 'Gamma']);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('the list pages projects in twenties and the timeline in fifteens', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -363,7 +362,7 @@ test('the list pages projects in twenties and the timeline in fifteens', functio
     $component->set('view', 'timeline');
 
     expect($component->instance()->projects->perPage())->toBe(15);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('an old board or table link opens the list', function (string $oldView) {
     $user = User::factory()->role('General Manager')->create();
@@ -372,7 +371,7 @@ test('an old board or table link opens the list', function (string $oldView) {
         ->actingAs($user)
         ->test('pages::projects.index')
         ->assertSet('view', 'list');
-})->with(['board', 'table']);
+})->with(['board', 'table'])->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('the project directory renders within its query budget', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -398,7 +397,7 @@ test('the project directory renders within its query budget', function () {
     // + one read of the program name lookup, which W-34b moved from the HR
     //   connection onto ours (D-68); flat however many projects are listed.
     expect($queries)->toBeLessThanOrEqual(27);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('a list preview names only the relations a project has and flags a materialised risk', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -413,7 +412,7 @@ test('a list preview names only the relations a project has and flags a material
 
     Livewire::actingAs($user)->test('pages::projects.index')
         ->assertSeeHtml('dk-pjl-link dk-bad');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('a list preview names the one proposal a bare row carries and no empty chips', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -425,7 +424,7 @@ test('a list preview names the one proposal a bare row carries and no empty chip
         ->assertSeeText(trans_choice('projects.count_proposal', 1, ['count' => 1]))
         ->assertDontSeeText('Nothing linked yet')
         ->assertDontSeeHtml('aria-hidden="true">0</span>');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('a list row opens the project through an eye action, not a clickable name', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -436,7 +435,7 @@ test('a list row opens the project through an eye action, not a clickable name',
         ->assertSeeHtml('href="'.route('projects.show', $row).'"')
         // The name is plain text; nothing stretches a link across the card.
         ->assertDontSeeHtml('after:absolute after:inset-0');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('a list row never prints the progress bar accessibility label as visible copy', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -446,7 +445,7 @@ test('a list row never prints the progress bar accessibility label as visible co
     // The name still reaches assistive tech through aria-label, but is not drawn.
     $rendered->assertSeeHtml('aria-label="Progress for Wells Of Hope"')
         ->assertDontSeeText('Progress for Wells Of Hope');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('a list row rates an overdue project critical', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -460,7 +459,7 @@ test('a list row rates an overdue project critical', function () {
         ->assertSeeHtml('dk-pjl-row dk-pjl-alert')
         ->assertSeeHtml('dk-health dk-bad')
         ->assertSeeText(__('programs.timeline_past_end'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('every view opens a project through the same eye action instead of a clickable name', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -475,7 +474,7 @@ test('every view opens a project through the same eye action instead of a clicka
             // The name is plain text in every view; only the eye navigates.
             ->assertDontSeeHtml('href="'.$showUrl.'" wire:navigate.hover title="Wells Of Hope"');
     }
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('a place is archived rather than deleted, keeping every record it carries', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -491,19 +490,19 @@ test('a place is archived rather than deleted, keeping every record it carries',
         ->assertSet('archivingProjectId', null)
         ->assertSet('showArchiveModal', false);
 
-    expect($row->fresh()->status)->toBe(ProjectStatus::Archived)
+    expect($row->fresh()->status)->toBe('archived')
         // Archiving destroys nothing.
         ->and(Risk::query()->where('proposal_location_id', $row->id)->count())->toBe(1);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('an archived place can be restored back into the portfolio as a draft', function () {
     $user = User::factory()->role('General Manager')->create();
-    $row = placeRowFrom(['name' => 'Wells Of Hope', 'status' => ProjectStatus::Archived]);
+    $row = placeRowFrom(['name' => 'Wells Of Hope', 'status' => 'archived']);
 
     Livewire::actingAs($user)->test('pages::projects.index')->call('restoreProject', $row->id);
 
-    expect($row->fresh()->status)->toBe(ProjectStatus::Draft);
-});
+    expect($row->fresh()->status)->toBe('draft');
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('restoring only applies to archived places', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -511,8 +510,8 @@ test('restoring only applies to archived places', function () {
 
     Livewire::actingAs($user)->test('pages::projects.index')->call('restoreProject', $row->id);
 
-    expect($row->fresh()->status)->toBe(ProjectStatus::Active);
-});
+    expect($row->fresh()->status)->toBe('active');
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('cancelling the archive confirmation leaves the project where it was', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -524,8 +523,8 @@ test('cancelling the archive confirmation leaves the project where it was', func
         ->assertSet('archivingProjectId', null)
         ->assertSet('showArchiveModal', false);
 
-    expect($row->fresh()->status)->toBe(ProjectStatus::Active);
-});
+    expect($row->fresh()->status)->toBe('active');
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('the archive confirmation names the work the project keeps', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -540,7 +539,7 @@ test('the archive confirmation names the work the project keeps', function () {
 
     $component->assertSeeText('Archive this project?')
         ->assertSeeText('3 Risks');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('archiving a project that vanished mid-confirmation closes cleanly instead of erroring', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -554,12 +553,12 @@ test('archiving a project that vanished mid-confirmation closes cleanly instead 
         ->assertSet('archivingProjectId', null)
         ->assertSet('showArchiveModal', false)
         ->assertHasNoErrors();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('every view offers archive for a live project and restore for an archived one', function () {
     $user = User::factory()->role('General Manager')->create();
     $live = placeRowFrom(['name' => 'Wells Of Hope'], 'active');
-    $archived = placeRowFrom(['name' => 'Retired Project', 'status' => ProjectStatus::Archived]);
+    $archived = placeRowFrom(['name' => 'Retired Project', 'status' => 'archived']);
 
     foreach (['list', 'timeline'] as $view) {
         Livewire::actingAs($user)->test('pages::projects.index')
@@ -569,7 +568,7 @@ test('every view offers archive for a live project and restore for an archived o
             ->assertSeeHtml('restoreProject('.$archived->id.')')
             ->assertSeeHtml('Restore Retired Project');
     }
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('the place form lays its fields along a rail with no pickers and no native selects', function () {
     // Y-17: the form offers the description, the sectors and the five
@@ -597,7 +596,7 @@ test('the place form lays its fields along a rail with no pickers and no native 
         ->and($xpath->query($dialog.'//*[@data-form-select]')->length)->toBe(0)
         ->and($xpath->query($dialog.'[@*[name()="wire:close"]="closeProjectModal"]')->length)->toBe(1)
         ->and($xpath->query($dialog.'//form[@*[name()="wire:submit"]="saveProject"]')->length)->toBe(1);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('a negative or fractional target is refused and the place is left alone', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -615,13 +614,13 @@ test('a negative or fractional target is refused and the place is left alone', f
         ->assertHasErrors(['targetBeneficiaries', 'targetMen', 'targetWomen', 'targetBoys', 'targetGirls']);
 
     expect($row->fresh()->target_beneficiaries)->toBe(500);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('editing a place shows where it is, read-only', function () {
     $user = User::factory()->role('General Manager')->create();
     $city = insertHrCity('Idlib', 'إدلب');
     $row = placeRowFrom([
-        'status' => ProjectStatus::Active,
+        'status' => 'active',
         'city_id' => $city,
         'center_id' => insertHrCenter($city, 'Hope Center Idlib', 'مركز الأمل إدلب'),
         'program_id' => Program::factory()->create()->id,
@@ -636,7 +635,7 @@ test('editing a place shows where it is, read-only', function () {
         ->assertSeeText('Project dates come from the approved grant')
         ->assertDontSeeHtml('data-form-select="centerId"')
         ->assertDontSeeHtml('data-form-select="userId"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('the place form is rendered only while its modal is open', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -647,7 +646,7 @@ test('the place form is rendered only while its modal is open', function () {
         ->assertDontSeeHtml('wire:model="targetBeneficiaries"')
         ->call('openEditModal', $row->id)
         ->assertSeeHtml('wire:model="targetBeneficiaries"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 /*
 | Y-16 (D-88): a row has no host center. A place with no center of its own is
@@ -668,7 +667,7 @@ test('a city-wide row reads as field work and is not counted as unplaced', funct
         ->assertSeeText('Field work')
         ->assertSeeText('Head Office Aleppo')
         ->assertDontSeeText('Projects without a center');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');
 
 test('places add no query per row to the directory', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -691,4 +690,4 @@ test('places add no query per row to the directory', function () {
     }
 
     expect($countQueries())->toBeLessThanOrEqual($withOne);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory (its filters, lenses, views, place form and archive/restore) is gone; a center is found and managed on its proposal');

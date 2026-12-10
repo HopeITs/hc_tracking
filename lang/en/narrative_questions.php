@@ -5,12 +5,12 @@ return [
     'arabic_text_too_long' => 'The Arabic question may not be longer than 1000 characters.',
     'english_text_too_long' => 'The English question may not be longer than 1000 characters.',
     'choose_frequency' => 'Choose when the question is asked.',
-    'in_use' => 'This question is used by a project template. Switch it off instead.',
+    'in_use' => 'This question is used by a report template. Switch it off instead.',
     'stale' => 'Someone else changed this question. The list is up to date now; try again.',
 
     'add_question' => 'Add question',
     'edit_question' => 'Edit question',
-    'dialog_description' => 'Every new project report template copies the active questions. Templates already made keep their own copy.',
+    'dialog_description' => 'Every new report template copies the active questions. Templates already made keep their own copy.',
     'fields' => [
         'text_ar' => 'Question in Arabic',
         'text_en' => 'Question in English',
@@ -27,7 +27,7 @@ return [
     'no_match' => 'No questions match',
 
     'empty_heading' => 'No questions yet',
-    'empty_body' => 'Project teams answer these questions in their monthly reports. MEAL adds them here.',
+    'empty_body' => 'Center teams answer these questions in their monthly reports. MEAL adds them here.',
     'list_label' => ':frequency questions, in the order reports ask them',
     'status_on' => 'On',
     'status_off' => 'Switched off',
@@ -45,12 +45,12 @@ return [
     'reactivate_name' => 'Switch on “:text”',
 
     'deactivate_title' => 'Switch off “:name”?',
-    'deactivate_message' => 'New project templates stop copying it. Templates that already have it keep it.',
+    'deactivate_message' => 'New report templates stop copying it. Templates that already have it keep it.',
     'deactivate' => 'Switch off',
     'reactivate' => 'Switch on',
     'edit' => 'Edit',
     'delete_title' => 'Delete “:name”?',
-    'delete_message' => 'No project template uses it, so it is removed for good.',
+    'delete_message' => 'No report template uses it, so it is removed for good.',
     'delete' => 'Delete',
     'deactivate_instead' => 'Switch off instead',
 

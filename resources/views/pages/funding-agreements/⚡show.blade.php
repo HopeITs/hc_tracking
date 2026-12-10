@@ -332,7 +332,7 @@ new #[Layout('layouts::desk'), Title('titles.funding_agreement')] class extends 
     {
         unset(
             $this->agreement, $this->transfers, $this->agreementInstallments, $this->sortedInstallments, $this->installmentPage, $this->transferPage, $this->schedule, $this->money, $this->journeys, $this->arcs,
-            $this->term, $this->attention, $this->projects, $this->relatedAgreements, $this->accounts, $this->paperwork, $this->reports, $this->reportResponsibles,
+            $this->term, $this->attention, $this->centers, $this->relatedAgreements, $this->accounts, $this->paperwork, $this->reports, $this->reportResponsibles,
         );
     }
 };

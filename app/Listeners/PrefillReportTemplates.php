@@ -14,12 +14,12 @@ use Illuminate\Queue\Jobs\SyncJob;
 use Throwable;
 
 /**
- * On donor approval, pre-fills the monthly report template of every project
+ * On donor approval, pre-fills the monthly report template of every place
  * the proposal funds as `pending` (contracts.md §5, §12.4, T33) through
  * ReportTemplatePrefiller, which also tells MEAL (`report_template.pending`).
- * An active project receiving a new proposal gets pending lines only (D-41).
+ * A place whose template is already confirmed gets pending lines only (D-41).
  *
- * Queued, retried and idempotent: one template per project and one line per
+ * Queued, retried and idempotent: one template per place and one line per
  * target, however often this runs. The approval committed before the event
  * was dispatched, so nothing here can undo it. On a worker a failure is
  * retried with backoff; when the queue runs inline (sync) it is reported and

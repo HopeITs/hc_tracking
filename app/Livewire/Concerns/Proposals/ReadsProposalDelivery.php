@@ -21,7 +21,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
 
 /**
- * The delivery on proposals/show: the funded projects, the tasks and
+ * The delivery on proposals/show: the centers, the tasks and
  * targets behind them, and the reports owed on both sides.
  *
  * Used by proposals/show only. The page provides proposalId and the
@@ -30,13 +30,14 @@ use Livewire\Attributes\Computed;
  * @property int $proposalId
  * @property-read Proposal $proposal  #[Computed] proposal()
  * @property-read Collection<int, DonorProposal> $agreements  #[Computed] agreements()
- * @property-read Collection<int, ProposalLocation> $projects  #[Computed] projects()
+ * @property-read Collection<int, ProposalLocation> $places  #[Computed] places()
  * @property-read Collection<int, PlanIndicator> $targets  #[Computed] targets()
  */
 trait ReadsProposalDelivery
 {
     /**
-     * The Locations chapter (Y-01): one entry per location row in `sort`
+     * Where the proposal runs (Y-01), for the card, the attention bar and the
+     * Add centers dialog: one entry per location row in `sort`
      * order, with its place and a single status. The status comes from the
      * one definition of `locations_complete` (ProposalLocationRows): a row it
      * does not list is `complete`, a listed one says why, program first. A
@@ -86,18 +87,23 @@ trait ReadsProposalDelivery
     }
 
     /**
-     * The places this proposal pays for (Y-16, D-93).
+     * The centers of this proposal (Y-16, D-93; spec 2026-12-09), each with
+     * its HR centers and its register risks counted. The page's proposal is
+     * handed to every row, so reading a row's state or period costs no query.
      *
      * @return Collection<int, ProposalLocation>
      */
     #[Computed]
-    public function projects(): Collection
+    public function places(): Collection
     {
+        $proposal = $this->proposal;
+
         return $this->proposal->locations()
-            ->select(['proposal_locations.id', 'proposal_locations.proposal_id', 'proposal_locations.slug', 'proposal_locations.city_id', 'proposal_locations.city_wide', 'proposal_locations.program_id', 'proposal_locations.status', 'proposal_locations.start_date', 'proposal_locations.end_date'])
-            ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])
+            ->select(['proposal_locations.id', 'proposal_locations.proposal_id', 'proposal_locations.city_id', 'proposal_locations.city_wide', 'proposal_locations.program_id', 'proposal_locations.responsible_employee_id', 'proposal_locations.sort', 'proposal_locations.joined_on', 'proposal_locations.stopped_on', 'proposal_locations.stopped_reason', 'proposal_locations.template_confirmed_at', 'proposal_locations.schedule_weekend', 'proposal_locations.working_days', 'proposal_locations.target_beneficiaries', 'proposal_locations.target_men', 'proposal_locations.target_women', 'proposal_locations.target_boys', 'proposal_locations.target_girls'])
+            ->with(['city:id,name_en,name_ar', 'program:id', 'centers'])
             ->withCount('risks')
             ->get()
+            ->each(fn (ProposalLocation $row) => $row->setRelation('proposal', $proposal))
             ->sortBy(fn (ProposalLocation $row): string => $row->label())
             ->values();
     }
@@ -114,7 +120,7 @@ trait ReadsProposalDelivery
     #[Computed]
     public function tasks(): Collection
     {
-        $fundedLocationIds = $this->projects->modelKeys();
+        $fundedLocationIds = $this->places->modelKeys();
 
         return Task::query()
             ->select(['id', 'slug', 'source_type', 'source_id', 'parent_task_id', 'department_id', 'kind', 'media_kinds', 'delivery_state', 'title', 'status', 'priority', 'start_date', 'due_date', 'progress_percentage'])
@@ -154,7 +160,7 @@ trait ReadsProposalDelivery
             ])
             ->get();
 
-        $source = $this->proposal->setRelation('locations', $this->projects);
+        $source = $this->proposal->setRelation('locations', $this->places);
         $targets->each(fn (PlanIndicator $target) => $target->setRelation('source', $source));
 
         return $targets;

@@ -1,7 +1,7 @@
 <?php
 
 use App\Models\NotificationMute;
-use App\Models\Permission;
+use App\Notifications\RecipientFilter;
 use Flux\Flux;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Layout;
@@ -38,9 +38,9 @@ new #[Layout('layouts::desk'), Title('titles.notification_settings')] class exte
         $user = auth()->user();
 
         return array_values(array_filter(array_keys(config('notifications.modules')), function (string $module) use ($user): bool {
-            $permission = config("notifications.view_permissions.{$module}", "{$module}.view");
+            $permissions = RecipientFilter::viewPermissionsFor($module);
 
-            return Permission::query()->where('name', $permission)->exists() && $user->can($permission);
+            return $permissions !== [] && $user->canAny($permissions);
         }));
     }
 

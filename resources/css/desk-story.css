@@ -1,248 +1,20 @@
 /*
- * The project Story (Tracking Desk stage 3). desk.css is generated from the
- * artifact, so the few rules the real page needs on top of it live here.
+ * The Story pages: the program and strategy pages (`.dk-story`). desk.css is
+ * generated from the artifact, so the few rules these pages need on top of
+ * it live here. (The project page that first used this sheet was removed on
+ * 2026-12-09, and its rules with it.)
  */
 @layer components {
-    /* Folded chapter details stay hidden until Alpine starts. */
+    /* Folded details stay hidden until Alpine starts. */
     .dk-story [x-cloak] { display: none !important; }
 
-    /* The side column holds the full proposals, files and activity lists: too tall to stick. */
-    .dk-story .dk-story-side { position: static; min-width: 0; grid-template-columns: minmax(0, 1fr); }
-
-    /* Badges inside the facts line keep the line height. */
-    .dk-story .dk-facts dd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-
-    .dk-story .dk-ch-detail > .dk-acts { margin-top: 12px; }
-    .dk-story .dk-ch-detail > .dk-block:first-child { margin-top: 0; }
-    .dk-story .dk-ch-detail > * + * { margin-top: 12px; }
-
-    /* Side column (desk.js sideBlocks): plain typographic lists, no cards. */
-    .dk-story .dk-fcat { margin-top: 14px; margin-bottom: 2px; font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
-    [lang="ar"] .dk-story .dk-fcat { letter-spacing: 0; font-size: 12.5px; }
-    .dk-story .dk-sblock .dk-fcat:first-child { margin-top: 0; }
-    .dk-story .dk-plist > li a { color: inherit; text-decoration: none; }
-    .dk-story .dk-plist > li a:hover strong, .dk-story .dk-fhist a:hover { text-decoration: underline; }
-    .dk-story .dk-fhist a { color: var(--ink); font-weight: 700; text-decoration: none; }
-    .dk-story .dk-fhist > li > span { min-width: 0; overflow-wrap: anywhere; }
-    .dk-story .dk-pr-r { flex-wrap: wrap; justify-content: flex-end; }
-    .dk-story .dk-iconbtn.dk-sm { min-width: 32px; height: 32px; padding-inline: 6px; border-radius: 8px; }
-    .dk-story .dk-iconbtn.dk-sm svg { width: 15px; height: 15px; }
-    .dk-story .dk-iconbtn.dk-danger { color: var(--bad); }
-    .dk-story .dk-iconbtn.dk-danger:hover { background: var(--bad-soft); }
-    .dk-story .dk-fchips { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-bottom: 4px; }
-    .dk-story .dk-fchips button { border: 0; background: none; padding: 4px 0; font-size: 13px; font-weight: 700; color: var(--ink-3); cursor: pointer; border-bottom: 2px solid transparent; }
-    .dk-story .dk-fchips button[aria-pressed="true"] { color: var(--ink); border-bottom-color: var(--ink); }
-    .dk-story .dk-story-link { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; margin-block: 10px; }
-    .dk-story .dk-story-link > :first-child { flex: 1 1 12rem; min-width: 0; }
-    .dk-story .dk-sblock > div > .dk-btn.dk-ghost { margin-top: 8px; padding-inline: 0; }
-    .dk-story .dk-tmpl > li > div { display: grid; min-width: 0; }
-    .dk-story .dk-months { grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); overflow-x: visible; }
-    .dk-story a.dk-mo { text-decoration: none; }
-    .dk-story .dk-money .dk-mrow { min-width: 0; }
-}
-
-/*
- * The project page (2026-10-28 redesign): a compact head, four headline
- * figures, the next step as one banner, the stage bar (the only stage
- * drawing), then four tabs. Every tab is a 12-column grid of cards: a card
- * has a header row, a body, and rows split by hairlines, so each part reads
- * on its own. The Work tab's own tabs are a segmented control, so a tab
- * inside a tab never looks like the tabs above it.
- */
-@layer components {
-    .dk-story .dk-pjh { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; padding-block: 4px 18px; }
-    .dk-story .dk-pjh-main { min-width: 0; flex: 1 1 520px; }
-    .dk-story .dk-pjh .dk-crumb { margin-top: 10px; }
-    .dk-story .dk-pjh h1 { margin-top: 6px; text-wrap: balance; }
-    .dk-story .dk-pjh-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; margin-top: 10px; font-size: 13.5px; color: var(--ink); }
-    .dk-story .dk-pjh-meta > span { display: inline-flex; align-items: center; gap: 6px; }
-    .dk-story .dk-pjh-k { font-size: 12px; font-weight: 700; color: var(--ink-3); }
-    .dk-story .dk-pjh-side { display: flex; align-items: center; }
-    .dk-story .dk-pjh-side .dk-story-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; }
-
-    /* Headline figures: one card, cells split by hairlines. */
-    .dk-story .dk-pjh-figs { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); border: 1px solid var(--line); border-radius: 14px; background: var(--paper); overflow: hidden; }
-    .dk-story .dk-pjh-figs > div { min-width: 0; padding: 14px 18px; border-inline-start: 1px solid var(--line); margin-inline-start: -1px; }
-    .dk-story .dk-pjh-figs dt { font-size: 12px; font-weight: 700; color: var(--ink-3); }
-    .dk-story .dk-pjh-figs dd { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 6px 0 0; font-size: 13.5px; }
-    .dk-story .dk-pjh-figs dd strong { font-size: 22px; font-weight: 800; letter-spacing: -.01em; color: var(--ink); }
-    .dk-story .dk-pjh-bar { display: inline-block; width: 110px; height: 6px; border-radius: 99px; background: var(--sunk); overflow: hidden; }
-    .dk-story .dk-pjh-bar.dk-wide { display: block; width: 100%; margin-top: 10px; }
-    .dk-story .dk-pjh-bar > i { display: block; height: 100%; border-radius: inherit; background: var(--good); }
-
-    .dk-story .dk-pjnext { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-top: 14px; padding: 14px 18px; border-radius: 14px; background: var(--paper); border: 1px solid var(--line); border-inline-start: 4px solid var(--ink-3); }
-    .dk-story .dk-pjnext.dk-mine { border-inline-start-color: var(--brand); }
-    .dk-story .dk-pjnext-t { min-width: 0; flex: 1 1 360px; }
-    .dk-story .dk-pjnext .dk-eyebrow { font-size: 11.5px; }
-    .dk-story .dk-pjnext .dk-big { margin-top: 2px; font-size: 16.5px; font-weight: 800; line-height: 1.35; color: var(--ink); }
-    .dk-story .dk-pjnext .dk-who { margin-top: 2px; font-size: 13px; color: var(--ink-3); }
-    .dk-story .dk-pjnext .dk-acts { display: flex; flex-wrap: wrap; gap: 8px; }
-    .dk-story [data-test="owner-assignment-banner"] { margin-top: 10px; }
-
-    /* The stage bar: a card of seven steps; the one shown in Overview is ringed. */
-    .dk-story .dk-rail { position: static; margin: 14px 0 0; padding: 0 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); backdrop-filter: none; -webkit-backdrop-filter: none; }
-    .dk-story .dk-rail ol { padding-block: 14px 12px; }
-    .dk-story .dk-rail button { border-radius: 8px; padding: 2px 4px; margin: -2px -4px; }
-    .dk-story .dk-rail button:hover span { color: var(--ink); }
-    .dk-story .dk-rail li.dk-picked span { color: var(--ink); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 5px; text-decoration-color: var(--brand); }
-
     /* Section tabs: underlined, sticky. */
-    .dk-story .dk-pjtabs { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-top: 10px; border-bottom: 1px solid var(--line-2); background: var(--ground); }
-    .dk-story .dk-pjtabs::-webkit-scrollbar { display: none; }
-    .dk-story .dk-pjtabs button { display: inline-flex; align-items: center; gap: 7px; height: 48px; padding-inline: 14px; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; font-size: 15px; font-weight: 700; color: var(--ink-3); white-space: nowrap; cursor: pointer; }
-    .dk-story .dk-pjtabs button:hover { color: var(--ink); }
-    .dk-story .dk-pjtabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--brand); }
-    .dk-story .dk-pjtabs .dk-num { min-width: 20px; height: 20px; padding-inline: 6px; border-radius: 99px; background: var(--sunk); font-size: 11.5px; font-weight: 800; color: var(--ink-2); display: inline-grid; place-items: center; }
-
-    /* The grid and its cards. */
-    .dk-story .dk-pjsec { padding-top: 18px; }
-    .dk-story .dk-pjgrid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 16px; align-items: start; }
-    .dk-story .dk-pjgrid > * { grid-column: 1 / -1; min-width: 0; }
-    @container detail (min-width: 860px) {
-        .dk-story .dk-pjgrid > .dk-span-7 { grid-column: span 7; }
-        .dk-story .dk-pjgrid > .dk-span-5 { grid-column: span 5; }
-    }
-    .dk-story .dk-card { border: 1px solid var(--line); border-radius: 14px; background: var(--paper); overflow: hidden; }
-    .dk-story .dk-card-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 50px; padding: 10px 18px; border-bottom: 1px solid var(--line); }
-    .dk-story .dk-card-h h3 { font-size: 14.5px; font-weight: 800; color: var(--ink); }
-    .dk-story .dk-card-h .dk-meta { font-size: 12.5px; color: var(--ink-3); }
-    .dk-story .dk-card-sub { border-top: 1px solid var(--line); background: var(--tint); min-height: 42px; }
-    .dk-story .dk-card-sub h3 { font-size: 13px; }
-    .dk-story .dk-card-b { padding: 16px 18px; }
-    .dk-story .dk-card-f { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid var(--line); background: var(--tint); }
-    .dk-story .dk-card-f > :first-child { flex: 1 1 220px; }
-    .dk-story .dk-link { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; font-weight: 700; color: var(--ink-2); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-    .dk-story .dk-pjabout { font-size: 15px; line-height: 1.6; color: var(--ink); max-width: 70ch; }
-
-    /* Figure cells inside a card, split by hairlines. */
-    .dk-story .dk-cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); margin: 0; }
-    .dk-story .dk-cells > div { padding: 14px 18px; border-inline-start: 1px solid var(--line); margin-inline-start: -1px; min-width: 0; }
-    .dk-story .dk-cells dt { font-size: 12px; font-weight: 700; color: var(--ink-3); }
-    .dk-story .dk-cells dd { margin: 4px 0 0; font-size: 20px; font-weight: 800; color: var(--ink); }
-    .dk-story .dk-cells-lg { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
-    .dk-story .dk-cells-lg dd { font-size: 24px; }
-    .dk-story .dk-cell-sub { margin-top: 4px; font-size: 12.5px; color: var(--ink-3); }
-    .dk-story .dk-cell-sub strong { color: var(--ink); font-weight: 800; }
-
-    /* Rows inside a card. */
-    .dk-story .dk-rows { display: grid; margin: 0; padding: 0; list-style: none; }
-    .dk-story .dk-rows > li { padding: 12px 18px; border-top: 1px solid var(--line); }
-    .dk-story .dk-rows > li:first-child { border-top: 0; }
-    .dk-story .dk-row2 { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 6px 14px; }
-    .dk-story .dk-row2 > div:first-child { display: grid; gap: 2px; min-width: 0; flex: 1 1 220px; }
-    .dk-story .dk-row2 strong { font-size: 14px; font-weight: 800; color: var(--ink); }
-    .dk-story .dk-row2 a { color: inherit; text-decoration: none; }
-    .dk-story .dk-row2 a:hover strong { text-decoration: underline; }
-    .dk-story .dk-row2 .dk-is { font-size: 12.5px; color: var(--ink-3); }
-    .dk-story .dk-row2-r { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 10px; }
-    .dk-story .dk-row-on { background: var(--tint); box-shadow: inset 3px 0 0 var(--brand); }
-    [dir="rtl"] .dk-story .dk-row-on { box-shadow: inset -3px 0 0 var(--brand); }
-
-    /* Funding tab: a summary strip, then sections that fold open and shut. */
-    .dk-story .dk-pjfund { display: grid; gap: 12px; }
-    .dk-story .dk-fold-h { width: 100%; justify-content: flex-start; text-align: start; cursor: pointer; border-bottom-color: transparent; transition: background-color .15s; }
-    .dk-story .dk-fold-h:hover { background: var(--tint); }
-    .dk-story .dk-fold-h .dk-meta { padding: 1px 8px; border-radius: 999px; background: var(--tint); font-weight: 700; }
-    .dk-story .dk-fold-on > .dk-fold-h { border-bottom-color: var(--line); }
-    .dk-story .dk-fold-i { margin-inline-start: auto; width: 16px; height: 16px; color: var(--ink-3); transition: transform .2s; }
-    [dir="rtl"] .dk-story .dk-fold-i { transform: scaleX(-1); }
-    .dk-story .dk-fold-on > .dk-fold-h .dk-fold-i,
-    .dk-story [aria-expanded="true"] > .dk-fold-i { transform: rotate(90deg); }
-    .dk-story .dk-fold-t .dk-fold-i { margin: 0; }
-    /* Proposals on this project: one aligned grid; under 720px each row stacks into a labelled card. */
-    .dk-story .dk-prows { container: prows / inline-size; }
-    .dk-story .dk-prow { display: grid; grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(0, 1.6fr) minmax(0, 1fr) 6rem; align-items: center; gap: 16px; padding: 14px 18px; font-size: 13px; color: var(--ink-2); }
-    .dk-story .dk-prow-h { padding-block: 9px; border-bottom: 1px solid var(--line); background: var(--tint); font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
-    .dk-story .dk-prow-wrap + .dk-prow-wrap { border-top: 1px solid var(--line); }
-    .dk-story .dk-prow-wrap { transition: background-color .15s; }
-    .dk-story .dk-prow-wrap:hover { background: color-mix(in oklab, var(--tint) 55%, transparent); }
-    .dk-story .dk-prow-name { display: grid; gap: 3px; min-width: 0; }
-    .dk-story .dk-prow-name > a, .dk-story .dk-prow-name > strong { font-size: 14px; font-weight: 800; line-height: 1.3; color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
-    .dk-story .dk-prow-name > a:hover { text-decoration: underline; }
-    .dk-story .dk-prow-sub { display: block; font-size: 12px; color: var(--ink-3); }
-    .dk-story .dk-prow-money { display: grid; gap: 5px; }
-    .dk-story .dk-prow-money + .dk-prow-money { margin-top: 8px; }
-    .dk-story .dk-prow-money .dk-prow-sub { display: inline; }
-    .dk-story .dk-prow-acts { display: flex; justify-content: flex-end; gap: 4px; }
-    @container prows (max-width: 720px) {
-        .dk-story .dk-prow-h { display: none; }
-        .dk-story .dk-prow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; }
-        .dk-story .dk-prow-name { grid-column: 1 / -2; }
-        .dk-story .dk-prow-acts { grid-column: -2 / -1; grid-row: 1; }
-        .dk-story .dk-prow [data-label]::before { content: attr(data-label); display: block; margin-bottom: 3px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-3); }
-    }
-    .dk-story .dk-pjprop { margin: 0 18px 18px; padding-top: 16px; border-top: 1px dashed var(--line); }
-    .dk-story .dk-fold-hint { padding: 10px 18px 0; }
-    .dk-story .dk-pjup { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) auto; align-items: baseline; gap: 12px; }
-    .dk-story .dk-pjup-d { font-size: 13px; font-weight: 700; color: var(--ink-2); }
-    .dk-story .dk-pjup-d.dk-bad { color: var(--bad); }
-    .dk-story .dk-pjup-n { font-size: 14px; font-weight: 600; color: var(--ink); min-width: 0; }
-
-    /* A table inside a card. */
-    .dk-story .dk-tblx { overflow-x: auto; }
-    .dk-story .dk-tblx table { width: 100%; border-collapse: collapse; font-size: 13.5px; }
-    .dk-story .dk-tblx th { padding: 10px 18px; text-align: start; font-size: 12px; font-weight: 700; color: var(--ink-3); background: var(--tint); border-bottom: 1px solid var(--line); white-space: nowrap; }
-    .dk-story .dk-tblx td { padding: 12px 18px; border-top: 1px solid var(--line); vertical-align: top; color: var(--ink); }
-    .dk-story .dk-tblx tr:first-child td { border-top: 0; }
-    .dk-story .dk-tblx td a { font-weight: 700; color: var(--ink); }
-    .dk-story .dk-tblx .dk-is { display: block; font-size: 12px; color: var(--ink-3); }
-
-    /* The picked stage card. */
-    .dk-story .dk-pjstage { margin: 0; padding: 16px 18px; list-style: none; }
-    .dk-story .dk-pjstage > .dk-ch { display: block; scroll-margin-top: 140px; }
-    .dk-story .dk-pjstage .dk-ch-top { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-    .dk-story .dk-pjstage h4 { font-size: 18px; font-weight: 800; color: var(--ink); }
-    .dk-story .dk-pjstage .dk-ch-sum { margin-top: 8px; font-size: 14.5px; line-height: 1.55; }
-    .dk-story .dk-pjstage .dk-acts { margin-top: 14px; }
-    .dk-story .dk-pjstep-nav { display: inline-flex; align-items: center; gap: 4px; color: var(--ink-3); }
-
-    /* Work: a segmented control for its own tabs. */
-    .dk-story .dk-pjwork-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; margin-bottom: 14px; }
-    .dk-story .dk-pjwork-h .dk-meta { font-size: 13px; color: var(--ink-3); }
-    .dk-story .dk-subtabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 0; border-radius: 11px; background: var(--sunk); }
-    .dk-story .dk-subtabs [role="tab"] { min-height: 34px; padding-inline: 12px; border: 0; border-radius: 8px; font-size: 13.5px; font-weight: 700; color: var(--ink-3); }
-    .dk-story .dk-subtabs [role="tab"][aria-selected="true"] { background: var(--paper); color: var(--ink); box-shadow: 0 1px 2px rgb(16 24 40 / .12); }
-    .dk-story .dk-subtabs [role="tab"] > span { border: 0; border-radius: 99px; background: rgb(0 0 0 / .06); }
-}
-
-/* Work's panels and the sub-tab buttons colour themselves with utilities, so the card look sits in that layer. */
-@layer utilities {
-    .dk-story .dk-pjsec [data-panel] { border-color: var(--color-panel-border); border-radius: var(--radius-panel); background: var(--paper); box-shadow: none; }
-    .dk-story .dk-subtabs [role="tab"] { border-bottom-width: 0; }
-
-    /*
-     * The proposal embedded under its row on the Funding tab: a sunken tray
-     * with every part on its own card (lifecycle, attention, vitals, each
-     * section of the open tab, activity). The proposal page colours and
-     * spaces itself with utilities, hence this layer.
-     */
-    .dk-story .dk-pjprop { margin: 0 12px 12px; padding: 14px; border: 0; border-radius: 14px; background: var(--sunk); }
-    .dk-story [data-embedded-proposal] [data-tab-panel] > .flex-col { gap: 12px; }
-    .dk-story [data-embedded-proposal] :is(
-        [data-lifecycle],
-        [data-warnings],
-        [data-bench],
-        [data-record-activity],
-        [data-tab-panel] > section,
-        [data-tab-panel] > dl,
-        [data-tab-panel] > ul,
-        [data-tab-panel] > form,
-        [data-tab-panel] > .divide-y,
-        [data-tab-panel] > .register,
-        [data-tab-panel] > .flex-col > section:not(.rounded-xl),
-        [data-tab-panel] > .flex-col > div.border-b,
-        [data-tab-panel] > .flex-col > article,
-        [data-tab-panel] > .grid > *
-    ) { margin-top: 12px; padding: 16px 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--paper); }
-    .dk-story [data-embedded-proposal] [data-tab-panel] > .register { padding: 0; overflow: hidden; }
-    .dk-story [data-embedded-proposal] [data-tab-panel] > section > div:is(.mt-8, .mt-10) { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
-    .dk-story [data-embedded-proposal] [data-warnings] { border-inline-start: 3px solid var(--brand); }
-    .dk-story [data-embedded-proposal] [data-compact-proposal] { margin-top: 12px; gap: 12px; }
-    .dk-story [data-embedded-proposal] [data-compact-proposal] > * > [data-bench] { margin-top: 0; }
-    .dk-story [data-embedded-proposal] [data-tab-panel] { margin-top: 0; }
-    .dk-story [data-embedded-proposal] [data-tab-panel] > .grid { gap: 12px; margin-top: 0; }
-    .dk-story [data-embedded-proposal] [data-tab-panel] > .mb-6 { margin-block: 12px 0; }
-    .dk-story [data-embedded-proposal] [data-relation-tabs] { margin-top: 12px; padding-inline: 4px; }
+    .dk-story .dk-pagetabs { position: sticky; top: 0; z-index: 20; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; margin-top: 10px; border-bottom: 1px solid var(--line-2); background: var(--ground); }
+    .dk-story .dk-pagetabs::-webkit-scrollbar { display: none; }
+    .dk-story .dk-pagetabs button { display: inline-flex; align-items: center; gap: 7px; height: 48px; padding-inline: 14px; border: 0; border-bottom: 3px solid transparent; margin-bottom: -1px; background: none; font-size: 15px; font-weight: 700; color: var(--ink-3); white-space: nowrap; cursor: pointer; }
+    .dk-story .dk-pagetabs button:hover { color: var(--ink); }
+    .dk-story .dk-pagetabs button[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--brand); }
+    .dk-story .dk-pagetabs .dk-num { min-width: 20px; height: 20px; padding-inline: 6px; border-radius: 99px; background: var(--sunk); font-size: 11.5px; font-weight: 800; color: var(--ink-2); display: inline-grid; place-items: center; }
 }
 
 /*
@@ -415,7 +187,7 @@
     .dk-pillar-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; font-size: 13.5px; font-weight: 700; color: var(--ink-3); white-space: nowrap; }
     .dk-pillar > .dk-slink { justify-self: start; }
 
-    /* Program rows: dot + name, status in words, projects, manager, action. */
+    /* Program rows: dot + name, status in words, centers, manager, action. */
     .dk-sprows { display: grid; border-top: 1px solid var(--line); }
     .dk-sprow { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(8.5rem, 1fr) minmax(5.5rem, auto) minmax(0, 1.1fr) minmax(6.5rem, auto); align-items: center; gap: 4px 20px; min-height: 52px; padding-block: 8px; border-bottom: 1px solid var(--line); }
     .dk-sprow:last-child { border-bottom: 0; }
@@ -442,9 +214,9 @@
 
     /* ---------------------------------------------------------------
      * The program page (programs/show). White cards on the grey ground:
-     * stat cards up top, then folding sections (attention, project
+     * stat cards up top, then folding sections (attention, center
      * groups, settings, activity) so the page opens short and the reader
-     * unfolds only what they need. Project cards sit in a grid that drops
+     * unfolds only what they need. Center cards sit in a grid that drops
      * to one column on a phone; nothing scrolls sideways.
      * ------------------------------------------------------------- */
     .dk-prog { --prog-card: var(--paper); --prog-radius: 16px; --prog-shadow: 0 1px 2px rgb(16 24 40 / .05), 0 1px 1px rgb(16 24 40 / .03); }
@@ -493,7 +265,7 @@
     .dk-prog-stat.dk-bad { border-color: var(--brand); background: var(--paper); }
     .dk-prog-stat.dk-bad :is(.dk-prog-stat-n, .dk-prog-stat-k) { color: var(--bad); }
 
-    .dk-story .dk-pjtabs .dk-prog-alert { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
+    .dk-story .dk-pagetabs .dk-prog-alert { width: 7px; height: 7px; border-radius: 50%; background: var(--bad); }
 
     /* Folding sections */
     .dk-prog-ov { display: grid; gap: 16px; }
@@ -518,11 +290,11 @@
     .dk-prog-clear { display: flex; align-items: center; gap: 8px; font-size: 14.5px; color: var(--ink-3); }
     .dk-prog-clear svg.dk-i { width: 18px; height: 18px; color: var(--good); }
 
-    /* Projects */
-    .dk-prog-projects { display: grid; gap: 12px; }
-    .dk-prog-projects-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 8px; }
-    .dk-prog-projects-h h2 { font-size: 18px; font-weight: 800; color: var(--ink); }
-    .dk-prog-projects-h h2 .dk-num { margin-inline-start: 6px; font-size: 15px; color: var(--faint); }
+    /* Centers */
+    .dk-prog-centers { display: grid; gap: 12px; }
+    .dk-prog-centers-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding-top: 8px; }
+    .dk-prog-centers-h h2 { font-size: 18px; font-weight: 800; color: var(--ink); }
+    .dk-prog-centers-h h2 .dk-num { margin-inline-start: 6px; font-size: 15px; color: var(--faint); }
     .dk-prog-search { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding-inline: 12px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--paper); color: var(--faint); }
     .dk-prog-search:focus-within { border-color: var(--ink-3); }
     .dk-prog-search svg.dk-i { width: 16px; height: 16px; }
@@ -607,7 +379,7 @@
         .dk-prog-stat-n { font-size: 26px; }
         .dk-prog-cards { grid-template-columns: minmax(0, 1fr); }
         .dk-prog-search, .dk-prog-search input { width: 100%; max-width: none; }
-        .dk-prog-projects-h > * { flex: 1 1 100%; }
+        .dk-prog-centers-h > * { flex: 1 1 100%; }
         .dk-prog-fold-hint { display: none; }
     }
 }
@@ -875,7 +647,7 @@
     .dk-ppl-dot.dk-active { background: var(--active); }
     .dk-ppl-dot.dk-good { background: var(--good); }
 
-    /* Group cards reuse the Overview's project card (.dk-prog-card); an open card takes the whole row and lists its targets. */
+    /* Group cards reuse the Overview's center card (.dk-prog-card); an open card takes the whole row and lists its targets. */
     .dk-ppl-grid { align-items: start; transition: opacity .15s ease; }
     .dk-ppl-gc { grid-template-rows: auto; }
     .dk-ppl-gc-title { color: inherit; text-decoration: none; }

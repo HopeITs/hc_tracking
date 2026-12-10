@@ -10,7 +10,7 @@ use App\Enums\Concerns\HasTranslatedLabel;
  * What a percentage Indicator Library entry divides by
  * (`library_indicators.denominator_basis`, percentage entries only).
  *
- * `fixed`: the count entered ÷ the project's `target_beneficiaries`.
+ * `fixed`: the count entered ÷ the location row's `target_beneficiaries`.
  * `entered`: a numerator and a denominator are both entered.
  *
  * Values are lower case and casing is part of the value.

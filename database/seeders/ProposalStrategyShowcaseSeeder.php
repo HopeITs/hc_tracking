@@ -38,12 +38,14 @@ use App\Models\UserTodo;
 use App\Support\Slots;
 use App\Support\StrategicPlanIndicators;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
@@ -209,10 +211,11 @@ class ProposalStrategyShowcaseSeeder extends Seeder
     /**
      * The HR centers of a few location rows whose place has no report
      * template yet, so their place does not move under an existing one.
+     * Rows are named by `rowKey()`.
      */
     private function seedLocationCenters(): void
     {
-        $centersBySlug = [
+        $centersByRow = [
             'hc-2026-002-damascus-micro-project' => ['Hope Center/Micro - Damascus'],
             'hc-2026-002-latakia-micro-project' => ['Hope Center/Micro - Latakia'],
             'hc-2026-011-damascus-study-zone' => ['Study Zone Bab-Sharqi', 'Study Zone Bab-Touma'],
@@ -224,10 +227,12 @@ class ProposalStrategyShowcaseSeeder extends Seeder
             'hc-2026-020-homs-micro-project' => ['Hope Center/Micro - Homs'],
         ];
 
-        foreach ($centersBySlug as $slug => $names) {
-            $row = ProposalLocation::query()->where('slug', $slug)->first();
+        $rows = $this->rowsByKey(ProposalLocation::query()->where('city_wide', false)->whereDoesntHave('centers')->orderBy('id')->get());
 
-            if ($row === null || $row->city_wide || $row->centers()->exists()) {
+        foreach ($centersByRow as $key => $names) {
+            $row = $rows->get($key);
+
+            if ($row === null) {
                 continue;
             }
 
@@ -302,8 +307,9 @@ class ProposalStrategyShowcaseSeeder extends Seeder
     }
 
     /**
-     * The owner assignment of every location row with a responsible person:
-     * most wait for an answer, a few were turned down with a reason.
+     * The owner assignment of every location row with a responsible person
+     * and none yet: most wait for an answer, a few (named by `rowKey()`)
+     * were turned down with a reason.
      */
     private function seedAssignments(): void
     {
@@ -313,10 +319,11 @@ class ProposalStrategyShowcaseSeeder extends Seeder
             'hc-2026-027-aleppo-relief-programs' => 'Relief distributions in Aleppo are covered by another team this year.',
         ];
 
-        $rows = ProposalLocation::query()->whereNotNull('responsible_employee_id')->whereDoesntHave('assignments')->orderBy('id')->get();
+        $rows = ProposalLocation::query()->whereNotNull('responsible_employee_id')->whereDoesntHave('assignments')->orderBy('id')->get()
+            ->load(['proposal:id,internal_project_number', 'city', 'program']);
 
         foreach ($rows as $i => $row) {
-            $reason = $rejected[$row->slug] ?? null;
+            $reason = $rejected[$this->rowKey($row)] ?? null;
             $createdAt = $this->today->subDays(3 + $i % 9)->setTime(9, 30);
 
             $assignment = $row->assignments()->create([
@@ -332,6 +339,32 @@ class ProposalStrategyShowcaseSeeder extends Seeder
 
             Assignment::query()->whereKey($assignment->id)->update(['created_at' => $createdAt, 'updated_at' => $createdAt]);
         }
+    }
+
+    /**
+     * The rows by their readable key, the first row when two share one.
+     *
+     * @param  EloquentCollection<int, ProposalLocation>  $rows
+     * @return Collection<string, ProposalLocation>
+     */
+    private function rowsByKey(EloquentCollection $rows): Collection
+    {
+        return $rows->load(['proposal:id,internal_project_number', 'city', 'program'])
+            ->unique(fn (ProposalLocation $row): string => $this->rowKey($row))
+            ->keyBy(fn (ProposalLocation $row): string => $this->rowKey($row));
+    }
+
+    /**
+     * A row's readable key: its proposal's internal number, its city and its
+     * program, slugged ("hc-2026-011-tartus-study-zone").
+     */
+    private function rowKey(ProposalLocation $row): string
+    {
+        return Str::slug(implode(' ', array_filter([
+            $row->proposal?->internal_project_number,
+            $row->city?->name_en,
+            $row->program?->name_en,
+        ])));
     }
 
     /**

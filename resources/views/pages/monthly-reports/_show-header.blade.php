@@ -1,4 +1,4 @@
-{{-- The header of ⚡show.blade.php: the template's place and the proposals it covers (Y-03, D-76: never the project), month, state and the return reason. Who prepared, submitted and validated it sits in the journey and the side column. --}}
+{{-- The header of ⚡show.blade.php: the template's place and the proposals it covers (Y-03, D-76), month, state and the return reason. Who prepared, submitted and validated it sits in the journey and the side column. --}}
 @use('App\Enums\MonthlyReportStatus')
 @use('App\Enums\ReopenRequestStatus')
 @use('App\Support\MonthlyReportNames')

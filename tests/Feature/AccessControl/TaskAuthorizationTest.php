@@ -66,7 +66,7 @@ test('adding a task on a project needs tasks.create', function () {
 
     Livewire::actingAs($this->assignee)->test('pages::projects.show', ['project' => $slug])->call('openAddTaskModal')->assertForbidden();
     Livewire::actingAs(userWithRole('Media Team'))->test('pages::projects.show', ['project' => $slug])->call('openAddTaskModal')->assertOk();
-});
+})->skip('Removed with the project page (spec 2026-12-09): adding a task from a center page is gone; creating a task needs tasks.create on the task register (covered above)');
 
 test('an assignee on the task page changes status but not the title', function () {
     $this->task->update(['priority' => TaskPriority::Low]);

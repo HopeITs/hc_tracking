@@ -34,7 +34,7 @@ test('a library entry hydrates its enums, flags and follow-up months', function 
         ->and($entry->is_active)->toBeTrue();
 });
 
-test('the columns default to numeric, project team, not cumulative, not legacy and active', function () {
+test('the columns default to numeric, center team, not cumulative, not legacy and active', function () {
     $id = DB::table('library_indicators')->insertGetId([
         'code' => 'HC.OP1.1',
         'level_ref' => 'OP1',
@@ -46,7 +46,7 @@ test('the columns default to numeric, project team, not cumulative, not legacy a
     $row = DB::table('library_indicators')->find($id);
 
     expect($row->measure)->toBe('numeric')
-        ->and($row->collected_by)->toBe('project_team')
+        ->and($row->collected_by)->toBe('center_team')
         ->and((int) $row->is_disaggregated)->toBe(0)
         ->and((int) $row->is_cumulative)->toBe(0)
         ->and((int) $row->is_legacy)->toBe(0)
@@ -113,6 +113,6 @@ test('a collection frequency names the target period it schedules, if any', func
 test('the collector decides the default denominator basis', function (IndicatorCollector $collector, DenominatorBasis $basis) {
     expect($collector->defaultDenominatorBasis())->toBe($basis);
 })->with([
-    'project team counts against the fixed target' => [IndicatorCollector::ProjectTeam, DenominatorBasis::Fixed],
+    'center team counts against the fixed target' => [IndicatorCollector::CenterTeam, DenominatorBasis::Fixed],
     'MEAL enters numerator and denominator' => [IndicatorCollector::Meal, DenominatorBasis::Entered],
 ]);

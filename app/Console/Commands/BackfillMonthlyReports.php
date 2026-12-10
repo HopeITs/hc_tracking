@@ -49,8 +49,10 @@ class BackfillMonthlyReports extends Command
             ->orderBy('id')
             ->get();
 
+        $windows = $generator->windowsOf($templates);
+
         foreach ($templates as $template) {
-            $window = $generator->windowOf($template);
+            $window = $windows[$template->id] ?? null;
 
             if ($window === null) {
                 continue;

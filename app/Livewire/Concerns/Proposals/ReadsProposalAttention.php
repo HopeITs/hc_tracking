@@ -29,7 +29,7 @@ use Livewire\Attributes\Computed;
  * grouped by category, each with the one button that fixes it.
  *
  * It reads the page's existing readings (deadlines, money by currency,
- * projects, targets, files) so the bar and the sections below can never
+ * centers, targets, files) so the bar and the sections below can never
  * disagree, and adds the "before it goes to review" checks while the
  * proposal is still being written. Hidden items are kept per person in
  * proposal_attention_dismissals. Used by proposals/show only.
@@ -41,7 +41,7 @@ use Livewire\Attributes\Computed;
  * @property-read Proposal $proposal  #[Computed] proposal()
  * @property-read list<array{key: string, kind: string, date: CarbonImmutable, title: string, detail: string, state: string, days: int, url: string|null, tab: string}> $deadlines  #[Computed] deadlines()
  * @property-read array<string, array{committed: float, received: float, pending: float, unscheduled: float, percent: int, overdue: float, overdueCount: int, failedCount: int, nextDue: CarbonImmutable|null}> $moneyByCurrency  #[Computed] moneyByCurrency()
- * @property-read Collection<int, ProposalLocation> $projects  #[Computed] projects()
+ * @property-read Collection<int, ProposalLocation> $places  #[Computed] places()
  * @property-read Collection<int, PlanIndicator> $targets  #[Computed] targets()
  * @property-read Collection<int, ProposalStatusNote> $statusNotes  #[Computed] statusNotes()
  * @property-read array<int, array{missingNetCount: int}> $agreementMoney  #[Computed] agreementMoney()
@@ -51,7 +51,7 @@ use Livewire\Attributes\Computed;
 trait ReadsProposalAttention
 {
     /** The categories in the order the bar shows them. */
-    public const ATTENTION_CATEGORIES = ['ready', 'money', 'reports', 'work', 'projects', 'results', 'risks', 'grant'];
+    public const ATTENTION_CATEGORIES = ['ready', 'money', 'reports', 'work', 'centers', 'results', 'risks', 'grant'];
 
     /** How many days ahead an item counts as coming soon. */
     private const ATTENTION_SOON_DAYS = 30;
@@ -174,7 +174,7 @@ trait ReadsProposalAttention
         };
 
         foreach ($this->deadlines as $deadline) {
-            if ($deadline['kind'] === 'grant' || $deadline['kind'] === 'project' || $deadline['days'] > self::ATTENTION_SOON_DAYS) {
+            if ($deadline['kind'] === 'grant' || $deadline['kind'] === 'center' || $deadline['days'] > self::ATTENTION_SOON_DAYS) {
                 continue;
             }
 
@@ -222,20 +222,12 @@ trait ReadsProposalAttention
         }
 
         if (! $proposal->isPayroll()) {
-            $grantEnd = $proposal->effectiveDateEnd() ?? $proposal->planned_date_end;
-
-            foreach ($this->projects as $project) {
-                if ($grantEnd !== null && $project->end_date !== null && $project->end_date->gt($grantEnd)) {
-                    $over = (int) $grantEnd->diffInDays($project->end_date);
-                    $push('project-outrun-'.$project->id, 'projects', true, __('proposals.attention.project_outrun', ['project' => $project->headline(), 'end' => $project->end_date->translatedFormat(__('formats.date')), 'grant' => $grantEnd->translatedFormat(__('formats.date'))]), trans_choice('proposals.attention.days_over', $over, ['count' => $over]), ['label' => __('proposals.attention.fix_open'), 'url' => route('projects.show', $project)], 'card');
-                }
-            }
-
-            // The Projects & places fold that used to flag this was removed (PR feedback 2026-11-23).
+            // A center follows its proposal's dates now (spec 2026-12-09), so it
+            // can no longer run past the grant; only a missing HR center is said.
             $missingCentres = collect($this->locationRows)->where('status', 'missing_center')->count();
 
             if ($missingCentres > 0) {
-                $push('missing-centres', 'projects', false, trans_choice('proposals.attention.missing_centres', $missingCentres, ['count' => $missingCentres]), __('proposals.attention.when_missing'), $this->canFillCenters ? ['label' => __('proposals.add_centers'), 'call' => 'openCenterFill'] : null, 'card');
+                $push('missing-centres', 'centers', false, trans_choice('proposals.attention.missing_centres', $missingCentres, ['count' => $missingCentres]), __('proposals.attention.when_missing'), $this->canFillCenters ? ['label' => __('proposals.add_centers'), 'call' => 'openCenterFill'] : null, 'centers');
             }
 
             foreach ($this->targets as $target) {

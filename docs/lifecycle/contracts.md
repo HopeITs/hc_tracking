@@ -46,7 +46,7 @@ The one place for every name, value, signature, payload, column and permission t
 | submitted | proposal draft | `reason` (donor asked to resubmit) | TransitionProposal |
 | submitted | rejected | `reason_min_10`, `effective_date` | TransitionProposal |
 | submitted | approved | `locations_complete` (W-34a; was "≥ 1 linked project") | **ApproveProposal only** (T08). Y-17: at least one row is required and the `linked_project` requirement is removed |
-| approved | active | — | **ActivateLocation only** (Y-17, called by T33, once every non-archived row of the proposal is active) |
+| approved | active | — | **ConfirmReportTemplate only** (spec 2026-12-09 §6.2; was ActivateLocation, Y-17: once no open center of the proposal still waits for its template) |
 | active | completed | `final_report`, `effective_date` | TransitionProposal |
 | rejected · completed | any live status except approved | `reason` | **CorrectProposalStatus only** (`is_correction = true`) |
 
@@ -88,7 +88,7 @@ A location row has a `status` (`ProjectStatus` values: `draft`, `approved`, `act
 **The open-project rule (L94) is withdrawn.** Two proposals may each have a row at the same city, program and center; whether they share a monthly report is MEAL's choice (D-77). `openProjectFor` is removed.
 
 ## §4 Status writers (guard tests enforce this)
-- `proposals.status` is written only in: `App\Actions\Proposals\TransitionProposal`, `CorrectProposalStatus`, `ApproveProposal`, `App\Actions\Locations\ActivateLocation` (Y-17), and the T04 data migration. Enforced by `tests/Feature/ProposalStatusWriteGuardTest.php` (source scan). `status` is **not** in `Proposal`'s `#[Fillable]`.
+- `proposals.status` is written only in: `App\Actions\Proposals\TransitionProposal`, `CorrectProposalStatus`, `ApproveProposal`, `App\Actions\ReportTemplates\ConfirmReportTemplate` (`approved → active`; spec 2026-12-09, replaces the deleted `ActivateLocation`), and the T04 data migration. Enforced by `tests/Feature/ProposalStatusWriteGuardTest.php` (source scan). `status` is **not** in `Proposal`'s `#[Fillable]`.
 - **W-06:** `proposals.on_hold_since` is set and cleared only in `App\Actions\Proposals\SetProposalOnHold` and `ClearProposalOnHold`, which write no status; `TransitionProposal` and `ApproveProposal` clear it as part of the move they make, and the W-06 data migration sets it once. Enforced by a second source scan in the same guard test. `on_hold_since` is **not** in `Proposal`'s `#[Fillable]`.
 - **Y-17: nothing writes the `projects` table.** `proposal_locations.status` is written only in `App\Actions\Locations\{ApproveLocationFromProposal, ActivateLocation, CloseLocation, ArchiveLocation, RestoreLocation, ReopenLocationAsDraft}` (§3). Enforced by `tests/Feature/LocationStatusWriteGuardTest.php`, which scans `app/` and `resources/views/` for both: a writer of a row's status outside that list, and **any** write to `projects` (`Project::create`, `->save()` on a `Project`, a `DB::table('projects')` write, `projects()->attach/detach/sync`). It replaces `ProjectStatusWriteGuardTest`.
 
@@ -660,7 +660,7 @@ final class App\Notifications\Recipients\OversightRecipients
 | `proposal.final_report_accepted` (D-02c) | proposals | I | all | no | owner, program manager | T04 |
 | `proposal.beneficiaries_changed` (D-25) | proposals | I | all | no | MEAL officer, MEAL Manager slot | T06 |
 | `proposal.targets_saved` | proposals | D | all | no | none | T13 |
-| `proposal.project_linked` / `proposal.project_unlinked` | proposals | D | all | no | none | T06 |
+| ~~`proposal.project_linked` / `proposal.project_unlinked`~~ retired 2026-12-10 (project removal): nothing raises them; their lang lines stay for history | proposals | D | all | no | none | T06 |
 | `proposal.deleted` | proposals | D | all | no | none | T12 |
 | `proposal.risk_attached` / `proposal.risk_detached` (names only) | proposals | D | all | no | none | W-09 |
 | `agreement.recorded` (`FundingAgreementRecorded`) | funding-agreements | I | all | no | Finance, PR Manager (no amounts for others) | T09 |
@@ -692,7 +692,7 @@ final class App\Notifications\Recipients\OversightRecipients
 | `department_task.returned` | tasks | I | none | yes | assignee, department | T31 |
 | `library_indicator.created` / `.updated` / `.deactivated` / `.reactivated` | indicator-library | D | all | no | none | T11 |
 | `meal_coverage.assigned` / `.responsible_changed` | cities | D | all | no | the new and previous officers | T15 |
-| `meal_coverage.project_assigned` (D-12a) | cities | D | all | no | the new officer, previous officer, governorate officer | T15 |
+| ~~`meal_coverage.project_assigned` (D-12a)~~ retired 2026-12-10: replaced by `meal_coverage.place_assigned` (Y-14); its lang lines stay for history | cities | D | all | no | the new officer, previous officer, governorate officer | T15 |
 | `program.logframe_missing` (T14, post-window; key reserved) | results | D | all | no | MEAL Manager slot, MEAL role | T14 |
 | `annual_plan.missing` (D-44a, from 2027; key reserved) | annual-plans | I | all | no | program manager, MEAL | later |
 | `supervision.added` / `supervision.removed` | access-management | D | all | no | module map (`UserRecipients`) | T23 |

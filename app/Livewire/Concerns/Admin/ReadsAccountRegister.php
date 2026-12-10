@@ -235,7 +235,7 @@ trait ReadsAccountRegister
      * currency (currencies are never combined — see x-ui.money). Keyed by
      * account id, each value a currency-code => total map sorted largest
      * first. A second query against the page's own ids, same pattern
-     * cities/⚡index.blade.php uses for its cross-connection project stats.
+     * cities/⚡index.blade.php uses for its cross-connection center stats.
      *
      * @return Collection<array-key, Collection<array-key, float>>
      */

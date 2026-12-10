@@ -58,7 +58,7 @@ test('the directory searches english and arabic names and clears the search', fu
         ->assertSee('Damascus');
 });
 
-test('each city shows how many projects run in it', function () {
+test('each city shows how many centers run in it', function () {
     $aleppo = insertHrCity('Aleppo');
     insertHrCity('Homs');
     // Y-16 (D-93): the city directory counts the places that run in a city.
@@ -68,8 +68,8 @@ test('each city shows how many projects run in it', function () {
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::admin.cities')
-        ->assertSee('2 projects')
-        ->assertSee('0 projects');
+        ->assertSee('2 centers')
+        ->assertSee('0 centers');
 });
 
 test('city names are escaped in the directory', function () {
@@ -104,7 +104,7 @@ test('the summary strip reports the portfolio footprint independent of the searc
         'totalCities' => 3,
         'activeCities' => 2,
         'coveredCities' => 1,
-        'openProjects' => 1,
+        'openCenters' => 1,
         'beneficiaries' => 800,
     ]);
 });
@@ -127,7 +127,7 @@ test('the directory filters by active status', function () {
         ->assertSee('Tartus');
 });
 
-test('the directory sorts cities by project count', function () {
+test('the directory sorts cities by center count, and old links asking for projects still sort that way', function () {
     $aleppo = insertHrCity('Aleppo');
     $homs = insertHrCity('Homs');
     foreach (range(1, 3) as $ignored) {
@@ -137,24 +137,36 @@ test('the directory sorts cities by project count', function () {
 
     $component = Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::admin.cities')
-        ->set('sort', 'projects');
+        ->set('sort', 'centers');
 
-    $names = $component->instance()->cities()->pluck('name')->all();
+    expect($component->instance()->cities()->pluck('name')->all())->toBe(['Aleppo', 'Homs']);
 
-    expect($names)->toBe(['Aleppo', 'Homs']);
+    $bookmark = Livewire::withQueryParams(['sort' => 'projects'])
+        ->actingAs(User::factory()->role('General Manager')->create())
+        ->test('pages::admin.cities')
+        ->assertSet('sort', 'centers');
+
+    expect($bookmark->instance()->cities()->pluck('name')->all())->toBe(['Aleppo', 'Homs']);
 });
 
-test('a city links straight to its filtered project list', function () {
+test('each city card and map panel links to the Centers page filtered by that city', function () {
     $aleppo = insertHrCity('Aleppo');
+    $centersUrl = e(route('centers.index', ['city' => $aleppo]));
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::admin.cities')
-        ->assertSee(route('projects.index', ['city' => $aleppo]), false);
+        ->set('view', 'grid')
+        ->assertSeeHtml('href="'.$centersUrl.'"')
+        ->assertSeeHtml('aria-label="'.e(__('cities.view_centers_in_name', ['name' => 'Aleppo'])).'"')
+        ->assertDontSee('/projects?city=', false)
+        ->set('view', 'map')
+        ->assertSeeHtml('data-test="map-city-centers-link"')
+        ->assertSeeHtml('href="'.$centersUrl.'"');
 });
 
-test('the map view plots every city with a real link, even one the search would hide in the grid', function () {
+test('the map view plots every city, even one the search would hide in the grid', function () {
     insertHrCity('Aleppo');
-    $homs = insertHrCity('Homs');
+    insertHrCity('Homs');
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::admin.cities')
@@ -162,7 +174,7 @@ test('the map view plots every city with a real link, even one the search would 
         ->set('search', 'Homs')
         ->assertSee('Aleppo') // dimmed on the map, but never removed from it
         ->assertSee('Homs')
-        ->assertSee(route('projects.index', ['city' => $homs]), false);
+        ->assertDontSee('/projects?city=', false);
 });
 
 test('a city with no plotted position falls into the "not shown on map" tray', function () {
@@ -224,7 +236,7 @@ test('the place officers section shows direct and inherited officers and searche
         ->assertSee(__('cities.meal_place_officers'))
         ->assertSee('Lina Haddad')
         ->assertSee(__('cities.inherited_from_governorate'))
-        ->set('projectSearch', 'Wells')
+        ->set('centerSearch', 'Wells')
         ->assertSee('Wells Of Hope')
         ->assertDontSee('Study Zone');
 });
@@ -337,7 +349,7 @@ test('without the meal manager slot the assign controls are hidden and the actio
     expect(DB::table('meal_coverages')->count())->toBe(0);
 });
 
-test('meal coverage adds a flat number of queries however many cities and projects have officers', function () {
+test('meal coverage adds a flat number of queries however many cities and centers have officers', function () {
     $user = User::factory()->role('Team Member')->create();
     $render = function () use ($user): int {
         $queries = 0;
@@ -391,7 +403,7 @@ test('the beneficiary figure is the target, formatted, never "reached"', functio
         ->assertDontSeeText('People reached');
 });
 
-test('projects whose city HR does not list are counted apart and shown, not lost', function () {
+test('centers whose city HR does not list are counted apart, shown and linked, not lost', function () {
     $aleppo = insertHrCity('Aleppo');
     $missingCityId = $aleppo + 100;
     placeRowFrom(['city_id' => $aleppo], 'active');
@@ -404,11 +416,12 @@ test('projects whose city HR does not list are counted apart and shown, not lost
         ->set('view', 'map');
 
     expect($component->instance()->summary()['coveredCities'])->toBe(1)
-        ->and($component->instance()->unknownCityProjects())->toBe([
-            ['cityId' => $missingCityId, 'total' => 2, 'href' => route('projects.index', ['city' => $missingCityId])],
+        ->and($component->instance()->unknownCityCenters())->toBe([
+            ['cityId' => $missingCityId, 'total' => 2, 'href' => route('centers.index', ['city' => $missingCityId])],
         ]);
 
     $component->assertSeeHtml('data-unknown-city')
+        ->assertSeeHtml('href="'.e(route('centers.index', ['city' => $missingCityId])).'"')
         ->assertSeeText(__('cities.unknown_city'));
 });
 

@@ -1,7 +1,6 @@
 <?php
 
 use App\Actions\Proposals\CloneProposalForRenewal;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ResultType;
 use App\Exceptions\InvalidParentException;
@@ -58,7 +57,7 @@ function renewalSource(array $rowState = []): array
             'program_id' => $program->id,
             'city_id' => $cityId,
             'city_wide' => false,
-            'status' => ProjectStatus::Active,
+            'template_confirmed_at' => '2026-02-01 00:00:00',
             'target_beneficiaries' => 400,
             ...$rowState,
         ]);
@@ -132,7 +131,7 @@ test('a renewal is a concept note linked to the source with its donor, places, b
         // the figure carried over.
         ->and($renewal->locations()->pluck('target_beneficiaries', 'city_id')->all())->toBe([$row->city_id => 400])
         ->and(DB::table('proposal_status_notes')->where('proposal_id', $renewal->id)->count())->toBe(1)
-        ->and($result['skippedProjects'])->toBe([])
+        ->and($result['skippedCenters'])->toBe([])
         ->and($result['copied']['results'])->toBe(2);
 });
 
@@ -144,7 +143,8 @@ test('the previous proposal and its row are left alone', function () {
 
     expect($previous->fresh()->status)->toBe(ProposalStatus::Approved)
         ->and(DB::table('proposal_locations')->where('proposal_id', $previous->id)->count())->toBe($rows)
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Active);
+        ->and($row->fresh()->template_confirmed_at?->toDateString())->toBe('2026-02-01')
+        ->and($row->fresh()->stopped_on)->toBeNull();
 });
 
 test('files, agreement, reviewers, targets and reports are not copied', function () {
@@ -191,7 +191,7 @@ test('tasks are copied with planned dates only and a reset status', function () 
 
 test('without results.create the framework is skipped and the rest is created', function () {
     ['previous' => $previous] = renewalSource();
-    $actor = renewalBareUser(['proposals.create', 'proposals.update', 'proposals.view', 'projects.view']);
+    $actor = renewalBareUser(['proposals.create', 'proposals.update', 'proposals.view']);
 
     $result = app(CloneProposalForRenewal::class)->handle($previous, renewalData(), $actor);
 
@@ -208,7 +208,7 @@ test('a place whose only center HR has closed is named and left out', function (
 
     $result = app(CloneProposalForRenewal::class)->handle($previous, renewalData(), renewalActor());
 
-    expect($result['skippedProjects'])->toBe([$closed->fresh()->label()])
+    expect($result['skippedCenters'])->toBe([$closed->fresh()->label()])
         ->and($result['proposal']->locations()->pluck('city_id')->all())->toBe([$row->city_id]);
 });
 
@@ -226,16 +226,16 @@ test('an inactive library indicator is skipped and named', function () {
 test('a renewal looks up, reopens or replaces no project', function () {
     // Y-17: a renewal is a new proposal with its own rows (D-30). The place
     // being closed, and another proposal's row standing at it, change nothing.
-    ['previous' => $previous, 'centerId' => $centerId, 'row' => $row] = renewalSource(['status' => ProjectStatus::Closed, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
+    ['previous' => $previous, 'centerId' => $centerId, 'row' => $row] = renewalSource(['stopped_on' => '2026-06-30', 'stopped_reason' => 'Closed by HR']);
     $sibling = placeRowFrom(['program_id' => $row->program_id, 'city_id' => $row->city_id, 'center_id' => $centerId]);
-    $siblingStatus = $sibling->status;
+    $siblingState = $sibling->state();
 
     $result = app(CloneProposalForRenewal::class)->handle($previous, renewalData(), renewalActor());
 
-    expect($result['replacedProjects'])->toBe([])
+    expect($result['replacedCenters'])->toBe([])
         ->and($result['proposal']->locations()->pluck('city_id')->all())->toBe([$row->city_id])
-        ->and($sibling->fresh()->status)->toBe($siblingStatus)
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Closed);
+        ->and($sibling->fresh()->state())->toBe($siblingState)
+        ->and($row->fresh()->stopped_on?->toDateString())->toBe('2026-06-30');
 });
 
 test('a double click returns the same draft and a second user gets their own', function () {

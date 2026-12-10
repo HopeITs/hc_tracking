@@ -41,6 +41,7 @@ use App\Models\Task;
 use App\Models\TransfersTracking;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Database\Seeders\Concerns\SeedsPlaceFacts;
 use Database\Seeders\Concerns\SeedsReportTemplates;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
@@ -48,8 +49,9 @@ use Illuminate\Support\Collection;
 
 /**
  * Fills "Al-Wadi Training Center" and its GIZ proposal with fake data for
- * every section of the project page and the proposal it embeds: the
- * project's story fields, tasks, risks, monthly reports,
+ * every section of the proposal page and its Centers section: the center's
+ * beneficiary targets and the facts its state is read from (accepted,
+ * template confirmed), tasks, risks, monthly reports,
  * report template, targets and files; the proposal's reviewers, status
  * history, logical framework, indicators, targets, reports, plan
  * (media, finance and department tasks), documents, funding
@@ -63,6 +65,7 @@ use Illuminate\Support\Collection;
  */
 class AlWadiShowcaseSeeder extends Seeder
 {
+    use SeedsPlaceFacts;
     use SeedsReportTemplates;
 
     private const PROPOSAL_NAME = 'Al-Wadi Training Center - GIZ';
@@ -75,10 +78,10 @@ class AlWadiShowcaseSeeder extends Seeder
     public function run(): void
     {
         $proposal = Proposal::query()->where('name', self::PROPOSAL_NAME)->first();
-        $project = $proposal === null ? null : $proposal->locations()->with('centers')->orderBy('proposal_locations.id')->first();
+        $place = $proposal === null ? null : $proposal->locations()->with('centers')->orderBy('proposal_locations.id')->first();
         $this->users = User::query()->whereNotNull('employee_id')->orderBy('id')->limit(6)->get();
 
-        if ($proposal === null || $project === null || $this->users->isEmpty()) {
+        if ($proposal === null || $place === null || $this->users->isEmpty()) {
             $this->command?->warn('Al-Wadi Training Center, its proposal or HR-synced users are missing: run RealDataSeeder and hr:sync-users first.');
 
             return;
@@ -86,26 +89,26 @@ class AlWadiShowcaseSeeder extends Seeder
 
         $this->today = CarbonImmutable::today();
 
-        Model::unguarded(fn () => Activity::withoutRecording(function () use ($project, $proposal): void {
-            $this->fillProject($project);
-            $this->seedMonthlyReports($project);
-            $this->seedRisks($project);
-            $this->seedTasks('proposal_location', $project->id, [
+        Model::unguarded(fn () => Activity::withoutRecording(function () use ($place, $proposal): void {
+            $this->fillPlace($place);
+            $this->seedMonthlyReports($place);
+            $this->seedRisks($place);
+            $this->seedTasks('proposal_location', $place->id, [
                 ['Book the hall for the graduation event', TaskKind::General, TaskStatus::Todo, TaskPriority::Medium, 20],
                 ['Collect toolkit receipts from the supplier', TaskKind::General, TaskStatus::InProgress, TaskPriority::High, -3],
                 ['Upload attendance sheets for cohort 2', TaskKind::General, TaskStatus::UnderReview, TaskPriority::Medium, -1],
                 ['Print certificates for cohort 1', TaskKind::General, TaskStatus::Done, TaskPriority::Low, -30],
             ]);
-            $this->seedFiles('proposal_location', $project->id, [
+            $this->seedFiles('proposal_location', $place->id, [
                 ['Training curriculum.pdf', MediaCollection::Other],
                 ['Attendance cohort 1.xlsx', MediaCollection::Evidence],
                 ['Graduation photos.jpg', MediaCollection::Photo],
             ]);
 
             $outputs = $this->seedFramework($proposal);
-            $targets = $this->seedTargets($project, $proposal, $outputs);
+            $targets = $this->seedTargets($place, $proposal, $outputs);
             $this->seedReports($targets);
-            $this->seedReportTemplate($project, $targets);
+            $this->seedReportTemplate($place, $targets);
 
             $this->seedReviewers($proposal);
             $this->seedStatusHistory($proposal);
@@ -129,27 +132,32 @@ class AlWadiShowcaseSeeder extends Seeder
         $this->seedActivity($proposal);
     }
 
-    private function fillProject(ProposalLocation $project): void
+    /**
+     * The center's beneficiary targets, and its responsible's acceptance: it
+     * follows its proposal's period and has no dates or description of its
+     * own (spec 2026-12-09). MEAL's confirmation is recorded with the
+     * template (seedMonthlyReports).
+     */
+    private function fillPlace(ProposalLocation $place): void
     {
-        $project->forceFill([
-            'start_date' => $project->start_date ?? $this->today->subMonths(7)->startOfMonth()->toDateString(),
-            'end_date' => $project->end_date ?? $this->today->addMonths(5)->endOfMonth()->toDateString(),
-            'description' => 'Al-Wadi runs vocational training for young people in rural Homs: tailoring, solar installation and mobile repair, each with a 3-month course, a toolkit on graduation and six months of business coaching. The centre follows every graduate until they earn a first income.',
+        $place->forceFill([
             'target_beneficiaries' => 450,
             'target_men' => 95,
             'target_women' => 160,
             'target_boys' => 85,
             'target_girls' => 110,
         ])->saveQuietly();
+
+        $this->acknowledgeResponsible($place, $this->today->subMonths(7));
     }
 
     /**
      * Six monthly reports: four validated, one sent back, one waiting for MEAL.
      */
-    private function seedMonthlyReports(ProposalLocation $project): void
+    private function seedMonthlyReports(ProposalLocation $place): void
     {
         $user = $this->user(0);
-        $template = $this->reportTemplateFor($project, $this->user(1)->id, $this->today->subMonths(6));
+        $template = $this->reportTemplateFor($place, $this->user(1)->id, $this->today->subMonths(6));
 
         foreach ([6 => 'validated', 5 => 'validated', 4 => 'validated', 3 => 'validated', 2 => 'returned', 1 => 'submitted'] as $monthsAgo => $state) {
             $period = $this->today->startOfMonth()->subMonths($monthsAgo);
@@ -172,15 +180,15 @@ class AlWadiShowcaseSeeder extends Seeder
         }
     }
 
-    private function seedRisks(ProposalLocation $project): void
+    private function seedRisks(ProposalLocation $place): void
     {
         foreach ([
             ['Fuel shortage stops the generator during classes', 3, 2, true, 'Solar backup installed in the main workshop.'],
             ['Trainees drop out for seasonal farm work', 2, 2, false, 'Evening classes during the harvest months.'],
             ['Toolkit prices rise after a currency drop', 2, 3, false, 'Fixed-price contract with two suppliers.'],
         ] as [$name, $likelihood, $severity, $happened, $solution]) {
-            Risk::query()->firstOrNew(['proposal_location_id' => $project->id, 'name' => $name])->forceFill([
-                'proposal_id' => $project->proposal_id,
+            Risk::query()->firstOrNew(['proposal_location_id' => $place->id, 'name' => $name])->forceFill([
+                'proposal_id' => $place->proposal_id,
                 'likelihood' => $likelihood,
                 'severity' => $severity,
                 'impact' => 'Classes or graduation would slip.',
@@ -224,7 +232,7 @@ class AlWadiShowcaseSeeder extends Seeder
      * @param  list<Result>  $outputs
      * @return Collection<int, PlanIndicator>
      */
-    private function seedTargets(ProposalLocation $project, Proposal $proposal, array $outputs): Collection
+    private function seedTargets(ProposalLocation $place, Proposal $proposal, array $outputs): Collection
     {
         $framework = Result::query()->proposalFramework($proposal->id)->pluck('id')->all();
 
@@ -236,11 +244,11 @@ class AlWadiShowcaseSeeder extends Seeder
                 $copy = $target->indicator->replicate();
                 $copy->result_id = $outputs[$index % 3]->id;
                 $copy->saveQuietly();
-                $target->forceFill(['indicator_id' => $copy->id, 'proposal_location_id' => $project->id])->saveQuietly();
+                $target->forceFill(['indicator_id' => $copy->id, 'proposal_location_id' => $place->id])->saveQuietly();
             }
         }
 
-        $spot = $project->place();
+        $spot = $place->place();
 
         foreach ([
             ['Number of young people trained', 0, 450, 'numeric', 'quarterly'],
@@ -255,11 +263,11 @@ class AlWadiShowcaseSeeder extends Seeder
         ] as [$name, $output, $target, $measure, $period]) {
             $indicator = Indicator::query()->firstOrCreate(
                 ['name' => $name, 'result_id' => $outputs[$output]->id],
-                ['measure' => $measure, 'baseline' => 0, 'target' => $target, 'frequency' => $period, 'proposal_location_id' => $project->id],
+                ['measure' => $measure, 'baseline' => 0, 'target' => $target, 'frequency' => $period, 'proposal_location_id' => $place->id],
             );
 
             PlanIndicator::query()->firstOrCreate(
-                ['source_type' => 'proposal', 'source_id' => $proposal->id, 'indicator_id' => $indicator->id, 'proposal_location_id' => $project->id],
+                ['source_type' => 'proposal', 'source_id' => $proposal->id, 'indicator_id' => $indicator->id, 'proposal_location_id' => $place->id],
                 ['target' => $target, 'target_population' => $measure === 'numeric' ? $target : null, 'period' => $period, 'city_id' => $spot->cityId, 'program_id' => $spot->programId, 'center_id' => $spot->centerId, 'city_wide' => $spot->cityWide],
             );
 
@@ -306,10 +314,10 @@ class AlWadiShowcaseSeeder extends Seeder
      *
      * @param  Collection<int, PlanIndicator>  $targets
      */
-    private function seedReportTemplate(ProposalLocation $project, Collection $targets): void
+    private function seedReportTemplate(ProposalLocation $place, Collection $targets): void
     {
         $confirmedBy = $this->user(1)->id;
-        $template = $this->reportTemplateFor($project, $confirmedBy, $this->today->subMonths(6));
+        $template = $this->reportTemplateFor($place, $confirmedBy, $this->today->subMonths(6));
 
         foreach ($targets as $target) {
             ReportTemplateLine::query()->firstOrCreate(
@@ -317,7 +325,7 @@ class AlWadiShowcaseSeeder extends Seeder
                 [
                     'status' => ReportTemplateLineStatus::Confirmed,
                     'schedule' => LineSchedule::Monthly,
-                    'entered_by' => IndicatorCollector::ProjectTeam,
+                    'entered_by' => IndicatorCollector::CenterTeam,
                     'effective_from' => $this->today->subMonths(7)->startOfMonth()->toDateString(),
                     'effective_to' => $this->today->addMonths(5)->endOfMonth()->toDateString(),
                     'confirmed_at' => $this->today->subMonths(6),

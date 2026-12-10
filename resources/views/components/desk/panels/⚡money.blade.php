@@ -14,8 +14,8 @@ use Livewire\Component;
 /**
  * Funding position: one small total line per currency (received of
  * committed, currencies never summed), then received against committed per
- * funding agreement, named by its project (or its proposal when no project
- * is linked yet), with the next open tranche and its state. Status: fully
+ * funding agreement, named by its proposal, with the next open tranche and
+ * its state. Status: fully
  * received, partly, nothing yet, or an overdue tranche. Received money
  * counts only when it arrived in the agreement's own currency. Money
  * viewers only (canViewFundingPosition).
@@ -55,14 +55,14 @@ new class extends Component {
                 $open = $agreement->transfers->filter(fn (TransfersTracking $transfer): bool => $transfer->ar_status === ArStatus::Pending)->sortBy('scheduled_date');
                 $next = $open->first();
                 $nextState = $next === null ? null : ($next->transfer_date !== null ? 'transit' : ($next->scheduled_date?->lt(today()) ? 'late' : 'upcoming'));
-                // Y-16 (D-93): the first place the agreement funds.
-                $project = $agreement->proposal?->locations->first();
+                // Y-16 (D-93): the first center the agreement funds.
+                $center = $agreement->proposal?->locations->first();
 
                 return [
                     'agreement' => $agreement,
                     'name' => $agreement->proposal?->name ?? '—',
                     'donor' => $agreement->donor?->name ?? '—',
-                    'program' => $project?->program_id === null ? null : $project->program?->name,
+                    'program' => $center?->program_id === null ? null : $center->program?->name,
                     'committed' => $committed,
                     'received' => $received,
                     'share' => (int) floor($received / $committed * 100),
@@ -90,7 +90,7 @@ new class extends Component {
     {
         return array_filter([
             'donor' => $row['donor'],
-            'project' => $row['name'],
+            'proposal' => $row['name'],
             'program' => $row['program'],
             'status' => __('desk.funding_status.'.$row['status']),
         ], fn (?string $value): bool => $value !== null && $value !== '');

@@ -71,7 +71,7 @@
     /* A card's row of lenses is one line and never runs past the card. `.dk-seg` is `display: contents`
        (desk-shell.css), so its buttons are the row's own flex items: on a narrow card they get tighter, then
        the longest labels give way with an ellipsis (a 3-column card beside the open sidebar is ~220px, where
-       Every project's four lenses still fit whole). */
+       four lenses still fit whole). */
     .dk-panel > .dk-ptools { flex-wrap: nowrap; min-width: 0; }
     /* Needs you has two groups (which decisions, how to show them): the second keeps to the row's end, so they never read as one. */
     .dk-panel > .dk-ptools .dk-needs-view > button:first-child { margin-inline-start: auto; }
@@ -195,13 +195,12 @@
     }
 
     /* Bigger touch targets on coarse pointers. Page review 6 Nov 2026 measured
-       26px lens buttons, 20px flow stages, 19px agenda days and a 30px "Got
+       26px lens buttons, 19px agenda days and a 30px "Got
        it" on a phone. The agenda's fourteen days cannot each be 44px wide in a
        phone-width card, so the strip scrolls sideways inside the card instead. */
     @media (pointer: coarse) {
         .dk-panel .dk-iconbtn.dk-sm { min-width: 44px; min-height: 44px; }
         .dk-panel .dk-seg button { height: auto; min-height: 44px; min-width: 44px; justify-content: center; }
-        .dk-panel .dk-flow-step > a { min-height: 44px; }
         .dk-hint .dk-btn { min-height: 44px; }
         .dk-panel .dk-load { grid-template-columns: repeat(14, 44px); overflow-x: auto; scrollbar-width: none; }
     }

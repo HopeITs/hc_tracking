@@ -74,7 +74,7 @@
     html:not(.dk-nav-open) .dk-side-badge { position: absolute; top: 7px; inset-inline-end: 9px; min-width: 6px; width: 6px; height: 6px; padding: 0; font-size: 0; background: var(--brand); box-shadow: 0 0 0 2px var(--paper); }
     html:not(.dk-nav-open) .dk-side-a.dk-on .dk-side-badge { background: var(--on-brand); box-shadow: 0 0 0 2px var(--brand); }
 
-    /* ---------- Sidebar v3: zones, folding groups, fly-outs, pins, project context ---------- */
+    /* ---------- Sidebar v3: zones, folding groups, fly-outs, pins ---------- */
     /* One rhythm: 2px between rows, a rule-separated 8px gap between zones. */
     .dk-side-all { display: flex; flex-direction: column; gap: 2px; min-height: 100%; }
     .dk-side-all > .dk-side-g + .dk-side-g { margin-top: 0; }
@@ -123,13 +123,6 @@
     .dk-side-rec :is(.dk-side-rt, small) { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .dk-side-rec small { font-size: 11px; font-weight: 600; color: var(--faint); }
 
-    /* Project context mode */
-    .dk-side-ctx { display: flex; flex-direction: column; gap: 2px; }
-    .dk-side-ctx ul { display: grid; gap: 2px; }
-    .dk-side-back { display: inline-flex; align-items: center; gap: 6px; width: max-content; max-width: 100%; height: 30px; padding-inline: 10px; border: 0; border-radius: 8px; background: none; color: var(--ink-3); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
-    .dk-side-back:hover { background: var(--sunk); color: var(--ink); }
-    .dk-side-ctx-t { margin: 2px 0 8px; padding: 0 10px 10px; border-bottom: 1px solid var(--line); font-size: 15px; font-weight: 700; line-height: 1.25; color: var(--ink); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-
     /* Fly-out beside the rail */
     .dk-side-fly { position: fixed; z-index: 75; width: 260px; padding: 6px; border: 1px solid var(--line-2); border-radius: 12px; background: var(--paper); box-shadow: var(--dk-shadow); display: flex; flex-direction: column; gap: 1px; }
     /* The pointer: a small notch on the edge facing the rail, aimed at the hovered icon's center */
@@ -152,24 +145,18 @@
         html:not(.dk-nav-open) .dk-side-all > .dk-side-g .dk-side-gchev,
         html:not(.dk-nav-open) .dk-side-all > .dk-side-g .dk-side-pin,
         html:not(.dk-nav-open) .dk-side-all > .dk-side-g:not(.dk-side-flat) > ul,
-        html:not(.dk-nav-open) .dk-side-me-list,
-        html:not(.dk-nav-open) .dk-side-ctx-t,
-        html:not(.dk-nav-open) .dk-side-back .dk-side-l { display: none !important; }
+        html:not(.dk-nav-open) .dk-side-me-list { display: none !important; }
         html:not(.dk-nav-open) .dk-side-star { display: flex; }
         html:not(.dk-nav-open) .dk-side-all { align-items: center; }
         html:not(.dk-nav-open) .dk-side-all > .dk-side-g:not(.dk-side-flat) { display: flex; justify-content: center; }
         html:not(.dk-nav-open) .dk-side-all > .dk-side-g { width: 34px; }
         html:not(.dk-nav-open) .dk-side-all > .dk-side-g .dk-side-a.dk-on,
-        html:not(.dk-nav-open) .dk-side-gb.dk-has-on,
-        html:not(.dk-nav-open) .dk-side-ctx .dk-side-a.dk-on { background: var(--brand-soft); color: var(--brand-ink); }
+        html:not(.dk-nav-open) .dk-side-gb.dk-has-on { background: var(--brand-soft); color: var(--brand-ink); }
         html:not(.dk-nav-open) .dk-side-all > .dk-side-g .dk-side-a.dk-on::before,
-        html:not(.dk-nav-open) .dk-side-gb.dk-has-on::before,
-        html:not(.dk-nav-open) .dk-side-ctx .dk-side-a.dk-on::before { content: ""; display: block; position: absolute; inset-block: 9px; inset-inline-start: -14px; width: 3px; border-radius: 3px; background: var(--brand); }
+        html:not(.dk-nav-open) .dk-side-gb.dk-has-on::before { content: ""; display: block; position: absolute; inset-block: 9px; inset-inline-start: -14px; width: 3px; border-radius: 3px; background: var(--brand); }
         /* On the rail a count is only a small red dot hugging the icon's top corner (user decision 2026-11-10); the
            number stays in the markup for screen readers, and the fly-out on hover still shows each page's count */
         html:not(.dk-nav-open) .dk-side-all > .dk-side-g .dk-side-badge { position: absolute; top: 4px; inset-inline-end: 4px; width: 8px; min-width: 8px; height: 8px; padding: 0; overflow: hidden; border-radius: 999px; font-size: 0; line-height: 0; color: transparent; background: var(--brand); box-shadow: 0 0 0 2px var(--paper); pointer-events: none; }
-        html:not(.dk-nav-open) .dk-side-ctx { align-items: center; }
-        html:not(.dk-nav-open) .dk-side-back { width: 34px; height: 34px; padding: 0; justify-content: center; }
     }
 
     /* Fly-out rows keep their labels even while the rail hides every other label */
@@ -530,17 +517,6 @@
         .dk-pal, .dk-answer > i { animation: none; }
         .dk-pal-busy::after { animation: none; width: 100%; opacity: .6; }
     }
-}
-
-/*
- * ---------- Inner pages on a card grid ----------
- * The program page's facts line sits in one bordered card. The project page
- * has its own flat layout (desk-story.css).
- */
-@layer components {
-    .dk-story .dk-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border: 1px solid var(--line); border-radius: 14px; background: var(--paper); margin-bottom: 14px; overflow: hidden; }
-    .dk-story .dk-facts > div, [dir="rtl"] .dk-story .dk-facts > div { padding: 14px 18px; margin: 0; border: 0; border-inline-end: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-
 }
 
 /* ---------- Top bar: Ask and Panels icons ---------- */

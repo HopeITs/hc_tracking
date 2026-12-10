@@ -92,7 +92,7 @@ function mrwReport(ProposalLocation $row, string $month = '2026-10-01', MonthlyR
  * @param  array<string, mixed>  $library
  * @param  list<int|null>  $shareDenominators
  */
-function mrwLine(MonthlyReport $report, array $library = [], array $shareDenominators = [null], ?int $lineDenominator = null, IndicatorCollector $enteredBy = IndicatorCollector::ProjectTeam): MonthlyReportLine
+function mrwLine(MonthlyReport $report, array $library = [], array $shareDenominators = [null], ?int $lineDenominator = null, IndicatorCollector $enteredBy = IndicatorCollector::CenterTeam): MonthlyReportLine
 {
     return Activity::withoutRecording(function () use ($report, $library, $shareDenominators, $lineDenominator, $enteredBy): MonthlyReportLine {
         $libraryIndicator = LibraryIndicator::factory()->create($library);
@@ -527,7 +527,7 @@ test('opening refuses a future month and a month outside the template window, an
     // (and no preparer, so the action itself answers 403 before this reason).
     $template->proposals()->detach();
 
-    expect(OpenMonthlyReport::refusal($template->fresh(), CarbonImmutable::parse('2026-10-01')))->toBe(__('monthly_reports.project_has_no_period'));
+    expect(OpenMonthlyReport::refusal($template->fresh(), CarbonImmutable::parse('2026-10-01')))->toBe(__('monthly_reports.template_has_no_period'));
 });
 
 test('refresh recomputes a draft line\'s fixed denominator from its shares', function () {

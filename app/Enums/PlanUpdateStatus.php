@@ -9,9 +9,9 @@ use App\Enums\Concerns\HasTranslatedLabel;
 
 /**
  * Where a monthly plan update stands (2026-11-11 review chain): the
- * project manager sends it; the governorate MEAL officer approves it; the
- * MEAL manager reviews it; the program manager marks it seen. A return
- * sends it back to the project manager (Returned) or, from the MEAL
+ * center's responsible sends it; the governorate MEAL officer approves it;
+ * the MEAL manager reviews it; the program manager marks it seen. A return
+ * sends it back to the center's responsible (Returned) or, from the MEAL
  * manager, to the officer (Sent again), keeping everything entered.
  */
 enum PlanUpdateStatus: string implements HasStatusTone
@@ -26,7 +26,7 @@ enum PlanUpdateStatus: string implements HasStatusTone
     case Returned = 'returned';
 
     /**
-     * Whether the project manager may change it.
+     * Whether the center's responsible may change it.
      */
     public function isEditable(): bool
     {

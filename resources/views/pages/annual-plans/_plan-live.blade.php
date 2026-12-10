@@ -2,8 +2,8 @@
     The live plan (2026-11-11): every activity with its plan line and one
     execution row per centre, week by week, coloured by what the centre
     reported in sent updates. Units held against the plan, each centre's
-    status, the reasons given, and a "needs attention" filter. A project
-    manager or MEAL officer sees only their own centre.
+    status, the reasons given, and a "needs attention" filter. A centre's
+    responsible or MEAL officer sees only their own centre.
 --}}
 @php
     $execution = $this->execution;

@@ -1,6 +1,6 @@
 {{--
     The monthly updates of an approved plan: for every centre, each month that
-    has started, with where its update stands and a way in. The project manager
+    has started, with where its update stands and a way in. The responsible
     of a centre fills theirs here; everyone involved opens them to read.
 --}}
 @php

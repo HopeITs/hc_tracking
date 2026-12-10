@@ -246,6 +246,7 @@ test('a program with no code stops the run, naming it', function () {
 test('a program code duplicated after the check is refused and nothing is written', function () {
     $programId = programWithCode('002');
     $indicatorId = insertIndicator(outputUnderOutcome($programId), 'Number of people reached');
+    $programName = Program::nameOf($programId);
     $duplicated = false;
     // A second program takes the same code right after the command's own check read it.
     DB::listen(function (QueryExecuted $query) use (&$duplicated): void {
@@ -256,7 +257,7 @@ test('a program code duplicated after the check is refused and nothing is writte
     });
 
     $this->artisan('meal:seed-indicator-library')
-        ->expectsOutputToContain(__('indicator_library.program_code_duplicated'))
+        ->expectsOutputToContain(__('indicator_library.program_code_duplicated', ['name' => $programName]))
         ->assertFailed();
 
     expect(LibraryIndicator::query()->count())->toBe(0);

@@ -23,7 +23,7 @@ use Livewire\Attributes\Computed;
  * Used by calendar/index only. The #[Computed] calendar() comes from
  * BuildsCalendarGrid, canViewAgreements() from ChecksFinanceVisibility.
  *
- * @property-read array{month: CarbonImmutable, weeks: ?array<int, array<int, CarbonImmutable>>, days: ?array<int, CarbonImmutable>, tasksByDay: \Illuminate\Support\Collection<string, Collection<int, Task>>, reportsByDay: \Illuminate\Support\Collection<string, Collection<int, Report>>, monthlyReportsByDay: \Illuminate\Support\Collection<string, Collection<int, MonthlyReport>>, proposalsByDay: \Illuminate\Support\Collection<string, Collection<int, Proposal>>, transfersByDay: \Illuminate\Support\Collection<string, Collection<int, TransfersTracking>>, donorFollowUpsByDay: \Illuminate\Support\Collection<string, Collection<int, Donor>>, donorReportsByDay: \Illuminate\Support\Collection<string, Collection<int, DonorReport>>, projectStartsByDay: \Illuminate\Support\Collection<string, Collection<int, ProposalLocation>>, projectEndsByDay: \Illuminate\Support\Collection<string, Collection<int, ProposalLocation>>, reviewMeetingsByDay: \Illuminate\Support\Collection<string, Collection<int, ProposalStatusNote>>, unscheduledTasks: Collection<int, Task>, nowOffsetPercent: float} $calendar  #[Computed] calendar()
+ * @property-read array{month: CarbonImmutable, weeks: ?array<int, array<int, CarbonImmutable>>, days: ?array<int, CarbonImmutable>, tasksByDay: \Illuminate\Support\Collection<string, Collection<int, Task>>, reportsByDay: \Illuminate\Support\Collection<string, Collection<int, Report>>, monthlyReportsByDay: \Illuminate\Support\Collection<string, Collection<int, MonthlyReport>>, proposalsByDay: \Illuminate\Support\Collection<string, Collection<int, Proposal>>, transfersByDay: \Illuminate\Support\Collection<string, Collection<int, TransfersTracking>>, donorFollowUpsByDay: \Illuminate\Support\Collection<string, Collection<int, Donor>>, donorReportsByDay: \Illuminate\Support\Collection<string, Collection<int, DonorReport>>, centerStartsByDay: \Illuminate\Support\Collection<string, Collection<int, ProposalLocation>>, centerEndsByDay: \Illuminate\Support\Collection<string, Collection<int, ProposalLocation>>, reviewMeetingsByDay: \Illuminate\Support\Collection<string, Collection<int, ProposalStatusNote>>, unscheduledTasks: Collection<int, Task>, nowOffsetPercent: float} $calendar  #[Computed] calendar()
  */
 trait ShowsCalendarDay
 {
@@ -110,13 +110,14 @@ trait ShowsCalendarDay
             $rows->push(['type' => 'donor', 'kind' => 'link', 'id' => $donorReport->id, 'url' => route('funding-agreements.show', $donorReport->donorProposal), 'title' => $donorReport->title, 'subLabel' => __('calendar.donor_report_due')]);
         }
 
-        // Y-16 (D-93): a dated row is a place, named by its proposal.
-        foreach ($calendar['projectStartsByDay']->get($date, new Collection) as $row) {
-            $rows->push(['type' => 'project', 'kind' => 'link', 'id' => $row->id, 'url' => route('projects.show', $row), 'title' => $row->headline(), 'subLabel' => __('calendar.project_starts')]);
+        // Y-16 (D-93): a dated row is a center, named by its proposal and
+        // opened on its card there.
+        foreach ($calendar['centerStartsByDay']->get($date, new Collection) as $row) {
+            $rows->push(['type' => 'center', 'kind' => 'link', 'id' => $row->id, 'url' => $row->url(), 'title' => $row->headline(), 'subLabel' => __('calendar.center_starts')]);
         }
 
-        foreach ($calendar['projectEndsByDay']->get($date, new Collection) as $row) {
-            $rows->push(['type' => 'project', 'kind' => 'link', 'id' => $row->id, 'url' => route('projects.show', $row), 'title' => $row->headline(), 'subLabel' => __('calendar.project_ends')]);
+        foreach ($calendar['centerEndsByDay']->get($date, new Collection) as $row) {
+            $rows->push(['type' => 'center', 'kind' => 'link', 'id' => $row->id, 'url' => $row->url(), 'title' => $row->headline(), 'subLabel' => __('calendar.center_ends')]);
         }
 
         return $rows;

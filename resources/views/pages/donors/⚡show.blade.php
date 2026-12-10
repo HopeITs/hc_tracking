@@ -93,14 +93,14 @@ new #[Layout('layouts::desk'), Title('titles.donor')] class extends Component {
     }
 
     /**
-     * Distinct places funded through this donor's proposals (Y-16, D-93). A
-     * place two of the donor's proposals fund is counted once per row, since
-     * each row is of one proposal (D-77).
+     * Distinct centers funded through this donor's proposals (Y-16, D-93).
+     * A place two of the donor's proposals fund is counted once per row,
+     * since each row is of one proposal (D-77).
      *
      * @return Collection<int, ProposalLocation>
      */
     #[Computed]
-    public function projects(): Collection
+    public function centers(): Collection
     {
         return new Collection($this->agreements
             ->flatMap(fn (DonorProposal $agreement) => $agreement->proposal->locations)
@@ -113,11 +113,11 @@ new #[Layout('layouts::desk'), Title('titles.donor')] class extends Component {
      * @return array{open: int, closed: int}
      */
     #[Computed]
-    public function projectCounts(): array
+    public function centerCounts(): array
     {
-        $open = $this->projects->filter(fn (ProposalLocation $project): bool => $project->status->isOpen())->count();
+        $open = $this->centers->filter(fn (ProposalLocation $center): bool => $center->isOpen())->count();
 
-        return ['open' => $open, 'closed' => $this->projects->count() - $open];
+        return ['open' => $open, 'closed' => $this->centers->count() - $open];
     }
 
     /**
@@ -240,7 +240,7 @@ new #[Layout('layouts::desk'), Title('titles.donor')] class extends Component {
 
     protected function agreementSaved(DonorProposal $agreement, bool $isCreate): void
     {
-        unset($this->donor, $this->agreements, $this->agreementRows, $this->allTranches, $this->moneyByCurrency, $this->receivedElsewhere, $this->overdueTranches, $this->nextTranche, $this->projects, $this->projectCounts, $this->reportsByProposal, $this->reportsSubmittedCount, $this->calendar);
+        unset($this->donor, $this->agreements, $this->agreementRows, $this->allTranches, $this->moneyByCurrency, $this->receivedElsewhere, $this->overdueTranches, $this->nextTranche, $this->centers, $this->centerCounts, $this->reportsByProposal, $this->reportsSubmittedCount, $this->calendar);
     }
 
     protected function agreementDeleted(int $agreementId): void

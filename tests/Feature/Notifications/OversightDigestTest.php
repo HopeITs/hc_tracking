@@ -23,7 +23,7 @@ beforeEach(function () {
     $this->ownerEmployee = insertHrEmployee();
     $this->owner = userWithRole('Team Member', $this->ownerEmployee);
     $this->actor = userWithRole('Public Relations');
-    $this->project = placeRowFrom(['user_id' => $this->ownerEmployee]);
+    $this->center = placeRowFrom(['user_id' => $this->ownerEmployee]);
 });
 
 /**
@@ -36,7 +36,7 @@ function movementAt(string $event, string $module, string $at, ?int $actorId, ar
     Activity::withoutRecording(fn () => Activity::query()->create([
         'actor_id' => $actorId,
         'subject_type' => $subjectType,
-        'subject_id' => $subjectId ?? test()->project->id,
+        'subject_id' => $subjectId ?? test()->center->id,
         'module' => $module,
         'event' => $event,
         'changes' => [],
@@ -58,12 +58,12 @@ function oversightDigestsOf(User $user): array
 }
 
 test('yesterday\'s digest movements become one summary per oversight user with counts per event', function () {
-    movementAt('project.created', 'projects', '2026-10-13 09:00', $this->actor->id);
-    movementAt('project.created', 'projects', '2026-10-13 15:00', $this->actor->id);
-    movementAt('project.sectors_changed', 'projects', '2026-10-13 16:00', $this->actor->id);
+    movementAt('location.sectors_changed', 'locations', '2026-10-13 09:00', $this->actor->id);
+    movementAt('location.sectors_changed', 'locations', '2026-10-13 15:00', $this->actor->id);
+    movementAt('result.created', 'results', '2026-10-13 16:00', $this->actor->id, [], 'result', 1);
 
     expect(scanOversightDigest('2026-10-14 06:00'))->toBe(2)
-        ->and(sentencesFor($this->meal))->toBe(['Oversight summary since Oct 13, 2026: 2 × Project created, 1 × Project sectors changed (total 3)'])
+        ->and(sentencesFor($this->meal))->toBe(['Oversight summary since Oct 13, 2026: 2 × Center sectors changed, 1 × Result added (total 3)'])
         ->and(oversightDigestsOf($this->generalManager))->toHaveCount(1)
         ->and(oversightDigestsOf($this->owner))->toBe([])
         ->and(oversightDigestsOf($this->actor))->toBe([]);
@@ -75,32 +75,32 @@ test('yesterday\'s digest movements become one summary per oversight user with c
 });
 
 test('immediate events and movements outside the window are not counted', function () {
-    movementAt('project.closed', 'projects', '2026-10-13 09:00', $this->actor->id);
-    movementAt('project.created', 'projects', '2026-10-12 23:59', $this->actor->id);
-    movementAt('project.created', 'projects', '2026-10-14 00:01', $this->actor->id);
+    movementAt('location.stopped', 'locations', '2026-10-13 09:00', $this->actor->id);
+    movementAt('location.sectors_changed', 'locations', '2026-10-12 23:59', $this->actor->id);
+    movementAt('location.sectors_changed', 'locations', '2026-10-14 00:01', $this->actor->id);
 
     expect(scanOversightDigest('2026-10-14 06:00'))->toBe(0)
         ->and(oversightDigestsOf($this->meal))->toBe([]);
 });
 
 test('a second run sends nothing more', function () {
-    movementAt('project.created', 'projects', '2026-10-13 09:00', $this->actor->id);
+    movementAt('location.sectors_changed', 'locations', '2026-10-13 09:00', $this->actor->id);
 
     expect(scanOversightDigest('2026-10-14 06:00'))->toBe(2)
         ->and(scanOversightDigest('2026-10-14 09:00'))->toBe(0);
 });
 
 test('the first working day after a weekend covers the whole weekend, and the weekend sends nothing', function () {
-    movementAt('project.created', 'projects', '2026-10-16 09:00', $this->actor->id);
-    movementAt('project.created', 'projects', '2026-10-17 09:00', $this->actor->id);
+    movementAt('location.sectors_changed', 'locations', '2026-10-16 09:00', $this->actor->id);
+    movementAt('location.sectors_changed', 'locations', '2026-10-17 09:00', $this->actor->id);
 
     expect(scanOversightDigest('2026-10-18 06:00'))->toBe(0)
         ->and(scanOversightDigest('2026-10-19 06:00'))->toBe(2)
-        ->and(sentencesFor($this->meal))->toBe(['Oversight summary since Oct 16, 2026: 2 × Project created (total 2)']);
+        ->and(sentencesFor($this->meal))->toBe(['Oversight summary since Oct 16, 2026: 2 × Center sectors changed (total 2)']);
 });
 
 test('an oversight user is not told about their own movements', function () {
-    movementAt('project.created', 'projects', '2026-10-13 09:00', $this->generalManager->id);
+    movementAt('location.sectors_changed', 'locations', '2026-10-13 09:00', $this->generalManager->id);
 
     scanOversightDigest('2026-10-14 06:00');
 
@@ -109,19 +109,19 @@ test('an oversight user is not told about their own movements', function () {
 });
 
 test('a muted module and a module the user cannot view are left out', function () {
-    NotificationMute::query()->create(['user_id' => $this->generalManager->id, 'module' => 'projects']);
-    movementAt('project.created', 'projects', '2026-10-13 09:00', $this->actor->id);
+    NotificationMute::query()->create(['user_id' => $this->generalManager->id, 'module' => 'locations']);
+    movementAt('location.sectors_changed', 'locations', '2026-10-13 09:00', $this->actor->id);
     movementAt('proposal.created', 'proposals', '2026-10-13 10:00', $this->actor->id, [], 'proposal', 1);
 
     scanOversightDigest('2026-10-14 06:00');
 
-    expect(sentencesFor($this->meal))->toBe(['Oversight summary since Oct 13, 2026: 1 × Project created (total 1)'])
+    expect(sentencesFor($this->meal))->toBe(['Oversight summary since Oct 13, 2026: 1 × Center sectors changed (total 1)'])
         ->and(sentencesFor($this->generalManager))->toBe(['Oversight summary since Oct 13, 2026: 1 × Proposal created (total 1)']);
 });
 
 test('an override to immediate takes the event out of the summary', function () {
-    app(NotificationSettings::class)->save(['event_overrides' => ['project.created' => ['importance' => 'immediate']]]);
-    movementAt('project.created', 'projects', '2026-10-13 09:00', $this->actor->id);
+    app(NotificationSettings::class)->save(['event_overrides' => ['location.sectors_changed' => ['importance' => 'immediate']]]);
+    movementAt('location.sectors_changed', 'locations', '2026-10-13 09:00', $this->actor->id);
 
     expect(scanOversightDigest('2026-10-14 06:00'))->toBe(0);
 });

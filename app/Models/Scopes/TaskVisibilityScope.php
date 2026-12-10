@@ -19,8 +19,8 @@ use Illuminate\Support\Facades\Auth;
  * signed in, every Task query — lists, relations, counts and route binding —
  * only returns tasks they created, tasks they are assigned to, tasks of their
  * own HR department (an assignee or the creator works there, or the task is
- * handed to it through tasks.department_id), and tasks raised on a project or
- * program they answer for. Holders of proposals.update also see every
+ * handed to it through tasks.department_id), and tasks raised on a center
+ * (location row) or program they answer for. Holders of proposals.update also see every
  * department task (tasks.department_id set) on a proposal's plan; tasks
  * without a department gain no viewer from that (contracts.md §12.2).
  *

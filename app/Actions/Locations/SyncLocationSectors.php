@@ -11,14 +11,14 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Set the sectors a location row covers (contracts.md §12.5, D-47). The one
- * writer of `proposal_location_sector`, and the twin of the former
- * SyncProjectSectors moved onto the row (Y-17).
+ * Set the sectors a center of a proposal covers (contracts.md §12.5, D-47).
+ * The one writer of `proposal_location_sector`; picked in the Centers
+ * section of the proposal page (spec 2026-12-09 §6.3).
  *
  * Only active sectors can be chosen; an inactive one the row already has may
  * stay. With `$requireOne` at least one is required. The whole batch is
  * refused when any id is not a usable sector, and a change is recorded as
- * `project.sectors_changed` with sector names only.
+ * `location.sectors_changed` with sector names only.
  */
 final class SyncLocationSectors
 {
@@ -70,7 +70,7 @@ final class SyncLocationSectors
             $addedNames = array_values($names->only($added)->all());
             $removedNames = array_values($names->only($removed)->all());
 
-            $locked->recordActivity('project.sectors_changed', properties: [
+            $locked->recordActivity('location.sectors_changed', properties: [
                 'added' => $addedNames === [] ? '—' : implode('، ', $addedNames),
                 'removed' => $removedNames === [] ? '—' : implode('، ', $removedNames),
                 'added_sectors' => $addedNames,

@@ -3,7 +3,6 @@
 use App\Actions\ReportTemplates\CommentOnReportTemplate;
 use App\Actions\ReportTemplates\DecideReportTemplateChange;
 use App\Actions\ReportTemplates\RequestReportTemplateChange;
-use App\Enums\ProjectStatus;
 use App\Enums\TemplateChangeRequestStatus;
 use App\Models\Activity;
 use App\Models\MealCoverageAssignment;
@@ -44,7 +43,7 @@ function ttkSetup(?User $mealManager = null): array
 
     $template = Activity::withoutRecording(function () use ($cityId, $centerId, $program, $responsible): ReportTemplate {
         $template = ReportTemplate::factory()->confirmed()->create(['city_id' => $cityId, 'program_id' => $program->id, 'center_id' => $centerId]);
-        ProposalLocation::query()->whereIn('proposal_id', $template->proposals()->pluck('proposals.id'))->update(['responsible_employee_id' => $responsible, 'status' => ProjectStatus::Active->value]);
+        ProposalLocation::query()->whereIn('proposal_id', $template->proposals()->pluck('proposals.id'))->update(['responsible_employee_id' => $responsible, 'template_confirmed_at' => '2026-01-01 00:00:00']);
 
         return $template;
     });

@@ -9,8 +9,8 @@
  * - up:      a predecessor, directly or further up the chain of links;
  * - down:    a successor, directly or further down;
  * - money:   a funding relation within two hops (the proposal that funds the
- *            project, that proposal's transfers and donor reports, the other
- *            projects it funds);
+ *            center, that proposal's transfers and donor reports, the other
+ *            centers it funds);
  * - context: an ancestor of any traced row, kept readable for orientation.
  */
 
@@ -128,7 +128,7 @@ export function traceRoute(graph, id) {
     walk(graph.incoming, (link) => link.from, 'up');
     walk(graph.outgoing, (link) => link.to, 'down');
 
-    // Money travels two hops from the row, its parts and the project it sits in.
+    // Money travels two hops from the row, its parts and the center it sits in.
     const seeds = [...members, ...ancestorsOf(graph, id).map((row) => row.id)];
     const seen = new Set(seeds);
     let frontier = seeds;

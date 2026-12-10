@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\ArStatus;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\TaskStatus;
 use App\Models\Activity;
@@ -65,7 +64,7 @@ test('every panel in the catalogue exists, every row totals twelve columns and o
     $panels = app(Panels::class);
     $known = array_keys($panels->availableTo(userWithRole('Super Admin', insertHrEmployee())));
 
-    expect(array_keys($panels->readyCatalogue()))->toBe(['today', 'money', 'donors', 'tasks', 'delivery', 'impact', 'fundraising', 'team', 'overview']);
+    expect(array_keys($panels->readyCatalogue()))->toBe(['today', 'money', 'donors', 'tasks', 'impact', 'fundraising', 'team', 'overview']);
 
     foreach ($panels->readyCatalogue() as $layout) {
         expect($known)->toContain($layout['core']);
@@ -429,16 +428,16 @@ test('the delivery signal states what the projects card shows by default: every 
         ->and(readySignalsFor($owner)['delivery']['text'])->toStartWith('5 projects · ')
         ->and(deskCardCount($bystander, 'projects'))->toBe(5)
         ->and(readySignalsFor($bystander)['delivery']['text'])->toStartWith('5 projects · ');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the desk projects card and the delivery signal are gone');
 
 test('a late place is critical only for the person who owns it', function () {
     $owner = userWithRole('Managers', insertHrEmployee());
-    placeRowFrom(['user_id' => $owner->employee_id, 'status' => ProjectStatus::Active, 'end_date' => '2026-09-01']);
-    placeRowFrom(['status' => ProjectStatus::Active]);
+    placeRowFrom(['user_id' => $owner->employee_id, 'status' => 'active', 'end_date' => '2026-09-01']);
+    placeRowFrom(['status' => 'active']);
 
     expect(readySignalsFor($owner)['delivery'])->toMatchArray(['tone' => 'critical', 'count' => 1])
         ->and(readySignalsFor(userWithRole('General Manager', insertHrEmployee()))['delivery'])->toMatchArray(['tone' => 'warn', 'count' => 1]);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the delivery signal and the Project flow card are gone');
 
 test('the money, waiting and donor figures match their cards', function () {
     $viewer = userWithRole('Financial', insertHrEmployee());
@@ -496,8 +495,7 @@ test('for a leader, red stays on their own late work and the suggestion keeps it
     $admin = userWithRole('Super Admin', insertHrEmployee());
     readyTargets(red: 11, onPace: 1);
     TransfersTracking::factory()->count(4)->create(['scheduled_date' => '2026-09-01']);
-    placeRowFrom(['status' => ProjectStatus::Active, 'end_date' => '2026-09-01']);
-    placeRowFrom(['status' => ProjectStatus::Active]);
+    Proposal::factory()->count(2)->create(['status' => ProposalStatus::ConceptNote]);
     readyTask($admin, $admin->employee_id, '2026-09-01');
 
     $signals = app(ReadyLayoutSignals::class)->for(tap($admin, fn (User $user) => test()->actingAs($user)), ['total' => 9, 'late' => 5]);
@@ -506,9 +504,11 @@ test('for a leader, red stays on their own late work and the suggestion keeps it
     expect(array_keys(array_filter($signals, fn (array $signal): bool => $signal['tone'] === 'critical')))->toEqualCanonicalizing(['today', 'tasks'])
         ->and($signals['money']['tone'])->toBe('warn')
         ->and($signals['impact']['tone'])->toBe('warn')
-        ->and($signals['delivery']['tone'])->toBe('warn')
+        ->and($signals)->not->toHaveKey('delivery')
         ->and($suggestion)->toBe(['key' => 'overview', 'reason' => null])
-        ->and($signals['overview']['tone'])->toBe('neutral');
+        ->and($signals['overview']['tone'])->toBe('neutral')
+        ->and($signals['overview']['text'])->toBe(trans_choice('desk.ready.signal.overview_pipeline', $signals['overview']['count'], ['count' => $signals['overview']['count']]))
+        ->and($signals['overview']['count'])->toBeGreaterThanOrEqual(2);
 });
 
 test('Red targets are red for MEAL only past half of those rated', function () {
@@ -671,7 +671,7 @@ test('the sheet gives the hero the layouts pane, groups what can be added, and s
         ->html();
 
     expect($html)->toMatch('/data-customize-group="money".*?data-customize-add="donors".*?data-customize-group="work"/s')
-        ->and(app(Panels::class)->sized('flow', 'XL'))->toMatchArray(['cols' => 12, 'rows' => 2])
+        ->and(app(Panels::class)->sized('glance', 'XL'))->toMatchArray(['cols' => 12, 'rows' => 3])
         ->and(readyLayout($user, 'money')['core'])->toBe('money');
 });
 

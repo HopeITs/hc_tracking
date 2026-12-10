@@ -1,15 +1,6 @@
 <?php
 
 return [
-    'flow' => [
-        'headline' => '{0} No projects in the flow|{1} 1 project in the flow|[2,*] :count projects in the flow',
-        'need_you' => '{1} 1 needs you|[2,*] :count need you',
-        'late' => '{1} 1 late|[2,*] :count late',
-        'watch' => '{1} 1 needs a look|[2,*] :count need a look',
-        'all_on_track' => 'all on track',
-        'stage_link' => '{1} :stage: 1 project, open the projects register|[0,*] :stage: :count projects, open the projects register',
-        'empty' => 'No live projects yet.',
-    ],
     'todo' => [
         'label' => 'Add a to-do',
         'placeholder' => 'Add a to-do and press Enter',
@@ -80,10 +71,6 @@ return [
         'done_hint' => 'Every decision that waited on you is settled.',
         'view_done' => 'Nothing in this view',
     ],
-    'flow_tip' => [
-        'more' => '{1} and 1 more|[2,*] and :count more',
-        'late' => 'late',
-    ],
     'edit' => [
         'start' => 'Edit desk',
         'done' => 'Done',
@@ -92,23 +79,21 @@ return [
         'got_it' => 'Got it',
     ],
     'tagline' => [
-        'glance' => 'How this month is going, in six numbers.',
-        'flow' => 'Where every project stands, start to finish.',
+        'glance' => 'How this month is going, in a few numbers.',
         'todo' => 'Your own short list to tick off.',
         'overdue' => 'Your work that missed its date.',
         'needs' => 'Things waiting for your OK.',
         'waiting' => 'Work you are waiting on from others.',
         'coming' => 'What is coming up next.',
-        'projects' => 'Every project and how it is doing.',
         'pipeline' => 'Proposals, grouped by where they are.',
         'money' => 'Money promised, received and still expected.',
         'transfers' => 'Donor payments: late, next and received.',
         'matrix' => 'Which monthly reports are in, and which are not.',
         'validate' => 'Monthly reports waiting for your check.',
-        'templates' => 'Projects that still need a report template.',
+        'templates' => 'Centers that still need a report template.',
         'reviews' => 'Proposals waiting for your review.',
         'tasks' => 'Your tasks, step by step.',
-        'deliverables' => 'Media and finance requests from projects.',
+        'deliverables' => 'Media and finance requests from centers.',
         'myteam' => 'Your people and what each has overdue.',
         'targets' => 'Indicators that are behind.',
         'duties' => 'Reports owed to donors, by due date.',

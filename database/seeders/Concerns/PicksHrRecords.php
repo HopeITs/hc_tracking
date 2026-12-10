@@ -19,7 +19,7 @@ trait PicksHrRecords
     use CreatesHrRecords;
 
     /**
-     * The ids of the HR cities projects can be placed in.
+     * The ids of the HR cities centers can be placed in.
      *
      * @return Collection<int, int>
      */

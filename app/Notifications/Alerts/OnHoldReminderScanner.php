@@ -16,8 +16,8 @@ use Carbon\CarbonImmutable;
 
 /**
  * `proposal.on_hold_reminder` (contracts.md §15.2): a proposal still on hold
- * whose `status_remind_on` has come. Direct = the owners of its linked
- * projects; its editors (holders of `proposals.update`) and oversight are
+ * whose `status_remind_on` has come. Direct = the responsibles of its
+ * centers; its editors (holders of `proposals.update`) and oversight are
  * told too. Once per remind date: the stage is the date, so a new date
  * re-arms it, and a proposal that left hold drops out of the query.
  *

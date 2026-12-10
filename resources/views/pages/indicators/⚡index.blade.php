@@ -12,7 +12,7 @@ use App\Livewire\Concerns\Indicators\SummarisesIndicators;
 use App\Models\Indicator;
 use App\Models\ProposalLocation;
 use App\Models\Result;
-use App\Support\Locations\ProjectRedirects;
+use App\Support\Locations\LocationRedirects;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -98,12 +98,12 @@ new #[Layout('layouts::desk'), Title('titles.indicators')] class extends Compone
      * `?create=<result id>` opens the indicator form already tied to that
      * statement (the results framework's "Add indicator");
      * `?create=1&location=<row id>` opens it already scoped to that location
-     * row (the project page's "New indicator", Y-16); `?inspect=<id>` opens
+     * row (a center's "New indicator", Y-16); `?inspect=<id>` opens
      * one indicator's chain. Read once here rather than bound with #[Url], so
      * closing the dialog and refreshing does not reopen it.
      *
-     * `?create=1&project=<project id>` still works: a saved link is answered
-     * by the row frozen in `project_redirects` (Y-18, D-94), the same
+     * An old `?create=1&project=<retired project id>` link still works: it is answered
+     * by the row frozen in `location_redirects` (Y-18, D-94), the same
      * courtesy Y-05 gave the matrix's `?center=`.
      */
     public function mount(): void
@@ -142,9 +142,9 @@ new #[Layout('layouts::desk'), Title('titles.indicators')] class extends Compone
             return ProposalLocation::query()->whereKey($locationId)->exists() ? $locationId : null;
         }
 
-        $projectId = request()->integer('project');
+        $legacyProjectId = request()->integer('project');
 
-        return $projectId > 0 ? app(ProjectRedirects::class)->rowFor($projectId)?->id : null;
+        return $legacyProjectId > 0 ? app(LocationRedirects::class)->rowFor($legacyProjectId)?->id : null;
     }
 
     public function updatedSearch(): void

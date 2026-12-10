@@ -83,7 +83,7 @@ test('every page title shares the HR title style and the eyebrow uses the faint 
         ->and(file_get_contents($css.'/typography.css'))->toContain('@utility page-title')
         ->and(file_get_contents($css.'/desk.css'))->toContain('.dk-eyebrow{ font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--faint) }');
 
-    foreach (['pages/desk/⚡index.blade.php', 'components/desk/register.blade.php', 'pages/projects/_story-header.blade.php', 'pages/programs/⚡show.blade.php'] as $path) {
+    foreach (['pages/desk/⚡index.blade.php', 'components/desk/register.blade.php', 'pages/strategies/⚡show.blade.php', 'pages/programs/⚡show.blade.php'] as $path) {
         expect($views[$path])->toContain('<h1 class="page-title"');
     }
 
@@ -176,8 +176,9 @@ test('arbitrary letter-spacing in views is a value the Arabic reset covers', fun
 test('views reference colours through design tokens rather than raw hex', function () {
     // Standalone documents that never load app.css: the notification image templates
     // the browser theme-color metas, and the annual plan print pages (their own
-    // document, no app.css), which cannot read CSS variables.
-    $standalone = ['notifications/banner.blade.php', 'notifications/tile.blade.php', 'partials/head.blade.php', 'pages/annual-plans/_plan-print.blade.php', 'pages/annual-plans/_update-print.blade.php'];
+    // document, no app.css), and the Report Tracker matrix PDF's mPDF stylesheet,
+    // which cannot read CSS variables.
+    $standalone = ['notifications/banner.blade.php', 'notifications/tile.blade.php', 'partials/head.blade.php', 'pages/annual-plans/_plan-print.blade.php', 'pages/annual-plans/_update-print.blade.php', 'pdf/matrix/styles.blade.php'];
     $offenders = [];
 
     foreach (bladeViews() as $path => $source) {

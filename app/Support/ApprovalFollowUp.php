@@ -13,10 +13,10 @@ use Closure;
  * (W-34a slice 3, user decision 2026-11-12).
  *
  * A program request linked after its proposal was approved still owes the
- * row its projects. The admin who links it holds `programs.update`, not
- * `proposals.approve` or `projects.create`, so while run() executes, the
- * gate lets that same user through only what the approval settled:
- * approving projects from a proposal and updating this proposal's links.
+ * row its approval. The admin who links it holds `programs.update`, not
+ * `proposals.approve`, so while run() executes, the gate lets that same
+ * user through only what the approval settled: approving the proposal's
+ * centers and updating this proposal's links.
  * Nothing else is granted, nobody else is
  * granted it, and the grant ends with the callback. Activity is still
  * recorded under the linking user.

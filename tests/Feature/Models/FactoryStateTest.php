@@ -2,7 +2,7 @@
 
 use App\Enums\ArStatus;
 use App\Enums\AssignmentStatus;
-use App\Enums\ProjectStatus;
+use App\Enums\LocationState;
 use App\Models\Account;
 use App\Models\DonorReport;
 use App\Models\Proposal;
@@ -11,6 +11,7 @@ use App\Models\Report;
 use App\Models\Strategy;
 use App\Models\TransfersTracking;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 
 test('a user factory can assign an arbitrary role name', function (string $roleName) {
     $user = User::factory()->role($roleName)->create()->fresh();
@@ -114,13 +115,20 @@ test('a submitted donor report takes its submission date from the due date passe
     expect($report->submitted_on->toDateString())->toBe('2035-03-31');
 });
 
-test('the dated location-row states keep the status they name', function (string $state) {
+test('the location-row states set the facts they name, on a 2026 grant', function (string $state, LocationState $expected) {
+    $this->travelTo(CarbonImmutable::parse('2026-12-15'));
     $row = ProposalLocation::factory()->{$state}()->create()->fresh();
 
-    expect($row->status)->toBe(ProjectStatus::from($state))
-        ->and($row->start_date->toDateString())->toBe('2026-01-01')
-        ->and($row->end_date->toDateString())->toBe('2026-12-31');
-})->with(['approved', 'active', 'closed', 'archived']);
+    expect($row->state())->toBe($expected)
+        ->and($row->periodStart()?->toDateString())->toBe('2026-01-01')
+        ->and($row->proposal->periodEnd()?->toDateString())->toBe('2026-12-31');
+})->with([
+    'approved' => ['approved', LocationState::WaitingForTemplate],
+    'active' => ['active', LocationState::Running],
+    'stopped' => ['stopped', LocationState::Stopped],
+    'closed (alias)' => ['closed', LocationState::Stopped],
+    'archived (alias)' => ['archived', LocationState::Stopped],
+]);
 
 test('a location row delivers at as many centers as it was asked for', function (int $count) {
     $row = ProposalLocation::factory()->withCenters($count)->create()->fresh();
@@ -164,10 +172,11 @@ test('a field-work place row has no center and says so', function () {
         ->and($row->centers()->count())->toBe(0);
 });
 
-test('a place row takes the status and dates it is given', function () {
-    $row = placeRow(['status' => ProjectStatus::Active->value, 'start_date' => '2030-05-01', 'end_date' => '2030-11-30']);
+test('a place row maps an old status and dates onto the facts and its proposal', function () {
+    $row = placeRow(['status' => 'active', 'start_date' => '2030-05-01', 'end_date' => '2030-11-30', 'description' => 'ignored']);
 
-    expect($row->status)->toBe(ProjectStatus::Active)
-        ->and($row->start_date->toDateString())->toBe('2030-05-01')
-        ->and($row->end_date->toDateString())->toBe('2030-11-30');
+    expect($row->state(CarbonImmutable::parse('2030-06-01')))->toBe(LocationState::Running)
+        ->and($row->periodStart()?->toDateString())->toBe('2030-05-01')
+        ->and($row->periodEnd()?->toDateString())->toBe('2030-11-30')
+        ->and($row->template_confirmed_at)->not->toBeNull();
 });

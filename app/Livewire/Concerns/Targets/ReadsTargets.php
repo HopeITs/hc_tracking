@@ -61,7 +61,7 @@ trait ReadsTargets
                 ]),
                 'indicator:id,name,result_id,proposal_location_id,measure,unit,baseline',
                 'indicator.result:id,statement,type,program_id,proposal_id',
-                'location:id,proposal_id,slug,city_id,program_id,city_wide',
+                'location:id,proposal_id,city_id,program_id,city_wide',
                 'location.city',
                 'location.program',
                 'location.centers',

@@ -33,7 +33,7 @@ trait ReadsDashboardWork
 {
     /**
      * The signed-in person's team (TeamScope: their reports, the people on
-     * their projects and their department, each under the closest tie) and
+     * their centers and their department, each under the closest tie) and
      * how many open tasks each has overdue, most overdue first.
      *
      * Being on the team grants no visibility: the count runs as the signed-in

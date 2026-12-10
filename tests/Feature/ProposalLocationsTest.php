@@ -257,7 +257,7 @@ test('an edit that sends an empty set is refused', function () {
 
 test('a user without proposals.update cannot change the rows', function () {
     $proposal = app(SaveProposal::class)->handle(null, locationFormData([aleppoRow()]), $this->user);
-    $viewer = User::factory()->role('Media Team')->create();
+    $viewer = User::factory()->role('Team Member')->create();
     $this->actingAs($viewer);
 
     expect(fn () => app(SaveProposal::class)->handle($proposal, [...locationEditData($proposal), 'locations' => [['city_id' => $this->homs]]], $viewer))

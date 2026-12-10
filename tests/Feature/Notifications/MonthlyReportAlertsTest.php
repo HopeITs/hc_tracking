@@ -5,7 +5,6 @@ use App\Models\Activity;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportLine;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
@@ -40,13 +39,13 @@ beforeEach(function () {
     $this->ownerEmployee = insertHrEmployee(firstNameEn: 'Omar', lastNameEn: 'Owner');
     $this->owner = userWithRole('Public Relations', $this->ownerEmployee);
     Activity::withoutRecording(function (): void {
-        $this->project = placeRowFrom([
+        $this->center = placeRowFrom([
             'program_id' => Program::factory()->create()->id,
             'user_id' => $this->ownerEmployee,
             'start_date' => '2026-10-01',
             'end_date' => '2026-12-31',
         ], 'active');
-        $this->template = ReportTemplate::factory()->forPlace($this->project->place(), $this->project->proposal)->create();
+        $this->template = ReportTemplate::factory()->forPlace($this->center->place(), $this->center->proposal)->create();
     });
 });
 
@@ -86,7 +85,7 @@ test('one item per started, required, unsubmitted month, due five working days a
         ->and($items[$october->id]->eventKey)->toBe('monthly_report')
         ->and($items[$october->id]->module)->toBe('monthly-reports')
         ->and($items[$october->id]->directUserIds)->toBe([$this->owner->id])
-        ->and($items[$october->id]->locationId)->toBe($this->project->id)
+        ->and($items[$october->id]->locationId)->toBe($this->center->id)
         ->and($items->has($lineless->id))->toBeTrue(); // a started month is required even before its lines are built
 });
 
@@ -129,7 +128,7 @@ test('mirrors leave the generic report deadlines to the monthly report', functio
 /*
 | Y-03 slice 3 (D-76, D-84): the alert of a month goes to the template's
 | preparers, the responsibles of its rows at its place, and names its
-| proposals and place; the legacy project only scopes oversight.
+| proposals and place; the center found through it only scopes oversight.
 */
 
 /**
@@ -153,7 +152,7 @@ function mraPlacedReport(ReportPlace $place, string $proposalName, int $responsi
     });
 }
 
-test('a month\'s alert goes to the row responsible and the preparer, not to the legacy project owner', function () {
+test('a month\'s alert goes to the row responsible and the preparer, not to another responsible', function () {
     $report = mraAlertReport('2026-10-01');
     $responsibleEmployee = insertHrEmployee(firstNameEn: 'Rana', lastNameEn: 'Responsible');
     $responsible = userWithRole('Managers', $responsibleEmployee);

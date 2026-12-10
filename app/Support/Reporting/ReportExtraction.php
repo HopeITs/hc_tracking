@@ -30,7 +30,7 @@ use stdClass;
  * Place filters read the report template (the line's place) or, for targets,
  * the target's own place columns; a shared target (D-90) takes the place of
  * every template that holds it. The proposal filter reads the line shares'
- * targets, never `project_proposal`. Payroll proposals (D-55b) are left out.
+ * targets. Payroll proposals (D-55b) are left out.
  * No money column is selected.
  *
  * Figures: only validated monthly reports (approved mirrors) are summed;

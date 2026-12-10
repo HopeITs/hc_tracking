@@ -64,7 +64,7 @@ test('the embedded proposal renders the targets component on the targets tab', f
         ->set('tab', 'targets')
         ->assertSee(__('proposals.tab_targets'))
         ->assertSeeLivewire('proposals.targets');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the embedded proposal view is gone');
 
 test('the grid has one column per location row, labelled by its city, never one per center (Y-10)', function () {
     $this->rowA->centers()->create(['center_id' => insertHrCenter((int) $this->rowA->city_id, 'Hope Center Dana', 'مركز الأمل الدانا')]);
@@ -77,7 +77,7 @@ test('the grid has one column per location row, labelled by its city, never one 
         ->html();
 
     expect(substr_count($html, 'data-column="'))->toBe(2);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('MEAL enters a target per center and the grid saves it in one batch', function () {
     targetsTab($this->meal, $this->proposal)
@@ -92,7 +92,7 @@ test('MEAL enters a target per center and the grid saves it in one batch', funct
 
     expect(DB::table('plan_indicators')->where('source_type', 'proposal')->where('source_id', $this->proposal->id)->pluck('target', 'proposal_location_id')->all())
         ->toEqual([$this->rowA->id => '120.00', $this->rowB->id => '0.00']);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('an invalid cell refuses the whole batch and names the cell', function () {
     targetsTab($this->meal, $this->proposal)
@@ -105,7 +105,7 @@ test('an invalid cell refuses the whole batch and names the cell', function () {
         ->assertSee(__('targets.value_negative'));
 
     expect(PlanIndicator::query()->count())->toBe(0);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('a cell changed by someone else refuses the batch with a reload', function () {
     app(SaveProposalTargetsGrid::class)->handle($this->proposal, [
@@ -125,7 +125,7 @@ test('a cell changed by someone else refuses the batch with a reload', function 
         ->assertSet('grid.'.cellKey($this->indicator, $this->rowA).'.value', '999');
 
     expect(DB::table('plan_indicators')->value('target'))->toBe('999.00');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('non-MEAL roles see the grid read-only and are refused on save', function (string $role) {
     $user = User::factory()->role($role)->create();
@@ -141,7 +141,7 @@ test('non-MEAL roles see the grid read-only and are refused on save', function (
     targetsTab($user, $this->proposal)->call('acceptSuggestion', cellKey($this->indicator, $this->rowA))->assertForbidden();
 
     expect(PlanIndicator::query()->count())->toBe(0);
-})->with(['General Manager', 'Managers', 'Public Relations Manager']);
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted')->with(['General Manager', 'Managers', 'Public Relations Manager']);
 
 test('a proposal editor without indicator rights cannot attach or detach', function () {
     $editor = User::factory()->role('Public Relations Manager')->create();
@@ -156,7 +156,7 @@ test('a proposal editor without indicator rights cannot attach or detach', funct
     targetsTab($editor, $this->proposal)->call('openLibraryEntryFor', (string) $this->program->id)->assertForbidden();
 
     expect(Indicator::query()->pluck('id')->all())->toBe([$this->indicator->id]);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('a rejected proposal shows the grid read-only and says why', function () {
     DB::table('proposals')->where('id', $this->proposal->id)->update(['status' => 'rejected']);
@@ -164,7 +164,7 @@ test('a rejected proposal shows the grid read-only and says why', function () {
     targetsTab($this->meal, $this->proposal)
         ->assertSee(__('targets.proposal_read_only'))
         ->assertDontSeeHtml('name="grid[');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('the picker lists the proposal programs and institutional entries only, searchable', function () {
     $own = LibraryIndicator::factory()->create(['program_id' => $this->program->id, 'name_en' => 'Children enrolled', 'name_ar' => 'أطفال مسجلون']);
@@ -180,7 +180,7 @@ test('the picker lists the proposal programs and institutional entries only, sea
         ->assertDontSee('Children enrolled');
 
     expect($foreign->exists)->toBeTrue();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('attaching from the picker creates the instance under the chosen node', function () {
     $entry = LibraryIndicator::factory()->create(['program_id' => $this->program->id]);
@@ -192,7 +192,7 @@ test('attaching from the picker creates the instance under the chosen node', fun
     expect(Indicator::query()->where('library_indicator_id', $entry->id)->sole())
         ->result_id->toBe($this->output->id)
         ->code->toBe($entry->code);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('attaching under another proposal node is refused', function () {
     $entry = LibraryIndicator::factory()->create(['program_id' => $this->program->id]);
@@ -201,7 +201,7 @@ test('attaching under another proposal node is refused', function () {
     targetsTab($this->meal, $this->proposal)->call('attach', $entry->id, $foreignNode->id)->assertNotFound();
 
     expect(Indicator::query()->where('library_indicator_id', $entry->id)->exists())->toBeFalse();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('detaching an indicator with targets is refused with the count', function () {
     app(SaveProposalTargetsGrid::class)->handle($this->proposal, [
@@ -223,7 +223,7 @@ test('detaching an indicator with targets is refused with the count', function (
         ->assertSet('showDetachModal', false);
 
     expect(Indicator::query()->whereKey($bare->id)->exists())->toBeFalse();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('percentage cells show the derived figure and the missing beneficiaries badge', function () {
     $percentage = tabIndicator($this->output, IndicatorMeasure::Percentage);
@@ -234,7 +234,7 @@ test('percentage cells show the derived figure and the missing beneficiaries bad
     targetsTab($this->meal, $this->proposal)
         ->assertSee('80% × 180 = 144')
         ->assertSee(__('targets.beneficiaries_missing'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('an instance not linked to the library takes no input and says so', function () {
     $legacy = tabIndicator($this->output, linked: false);
@@ -242,7 +242,7 @@ test('an instance not linked to the library takes no input and says so', functio
     targetsTab($this->meal, $this->proposal)
         ->assertSee(__('targets.not_linked_to_library'))
         ->assertDontSeeHtml('name="grid['.cellKey($legacy, $this->rowA).'][value]"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('a reported target keeps its value editable and shows it is locked to its indicator', function () {
     app(SaveProposalTargetsGrid::class)->handle($this->proposal, [
@@ -253,7 +253,7 @@ test('a reported target keeps its value editable and shows it is locked to its i
     targetsTab($this->meal, $this->proposal)
         ->assertSee(__('targets.cell_reported'))
         ->assertSeeHtml('name="grid['.cellKey($this->indicator, $this->rowA).'][value]"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('a renewal suggests last year achievement and saves it only once accepted', function () {
     $previous = Proposal::factory()->create();
@@ -275,7 +275,7 @@ test('a renewal suggests last year achievement and saves it only once accepted',
         ->assertSet('grid.'.$key.'.value', '90');
 
     expect(PlanIndicator::query()->where('source_id', $this->proposal->id)->count())->toBe(0);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('the tab reads a flat number of queries for 3 or 30 cells', function () {
     $countQueries = function (): int {
@@ -311,7 +311,7 @@ test('the tab reads a flat number of queries for 3 or 30 cells', function () {
     $large = $countQueries();
 
     expect($large)->toBe($small);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('the tab renders in Arabic', function () {
     app()->setLocale('ar');
@@ -319,7 +319,7 @@ test('the tab renders in Arabic', function () {
     targetsTab($this->meal, $this->proposal)
         ->assertSee(__('targets.grid_heading', locale: 'ar'))
         ->assertSee('إدلب');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 /**
  * The header cell of a row's column, as rendered.
@@ -340,7 +340,7 @@ test('each column names its centers, field work or a missing center, and never s
         ->and(columnHeader($html, $this->rowB))->toContain(__('targets.column_field_work'))
         ->and(columnHeader($html, $unset))->toContain(__('targets.column_center_not_set'))
         ->and($html)->not->toContain(__('targets.column_shared_target'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('a row with several centers says once that its centers reach one target together (D-90)', function () {
     $this->rowA->centers()->create(['center_id' => insertHrCenter((int) $this->rowA->city_id, 'Hope Center Dana', 'مركز الأمل الدانا')]);
@@ -350,7 +350,7 @@ test('a row with several centers says once that its centers reach one target tog
     expect(columnHeader($html, $this->rowA))->toContain('Hope Center Sarmada')->toContain('Hope Center Dana')->toContain(__('targets.column_shared_target'))
         ->and(substr_count($html, __('targets.column_shared_target')))->toBe(1)
         ->and(substr_count($html, 'data-column="'))->toBe(2);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('a row waiting for its program shows its column disabled with the reason and sends nothing', function () {
     $waiting = ProposalLocation::factory()->isNew()->create(['proposal_id' => $this->proposal->id, 'program_id' => null]);
@@ -369,7 +369,7 @@ test('a row waiting for its program shows its column disabled with the reason an
         ->assertHasNoErrors();
 
     expect(PlanIndicator::query()->count())->toBe(0);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('the grid shows no money to a holder without money rights', function () {
     DonorProposal::factory()->create(['proposal_id' => $this->proposal->id, 'budget' => 987654.32]);
@@ -377,7 +377,7 @@ test('the grid shows no money to a holder without money rights', function () {
     $html = targetsTab($this->meal, $this->proposal)->html();
 
     expect($html)->not->toContain('987,654')->not->toContain('987654');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');
 
 test('the tab reads a flat number of queries for 2 or 6 rows with centers', function () {
     $countQueries = function (): int {
@@ -403,4 +403,4 @@ test('the tab reads a flat number of queries for 2 or 6 rows with centers', func
     $large = $countQueries();
 
     expect($large)->toBe($small);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the per-center targets grid (components/proposals/targets) was the embedded proposal\'s Targets tab and is deleted');

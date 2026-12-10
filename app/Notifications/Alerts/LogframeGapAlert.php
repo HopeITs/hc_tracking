@@ -19,7 +19,7 @@ use App\Support\Slots;
 /**
  * The MEAL alert for a program with no program-level framework (T14): no
  * `results` row with its program_id and proposal_id NULL. Called after commit
- * by CheckProgramLogframe (new programs from HR, SaveProject) and daily by
+ * by CheckProgramLogframe (new programs from HR) and daily by
  * DataGapScanner.
  *
  * One alert per program per person, held in the ledger until the program

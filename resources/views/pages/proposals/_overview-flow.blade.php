@@ -1,4 +1,4 @@
-        {{-- Funding flow: donors → proposals → projects. --}}
+        {{-- Funding flow: donors → proposals → centers. --}}
         @if (count($this->flow['currencies']) > 0 || count($this->flow['unfunded']) > 0)
             <section aria-labelledby="flow-heading" class="border-t pt-6 {{ $hairline }}" x-data="{ currency: @js($this->flow['currencies'][0]['currency'] ?? null) }" data-funding-flow>
                 <div class="flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
@@ -17,7 +17,7 @@
 
                 @foreach ($this->flow['currencies'] as $graph)
                     @php
-                        $rows = max(count($graph['donors']), count($graph['proposals']), (int) ceil(count($graph['projects']) * 0.55));
+                        $rows = max(count($graph['donors']), count($graph['proposals']), (int) ceil(count($graph['centers']) * 0.55));
                         $flowHeight = max(16, $rows * 5.25);
                         $flowKey = 'flow-'.$graph['currency'].'-'.md5(json_encode($graph['graph']).$donor);
                     @endphp
@@ -33,7 +33,7 @@
                                 <span></span>
                                 <p class="type-label ps-5 {{ $mutedText }}">{{ __('common.proposals') }}</p>
                                 <span></span>
-                                <p class="type-label ps-5 {{ $mutedText }}">{{ __('common.projects') }}</p>
+                                <p class="type-label ps-5 {{ $mutedText }}">{{ __('centers.section.title') }}</p>
 
                                 {{-- Donors --}}
                                 <ul class="flex flex-col gap-2.5" style="height: {{ $flowHeight }}rem" role="list">
@@ -98,12 +98,12 @@
 
                                 <span></span>
 
-                                {{-- Projects --}}
+                                {{-- Centers --}}
                                 <ul class="flex flex-col justify-around gap-1" style="height: {{ $flowHeight }}rem" role="list">
-                                    @forelse ($graph['projects'] as $node)
-                                        <li wire:key="flow-project-{{ $graph['currency'] }}-{{ $node['id'] }}">
+                                    @forelse ($graph['centers'] as $node)
+                                        <li wire:key="flow-center-{{ $graph['currency'] }}-{{ $node['id'] }}">
                                             <a
-                                                href="{{ route('projects.show', $node['slug']) }}"
+                                                href="{{ $node['url'] }}"
                                                 wire:navigate
                                                 x-on:mouseenter="$store.proposalFlow.focus = '{{ $node['key'] }}'"
                                                 x-on:mouseleave="$store.proposalFlow.focus = null"
@@ -118,7 +118,7 @@
                                             </a>
                                         </li>
                                     @empty
-                                        <li class="ps-5 text-xs {{ $mutedText }}">{{ __('proposals.no_projects_linked') }}</li>
+                                        <li class="ps-5 text-xs {{ $mutedText }}">{{ __('proposals.no_centers_yet') }}</li>
                                     @endforelse
                                 </ul>
                             </div>

@@ -310,10 +310,10 @@ test('someone who sees agreements but not transfers gets no tranche money in the
         ->assertDontSee('arrived');
 });
 
-test('the bottom sections leave projects and targets to the card and the framework', function () {
+test('the bottom sections bring the centers back and leave targets to the framework', function () {
     $page = proposalPageFor();
 
-    expect(array_column($page->instance()->sections, 'key'))->toBe(['money', 'coming', 'plan', 'reports', 'docs', 'history']);
+    expect(array_column($page->instance()->sections, 'key'))->toBe(['money', 'coming', 'centers', 'plan', 'reports', 'docs', 'history']);
 
     $page->call('openSection', 'projects')->call('openSection', 'targets')
         ->assertSet('openSections', [])
@@ -321,11 +321,11 @@ test('the bottom sections leave projects and targets to the card and the framewo
         ->assertDontSeeHtml('data-section="targets"');
 });
 
-test('an old projects or targets link scrolls to the card or the framework', function () {
+test('an old projects link opens the centers and an old targets link scrolls to the framework', function () {
     Livewire::actingAs($this->user)->withQueryParams(['ptab' => 'projects'])
         ->test('pages::proposals.show', ['proposal' => $this->proposal])
-        ->assertSet('cardMore', true)
-        ->assertDispatched('pp-flash', target: 'card');
+        ->assertSet('cardMore', false)
+        ->assertSet('openSections', ['centers']);
 
     Livewire::actingAs($this->user)->withQueryParams(['ptab' => 'targets'])
         ->test('pages::proposals.show', ['proposal' => $this->proposal])
@@ -341,7 +341,7 @@ test('a place without a center shows in needs attention', function () {
     $item = collect(proposalPageFor()->instance()->attentionItems)->firstWhere('key', 'missing-centres');
 
     expect($item['text'])->toBe('1 place has no center yet')
-        ->and($item['section'])->toBe('card');
+        ->and($item['section'])->toBe('centers');
 });
 
 test('the reports tally counts donor reports as filed once sent and as owed or late until then', function () {

@@ -20,7 +20,7 @@ final class WorkingCalendar
     private const MaxSearchDays = 366;
 
     /**
-     * @param  list<int>|null  $days  a project's own ISO working days; null = the global setting
+     * @param  list<int>|null  $days  a center's own ISO working days; null = the global setting
      * @param  (Closure(CarbonInterface): bool)|null  $isHoliday  official holidays, skipped like weekends; null = none
      */
     public function __construct(private NotificationSettings $settings, private ?array $days = null, private ?Closure $isHoliday = null) {}

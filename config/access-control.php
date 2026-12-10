@@ -16,14 +16,13 @@ declare(strict_types=1);
 $groups = [
     'access-management' => ['manage-users', 'manage-roles', 'manage-permissions'],
     'programs' => ['view', 'create', 'update'],
-    'projects' => ['view', 'create', 'update', 'delete'],
     'indicators' => ['view', 'create', 'update', 'delete', 'record'],
     'indicator-library' => ['view', 'create', 'update', 'delete'],
     'results' => ['view', 'create', 'update', 'delete'],
     'risks' => ['view', 'create', 'update', 'delete'],
     'targets' => ['view', 'create', 'update', 'delete'],
     'donors' => ['view', 'create', 'update', 'delete', 'approve'],
-    'proposals' => ['view', 'create', 'update', 'delete', 'manage-reviewers', 'correct-status', 'approve', 'manage-partners', 'edit-details'],
+    'proposals' => ['view', 'create', 'update', 'delete', 'manage-reviewers', 'correct-status', 'approve', 'manage-partners', 'edit-details', 'manage-centers', 'view-funded'],
     'funding-agreements' => ['view', 'create', 'update', 'delete'],
     'transfers' => ['view', 'create', 'update', 'delete'],
     'strategies' => ['view', 'create', 'update', 'delete'],
@@ -64,6 +63,18 @@ $fundraisingViews = ['donors.view', 'proposals.view'];
 $templateViews = ['report-templates.view'];
 $templateLibrary = ['report-templates.view', 'report-templates.library'];
 $restrictedViews = ['activity-log.view', ...$financeViews, ...$fundraisingViews, ...$templateViews];
+// Every role opens a proposal once the donor has approved it, which is where
+// its centers are seen and managed (project removal, 2026-12-09), so
+// proposals.view-funded is what projects.view was: "may see funded proposals
+// and their centers", and what center notifications are routed on. It only
+// widens access for the delivery roles (Team Member, Media Team, MEAL,
+// Managers); the fundraising and finance roles already hold proposals.view.
+// Drafts and the fundraising pipeline stay behind proposals.view, and the
+// money on the page stays behind its own permissions.
+$fundedProposalViews = ['proposals.view-funded'];
+// Managing a proposal's centers (dates, sectors, stopping one, moving it to
+// another responsible) replaced projects.update and projects.delete.
+$centerManager = ['proposals.manage-centers'];
 $viewEverything = array_values(array_filter(
     $allPermissions,
     fn (string $permission): bool => str_ends_with($permission, '.view') && ! in_array($permission, $restrictedViews, true),
@@ -198,7 +209,7 @@ return [
     |--------------------------------------------------------------------------
     |
     | task_department_scoped_roles only ever see tasks of their own HR
-    | department, plus their own tasks and tasks on projects they answer for
+    | department, plus their own tasks and tasks on centers they answer for
     | (App\Models\Scopes\TaskVisibilityScope). A bypass role sees every
     | department and wins when a user holds both kinds.
     |
@@ -243,32 +254,33 @@ return [
     | added to a list later reaches that role through `permissions:sync`,
     | which never takes one away. Every role views every module except the
     | activity log and the money pages; each list adds the money views that
-    | role needs and what it may change. "Super Admin" is handled in code.
+    | role needs and what it may change. Every role also opens the proposals
+    | the donor approved (proposals.view-funded). "Super Admin" is handled in
+    | code.
     | These nine names are the built-in roles: they cannot be renamed or
     | deleted (App\Policies\UserPolicy), but their permissions stay editable
     | from the Admin > Users roles tab.
     */
     'role_baselines' => [
-        'Team Member' => $viewEverything,
-        'Media Team' => [...$viewEverything, ...$taskWriter, ...$reportWriter, 'proposals.edit-details'],
+        'Team Member' => [...$viewEverything, ...$fundedProposalViews],
+        'Media Team' => [...$viewEverything, ...$fundedProposalViews, ...$taskWriter, ...$reportWriter, 'proposals.edit-details'],
         // The fundraising officer works the proposals (user story §1). The donor list
         // is read-only for them: only the PR Manager records a donor, and the
         // General Manager approves it.
         'Public Relations' => [
-            ...$viewEverything, ...$fundraisingViews, ...$taskWriter, ...$reportWriter,
+            ...$viewEverything, ...$fundraisingViews, ...$fundedProposalViews, ...$taskWriter, ...$reportWriter,
             ...$templateLibrary,
             'proposals.create', 'proposals.update', 'proposals.manage-partners',
             'reports.combined',
             ...$aiDrafter,
         ],
         'Public Relations Manager' => [
-            ...$viewEverything, ...$fundraisingViews, ...$taskWriter, ...$reportWriter,
+            ...$viewEverything, ...$fundraisingViews, ...$fundedProposalViews, ...$taskWriter, ...$reportWriter,
             ...$templateLibrary,
             'donors.create', 'donors.update',
             'proposals.create', 'proposals.update', 'proposals.manage-reviewers', 'proposals.correct-status', 'proposals.manage-partners',
             // D-70: recording the donor's approval belongs to this role only.
             'proposals.approve',
-            'projects.create',
             'funding-agreements.view', 'funding-agreements.create', 'funding-agreements.update',
             'reports.reopen', 'reports.aggregate', 'reports.combined',
             ...$aiDrafter,
@@ -278,7 +290,7 @@ return [
             'programs.create',
         ],
         'MEAL' => [
-            ...$viewEverything, ...$taskWriter, ...$reportWriter, 'reports.approve', 'reports.mark-seen',
+            ...$viewEverything, ...$fundedProposalViews, ...$taskWriter, ...$reportWriter, 'reports.approve', 'reports.mark-seen',
             ...$templateLibrary,
             'proposals.edit-details',
             'indicators.create', 'indicators.update', 'indicators.delete', 'indicators.record',
@@ -290,7 +302,7 @@ return [
             ...$aiDrafter,
         ],
         'Financial' => [
-            ...$viewEverything, ...$financeViews, ...$fundraisingViews, ...$taskWriter,
+            ...$viewEverything, ...$financeViews, ...$fundraisingViews, ...$fundedProposalViews, ...$taskWriter,
             'donors.create', 'donors.update', 'donors.delete',
             'proposals.create', 'proposals.update', 'proposals.delete', 'proposals.manage-reviewers',
             'funding-agreements.create', 'funding-agreements.update', 'funding-agreements.delete',
@@ -298,13 +310,13 @@ return [
             'accounts.create', 'accounts.update', 'accounts.delete',
         ],
         'Managers' => [
-            ...$viewEverything, ...$taskWriter, 'tasks.delete', ...$reportWriter,
+            ...$viewEverything, ...$fundedProposalViews, ...$taskWriter, 'tasks.delete', ...$reportWriter,
             ...$templateViews,
             'proposals.edit-details',
             'strategies.create', 'strategies.update', 'strategies.delete',
             'programs.update',
             'annual-plans.create', 'annual-plans.update', 'annual-plans.delete',
-            'projects.update', 'projects.delete',
+            ...$centerManager,
             'risks.create', 'risks.update', 'risks.delete',
             // Building the logframe is the MEAL manager's alone (2026-11-13); managers still log readings.
             'indicators.record',

@@ -467,6 +467,26 @@ class Proposal extends Model implements TracksActivity
     }
 
     /**
+     * The first day of the proposal's period, as monthly reports read it
+     * (`MonthlyReportGenerator::windowOf`): the actual start, else the
+     * planned one. A center with no joined date starts here.
+     */
+    public function periodStart(): ?CarbonImmutable
+    {
+        return $this->actual_date_begin ?? $this->planned_date_begin;
+    }
+
+    /**
+     * The last day of the proposal's period, as monthly reports read it: the
+     * extended end, else the actual end, else the planned one. A center with
+     * no stopped date ends here.
+     */
+    public function periodEnd(): ?CarbonImmutable
+    {
+        return $this->extended_date_end ?? $this->actual_date_end ?? $this->planned_date_end;
+    }
+
+    /**
      * Whether an active proposal runs to an extended end date (W-08), the
      * case the calendar marks.
      */
@@ -585,7 +605,7 @@ class Proposal extends Model implements TracksActivity
 
     /**
      * Whether this is a payroll proposal (D-55b, W-32): a center's salaries
-     * and equipment, with no projects, logframe, targets or monthly reports.
+     * and equipment, with no location rows, logframe, targets or monthly reports.
      */
     public function isPayroll(): bool
     {

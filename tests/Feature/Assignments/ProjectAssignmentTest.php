@@ -1,8 +1,8 @@
 <?php
 
 use App\Enums\AssignmentStatus;
+use App\Enums\LocationState;
 use App\Enums\NotificationPriority;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Models\Activity;
 use App\Models\Assignment;
@@ -92,12 +92,8 @@ test('bulk loads inside withoutRecording ask nobody', function () {
 test('acknowledging with a note tells the assigner and the program manager', function () {
     ['project' => $project, 'owner' => $owner, 'assigner' => $assigner, 'programManager' => $programManager] = projectAssignedToANewOwner();
 
-    Livewire::actingAs($owner)
-        ->test('pages::projects.show', ['project' => $project->slug])
-        ->call('openAssignmentModal', 'acknowledge')
-        ->set('assignmentNote', 'Accepted, but I am on leave until the 15th')
-        ->call('submitAssignment')
-        ->assertHasNoErrors();
+    $this->actingAs($owner);
+    $project->currentAssignment('responsible_employee_id')->acknowledge($owner, 'Accepted, but I am on leave until the 15th');
 
     $assignment = $project->currentAssignment('responsible_employee_id');
 
@@ -109,14 +105,17 @@ test('acknowledging with a note tells the assigner and the program manager', fun
         ->and(sentencesFor($programManager))->toContain($owner->name.' acknowledged being the owner of “'.$project->label().'”');
 });
 
-test('opening the project marks the assignment as seen, once', function () {
+test('marking the assignment seen keeps the first time and leaves it pending', function () {
     ['project' => $project, 'owner' => $owner] = projectAssignedToANewOwner();
 
-    $this->actingAs($owner)->get(route('projects.show', $project))->assertOk();
+    // 2026-12-09: the place page that marked it is gone; the rule is the
+    // assignment's own.
+    $this->actingAs($owner);
+    $project->currentAssignment('responsible_employee_id')->markSeen();
     $seenAt = $project->currentAssignment('responsible_employee_id')->seen_at;
 
     $this->travel(5)->minutes();
-    $this->get(route('projects.show', $project))->assertOk();
+    $project->currentAssignment('responsible_employee_id')->markSeen();
 
     expect($seenAt)->not->toBeNull()
         ->and($project->currentAssignment('responsible_employee_id')->seen_at->equalTo($seenAt))->toBeTrue()
@@ -126,12 +125,15 @@ test('opening the project marks the assignment as seen, once', function () {
 test('rejecting needs a reason', function () {
     ['project' => $project, 'owner' => $owner] = projectAssignedToANewOwner();
 
+    // 2026-12-09: the responsible declines from the proposal page.
+    keepPlaceOpen($project);
+
     Livewire::actingAs($owner)
-        ->test('pages::projects.show', ['project' => $project->slug])
-        ->call('openAssignmentModal', 'reject')
-        ->set('assignmentNote', 'no')
-        ->call('submitAssignment')
-        ->assertHasErrors('assignmentNote');
+        ->test('pages::proposals.show', ['proposal' => $project->proposal])
+        ->call('openPlaceDecline', $project->id)
+        ->set('placeDeclineNote', 'no')
+        ->call('declinePlaceAssignment')
+        ->assertHasErrors('placeDeclineNote');
 
     expect($project->currentAssignment('responsible_employee_id')->status)->toBe(AssignmentStatus::Pending);
 });
@@ -139,12 +141,8 @@ test('rejecting needs a reason', function () {
 test('a rejection reaches the assigner and the program manager with the reason', function () {
     ['project' => $project, 'owner' => $owner, 'assigner' => $assigner, 'programManager' => $programManager] = projectAssignedToANewOwner();
 
-    Livewire::actingAs($owner)
-        ->test('pages::projects.show', ['project' => $project->slug])
-        ->call('openAssignmentModal', 'reject')
-        ->set('assignmentNote', 'Already running three projects')
-        ->call('submitAssignment')
-        ->assertHasNoErrors();
+    $this->actingAs($owner);
+    $project->currentAssignment('responsible_employee_id')->reject($owner, 'Already running three projects');
 
     $sentence = $owner->name.' rejected being the owner of “'.$project->label().'”: Already running three projects';
 
@@ -162,8 +160,6 @@ test('only the assignee can respond, and only while it is pending', function () 
     expect($assigner->can('respond', $assignment))->toBeFalse()
         ->and($owner->can('respond', $assignment))->toBeTrue();
 
-    Livewire::actingAs($assigner)->test('pages::projects.show', ['project' => $project->slug])->call('openAssignmentModal', 'reject')->assertForbidden();
-
     $assignment->acknowledge($owner);
 
     expect($owner->can('respond', $assignment->fresh()))->toBeFalse();
@@ -177,7 +173,8 @@ test('the quick actions acknowledge in one click and send rejection to the reaso
     $acknowledge = app(QuickActions::class)->run($owner, $notification, 'assignment.acknowledge');
     $again = app(QuickActions::class)->run($owner, $notification, 'assignment.acknowledge');
 
-    expect($reject['redirect'])->toBe(route('projects.show', $project).'?respond=reject')
+    // 2026-12-09: the reason form is the decline dialog of the center's card.
+    expect($reject['redirect'])->toBe(route('proposals.show', $project->proposal).'?respond=reject&center='.$project->id.'#center-'.$project->id)
         ->and($acknowledge['ok'])->toBeTrue()
         ->and($project->currentAssignment('responsible_employee_id')->status)->toBe(AssignmentStatus::Acknowledged)
         ->and($again['ok'])->toBeFalse()
@@ -198,10 +195,7 @@ test('a rejection locks the project for everyone: no edit, no new owner', functi
         ->and($superAdmin->can('update', $locked))->toBeFalse()
         ->and($superAdmin->can('reassign', $locked))->toBeFalse()
         ->and($programManager->can('reassign', $locked))->toBeFalse()
-        ->and($owner->can('update', $locked))->toBeFalse()
-        ->and($assigner->can('delete', $locked))->toBeTrue();
-
-    Livewire::actingAs($assigner)->test('pages::projects.index')->call('openEditModal', $project->id)->assertForbidden();
+        ->and($owner->can('update', $locked))->toBeFalse();
 });
 
 test('the rejected project tells the assigner that nothing can be done any more', function () {
@@ -214,7 +208,7 @@ test('the rejected project tells the assigner that nothing can be done any more'
         ->assertSee('Already running three projects')
         ->assertSee(__('projects.assignment_rejected_hint'))
         ->assertDontSeeHtml('data-test="assignment-reconfirm-button"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s assignment panel and its rejected hint are gone; the lock itself is covered by the rejection-locks case');
 
 test('the projects page badges a rejected owner and nothing else', function () {
     ['project' => $project, 'owner' => $owner, 'assigner' => $assigner] = projectAssignedToANewOwner();
@@ -224,9 +218,9 @@ test('the projects page badges a rejected owner and nothing else', function () {
     $project->currentAssignment('responsible_employee_id')->reject($owner, 'Already running three projects');
 
     Livewire::actingAs($assigner)->test('pages::projects.index')->assertSeeHtml('data-test="owner-rejected-badge"')->assertSee('Rejected');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory and its rejected-owner badge are gone');
 
-test('a rejected project shows Blocked instead of edit, and only the CEO can unblock it with a note', function () {
+test('only the CEO can unblock a rejected place, and unblocking asks the same person again with a note', function () {
     $department = insertHrDepartment();
     $topEmployee = insertHrEmployee(firstNameEn: 'Fredy', lastNameEn: 'Top');
     $top = userWithRole('General Manager', $topEmployee);
@@ -235,24 +229,14 @@ test('a rejected project shows Blocked instead of edit, and only the CEO can unb
     ['project' => $project, 'owner' => $owner, 'assigner' => $assigner] = projectAssignedToANewOwner();
     $project->currentAssignment('responsible_employee_id')->reject($owner, 'Already running three projects');
 
-    Livewire::actingAs($assigner)->test('pages::projects.index')
-        ->assertSeeHtml('data-test="blocked-badge"')
-        ->assertDontSeeHtml('data-test="blocked-badge-unblock"')
-        ->assertDontSeeHtml('wire:click="openEditModal('.$project->id.')"')
-        ->call('openUnblockModal', $project->id)->assertForbidden();
-
+    // 2026-12-09: the directory's Blocked badge and unblock dialog are gone;
+    // the rule is the assignment's and its policy's.
     $rejected = $project->fresh()->ownerAssignment;
-    expect($assigner->can('unblock', $rejected))->toBeFalse();
+    expect($assigner->can('unblock', $rejected))->toBeFalse()
+        ->and($top->can('unblock', $rejected))->toBeTrue();
 
-    Livewire::actingAs($top)->test('pages::projects.index')
-        ->assertSeeHtml('data-test="blocked-badge-unblock"')
-        ->assertDontSeeHtml('wire:click="openEditModal('.$project->id.')"')
-        ->call('openUnblockModal', $project->id)
-        ->set('unblockNote', 'Talked to Omar, he will take it')
-        ->call('unblockProject')
-        ->assertHasNoErrors()
-        ->assertDontSeeHtml('data-test="blocked-badge"')
-        ->assertSeeHtml('wire:click="openEditModal('.$project->id.')"');
+    $this->actingAs($top);
+    $rejected->unblock($top, 'Talked to Omar, he will take it');
 
     $current = $project->fresh()->currentAssignment('responsible_employee_id');
 
@@ -260,7 +244,7 @@ test('a rejected project shows Blocked instead of edit, and only the CEO can unb
         ->and($current->status)->toBe(AssignmentStatus::Pending)
         ->and($current->employee_id)->toBe($owner->employee_id)
         ->and($assigner->can('update', $project->fresh()))->toBeTrue()
-        ->and(Activity::query()->where('event', 'project.assignment_unblocked')->sole()->properties['note'])->toBe('Talked to Omar, he will take it');
+        ->and(Activity::query()->where('event', 'like', '%.assignment_unblocked')->sole()->properties['note'])->toBe('Talked to Omar, he will take it');
 });
 
 test('the top level is the holder of the configured position title, and hears only a program manager rejecting', function () {
@@ -325,7 +309,7 @@ test('the top level is the holder of the configured position title, and hears on
 test('editing a project through the form leaves its status alone', function () {
     ['project' => $project, 'owner' => $owner] = projectAssignedToANewOwner();
     $project->currentAssignment('responsible_employee_id')->acknowledge($owner);
-    $project->update(['status' => ProjectStatus::Active, 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
+    $project->update(['status' => 'active', 'start_date' => '2026-01-01', 'end_date' => '2026-12-31']);
 
     Livewire::actingAs(userWithRole('General Manager'))
         ->test('pages::projects.index')
@@ -336,21 +320,18 @@ test('editing a project through the form leaves its status alone', function () {
 
     expect($project->fresh())
         ->description->toBe('Revised through the form')
-        ->status->toBe(ProjectStatus::Active);
-});
+        ->status->toBe('active');
+})->skip('Removed with the project page (spec 2026-12-09): a center has no status and the directory\'s place form is gone');
 
-test('answering on the page reads the notification and takes its buttons away', function () {
+test('answering reads the notification and takes its buttons away', function () {
     ['project' => $project, 'owner' => $owner] = projectAssignedToANewOwner();
     $before = UserNotification::query()->forUser($owner)->sole();
 
     expect($before->read_at)->toBeNull()
         ->and(array_column($before->data['actions'], 'type'))->toBe(['assignment.acknowledge', 'assignment.reject']);
 
-    Livewire::actingAs($owner)
-        ->test('pages::projects.show', ['project' => $project->slug])
-        ->call('openAssignmentModal', 'reject')
-        ->set('assignmentNote', 'Already running three projects')
-        ->call('submitAssignment');
+    $this->actingAs($owner);
+    $project->currentAssignment('responsible_employee_id')->reject($owner, 'Already running three projects');
 
     $after = UserNotification::query()->forUser($owner)->sole();
 
@@ -358,10 +339,11 @@ test('answering on the page reads the notification and takes its buttons away', 
         ->and($after->data['actions'])->toBe([]);
 });
 
-test('opening the project reads the assignment notification but keeps its buttons', function () {
+test('marking the assignment seen reads its notification but keeps its buttons', function () {
     ['project' => $project, 'owner' => $owner] = projectAssignedToANewOwner();
 
-    $this->actingAs($owner)->get(route('projects.show', $project))->assertOk();
+    $this->actingAs($owner);
+    $project->currentAssignment('responsible_employee_id')->markSeen();
 
     $row = UserNotification::query()->forUser($owner)->sole();
 
@@ -369,17 +351,19 @@ test('opening the project reads the assignment notification but keeps its button
         ->and(array_column($row->data['actions'], 'type'))->toBe(['assignment.acknowledge', 'assignment.reject']);
 });
 
-test('answering from the bell updates an open project page', function () {
+test('answering from the bell updates an open proposal page', function () {
+    // 2026-12-09: the responsible is asked on the proposal page now.
     ['project' => $project, 'owner' => $owner] = projectAssignedToANewOwner();
+    keepPlaceOpen($project);
     $notification = UserNotification::query()->forUser($owner)->sole();
 
     $page = Livewire::actingAs($owner)
-        ->test('pages::projects.show', ['project' => $project->slug])
-        ->assertSeeHtml('data-status="pending"');
+        ->test('pages::proposals.show', ['proposal' => $project->proposal])
+        ->assertSeeHtml('data-test="accept-place-'.$project->id.'"');
 
     app(QuickActions::class)->run($owner, $notification, 'assignment.acknowledge');
 
-    $page->dispatch('notification-received')->assertSeeHtml('data-status="acknowledged"')->assertDontSeeHtml('data-status="pending"');
+    $page->dispatch('notification-received')->assertDontSeeHtml('data-test="accept-place-'.$project->id.'"');
 });
 
 test('reassigning takes the old owner\'s buttons away', function () {
@@ -390,32 +374,46 @@ test('reassigning takes the old owner\'s buttons away', function () {
     expect(UserNotification::query()->forUser($owner)->sole()->data['actions'])->toBe([]);
 });
 
-test('acknowledging on the project page approves a draft waiting on a donor-approved proposal, and rejecting keeps it a draft', function () {
+test('accepting on the proposal page moves a center of a donor-approved proposal on to its template, and declining blocks it', function () {
+    // 2026-12-09: a center has no status; accepting passes the responsible
+    // gate (LocationState), declining blocks the center.
     ['project' => $project, 'owner' => $owner] = projectAssignedToANewOwner();
-    // D-93: a place is of exactly one proposal, so the funding one is its own.
-    $project->proposal->forceFill([
-        'status' => ProposalStatus::Approved,
-        'actual_date_begin' => '2026-11-01',
-        'actual_date_end' => '2027-10-31',
-    ])->saveQuietly();
-    $project->forceFill(['start_date' => '2026-11-01', 'end_date' => '2027-10-31'])->saveQuietly();
+    keepPlaceOpen($project);
+
+    expect($project->fresh()->state())->toBe(LocationState::WaitingForResponsible);
 
     Livewire::actingAs($owner)
-        ->test('pages::projects.show', ['project' => $project->slug])
-        ->call('openAssignmentModal', 'reject')
-        ->set('assignmentNote', 'I cannot take this project on.')
-        ->call('submitAssignment');
+        ->test('pages::proposals.show', ['proposal' => $project->proposal])
+        ->call('openPlaceDecline', $project->id)
+        ->set('placeDeclineNote', 'I cannot take this center on.')
+        ->call('declinePlaceAssignment')
+        ->assertHasNoErrors();
 
-    expect($project->fresh()->status)->toBe(ProjectStatus::Draft)
-        ->and($project->fresh()->isOwnerRejected())->toBeTrue();
+    expect($project->fresh()->isOwnerRejected())->toBeTrue();
 
     // The top level lifting the block is covered by ProposalApprovalTest; here the same person is asked again.
     $project->currentAssignment('responsible_employee_id')->forceFill(['status' => AssignmentStatus::Pending])->save();
 
     Livewire::actingAs($owner)
-        ->test('pages::projects.show', ['project' => $project->slug])
-        ->call('openAssignmentModal', 'acknowledge')
-        ->call('submitAssignment');
+        ->test('pages::proposals.show', ['proposal' => $project->proposal])
+        ->call('acceptPlaceAssignment', $project->id);
 
-    expect($project->fresh()->status)->toBe(ProjectStatus::Approved);
+    expect($project->fresh()->isAssignmentAcknowledged('responsible_employee_id'))->toBeTrue()
+        ->and($project->fresh()->state())->toBe(LocationState::WaitingForTemplate);
 });
+
+/**
+ * Keep the place's proposal approved by its donor and running around today,
+ * so the place is still open and its responsible is asked about it.
+ */
+function keepPlaceOpen(ProposalLocation $place): void
+{
+    $place->proposal->forceFill([
+        'status' => ProposalStatus::Approved,
+        'planned_date_begin' => now()->subMonth()->toDateString(),
+        'actual_date_begin' => now()->subMonth()->toDateString(),
+        'planned_date_end' => now()->addYear()->toDateString(),
+        'actual_date_end' => null,
+        'extended_date_end' => null,
+    ])->saveQuietly();
+}

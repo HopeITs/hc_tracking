@@ -21,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 use Throwable;
 
 /**
- * MEAL edits one line of a project's report template (contracts.md §12.4):
+ * MEAL edits one line of a place's report template (contracts.md §12.4):
  * its schedule, who enters it and the fixed denominator, and, only when
  * `evidence_type_ids` is passed, the required evidence types (the template
  * page no longer passes it, so a save there keeps them). Works on `pending`

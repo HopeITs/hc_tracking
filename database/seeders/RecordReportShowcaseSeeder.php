@@ -13,13 +13,13 @@ use App\Actions\ReportTemplates\ConfirmReportTemplate;
 use App\Actions\Tasks\SaveTaskAttachment;
 use App\Console\Commands\BackfillPlanIndicatorRows;
 use App\Console\Commands\PlaceBackfillPlanIndicators;
+use App\Enums\AssignmentStatus;
 use App\Enums\DonorAttribution;
 use App\Enums\IndicatorCollector;
 use App\Enums\LineSchedule;
 use App\Enums\MealCoverageScope;
 use App\Enums\MonthlyReportEntryKind;
 use App\Enums\MonthlyReportStatus;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ReportingPeriod;
 use App\Enums\ReportTemplateLineStatus;
@@ -53,6 +53,7 @@ use App\Support\ReportTemplatePrefiller;
 use App\Support\Slots;
 use App\Support\StoredFiles;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
 use Illuminate\Http\UploadedFile;
@@ -363,8 +364,8 @@ class RecordReportShowcaseSeeder extends Seeder
      * Gives every target its row and place the way the app does: the Y-10
      * row backfill (`targets:row-backfill`) links proposal targets to their
      * location row and takes the row's place, then the Y-08 backfill
-     * (`targets:place-backfill`) places what is left from its project (city
-     * and program, no center when the row has none). Targets the backfill
+     * (`targets:place-backfill`) places what is left from its old project
+     * (city and program, no center when the row has none). Targets the backfill
      * cannot place without guessing (`disagree`) are left alone.
      */
     private function placeTargets(): void
@@ -377,8 +378,9 @@ class RecordReportShowcaseSeeder extends Seeder
     }
 
     /**
-     * Makes sure every active or approved row of a donor-approved proposal
-     * has a confirmed template at its place (MonthlyReportsAtRows matches
+     * Makes sure every row of a donor-approved proposal whose responsible
+     * accepted it, and that has not stopped, has a confirmed template at its
+     * place (MonthlyReportsAtRows matches
      * them by place): a pending one is confirmed (ConfirmReportTemplate)
      * unless it is one of the kept pending ones; where none exists one is
      * created, joined by the row's proposal and given a confirmed monthly
@@ -390,7 +392,8 @@ class RecordReportShowcaseSeeder extends Seeder
         $kept = $this->keptPendingIds();
         $approved = array_map(fn (ProposalStatus $status): string => $status->value, ProposalStatus::approvedByDonor());
         $rows = ProposalLocation::query()
-            ->whereIn('status', [ProjectStatus::Active->value, ProjectStatus::Approved->value])
+            ->whereHas('ownerAssignment', fn (Builder $assignment) => $assignment->where('status', AssignmentStatus::Acknowledged->value))
+            ->whereNot(fn (Builder $stopped) => $stopped->stopped())
             ->whereNotNull('program_id')
             ->whereHas('proposal', fn ($query) => $query->whereIn('status', $approved))
             ->with('centers')
@@ -476,7 +479,7 @@ class RecordReportShowcaseSeeder extends Seeder
                 [
                     'status' => ReportTemplateLineStatus::Confirmed,
                     'schedule' => LineSchedule::Monthly,
-                    'entered_by' => IndicatorCollector::ProjectTeam,
+                    'entered_by' => IndicatorCollector::CenterTeam,
                     'effective_from' => $window[0] ?? null,
                     'effective_to' => $window[1] ?? null,
                     'confirmed_at' => now(),

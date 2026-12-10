@@ -71,7 +71,7 @@ function mafReport(string $month = '2026-12-01'): MonthlyReport
  *
  * @param  list<int>  $requiredTypeIds
  */
-function mafLine(MonthlyReport $report, array $requiredTypeIds = [], IndicatorCollector $enteredBy = IndicatorCollector::ProjectTeam): MonthlyReportLine
+function mafLine(MonthlyReport $report, array $requiredTypeIds = [], IndicatorCollector $enteredBy = IndicatorCollector::CenterTeam): MonthlyReportLine
 {
     return Activity::withoutRecording(function () use ($report, $requiredTypeIds, $enteredBy): MonthlyReportLine {
         $library = LibraryIndicator::factory()->create();

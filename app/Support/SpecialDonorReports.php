@@ -21,8 +21,8 @@ use Illuminate\Support\Facades\DB;
  * then its Active proposals of a real donor, then the months their grants
  * cover up to the last finished month.
  *
- * - Active means `status = Active` only (owner decision), a project (not
- *   payroll), a donor that is not internal, and visible to the user through
+ * - Active means `status = Active` only (owner decision), of the project
+ *   kind (not payroll), a donor that is not internal, and visible to the user through
  *   ComposeDonorReport::visibleProposals().
  * - A proposal belongs to a program through its location rows; its centers in
  *   a special report are only the rows of the chosen program.

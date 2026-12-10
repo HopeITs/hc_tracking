@@ -22,7 +22,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Make an employee the MEAL officer of a governorate (HR city) or of one
- * project (contracts Ã‚Â§12.3). A different employee replaces the row; the same
+ * reporting place (contracts §12.3). A different employee replaces the row; the same
  * employee again is a no-op. Error keys match the cities page's modal fields.
  * Only someone whose account can approve monthly reports may be chosen
  * (MealCoverage::eligibleOfficerEmployeeIds()), or the reports sent to him
@@ -66,8 +66,6 @@ class AssignMealCoverage
             $place = new ReportPlace($city, $program, $center, $wide);
             $attributes = [...$conditions, 'program_id' => $program, 'center_id' => $center, 'city_wide' => $wide, 'scope_key' => 'place:'.$place->key()];
             $conditions = ['scope_key' => $attributes['scope_key']];
-        } elseif ($scope !== MealCoverageScope::City) {
-            throw ValidationException::withMessages(['mealTargetId' => __('cities.meal_place_invalid')]);
         }
 
         return DB::transaction(function () use ($conditions, $attributes, $employeeId): MealCoverageAssignment {

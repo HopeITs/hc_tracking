@@ -108,7 +108,7 @@ class CoreDataSeeder extends Seeder
         }
 
         // Real proposals recorded from grant paperwork, not yet linked to a
-        // program or project. The donor and budget only exist as free text in
+        // program or center. The donor and budget only exist as free text in
         // `notes` here, because the source data gives no external_project_number
         // to key a donor_proposal row on — raise that with the user before
         // inventing one. Each internal number matches RealProposalsSeeder's for

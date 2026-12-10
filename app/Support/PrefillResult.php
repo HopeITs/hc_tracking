@@ -8,8 +8,8 @@ namespace App\Support;
  * What one report template pre-fill did (contracts.md §12.4, T33): the
  * templates and pending lines it created, the targets it skipped because
  * their indicator has no library link ("Link it to the library first"), and
- * the `fixed`-basis lines left without a `fixed_denominator` (a NULL
- * `project_proposal.target_beneficiaries`, D-25) for a human to fill, and
+ * the `fixed`-basis lines left without a `fixed_denominator` (a center with
+ * no target beneficiaries, D-25) for a human to fill, and
  * the pending lines that took a `fixed_denominator` filled since.
  * Ids only, so a command can print them and T27 can check the last list.
  */

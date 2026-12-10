@@ -7,7 +7,6 @@ use App\Enums\DenominatorBasis;
 use App\Enums\IndicatorCollector;
 use App\Enums\IndicatorMeasure;
 use App\Enums\MonthlyReportStatus;
-use App\Enums\ProjectStatus;
 use App\Enums\ResultType;
 use App\Models\AnnualPlan;
 use App\Models\Indicator;
@@ -87,11 +86,11 @@ class MealSeeder extends Seeder
     }
 
     /**
-     * Three months for up to two projects (active ones first): from the
-     * project start, or the last three months when the demo project has no
-     * dates, generated the way a template confirmation does, on the
-     * project's confirmed report template (created when it has none): the
-     * oldest validated with an answer, the next submitted, the rest drafts
+     * Three months for up to two centers (running ones first): from the
+     * center's start, or the last three months when it has no start,
+     * generated the way a template confirmation does, on the center's
+     * confirmed report template (created when it has none): the oldest
+     * validated with an answer, the next submitted, the rest drafts
      * (contracts §13).
      *
      * @param  Collection<int, User>  $users
@@ -104,18 +103,16 @@ class MealSeeder extends Seeder
             return;
         }
 
-        $projects = ProposalLocation::query()
-            ->orderByRaw('status = ? desc', [ProjectStatus::Active->value])
-            ->orderBy('id')
-            ->limit(2)
-            ->get();
+        $places = ProposalLocation::query()->running()->orderBy('proposal_locations.id')->limit(2)->get();
 
-        foreach ($projects as $project) {
-            $start = $project->start_date === null
-                ? CarbonImmutable::today()->startOfMonth()->subMonths(2)
-                : CarbonImmutable::parse($project->start_date)->startOfMonth();
+        if ($places->count() < 2) {
+            $places = $places->concat(ProposalLocation::query()->whereKeyNot($places->modelKeys())->orderBy('id')->limit(2 - $places->count())->get());
+        }
+
+        foreach ($places as $place) {
+            $start = $place->periodStart()?->startOfMonth() ?? CarbonImmutable::today()->startOfMonth()->subMonths(2);
             $end = $start->addMonths(2);
-            $template = $this->reportTemplateFor($project, $user->id);
+            $template = $this->reportTemplateFor($place, $user->id);
             $ids = app(MonthlyReportGenerator::class)->generate($template, $start, $end);
             $reports = MonthlyReport::query()->whereKey($ids)->orderBy('period')->get();
 
@@ -167,7 +164,7 @@ class MealSeeder extends Seeder
     }
 
     /**
-     * One active employee per governorate that has projects, and one project
+     * One active employee per governorate that has centers, and one center
      * with an officer of its own from another governorate (D-12/D-12a).
      */
     protected function seedMealCoverage(): void

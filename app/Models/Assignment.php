@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Relations\MorphTo;
 use Illuminate\Support\Facades\DB;
 
 /**
- * One time a person was put in a "responsible" field of a record (a project's
+ * One time a person was put in a "responsible" field of a record (a center's
  * owner, ...). The assignee can acknowledge it, with an optional note, or
  * reject it with a reason; a rejection goes to the assigner and the program
  * manager (and the top level when a program manager rejects) and locks the
@@ -289,9 +289,10 @@ class Assignment extends Model
      * Tell the record its assignment was answered, whichever way.
      *
      * The twin of `assignmentAcknowledged()`, which only fires on an accept:
-     * a record that has to follow a **reject** as well (a project keeping its
-     * location rows in step, Y-11) implements this instead of the generic
-     * model learning about it.
+     * a record that has to follow a **reject** as well implements
+     * `assignmentResponded()` instead of the generic model learning about it
+     * (until the project removal of 2026-12-09, a project kept its location
+     * rows in step this way, Y-11).
      */
     private function notifyAssignableOfResponse(): void
     {
@@ -312,12 +313,11 @@ class Assignment extends Model
 
         $employee = app(EmployeeRecipients::class)->names([(int) $this->employee_id])[(int) $this->employee_id] ?? null;
 
-        // Y-17: a place is a location row, and its appointment events keep
-        // the `project.*` names — they name a screen and an ability, not a
-        // table (wave4/AGENT.md §8.5). Everything that routes them
-        // (EventCatalog, ProjectRecipients, the notification sentences) is
-        // keyed on those names.
-        $module = $assignable->getMorphClass() === 'proposal_location' ? 'project' : $assignable->getMorphClass();
+        // A place is a location row, and its appointment events are
+        // `location.*` (spec 2026-12-09): everything that routes them
+        // (EventCatalog, the location recipients, the notification
+        // sentences) is keyed on those names.
+        $module = $assignable->getMorphClass() === 'proposal_location' ? 'location' : $assignable->getMorphClass();
 
         // An appointment sentence names the place the person is answerable
         // for — «Program · City» — not the proposal. A proposal has many

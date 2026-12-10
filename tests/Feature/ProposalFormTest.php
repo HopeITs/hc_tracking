@@ -334,7 +334,7 @@ test('a user without proposals.create cannot create a proposal', function () {
 test('a user without proposals.update cannot edit a proposal', function () {
     $proposal = linkedProposal();
 
-    expect(fn () => saveProposal(userWithRole('Media Team'), $proposal, proposalEditData($proposal, ['name' => 'Renamed'])))
+    expect(fn () => saveProposal(userWithRole('Team Member'), $proposal, proposalEditData($proposal, ['name' => 'Renamed'])))
         ->toThrow(AuthorizationException::class);
 
     expect(DB::table('proposals')->find($proposal->id)->name)->not->toBe('Renamed');
@@ -428,7 +428,7 @@ test('a create opened from a place starts with a row taken from it, and links no
         ->assertSet('locations.0.center_ids', [(string) $centerId])
         ->assertSet('locations.0.city_wide', false)
         ->assertDontSeeHtml('data-test="proposal-project-picker"')
-        ->assertDontSeeHtml('data-proposal-projects')
+        ->assertDontSeeHtml('data-proposal-centers')
         ->assertSeeText('Hope Center Idlib');
 });
 
@@ -488,16 +488,15 @@ test('the budget fields are offered only to someone who may see money', function
     'fundraiser without agreements' => [fn () => fundraiserWithoutAgreements(), false],
 ]);
 
-test('New Concept Note opens the create form at the place it came from', function () {
+test('the retired ?for_project= link from the deleted project page opens nothing', function () {
     $place = ProposalLocation::factory()->complete()->create();
 
     Livewire::withQueryParams(['for_project' => (string) $place->id])
         ->actingAs(userWithRole('Financial'))
         ->test('pages::proposals.index')
-        ->assertSet('showProposalModal', true)
-        ->assertSet('locations.0.city_id', (string) $place->city_id)
-        ->assertSet('locations.0.program_id', (string) $place->program_id)
-        ->assertSet('forProject', '');
+        ->assertOk()
+        ->assertSet('showProposalModal', false)
+        ->assertSet('locations', []);
 });
 
 test('New Concept Note ignores a project that cannot take a proposal', function (Closure $makeProjectId) {
@@ -508,7 +507,7 @@ test('New Concept Note ignores a project that cannot take a proposal', function 
         ->assertSet('locations.0.city_id', '');
 })->with([
     'unknown id' => fn (): int => 999999,
-]);
+])->skip('Removed with ?for_project= (project removal cleanup): the proposals page has no such entry point');
 
 test('New Concept Note opens nothing for a user who cannot create proposals', function () {
     Livewire::withQueryParams(['for_project' => (string) placeRow()->id])
@@ -516,7 +515,7 @@ test('New Concept Note opens nothing for a user who cannot create proposals', fu
         ->test('pages::proposals.index')
         ->assertSet('showProposalModal', false)
         ->assertSet('locations', []);
-});
+})->skip('Removed with ?for_project= (project removal cleanup): the proposals page has no such entry point');
 
 test('editing from the register asks for a reason, then refuses the direct change after approval', function () {
     $proposal = linkedProposal(ProposalStatus::Approved);

@@ -22,7 +22,7 @@ abstract class HrModel extends Model
      * Create a related model without handing it this model's connection.
      *
      * Eloquent gives a related model with no connection of its own the parent's
-     * connection, which would send an HR employee's projects() query to hr_db.
+     * connection, which would send an HR employee's locations() query to hr_db.
      * Tracking models must stay on the default connection; HR models already
      * name `hr` themselves.
      *

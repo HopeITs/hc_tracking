@@ -67,12 +67,12 @@ function recordProgramShowcaseCounts(): array
         'tasks' => DB::table('tasks')->where('source_type', 'proposal_location')->count(),
         'files' => DB::table('media')->where('mediable_type', 'proposal_location')->count(),
         'targets' => DB::table('plan_indicators')->whereNotNull('proposal_location_id')->count(),
-        'row statuses' => DB::table('proposal_locations')->orderBy('id')->pluck('status')->all(),
+        'row states' => ProposalLocation::query()->orderBy('id')->get()->map(fn (ProposalLocation $row): string => $row->state()->value)->all(),
         'proposal statuses' => DB::table('proposals')->orderBy('id')->pluck('status')->all(),
     ];
 }
 
-test('the record showcase fills every program, city and project page once and records no activity', function () {
+test('the record showcase fills every program, city and center once and records no activity', function () {
     Storage::fake('local');
     useFileKey(newFileKey());
     $this->travelTo('2026-12-01 10:00:00');
@@ -97,11 +97,12 @@ test('the record showcase fills every program, city and project page once and re
         ->and($first['agreements'])->toBe(1)
         ->and($first['city officers'])->toBe(3)
         ->and($rows)->toHaveCount(4)
-        ->and($rows->every(fn (ProposalLocation $row): bool => filled($row->description) && $row->target_beneficiaries > 0))->toBeTrue()
+        ->and($rows->every(fn (ProposalLocation $row): bool => $row->target_beneficiaries > 0))->toBeTrue()
         ->and($first['tasks'])->toBe(12)
-        ->and($first['files'])->toBe(8)
-        // Responsible acknowledged, grant dated, row activated; the ended grant's row is then closed.
-        ->and($first['row statuses'])->toBe(['active', 'closed', 'active', 'active'])
+        // A center's own files are no longer added (spec 2026-12-09, decision 8).
+        ->and($first['files'])->toBe(0)
+        // Responsible acknowledged, grant dated, template confirmed; the ended grant's row is then stopped.
+        ->and($first['row states'])->toBe(['running', 'stopped', 'running', 'running'])
         ->and($first['proposal statuses'])->toBe(['active', 'active', 'active'])
         ->and(Proposal::query()->whereNull('actual_date_end')->exists())->toBeFalse()
         ->and(DB::table('assignments')->where('status', 'acknowledged')->count())->toBe(4)

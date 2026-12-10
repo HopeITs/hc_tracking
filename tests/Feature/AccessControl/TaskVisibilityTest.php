@@ -63,23 +63,29 @@ test('the calendar never shows another department\'s tasks, whoever is picked', 
         ->assertDontSee($marker, false);
 });
 
-test('the project page hides other departments\' tasks', function () {
-    Livewire::actingAs($this->member)->test('pages::projects.show', ['project' => $this->row->slug])
-        ->set('tab', 'tasks')
+/*
+| 2026-12-09: the project page's tasks tab became the tasks fold of the
+| center's card in its proposal's Centers section.
+*/
+
+test('the center card hides other departments\' tasks', function () {
+    Livewire::actingAs($this->member)->withQueryParams(['ptab' => 'projects'])
+        ->test('pages::proposals.show', ['proposal' => $this->row->proposal])
+        ->assertSeeHtml('data-center-tasks="'.$this->row->id.'"')
         ->assertDontSee('Finance-only task');
 });
 
-test('a project owner sees every task in their own project', function () {
+test('a center\'s responsible sees every task of their own center', function () {
     $this->row->update(['responsible_employee_id' => $this->mediaEmployee]);
 
-    Livewire::actingAs($this->member->fresh())->test('pages::projects.show', ['project' => $this->row->slug])
-        ->set('tab', 'tasks')
+    Livewire::actingAs($this->member->fresh())->withQueryParams(['ptab' => 'projects'])
+        ->test('pages::proposals.show', ['proposal' => $this->row->proposal])
         ->assertSee('Finance-only task');
 });
 
 test('a manager sees every task', function () {
-    Livewire::actingAs(userWithRole('Managers'))->test('pages::projects.show', ['project' => $this->row->slug])
-        ->set('tab', 'tasks')
+    Livewire::actingAs(userWithRole('Managers'))->withQueryParams(['ptab' => 'projects'])
+        ->test('pages::proposals.show', ['proposal' => $this->row->proposal])
         ->assertSee('Finance-only task');
 });
 

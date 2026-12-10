@@ -28,7 +28,7 @@ class ProposalReviewerFactory extends Factory
             'proposal_id' => Proposal::factory(),
             'stage' => ReviewStage::ConceptNote,
             'employee_id' => fn (): int => $this->createHrEmployee(),
-            'slot' => ReviewerSlot::ProjectOwner,
+            'slot' => ReviewerSlot::CenterResponsible,
         ];
     }
 

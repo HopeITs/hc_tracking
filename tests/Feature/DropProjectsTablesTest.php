@@ -10,6 +10,11 @@ use Illuminate\Database\Migrations\Migration;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
+// These replay Y-18's migrations, written before the 2026-12-09 project
+// removal: rewind it for each test and apply it again after.
+beforeEach(fn () => rewindCenterRemoval());
+afterEach(fn () => replayCenterRemoval());
+
 /**
  * Y-18 slice 3 (D-92): `project_sector`, `project_proposal`,
  * `proposal_locations.project_id` and `projects` go, in that order, and

@@ -11,7 +11,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Component;
 
 /**
- * Department deliverables: media and finance work requested by projects
+ * Department deliverables: media and finance work requested by centers
  * that is not done or accepted yet. Finance work shows only to money
  * viewers; the Media Team sees media work only, Finance finance work only.
  */
@@ -54,7 +54,7 @@ new class extends Component {
     }
 
     /**
-     * task id => its project or proposal name.
+     * task id => its center or proposal name.
      *
      * @return array<int, string>
      */

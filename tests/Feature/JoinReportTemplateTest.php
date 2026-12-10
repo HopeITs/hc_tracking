@@ -2,6 +2,7 @@
 
 use App\Actions\ReportTemplates\ConfirmReportTemplate;
 use App\Actions\ReportTemplates\JoinReportTemplate;
+use App\Enums\ProposalStatus;
 use App\Models\LibraryIndicator;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplatePlacement;
@@ -110,18 +111,20 @@ test('a proposal that is no longer donor-approved cannot join', function () {
         ->toThrow(ValidationException::class);
 });
 
-test('the place of a joined proposal stays approved until its own pending lines are confirmed', function () {
-    // Y-17: the place is the row, and a joining proposal's own place stays
-    // approved until its own pending lines are confirmed.
+test('the place of a joined proposal waits for its template until its own pending lines are confirmed', function () {
+    // Spec 2026-12-09 §6.2: the place is the row, and a joining proposal's
+    // own place keeps waiting for its template until its own pending lines
+    // are confirmed.
     app(ConfirmReportTemplate::class)->handle($this->template, $this->template->lines()->pluck('id')->all());
     $joining = $this->proposal->locations()->sole();
-    $joining->forceFill(['status' => 'approved'])->save();
 
     app(JoinReportTemplate::class)->handle($this->proposal, $this->template, []);
-    expect($joining->fresh()->status->value)->toBe('approved');
+    expect($joining->fresh()->isWaitingForTemplate())->toBeTrue()
+        ->and($this->proposal->fresh()->status)->toBe(ProposalStatus::Approved);
     app(ConfirmReportTemplate::class)->handle($this->template, $this->template->lines()->where('status', 'pending')->pluck('id')->all());
 
-    expect($joining->fresh()->status->value)->toBe('active');
+    expect($joining->fresh()->isWaitingForTemplate())->toBeFalse()
+        ->and($this->proposal->fresh()->status)->toBe(ProposalStatus::Active);
 });
 
 test('prefill previews preserve pending choices and joined selections', function () {

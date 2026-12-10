@@ -42,7 +42,7 @@ class ProposalFactory extends Factory
 
     /**
      * Indicate that the proposal funds a center's payroll (D-55b, W-32): it
-     * carries a narrative and stays apart from projects and MEAL.
+     * carries a narrative and stays apart from centers and MEAL.
      */
     public function payroll(): static
     {

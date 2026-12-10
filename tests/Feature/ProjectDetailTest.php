@@ -3,7 +3,6 @@
 use App\Enums\Currency;
 use App\Enums\FileType;
 use App\Enums\MediaCollection;
-use App\Enums\ProjectStatus;
 use App\Enums\ResultType;
 use App\Models\AnnualPlan;
 use App\Models\DonorProposal;
@@ -24,7 +23,7 @@ test('guests are redirected from project detail', function () {
     $project = placeRowFrom();
 
     $this->get(route('projects.show', $project))->assertRedirect(route('login'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): there is no center page to guard; an old /projects link is a 301 to the proposal (legacy.center)');
 
 test('project detail shows the project its city program and owner', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -38,7 +37,7 @@ test('project detail shows the project its city program and owner', function () 
         ->assertSeeText($project->city->name_en)
         ->assertSeeText($project->program->name)
         ->assertSeeText('Rana Darwish');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page is gone; the Centers section card on the proposal shows the place and its responsible');
 
 test('project detail is titled with the proposal name the list showed, and keeps the place in the path', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -62,13 +61,13 @@ test('project detail is titled with the proposal name the list showed, and keeps
         ->assertSeeHtml('<p class="dk-side-ctx-t" dir="auto" title="Al-Wadi Training Center - GIZ">');
 
     expect($row->activityLabel())->toBe('Al-Wadi Training Center - GIZ');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page, its title, crumb and side context are gone');
 
 test('project detail preserves lifecycle and disagreement between headline and demographic targets', function () {
     $user = User::factory()->role('General Manager')->create();
     $project = placeRowFrom([
         'description' => 'Restores safe household water access.',
-        'status' => ProjectStatus::Active,
+        'status' => 'active',
         'start_date' => '2026-09-01',
         'end_date' => '2027-08-31',
         'target_beneficiaries' => 1000,
@@ -86,7 +85,7 @@ test('project detail preserves lifecycle and disagreement between headline and d
         ->assertSeeText('Aug 31, 2027')
         ->assertSeeText('Restores safe household water access.')
         ->assertSeeTextInOrder(['Headline target', '1,000', 'Men', '180', 'Women', '220', 'Boys', '140', 'Girls', '160', 'Demographic total', '700']);
-});
+})->skip('Removed with the project page (spec 2026-12-09): a center has no lifecycle or description and no page to show its targets block');
 
 test('project detail displays an em dash when no demographic breakdown exists', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -102,7 +101,7 @@ test('project detail displays an em dash when no demographic breakdown exists', 
         ->get(route('projects.show', $project))
         ->assertOk()
         ->assertSeeTextInOrder(['Headline target', '250', 'Demographic total', '—']);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s demographic block is gone');
 
 test('project detail shows a not funded empty state with no linked proposals', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -112,7 +111,7 @@ test('project detail shows a not funded empty state with no linked proposals', f
         ->get(route('projects.show', $project))
         ->assertOk()
         ->assertSeeText('Not funded yet');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s funding block is gone; money is shown on the proposal');
 
 test('project detail shows committed and received funding per currency', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -134,7 +133,7 @@ test('project detail shows committed and received funding per currency', functio
         ->assertOk()
         ->assertSeeText('1,000.00')
         ->assertSeeText('400.00');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s funding block is gone; money is shown on the proposal');
 
 test('the project has no Risks tab; its risks show as a read-only awareness section', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -170,7 +169,7 @@ test('the project has no Risks tab; its risks show as a read-only awareness sect
 
     $component->set('tab', 'risks')->assertSet('tab', 'risks');
     expect($component->instance()->deliveryTab)->toBe('tasks');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the risk-awareness panel is dropped (decision 8)');
 
 test('a project with no risks shows no awareness section', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -178,9 +177,11 @@ test('a project with no risks shows no awareness section', function () {
     Livewire::actingAs($user)
         ->test('pages::projects.show', ['project' => placeRowFrom()->slug])
         ->assertDontSeeHtml('data-test="risk-awareness"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the risk-awareness panel is dropped (decision 8)');
 
-test('project detail tasks tab shows tasks raised directly on the project, but not on other projects', function () {
+test('a center card lists the tasks raised on that center, but not on another proposal\'s center', function () {
+    // 2026-12-09: the project page's tasks tab became the tasks fold of the
+    // center's card in the proposal's Centers section.
     $user = User::factory()->role('General Manager')->create();
     $project = placeRowFrom();
     $otherProject = placeRowFrom();
@@ -188,9 +189,9 @@ test('project detail tasks tab shows tasks raised directly on the project, but n
     Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'title' => 'Sign the site access agreement']);
     Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $otherProject->id, 'title' => 'Unrelated project task']);
 
-    Livewire::actingAs($user)
-        ->test('pages::projects.show', ['project' => $project->slug])
-        ->set('tab', 'tasks')
+    Livewire::actingAs($user)->withQueryParams(['ptab' => 'projects'])
+        ->test('pages::proposals.show', ['proposal' => $project->proposal])
+        ->assertSeeHtml('data-center-tasks="'.$project->id.'"')
         ->assertSee('Sign the site access agreement')
         ->assertDontSee('Unrelated project task');
 });
@@ -216,7 +217,7 @@ test('a task can be added from the project show page pre-filled with this projec
     expect($task->source_type)->toBe('proposal_location')
         ->and($task->source_id)->toBe($project->id)
         ->and($task->taskAssignees->pluck('employee_id')->all())->toBe([$assignee]);
-});
+})->skip('Removed with the project page (spec 2026-12-09): adding a task from a center page is gone; the Centers section lists a center\'s tasks only');
 
 test('adding a task from the project show page requires a title but no assignee', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -231,7 +232,7 @@ test('adding a task from the project show page requires a title but no assignee'
         ->call('addTask')
         ->assertHasErrors(['newTaskTitle'])
         ->assertHasNoErrors(['newTaskAssignedTo']);
-});
+})->skip('Removed with the project page (spec 2026-12-09): adding a task from a center page is gone');
 
 test('a task added from the project page can ask for proof, off by default', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -255,7 +256,7 @@ test('a task added from the project page can ask for proof, off by default', fun
 
     expect(Task::query()->where('title', 'Plain task')->sole()->evidence_required)->toBeFalse()
         ->and(Task::query()->where('title', 'Distribution photos')->sole()->evidence_required)->toBeTrue();
-});
+})->skip('Removed with the project page (spec 2026-12-09): adding a task from a center page is gone');
 
 test('project detail shows targets naming this project', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -272,7 +273,7 @@ test('project detail shows targets naming this project', function () {
         ->test('pages::projects.show', ['project' => $project->slug])
         ->set('tab', 'targets')
         ->assertSee('People reached');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s targets tab is gone; a center\'s targets are counted on its card');
 
 test('project detail groups targets by result and shows their source, period and reporting status', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -305,7 +306,7 @@ test('project detail groups targets by result and shows their source, period and
         ->assertSeeText('Proposal')
         ->assertSeeText('Reports filed')
         ->assertSeeText('No reports filed yet');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s targets tab is gone');
 
 /*
 | Y-17: the two cases on attaching and detaching a proposal went with the
@@ -344,7 +345,7 @@ test('project files list only this projects metadata and download through the au
         ->assertDontSee('other-project-photo.jpg')
         ->assertDontSee('media/private-storage-name.pdf')
         ->assertDontSee('href="media/private-storage-name.pdf"', false);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center files tab is gone; read-only listing and download through the proposal are covered by CentersSectionTest');
 
 test('project files show a category filter once more than one category is present, and it narrows the grid', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -377,7 +378,7 @@ test('project files show a category filter once more than one category is presen
     $component->set('fileCategoryFilter', 'agreement')
         ->assertSee('signed-agreement.pdf')
         ->assertDontSee('site-visit.jpg');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center files tab and its category filter are gone');
 
 test('project files show no filter chips when every file shares one category', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -392,7 +393,7 @@ test('project files show no filter chips when every file shares one category', f
         ->set('tab', 'files')
         ->assertDontSee('All files')
         ->assertDontSee('fileCategoryFilter', false);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center files tab and its category filter are gone');
 
 test('project detail escapes free text and offers no project delete action', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -404,7 +405,7 @@ test('project detail escapes free text and offers no project delete action', fun
         ->assertDontSee('<script>alert("project")</script>', false)
         ->assertDontSee('deleteProject', false)
         ->assertDontSee('Delete project', false);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page is gone');
 
 test('project detail renders a project with nothing attached', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -415,7 +416,7 @@ test('project detail renders a project with nothing attached', function () {
         ->assertOk()
         ->assertSeeText('Bare Project')
         ->assertSeeText(__('projects.tasks_raised_against_this_project_will_appear_here'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page is gone');
 
 test('the place page shows its proposal internal number', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -427,7 +428,7 @@ test('the place page shows its proposal internal number', function () {
         ->test('pages::projects.show', ['project' => $row->slug])
         ->set('tab', 'proposals')
         ->assertSeeHtml('data-placeholder-chip="TEMP-0021"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page is gone');
 
 test('New Concept Note opens the proposal form at this place', function () {
     $row = placeRowFrom();
@@ -436,7 +437,7 @@ test('New Concept Note opens the proposal form at this place', function () {
         ->test('pages::projects.show', ['project' => $row->slug])
         ->assertSeeHtml('data-test="new-concept-note"')
         ->assertSeeHtml(e(route('proposals.index', ['for_project' => $row->id])));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page and its New Concept Note action are gone');
 
 test('New Concept Note is offered only to proposal creators', function () {
     // Y-17: an archived place may be proposed again — the new proposal gets a
@@ -451,4 +452,4 @@ test('New Concept Note is offered only to proposal creators', function () {
     Livewire::actingAs(User::factory()->role('Managers')->create())
         ->test('pages::projects.show', ['project' => $row->slug])
         ->assertDontSeeHtml('data-test="new-concept-note"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page and its New Concept Note action are gone');

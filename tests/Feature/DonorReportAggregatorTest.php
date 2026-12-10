@@ -142,7 +142,7 @@ describe('figures', function () {
         expect(round($row['period']['value'], 1))->toBe(83.3)
             ->and($row['period']['numerator'])->toEqual(10.0)
             ->and($row['period']['denominator'])->toEqual(12.0)
-            ->and(collect($row['centers'])->pluck('period.value', 'project_id')->map(fn (float $value): float => round($value, 1))->all())
+            ->and(collect($row['centers'])->pluck('period.value', 'location_id')->map(fn (float $value): float => round($value, 1))->all())
             ->toEqual([$a->id => 90.0, $b->id => 50.0]);
     });
 
@@ -163,7 +163,7 @@ describe('figures', function () {
         expect($row['period']['numerator'])->toEqual(45.0)
             ->and($row['period']['denominator'])->toEqual(150.0)
             ->and($row['period']['value'])->toEqual(30.0)
-            ->and(collect($row['centers'])->pluck('beneficiaries', 'project_id')->all())->toEqual([$a->id => 100, $b->id => 50]);
+            ->and(collect($row['centers'])->pluck('beneficiaries', 'location_id')->all())->toEqual([$a->id => 100, $b->id => 50]);
     });
 
     test('a cumulative count is the latest validated value, never a sum', function () {
@@ -226,7 +226,7 @@ describe('figures', function () {
         $snapshot = draAggregate($proposal);
 
         expect(draRow($snapshot, $target->indicator_id)['period']['value'])->toBeNull()
-            ->and($snapshot['completeness']['missing_denominator'])->toBe([['plan_indicator_id' => $target->id, 'project_id' => $center->id]]);
+            ->and($snapshot['completeness']['missing_denominator'])->toBe([['plan_indicator_id' => $target->id, 'location_id' => $center->id]]);
     });
 
     test('an approved MEAL line in the period is included', function () {
@@ -307,7 +307,7 @@ describe('sections', function () {
             'male' => ['value' => 12.0], 'male_disabled' => ['value' => 2.0],
             'female' => ['value' => 8.0], 'female_disabled' => ['value' => 0.0],
             'total' => ['value' => 20.0],
-        ])->and($disaggregation['centers'][0]['project_id'])->toBe($center->id)
+        ])->and($disaggregation['centers'][0]['location_id'])->toBe($center->id)
             ->and($disaggregation['centers'][0]['male']['value'])->toEqual(12.0);
     });
 
@@ -339,7 +339,7 @@ describe('sections', function () {
         $row = collect(draAggregate($proposal)['activities'])->firstWhere('result_id', $activity->id);
 
         expect($row['centers'])->toBe([[
-            'project_id' => $center->id,
+            'location_id' => $center->id,
             'status' => 'ongoing',
             'execution_months' => ['2026-01', '2026-02'],
         ]]);
@@ -358,7 +358,7 @@ describe('sections', function () {
 
         $snapshot = draAggregate($proposal);
 
-        expect($snapshot['narratives'])->toBe([['project_id' => $center->id, 'month' => '2026-01', 'question' => 'Q1', 'answer' => 'Yes']])
+        expect($snapshot['narratives'])->toBe([['location_id' => $center->id, 'month' => '2026-01', 'question' => 'Q1', 'answer' => 'Yes']])
             ->and(collect($snapshot['files'])->pluck('id')->all())->toBe([$file->id])
             ->and($snapshot['files'][0]['monthly_report_id'])->toBe($validated->id);
     });
@@ -373,8 +373,8 @@ describe('sections', function () {
 
         $missing = collect(draAggregate($proposal)['completeness']['missing']);
 
-        expect($missing->where('project_id', $late->id)->pluck('month')->all())->toBe(['2026-03'])
-            ->and($missing->where('project_id', $early->id)->pluck('month')->all())->toBe(['2026-01']);
+        expect($missing->where('location_id', $late->id)->pluck('month')->all())->toBe(['2026-03'])
+            ->and($missing->where('location_id', $early->id)->pluck('month')->all())->toBe(['2026-01']);
     });
 
     test('the header comes from system data', function () {
@@ -421,9 +421,9 @@ describe('chosen locations', function () {
         $row = draRow($snapshot, $targetA->indicator_id);
 
         expect($row['period']['value'])->toEqual(10.0)
-            ->and(collect($row['centers'])->pluck('project_id')->all())->toBe([$a->id])
-            ->and(collect($snapshot['centers'])->pluck('project_id')->all())->toBe([$a->id])
-            ->and(collect($snapshot['narratives'])->pluck('project_id')->unique()->values()->all())->toBe([$a->id])
+            ->and(collect($row['centers'])->pluck('location_id')->all())->toBe([$a->id])
+            ->and(collect($snapshot['centers'])->pluck('location_id')->all())->toBe([$a->id])
+            ->and(collect($snapshot['narratives'])->pluck('location_id')->unique()->values()->all())->toBe([$a->id])
             ->and($snapshot['files'])->toBe([]);
     });
 

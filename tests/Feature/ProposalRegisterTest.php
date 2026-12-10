@@ -10,6 +10,7 @@ use App\Models\DonorProposal;
 use App\Models\DonorReport;
 use App\Models\Proposal;
 use App\Models\ProposalChangeRequest;
+use App\Models\ProposalLocation;
 use App\Models\TransfersTracking;
 use App\Models\User;
 use App\Notifications\Alerts\NotificationSettings;
@@ -128,7 +129,7 @@ test('the page opens on the table with one row per proposal and currency', funct
         ->and((float) $dollars->money_outstanding)->toBe(600.0)
         ->and((float) $dollars->money_overdue)->toBe(200.0)
         ->and($dollars->money_next_due)->toBe('2026-06-05')
-        ->and((int) $dollars->projects_count)->toBe(1)
+        ->and((int) $dollars->centers_count)->toBe(1)
         ->and($rows->last()->id)->toBe($idea->id);
 });
 
@@ -266,6 +267,22 @@ test('someone who may see agreements but not transfers gets budgets without tran
         ->assertDontSeeHtml('data-cell="received"');
 
     expect((float) $page->instance()->rows->getCollection()->firstWhere('money_currency', 'USD')->money_received)->toBe(0.0);
+});
+
+test('the centers heading sorts by the number of centers and an old projects sort link still does', function () {
+    registerFundedProposal();
+    $older = Proposal::factory()->create(['name' => 'Alpha Appeal', 'planned_date_begin' => '2025-01-01', 'planned_date_end' => '2025-12-31']);
+    DonorProposal::factory()->create(['proposal_id' => $older->id, 'budget' => '9000.00', 'currency' => Currency::Usd]);
+    ProposalLocation::factory()->count(2)->create(['proposal_id' => $older->id]);
+
+    $names = fn (Testable $page): array => $page->instance()->rows->getCollection()->pluck('name')->unique()->values()->all();
+
+    $page = proposalRegister();
+    $page->call('sortRegister', 'centers');
+    expect($names($page))->toBe(['Alpha Appeal', 'Water Response']);
+
+    $legacy = proposalRegister(['sortBy' => 'projects'])->assertSet('sortBy', 'centers');
+    expect($names($legacy))->toBe(['Alpha Appeal', 'Water Response']);
 });
 
 test('values typed into the address bar fall back to the defaults', function () {

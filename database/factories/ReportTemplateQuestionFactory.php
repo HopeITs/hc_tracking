@@ -12,7 +12,7 @@ use Illuminate\Database\Eloquent\Factories\Factory;
 /**
  * `is_active` and `sort_order` carry database defaults, so the definition
  * leaves them to the database (.ai/rules/seeders.md). The default question is
- * the project's own (no bank question); pass `narrative_question_id` for a
+ * the template's own (no bank question); pass `narrative_question_id` for a
  * copy.
  *
  * @extends Factory<ReportTemplateQuestion>
@@ -28,13 +28,13 @@ class ReportTemplateQuestionFactory extends Factory
     {
         return [
             'report_template_id' => ReportTemplate::factory(),
-            'text_ar' => 'سؤال المشروع '.fake()->unique()->numberBetween(1, 99999),
+            'text_ar' => 'سؤال المركز '.fake()->unique()->numberBetween(1, 99999),
             'frequency' => NarrativeQuestionFrequency::Monthly,
         ];
     }
 
     /**
-     * A question the project's reports no longer ask.
+     * A question the center's reports no longer ask.
      */
     public function inactive(): static
     {

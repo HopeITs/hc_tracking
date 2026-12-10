@@ -22,9 +22,9 @@ use Illuminate\Support\Facades\DB;
 final class ProposalObserver
 {
     /**
-     * A proposal entering a step that waits on its project owners tells them
-     * (2026-11-12): finish the concept note, collect reviews, finish the
-     * proposal, or send it.
+     * A proposal entering a step that waits on its owners (its centers'
+     * responsibles) tells them (2026-11-12): finish the concept note,
+     * collect reviews, finish the proposal, or send it.
      */
     public function saved(Proposal $proposal): void
     {

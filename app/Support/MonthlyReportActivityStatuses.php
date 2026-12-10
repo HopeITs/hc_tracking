@@ -5,15 +5,15 @@ declare(strict_types=1);
 namespace App\Support;
 
 use App\Models\Activity;
+use App\Models\LocationActivityStatus;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportActivityEntry;
-use App\Models\ProjectActivityStatus;
 use App\Models\ProposalLocation;
 use App\Models\Result;
 use Illuminate\Validation\ValidationException;
 
 /**
- * `project_activity_statuses` written on Validate and restored on a granted
+ * `location_activity_statuses` written on Validate and restored on a granted
  * reopen (contracts §13, §13.1 item 8, D-51). Both run inside the calling
  * action's transaction, after the report row is locked.
  *
@@ -44,13 +44,13 @@ final class MonthlyReportActivityStatuses
 
         $rowOf = $this->rowsOf($report, array_values($entries->pluck('result_id')->map(fn (mixed $id): int => (int) $id)->all()));
 
-        $current = ProjectActivityStatus::query()
+        $current = LocationActivityStatus::query()
             ->whereIn('proposal_location_id', array_values(array_unique(array_map(fn (ProposalLocation $row): int => $row->id, $rowOf))))
             ->whereIn('result_id', array_keys($rowOf))
             ->orderBy('id')
             ->lockForUpdate()
             ->get()
-            ->keyBy(fn (ProjectActivityStatus $status): string => $status->proposal_location_id.':'.$status->result_id);
+            ->keyBy(fn (LocationActivityStatus $status): string => $status->proposal_location_id.':'.$status->result_id);
 
         return array_values($entries->map(function (MonthlyReportActivityEntry $entry) use ($current, $report, $rowOf): array {
             $location = $rowOf[$entry->result_id];
@@ -62,7 +62,7 @@ final class MonthlyReportActivityStatuses
                 'monthly_report_id' => $row->monthly_report_id,
             ];
 
-            ($row ?? new ProjectActivityStatus(['proposal_location_id' => $location->id, 'result_id' => $entry->result_id]))
+            ($row ?? new LocationActivityStatus(['proposal_location_id' => $location->id, 'result_id' => $entry->result_id]))
                 ->fill([
                     'status' => $entry->status,
                     'started_on' => $entry->started_on ?? $row?->started_on,
@@ -97,7 +97,7 @@ final class MonthlyReportActivityStatuses
             return;
         }
 
-        $current = ProjectActivityStatus::query()
+        $current = LocationActivityStatus::query()
             ->where('monthly_report_id', $report->id)
             ->whereIn('result_id', array_column($touched, 'result_id'))
             ->orderBy('id')

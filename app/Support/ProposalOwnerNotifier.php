@@ -14,10 +14,10 @@ use App\Notifications\NotificationPayload;
 use Illuminate\Support\Facades\Cache;
 
 /**
- * Tells a project owner (the project's project manager, 2026-11-12) that a
- * proposal of their project is waiting on them, with the step to do: finish
- * the concept note, collect its reviews, finish the proposal, or send it to
- * the donor. Once per owner, proposal and entry into a status, so a reminder run or a
+ * Tells a proposal's owner (the responsible of one of its centers,
+ * 2026-11-12) that the proposal is waiting on them, with the step to do:
+ * finish the concept note, collect its reviews, finish the proposal, or send
+ * it to the donor. Once per owner, proposal and entry into a status, so a reminder run or a
  * repeated save never sends it twice.
  */
 final class ProposalOwnerNotifier

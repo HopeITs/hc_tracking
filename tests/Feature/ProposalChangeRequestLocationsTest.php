@@ -155,7 +155,7 @@ test('a row that carries a project cannot move to another program', function () 
 
     expect($errors['locations'])->toBe([__('proposals.location_row_has_project')])
         ->and(ProposalChangeRequest::query()->count())->toBe(0);
-});
+})->skip('Removed with the project page (spec 2026-12-09): no row carries a project any more, so there is nothing to refuse');
 
 test('a responsible-only change on a reporting center is not refused', function () {
     MonthlyReport::factory()->submitted()->create(['report_template_id' => $this->template->id]);

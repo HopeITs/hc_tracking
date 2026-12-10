@@ -14,7 +14,7 @@
     lays out the toolbar, split grid/timeline, link layer and popovers it
     binds to.
 
-    Pass `editable` only where the Livewire page mixes in EditsProjectGantt —
+    Pass `editable` only where the Livewire page provides the gantt* actions —
     every edit calls one of its gantt* actions through $wire. Wrap the
     component in wire:ignore (the chart redraws from each action's answer).
 
@@ -77,7 +77,7 @@
         'folder' => ['folder', 'text-secondary-medium dark:text-ink-muted'],
         'money' => ['currency-dollar', 'text-funding'],
         'calendar' => ['calendar-days', 'text-funding'],
-        'project' => ['briefcase', 'text-secondary-dark dark:text-ink'],
+        'center' => ['building-office-2', 'text-secondary-dark dark:text-ink'],
         'task' => ['check-circle', 'text-secondary-light'],
         'activity' => ['squares-2x2', 'text-secondary-medium dark:text-ink-muted'],
         'proposal' => ['document-text', 'text-funding'],
@@ -135,7 +135,7 @@
             'activity' => __('gantt.kinds.activity'),
             'transfer' => __('gantt.kinds.transfer'),
             'report' => __('gantt.kinds.report'),
-            'project' => __('gantt.kinds.project'),
+            'center' => __('gantt.kinds.center'),
         ],
         'roles' => [
             'up' => __('gantt.roles.up'),
@@ -517,7 +517,7 @@
     </div>
 
     @if ($editable)
-        {{-- Schedule settings the project keeps: working week and baselines --}}
+        {{-- Schedule settings an editable plan keeps: working week and baselines --}}
         <div class="gantt-toolbar flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-board-line px-4 py-2 text-xs font-semibold text-secondary-medium dark:text-ink-muted">
             <label class="inline-flex items-center gap-2">
                 {{ __('gantt.weekend') }}
@@ -1058,7 +1058,7 @@
                         <template x-if="inspected.proposals.length + inspected.funded.length + inspected.obligations.length > 0">
                             <section class="border-b border-board-line px-4 py-3.5" aria-label="{{ __('gantt.inspector.funding') }}">
                                 <h4 class="{{ $inspectorLabel }}">{{ __('gantt.inspector.funding') }}</h4>
-                                @foreach (['proposals' => __('gantt.inspector.funded_by'), 'funded' => __('gantt.inspector.funds_projects'), 'obligations' => __('gantt.inspector.obligations')] as $list => $listLabel)
+                                @foreach (['proposals' => __('gantt.inspector.funded_by'), 'funded' => __('gantt.inspector.funds_centers'), 'obligations' => __('gantt.inspector.obligations')] as $list => $listLabel)
                                     <template x-if="inspected.{{ $list }}.length > 0">
                                         <div class="mt-2.5">
                                             <p class="text-[11px] font-semibold text-secondary-medium dark:text-ink-muted">{{ $listLabel }}</p>

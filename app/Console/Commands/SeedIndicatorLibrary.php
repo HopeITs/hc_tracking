@@ -469,7 +469,7 @@ class SeedIndicatorLibrary extends Command
             'name_en' => self::isArabic($group['name']) ? null : $group['name'],
             'measure' => $group['measure'],
             'unit' => $isPercentage ? null : $first->unit,
-            'denominator_basis' => $isPercentage ? IndicatorCollector::ProjectTeam->defaultDenominatorBasis() : null,
+            'denominator_basis' => $isPercentage ? IndicatorCollector::CenterTeam->defaultDenominatorBasis() : null,
             'frequency' => CollectionFrequency::from($first->frequency->value),
             'suggested_level' => $this->results[$first->result_id]->type,
             'is_legacy' => true,

@@ -5,11 +5,6 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Actions\Cities\AssignMealCoverage;
-use App\Actions\Locations\ActivateLocation;
-use App\Actions\Locations\ApproveLocationFromProposal;
-use App\Actions\Locations\CloseLocation;
-use App\Actions\Locations\SaveLocationDetails;
-use App\Actions\Locations\SaveLocationFile;
 use App\Actions\Proposals\SetGrantDates;
 use App\Actions\Results\CopyResultTree;
 use App\Actions\Results\SaveResult;
@@ -21,11 +16,11 @@ use App\Enums\AssignmentStatus;
 use App\Enums\IndicatorMeasure;
 use App\Enums\MealCoverageScope;
 use App\Enums\Period;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ResultType;
 use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
+use App\Events\ProposalStatusChanged;
 use App\Models\Activity;
 use App\Models\Donor;
 use App\Models\DonorProposal;
@@ -38,14 +33,15 @@ use App\Models\MealCoverageAssignment;
 use App\Models\Program;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
+use App\Models\ProposalStatusNote;
 use App\Models\Result;
 use App\Models\Risk;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\MealCoverage;
 use Carbon\CarbonImmutable;
+use Database\Seeders\Concerns\SeedsPlaceFacts;
 use Illuminate\Database\Seeder;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -54,24 +50,26 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Notification;
 
 /**
- * Fills the program, city and project (location row) pages so no panel is
- * empty:
+ * Fills the program and city pages and the proposals' Centers sections
+ * (location rows) so no panel is empty:
  *
  * 1. Every program gets a showcase results framework (impact, outcome, two
  *    outputs, each with a library indicator; SaveResult and
  *    AttachLibraryIndicatorToResult) and three framework risks, one of them
  *    high (SaveFrameworkRisk). A program with no delivery gets an approved
  *    proposal with a signed agreement and two location rows, in governorates
- *    that have no project yet.
+ *    that have no center yet.
  * 2. Every governorate gets a MEAL officer (AssignMealCoverage), and the new
  *    rows in governorates with HR centres sit at one.
- * 3. Every location row gets a description and beneficiary targets
- *    (SaveLocationDetails), three tasks (CreateTask), two files
- *    (SaveLocationFile, small fake PDFs, encrypted by StoredFiles) and
- *    targets on its proposal's framework indicators (SaveProposalTargetsGrid;
- *    the program framework is copied into the proposal first with
- *    CopyResultTree when it has none). A rejected proposal's rows take no
- *    targets, and a row its responsible turned down takes no details.
+ * 3. Every location row gets its beneficiary targets (entered on the
+ *    proposal form in the app), three tasks (CreateTask) and targets on its
+ *    proposal's framework indicators (SaveProposalTargetsGrid; the program
+ *    framework is copied into the proposal first with CopyResultTree when
+ *    it has none). A rejected proposal's rows take no targets, and a row its
+ *    responsible turned down takes no beneficiary targets. A center's own
+ *    files are no longer added (spec 2026-12-09, decision 8).
+ * 4. The rows of donor-approved proposals get the facts a center's state is
+ *    read from (spec 2026-12-09 §6.2): see lifecycle().
  *
  * Runs as a Super Admin. Assigning a MEAL officer belongs to the MEAL Manager
  * slot holder alone, so that one ability is granted for those calls only.
@@ -86,6 +84,8 @@ use Illuminate\Support\Facades\Notification;
  */
 class RecordProgramShowcaseSeeder extends Seeder
 {
+    use SeedsPlaceFacts;
+
     private User $actor;
 
     private bool $grantMealCoverage = false;
@@ -127,7 +127,6 @@ class RecordProgramShowcaseSeeder extends Seeder
                 foreach (ProposalLocation::query()->with(['proposal', 'ownerAssignment'])->orderBy('id')->get() as $index => $row) {
                     $this->details($row, $index);
                     $this->tasks($row, $index);
-                    $this->files($row);
                 }
 
                 foreach (Proposal::query()->whereHas('locations')->orderBy('id')->get() as $proposal) {
@@ -244,7 +243,7 @@ class RecordProgramShowcaseSeeder extends Seeder
 
     /**
      * An approved, funded proposal with two location rows for every program
-     * that has none, in governorates without a project yet.
+     * that has none, in governorates without a center yet.
      *
      * @param  iterable<int, Program>  $programs
      */
@@ -332,11 +331,13 @@ class RecordProgramShowcaseSeeder extends Seeder
     }
 
     /**
-     * What the row delivers, in a few sentences, and its beneficiary targets.
+     * The row's beneficiary targets, which the proposal form enters in the
+     * app (a center has no description of its own any more). Left alone once
+     * set, and on a row its responsible turned down.
      */
     private function details(ProposalLocation $row, int $index): void
     {
-        if (filled($row->description) || Gate::denies('update', $row)) {
+        if ($row->target_beneficiaries !== null || $row->isOwnerRejected()) {
             return;
         }
 
@@ -345,15 +346,13 @@ class RecordProgramShowcaseSeeder extends Seeder
         $boys = 30 + ($index * 5) % 40;
         $girls = 35 + ($index * 3) % 45;
 
-        app(SaveLocationDetails::class)->handle($row, [
-            'description' => 'The centre runs the program\'s weekly sessions for families in the area, with home visits for those who cannot travel. '
-                .'Local volunteers help with registration and follow-up, and a monthly open day lets parents see the work and give feedback.',
-            'targetMen' => $men,
-            'targetWomen' => $women,
-            'targetBoys' => $boys,
-            'targetGirls' => $girls,
-            'targetBeneficiaries' => $men + $women + $boys + $girls,
-        ], $this->actor);
+        $row->forceFill([
+            'target_men' => $men,
+            'target_women' => $women,
+            'target_boys' => $boys,
+            'target_girls' => $girls,
+            'target_beneficiaries' => $men + $women + $boys + $girls,
+        ])->saveQuietly();
     }
 
     /**
@@ -376,7 +375,7 @@ class RecordProgramShowcaseSeeder extends Seeder
         foreach ($tasks as [$title, $status, $priority, $due]) {
             app(CreateTask::class)->handle('proposal_location', $row->id, [
                 'newTaskTitle' => $title,
-                'newTaskDescription' => 'Raised so the centre\'s team can follow it on the project page.',
+                'newTaskDescription' => 'Raised so the centre\'s team can follow it on the proposal page.',
                 'newTaskStatus' => $status->value,
                 'newTaskPriority' => $priority->value,
                 'newTaskDueDate' => $due->toDateString(),
@@ -386,43 +385,14 @@ class RecordProgramShowcaseSeeder extends Seeder
     }
 
     /**
-     * A needs assessment and an evidence file on the row.
-     */
-    private function files(ProposalLocation $row): void
-    {
-        if ($row->media()->exists() || Gate::denies('update', $row)) {
-            return;
-        }
-
-        $files = [
-            ['need assessment', 'Needs assessment', 'needs-assessment'],
-            ['evidence', 'Attendance evidence', 'attendance-evidence'],
-        ];
-
-        foreach ($files as [$collection, $title, $name]) {
-            $path = tempnam(sys_get_temp_dir(), 'location-file-');
-            file_put_contents($path, $this->pdf($title.' - '.$row->slug));
-
-            try {
-                app(SaveLocationFile::class)->handle($row, null, new UploadedFile($path, $name.'.pdf', 'application/pdf', null, true), [
-                    'fileCategory' => $collection,
-                    'fileDisplayName' => $title,
-                ]);
-            } finally {
-                @unlink($path);
-            }
-        }
-    }
-
-    /**
-     * Move the rows of donor-approved proposals through their lifecycle:
-     * the grant dates are filled in (SetGrantDates), the responsible
-     * acknowledges (which approves the row through
-     * ApproveLocationFromProposal) and the row is activated (ActivateLocation),
-     * as confirming its report template does. Every seventh proposal stays
-     * waiting for its responsible (draft), the one before it stays approved,
-     * and the rows of the first two activated grants that have already ended
-     * are closed (CloseLocation). Rows a responsible turned down and rows of
+     * Move the rows of donor-approved proposals into delivery: the grant
+     * dates are filled in (SetGrantDates), the responsible accepts the row,
+     * signed in as themselves, and MEAL's template confirmation is recorded
+     * on it; the proposal then moves from approved to active, as confirming
+     * a report template does. Every seventh proposal stays waiting for its
+     * responsible, the one before it waits for MEAL's template, and the rows
+     * of the first two confirmed grants that have already ended are stopped
+     * on the grant's last day. Rows a responsible turned down and rows of
      * rejected proposals are left alone.
      */
     private function lifecycle(): void
@@ -433,16 +403,16 @@ class RecordProgramShowcaseSeeder extends Seeder
             ->where('status', '!=', ProposalStatus::FinalReports->value)
             ->where('kind', '!=', 'payroll')
             ->orderBy('id')->get();
-        $closedGrants = 0;
+        $stoppedGrants = 0;
 
         foreach ($proposals as $index => $proposal) {
             $stage = match ($index % 7) {
-                6 => ProjectStatus::Draft,
-                5 => ProjectStatus::Approved,
-                default => ProjectStatus::Active,
+                6 => 'waiting_for_responsible',
+                5 => 'waiting_for_template',
+                default => 'running',
             };
 
-            if ($stage === ProjectStatus::Draft) {
+            if ($stage === 'waiting_for_responsible') {
                 continue;
             }
 
@@ -454,34 +424,67 @@ class RecordProgramShowcaseSeeder extends Seeder
                 $proposal->refresh();
             }
 
-            $ended = $proposal->effectiveDateEnd() !== null && $proposal->effectiveDateEnd()->lt($today);
-            $close = $stage === ProjectStatus::Active && $ended && $closedGrants < 2;
-            $closedGrants += $close ? 1 : 0;
+            $end = $proposal->effectiveDateEnd();
+            $stop = $stage === 'running' && $end !== null && $end->lt($today) && $stoppedGrants < 2;
+            $stoppedGrants += $stop ? 1 : 0;
+            $confirmed = [];
 
             foreach ($proposal->locations()->with('ownerAssignment')->orderBy('id')->get() as $row) {
                 if ($row->isOwnerRejected()) {
                     continue;
                 }
 
-                if ($row->status === ProjectStatus::Draft) {
+                if ($row->isWaitingForResponsible()) {
                     $this->acknowledge($row);
-                    $row->refresh();
+                    $row->unsetRelation('ownerAssignment');
                 }
 
-                if ($stage === ProjectStatus::Active && $row->status === ProjectStatus::Approved && $row->start_date !== null && $row->end_date !== null) {
-                    app(ActivateLocation::class)->handle($row, 'template_confirmation');
+                if ($stage === 'running' && ! $row->isWaitingForResponsible()) {
+                    $row->markTemplateConfirmed();
+                    $confirmed[] = $row;
                 }
+            }
 
-                if ($close && $row->status === ProjectStatus::Active) {
-                    app(CloseLocation::class)->handle($row->load('ownerAssignment'));
+            if ($stage === 'running') {
+                $this->activate($proposal->refresh());
+            }
+
+            foreach ($stop ? $confirmed : [] as $row) {
+                if (! $row->hasStopped()) {
+                    $this->stopPlace($row, $end, 'The grant ended and the center closed.');
                 }
             }
         }
     }
 
     /**
+     * An approved proposal moves to active once none of its open rows waits
+     * for MEAL's template, with the status note confirming a template writes.
+     */
+    private function activate(Proposal $proposal): void
+    {
+        if ($proposal->status !== ProposalStatus::Approved || $proposal->locations()->open()->waitingForTemplate()->exists()) {
+            return;
+        }
+
+        $proposal->forceFill(['status' => ProposalStatus::Active])->save();
+
+        ProposalStatusNote::query()->create([
+            'proposal_id' => $proposal->id,
+            'status' => ProposalStatus::Active,
+            'context' => __('proposals.activated_with_report_template'),
+            'date' => today()->toDateString(),
+            'changed_by' => $this->actor->id,
+            'is_correction' => false,
+        ]);
+
+        ProposalStatusChanged::dispatch($proposal->id, ProposalStatus::Approved, ProposalStatus::Active, $this->actor->id);
+    }
+
+    /**
      * The responsible accepts the row, signed in as themselves; a row with no
      * open appointment gets one first, as saving the row would have made.
+     * Nothing happens when the responsible has no account.
      */
     private function acknowledge(ProposalLocation $row): void
     {
@@ -503,9 +506,6 @@ class RecordProgramShowcaseSeeder extends Seeder
         try {
             if ($assignment->status === AssignmentStatus::Pending) {
                 $assignment->acknowledge($responsible);
-            } elseif ($assignment->status === AssignmentStatus::Acknowledged) {
-                Auth::setUser($this->actor);
-                app(ApproveLocationFromProposal::class)->handle($row, 'proposal_approval');
             }
         } finally {
             Auth::setUser($this->actor);
@@ -568,37 +568,5 @@ class RecordProgramShowcaseSeeder extends Seeder
             ->orderBy('id')
             ->get()
             ->toBase();
-    }
-
-    /**
-     * A one-page PDF with a single line of text.
-     */
-    private function pdf(string $line): string
-    {
-        $text = str_replace(['\\', '(', ')'], ['\\\\', '\\(', '\\)'], preg_replace('/[^\x20-\x7E]/', '', $line) ?? '');
-        $stream = "BT /F1 14 Tf 72 760 Td ({$text}) Tj ET";
-        $objects = [
-            '<< /Type /Catalog /Pages 2 0 R >>',
-            '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
-            '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>',
-            '<< /Length '.strlen($stream)." >>\nstream\n{$stream}\nendstream",
-            '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
-        ];
-        $pdf = "%PDF-1.4\n";
-        $offsets = [];
-
-        foreach ($objects as $number => $object) {
-            $offsets[] = strlen($pdf);
-            $pdf .= ($number + 1)." 0 obj\n{$object}\nendobj\n";
-        }
-
-        $xref = strlen($pdf);
-        $pdf .= "xref\n0 ".(count($objects) + 1)."\n0000000000 65535 f \n";
-
-        foreach ($offsets as $offset) {
-            $pdf .= sprintf("%010d 00000 n \n", $offset);
-        }
-
-        return $pdf.'trailer << /Size '.(count($objects) + 1)." /Root 1 0 R >>\nstartxref\n{$xref}\n%%EOF\n";
     }
 }

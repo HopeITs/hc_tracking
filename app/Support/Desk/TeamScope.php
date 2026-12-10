@@ -15,17 +15,17 @@ use Illuminate\Database\Eloquent\Builder;
 /**
  * Who belongs to someone's team on the Desk (user decision 2026-10-27): the
  * people they supervise (SupervisionMap: HR direct reports plus local
- * supervisions), the people on their projects (assignees of open tasks on
- * projects they own or manage, and of open tasks
- * they created) and their HR department. Each person is listed once, under
- * the closest tie: report, then project, then department. An administrator's
+ * supervisions), the people on their centers (assignees of open tasks on
+ * centers they are responsible for or whose program they manage, and of
+ * open tasks they created) and their HR department. Each person is listed
+ * once, under the closest tie: report, then center, then department. An administrator's
  * team is every linked employee. The viewer is never on their own team.
  */
 final class TeamScope
 {
     public const string Report = 'report';
 
-    public const string Project = 'project';
+    public const string Center = 'center';
 
     public const string Department = 'department';
 
@@ -67,7 +67,7 @@ final class TeamScope
         }
 
         $team = array_fill_keys(SupervisionMap::superviseesOf($self), self::Report);
-        $team += array_fill_keys(self::projectPeople($user), self::Project);
+        $team += array_fill_keys(self::centerPeople($user), self::Center);
         $team += array_fill_keys($user->departmentEmployeeIds(), self::Department);
 
         return self::without($team, $self);
@@ -80,7 +80,7 @@ final class TeamScope
      *
      * @return list<int>
      */
-    private static function projectPeople(User $user): array
+    private static function centerPeople(User $user): array
     {
         $locationIds = $user->ownedLocationIds();
 

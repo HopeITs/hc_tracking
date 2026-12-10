@@ -189,7 +189,7 @@ new #[Layout('layouts::desk'), Title('titles.monthly_matrix')] class extends Com
         'from' => __('reports.matrix.window'),
         'to' => __('reports.matrix.window'),
         'window' => __('reports.matrix.window'),
-        'mine' => __('reports.matrix.my_projects'),
+        'mine' => __('reports.matrix.my_centers'),
     ];
 @endphp
 
@@ -283,7 +283,7 @@ new #[Layout('layouts::desk'), Title('titles.monthly_matrix')] class extends Com
                         <div class="mm-more">
                             <x-ui.button tone="secondary" icon="user" class="touch-manipulation" wire:click="toggleMine" aria-pressed="{{ $mine ? 'true' : 'false' }}" data-test="matrix-mine">
                                 @if ($mine)<flux:icon.check variant="micro" class="size-4" aria-hidden="true" />@endif
-                                {{ __('reports.matrix.my_projects') }}
+                                {{ __('reports.matrix.my_centers') }}
                             </x-ui.button>
                         </div>
                     </div>

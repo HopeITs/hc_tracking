@@ -9,14 +9,14 @@ use Carbon\CarbonImmutable;
 
 /**
  * The read-only Gantt of one proposal's plan (T31, D-05): the same rows the
- * project page draws for this proposal, before any center filter, so the
+ * proposal page draws for its plan, before any center filter, so the
  * planning team sees the shared and the center-specific work together.
  *
- * @phpstan-import-type GanttRow from BuildsProjectGantt
+ * @phpstan-import-type GanttRow from BuildsLocationGantt
  */
 trait BuildsProposalPlanGantt
 {
-    use BuildsProjectGantt;
+    use BuildsLocationGantt;
 
     /**
      * @return array{rows: list<GanttRow>, links: list<array<string, mixed>>, from: string, to: string, today: string}

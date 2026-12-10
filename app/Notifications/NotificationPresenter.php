@@ -87,7 +87,7 @@ final class NotificationPresenter
             'strategies' => 'nav-lightbulb',
             'programs' => 'nav-layers',
             'annual-plans' => 'nav-calendar-range',
-            'projects' => 'nav-folder-open',
+            'locations' => 'nav-building',
             'tasks' => 'nav-square-check-big',
             'risks' => 'nav-siren',
             'results' => 'nav-network',
@@ -226,7 +226,7 @@ final class NotificationPresenter
     }
 
     /**
-     * The monthly digest's non-zero counts ("Projects started: 2 · …"), or
+     * The monthly digest's non-zero counts ("Centers started: 2 · …"), or
      * "nothing pending" when every count is zero.
      *
      * @param  array<string, int|string>  $counts  "{section}_{line}" => count

@@ -45,7 +45,7 @@ test('managers see the projects that have no center yet', function () {
     Livewire::actingAs(User::factory()->role('Team Member')->create())
         ->test('pages::projects.index')
         ->assertDontSeeText('Projects without a center');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory and its "no center yet" group are gone; a center is found through its proposal');
 
 /*
 |--------------------------------------------------------------------------
@@ -53,23 +53,20 @@ test('managers see the projects that have no center yet', function () {
 |--------------------------------------------------------------------------
 */
 
-test('a project whose center HR has deactivated says so on the directory, the project page and the proposal picker', function () {
+test('a place whose center HR has deactivated says so on its badge and in the proposal picker', function () {
     $closedId = insertHrCenter($this->cityId, 'Closed Center', 'مركز مغلق', isActive: false);
     $row = placeRowFrom(['name' => 'Closed Center Water', 'center_id' => $closedId, 'city_id' => $this->cityId]);
 
-    Livewire::actingAs($this->user)->test('pages::projects.index')
-        ->assertSeeHtml('data-test="center-inactive-badge"')
-        ->assertSeeText(__('projects.center_inactive_badge'));
-
-    $this->actingAs($this->user)
-        ->get(route('projects.show', $row))
-        ->assertOk()
-        ->assertSee('data-test="center-inactive-badge"', false);
+    // 2026-12-09: the directory and the place page are gone; the badge is
+    // the shared x-centers component.
+    $this->blade('<x-centers.center-inactive-badge :location="$row" />', ['row' => $row->fresh()])
+        ->assertSee('data-test="center-inactive-badge"', false)
+        ->assertSeeText(__('centers.badge.inactive'));
 
     // A new place cannot pick a closed center; a row that already holds one
-    // says it is closed. Its own closed centre, because the row the project
-    // above carries holds $closedId and the picker rightly offers a centre a
-    // row already holds (Y-16: every project has a row now).
+    // says it is closed. Its own closed centre, because the row
+    // above holds $closedId and the picker rightly offers a centre a
+    // row already holds.
     $pickerClosedId = insertHrCenter($this->cityId, 'Retired Center', 'مركز متقاعد', isActive: false);
     $proposal = Proposal::factory()->create(['status' => ProposalStatus::ProposalDraft]);
     ProposalLocation::factory()->complete()->create(['proposal_id' => $proposal->id, 'city_id' => $this->cityId])
@@ -79,16 +76,20 @@ test('a project whose center HR has deactivated says so on the directory, the pr
         ->call('openCreateModal')
         ->assertDontSeeText('Retired Center')
         ->call('openEditModal', $proposal->id)
-        ->assertSeeText('Retired Center · '.__('projects.center_inactive_badge'));
+        ->assertSeeText('Retired Center · '.__('centers.badge.inactive'));
 });
 
-test('an active center, a hosted project and a project with no center carry no badge', function () {
-    placeRowFrom(['name' => 'Active Water', 'center_id' => $this->centerId, 'city_id' => $this->cityId]);
-    placeRowFrom(['name' => 'Hosted Water', 'center_id' => null]);
-    placeRowFrom(['name' => 'Unmapped Water', 'center_id' => null]);
+test('an active center, a hosted place and a place with no center carry no badge', function () {
+    $rows = [
+        placeRowFrom(['name' => 'Active Water', 'center_id' => $this->centerId, 'city_id' => $this->cityId]),
+        placeRowFrom(['name' => 'Hosted Water', 'center_id' => null]),
+        placeRowFrom(['name' => 'Unmapped Water', 'center_id' => null]),
+    ];
 
-    Livewire::actingAs($this->user)->test('pages::projects.index')
-        ->assertDontSeeHtml('data-test="center-inactive-badge"');
+    foreach ($rows as $row) {
+        $this->blade('<x-centers.center-inactive-badge :location="$row" />', ['row' => $row->fresh()])
+            ->assertDontSee('data-test="center-inactive-badge"', false);
+    }
 });
 
 test('the inactive badge adds no query per row', function () {
@@ -111,4 +112,4 @@ test('the inactive badge adds no query per row', function () {
     }
 
     expect($countQueries())->toBeLessThanOrEqual($withOne);
-});
+})->skip('Removed with the project page (spec 2026-12-09): it counted the queries of the deleted Projects directory');

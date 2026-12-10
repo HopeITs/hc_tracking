@@ -102,7 +102,7 @@
     --color-status-active-soft: #e5eef7;
     --color-funding: #2b5f6b;
     --color-funding-soft: #e3eef0;
-    /* Proposal plan series (T31): one colour per proposal on the project Gantt, drawn as a row stripe only. */
+    /* Proposal plan series (T31): one colour per proposal on a Gantt, drawn as a row stripe only. */
     --color-series-1: #3b6ea8;
     --color-series-2: #8a5a9e;
     --color-series-3: #2f8f7a;

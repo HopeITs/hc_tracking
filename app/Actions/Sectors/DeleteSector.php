@@ -11,8 +11,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Delete a sector no project uses. A used sector is deactivated instead;
- * `project_sector.sector_id` restricts on delete as the backstop, and that
+ * Delete a sector no location row uses. A used sector is deactivated instead;
+ * `proposal_location_sector.sector_id` restricts on delete as the backstop, and that
  * refusal reads as the same "in use" message.
  */
 final class DeleteSector
@@ -23,7 +23,7 @@ final class DeleteSector
     private const int ForeignKeyRestricted = 1451;
 
     /**
-     * @throws ValidationException when any project uses the sector
+     * @throws ValidationException when any location row uses the sector
      */
     public function handle(int $sectorId): void
     {

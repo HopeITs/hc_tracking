@@ -18,7 +18,7 @@
                 @foreach ([
                     ['label' => __('donors.funding_now'), 'value' => $pulse['funding'], 'suffix' => __('donors.of_count_donors', ['count' => $pulse['donors']]), 'tone' => $inkText],
                     ['label' => __('common.proposals'), 'value' => $pulse['proposals'], 'suffix' => __('donors.funded'), 'tone' => $inkText],
-                    ['label' => __('common.projects'), 'value' => $pulse['projects'], 'suffix' => __('donors.reached'), 'tone' => 'text-funding'],
+                    ['label' => __('common.centers'), 'value' => $pulse['centers'], 'suffix' => __('donors.reached'), 'tone' => 'text-funding'],
                     ...($canTransfers ? [['label' => __('donors.overdue'), 'value' => $pulse['overdue'], 'suffix' => trans_choice('donors.transfers_word', $pulse['overdue']), 'tone' => $pulse['overdue'] > 0 ? 'text-status-critical' : $mutedText]] : []),
                 ] as $figure)
                     <div @class(['px-5 py-4', 'border-s '.$hairline => $loop->index % 2 === 1, '@3xl/directory:border-s' => $loop->index === 2, 'border-t @3xl/directory:border-t-0 '.$hairline => $loop->index >= 2])>
@@ -326,7 +326,7 @@
                                                     <span class="block truncate text-[11px] {{ $mutedText }}">
                                                         {{ $agreement->proposal?->status->label() }}
                                                         @if ($agreement->proposal?->locations->isNotEmpty())
-                                                            · {{ trans_choice('common.count_project', $agreement->proposal->locations->count(), ['count' => $agreement->proposal->locations->count()]) }}
+                                                            · {{ trans_choice('common.count_center', $agreement->proposal->locations->count(), ['count' => $agreement->proposal->locations->count()]) }}
                                                         @endif
                                                     </span>
                                                 </span>

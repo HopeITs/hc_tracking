@@ -18,8 +18,8 @@ class ProposalFilePreviewController extends Controller
     /**
      * Stream a document inline for the proposal page's preview modal.
      *
-     * Serves a file filed on this proposal, or one filed on a project this
-     * proposal funds — the two lists the documents tab shows. Anything else
+     * Serves a file filed on this proposal, or one filed on one of its
+     * centers — the two lists the documents section shows. Anything else
      * is a 404, whatever id the URL carries. As on the report preview, only
      * PDFs and images are served inline, the Content-Type comes from the
      * validated FileType rather than the stored client MIME, and nosniff
@@ -31,8 +31,7 @@ class ProposalFilePreviewController extends Controller
 
         $belongsHere = match ($media->mediable_type) {
             'proposal' => $media->mediable_id === $proposal->id,
-            // Y-16 (D-93): grant paper hangs off the place the proposal pays
-            // for. Y-18 moved the last project files onto their rows.
+            // A center's files stay listed, read-only, on its proposal.
             'proposal_location' => $proposal->locations()->whereKey($media->mediable_id)->exists(),
             default => false,
         };

@@ -20,24 +20,24 @@ beforeEach(function () {
     $this->owner = userWithRole('Team Member', $this->ownerEmployee);
     $this->bystander = userWithRole('Media Team');
     $this->actor = userWithRole('Public Relations');
-    $this->project = placeRowFrom(['user_id' => $this->ownerEmployee]);
+    $this->center = placeRowFrom(['user_id' => $this->ownerEmployee]);
 });
 
 /**
- * A place activity written by hand, so only the resolver is under test. The
- * `project.*` events are stored against the location row (Y-18).
+ * A center activity written by hand, so only the resolver is under test. The
+ * `location.*` events are stored against the location row.
  */
-function projectEvent(ProposalLocation $project, string $event, ?int $actorId): Activity
+function centerEvent(ProposalLocation $center, string $event, ?int $actorId): Activity
 {
     return Activity::withoutRecording(fn () => Activity::query()->create([
         'actor_id' => $actorId,
         'subject_type' => 'proposal_location',
-        'subject_id' => $project->id,
+        'subject_id' => $center->id,
         'program_id' => null,
-        'module' => 'projects',
+        'module' => 'locations',
         'event' => $event,
         'changes' => [],
-        'properties' => ['label' => $project->headline(), 'notify' => true],
+        'properties' => ['label' => $center->headline(), 'notify' => true],
     ]));
 }
 
@@ -64,28 +64,28 @@ function sortedIds(array $ids): array
 }
 
 test('a catalog movement reaches its direct recipient, MEAL and General Management, and nobody else', function (string $key) {
-    expect(recipientsOf(projectEvent($this->project, $key, $this->actor->id)))
+    expect(recipientsOf(centerEvent($this->center, $key, $this->actor->id)))
         ->toBe(sortedIds([$this->owner->id, $this->meal->id, $this->generalManager->id]));
-})->with(['project.closed', 'project.owner_acknowledged', 'project.approved']);
+})->with(['location.stopped', 'location.owner_acknowledged', 'location.restarted']);
 
 test('someone who is direct and oversight at once hears once, and the actor not at all', function () {
     $dual = userWithRole('MEAL');
     Activity::withoutRecording(fn () => $dual->assignRole('General Manager'));
 
-    expect(recipientsOf(projectEvent($this->project, 'project.closed', $this->generalManager->id)))
+    expect(recipientsOf(centerEvent($this->center, 'location.stopped', $this->generalManager->id)))
         ->toBe(sortedIds([$this->owner->id, $this->meal->id, $dual->id]));
 });
 
-test('a muted oversight user hears nothing, a muted direct recipient of a critical key still does', function () {
-    NotificationMute::query()->create(['user_id' => $this->meal->id, 'module' => 'projects']);
-    NotificationMute::query()->create(['user_id' => $this->owner->id, 'module' => 'projects']);
+test('a muted oversight user hears nothing, a muted direct recipient still does', function () {
+    NotificationMute::query()->create(['user_id' => $this->meal->id, 'module' => 'locations']);
+    NotificationMute::query()->create(['user_id' => $this->owner->id, 'module' => 'locations']);
 
-    expect(recipientsOf(projectEvent($this->project, 'project.approved', $this->actor->id)))
+    expect(recipientsOf(centerEvent($this->center, 'location.restarted', $this->actor->id)))
         ->toBe(sortedIds([$this->owner->id, $this->generalManager->id]));
 });
 
 test('a digest key reaches its direct recipient now and oversight only in the daily summary', function () {
-    expect(recipientsOf(projectEvent($this->project, 'project.created', $this->actor->id)))->toBe([$this->owner->id]);
+    expect(recipientsOf(centerEvent($this->center, 'location.sectors_changed', $this->actor->id)))->toBe([$this->owner->id]);
 });
 
 test('oversight never bypasses the module view permission', function () {
@@ -94,31 +94,31 @@ test('oversight never bypasses the module view permission', function () {
 
         return User::factory()->role('Auditor')->create();
     });
-    app(NotificationSettings::class)->save(['event_overrides' => ['project.closed' => ['oversight_roles' => ['Auditor']]]]);
+    app(NotificationSettings::class)->save(['event_overrides' => ['location.stopped' => ['oversight_roles' => ['Auditor']]]]);
 
-    expect(recipientsOf(projectEvent($this->project, 'project.closed', $this->actor->id)))->not->toContain($auditor->id);
+    expect(recipientsOf(centerEvent($this->center, 'location.stopped', $this->actor->id)))->not->toContain($auditor->id);
 });
 
 test('an override changes importance and adds oversight roles', function () {
     $financial = userWithRole('Financial');
     app(NotificationSettings::class)->save(['event_overrides' => [
-        'project.closed' => ['importance' => 'digest'],
-        'project.approved' => ['oversight_roles' => ['Financial']],
+        'location.stopped' => ['importance' => 'digest'],
+        'location.restarted' => ['oversight_roles' => ['Financial']],
     ]]);
 
-    expect(recipientsOf(projectEvent($this->project, 'project.closed', $this->actor->id)))->toBe([$this->owner->id])
-        ->and(recipientsOf(projectEvent($this->project, 'project.approved', $this->actor->id)))
+    expect(recipientsOf(centerEvent($this->center, 'location.stopped', $this->actor->id)))->toBe([$this->owner->id])
+        ->and(recipientsOf(centerEvent($this->center, 'location.restarted', $this->actor->id)))
         ->toBe(sortedIds([$this->owner->id, $this->meal->id, $this->generalManager->id, $financial->id]));
 });
 
 test('a disabled event sends nothing, not even to direct recipients', function () {
-    app(NotificationSettings::class)->save(['event_overrides' => ['project.closed' => ['enabled' => false]]]);
+    app(NotificationSettings::class)->save(['event_overrides' => ['location.stopped' => ['enabled' => false]]]);
 
-    expect(recipientsOf(projectEvent($this->project, 'project.closed', $this->actor->id)))->toBe([]);
+    expect(recipientsOf(centerEvent($this->center, 'location.stopped', $this->actor->id)))->toBe([]);
 });
 
 test('an activity that is not a catalog movement keeps its module routing only', function () {
-    expect(recipientsOf(projectEvent($this->project, 'project.dates_changed', $this->actor->id)))->toBe([$this->owner->id]);
+    expect(recipientsOf(centerEvent($this->center, 'location.dates_changed', $this->actor->id)))->toBe([$this->owner->id]);
 });
 
 test('money events reach General Management only and carry no amount', function () {

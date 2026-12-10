@@ -77,7 +77,7 @@ trait ManagesGrantDates
 
         Flux::toast(variant: 'success', text: __('proposals.grant_dates_saved'));
 
-        // The dates feed more than this block (the project Story around it, the
+        // The dates feed more than this block (the proposal page around it, the
         // chronology, the donor report builder), so the whole page reloads, on
         // the same address minus the link that opened the dialog.
         $this->redirect($this->pageUrlWithoutGrantDatesLink(), navigate: true);

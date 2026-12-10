@@ -23,6 +23,7 @@ use App\Models\HrUser;
 use App\Models\Indicator;
 use App\Models\IndicatorProgress;
 use App\Models\KnownDevice;
+use App\Models\LocationActivityStatus;
 use App\Models\Media;
 use App\Models\MonthlyReportActivityEntry;
 use App\Models\MonthlyReportAnswer;
@@ -43,7 +44,6 @@ use App\Models\PlanUpdateNumber;
 use App\Models\PlanUpdateQuestion;
 use App\Models\PlanUpdateWeek;
 use App\Models\ProgramTemplateField;
-use App\Models\ProjectActivityStatus;
 use App\Models\ProposalAttentionDismissal;
 use App\Models\ProposalChangeRequest;
 use App\Models\ProposalChangeRequestReview;
@@ -113,7 +113,7 @@ function modelsGuardedWithoutPolicy(): array
         Indicator::class => ['indicators', 'indicators.* permissions on the indicators page.'],
         IndicatorProgress::class => ['indicators', 'Readings are recorded under indicators.* permissions.'],
         KnownDevice::class => [null, 'The signed-in user\'s own sign-in devices only.'],
-        Media::class => [null, 'Files follow their owner\'s policy (project, proposal) and the download controllers check it.'],
+        Media::class => [null, 'Files follow their owner\'s policy (proposal, center) and the download controllers check it.'],
         MonthlyReportActivityEntry::class => ['reports', 'Part of its monthly report (MonthlyReportPolicy::update); written only by SaveMonthlyReportActivities.'],
         MonthlyReportRisk::class => ['reports', 'Part of its monthly report (MonthlyReportPolicy::update); written only by SaveMonthlyReportRisks.'],
         MonthlyReportAnswer::class => ['reports', 'Part of its monthly report (MonthlyReportPolicy::update); written only by SaveMonthlyReportAnswers.'],
@@ -130,7 +130,7 @@ function modelsGuardedWithoutPolicy(): array
         PlanUpdateQuestion::class => ['annual-plans', 'Part of its monthly update (PlanUpdatePolicy); written only by ReviewPlanUpdate::ask and answer.'],
         PlanUpdateWeek::class => ['annual-plans', 'Part of its monthly update (PlanUpdatePolicy::canFill); written only by SavePlanUpdate.'],
         PlanIndicator::class => ['targets', 'targets.* permissions on the targets page.'],
-        ProjectActivityStatus::class => ['reports', 'Written only when a monthly report is validated or reopened (MonthlyReportPolicy::validate, decideReopen).'],
+        LocationActivityStatus::class => ['reports', 'Written only when a monthly report is validated or reopened (MonthlyReportPolicy::validate, decideReopen).'],
         ProposalAttentionDismissal::class => [null, 'The signed-in user\'s own hidden "Needs attention" items, written and read under ProposalPolicy::view (ReadsProposalAttention).'],
         ProposalStatusNote::class => ['proposals', 'Written only through a proposal status change (ProposalPolicy::update).'],
         ProposalChangeRequest::class => ['proposals', 'Written only by the change-request actions under ProposalPolicy::requestChange, decideChange and withdrawChange (Y-09, D-89a).'],
@@ -149,9 +149,9 @@ function modelsGuardedWithoutPolicy(): array
         ReportTemplateQuestion::class => ['report-templates', 'Part of a report template: written only by the report template actions under ReportTemplatePolicy::manage (T33).'],
         Result::class => ['results', 'results.* permissions on the results page.'],
         Role::class => ['access-management', 'UserPolicy::manageRole, editRolePermissions and assignRole.'],
-        ScheduleBaseline::class => ['projects', 'Part of a project schedule (ProjectPolicy::update).'],
-        ScheduleBaselineItem::class => ['projects', 'Part of a project schedule (ProjectPolicy::update).'],
-        ScheduleDependency::class => ['projects', 'Part of a project schedule (ProjectPolicy::update).'],
+        ScheduleBaseline::class => ['proposals', 'Part of a center\'s schedule (ProposalLocationPolicy::update: proposals.manage-centers, or answering for the center).'],
+        ScheduleBaselineItem::class => ['proposals', 'Part of a center\'s schedule (ProposalLocationPolicy::update: proposals.manage-centers, or answering for the center).'],
+        ScheduleDependency::class => ['proposals', 'Part of a center\'s schedule (ProposalLocationPolicy::update: proposals.manage-centers, or answering for the center).'],
         StrategicPlanTarget::class => ['strategies', 'Part of its strategic plan year: written only by SaveStrategicPlan under StrategicPlanPolicy::write.'],
         StrategicPlanYear::class => ['strategies', 'Part of its strategic plan: written only by SaveStrategicPlan under StrategicPlanPolicy::write.'],
         ProposalLocationCenter::class => ['proposals', 'A center of a proposal location row: written only through SaveProposal and the link wrappers under ProposalLocationPolicy (W-34a).'],

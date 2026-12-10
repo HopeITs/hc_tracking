@@ -12,11 +12,11 @@ use App\Enums\ProposalStatus;
 use App\Enums\ResultType;
 use App\Models\Activity;
 use App\Models\ActivitySchedule;
+use App\Models\LocationActivityStatus;
 use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportActivityEntry;
 use App\Models\Program;
-use App\Models\ProjectActivityStatus;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
@@ -253,7 +253,7 @@ it('still lists a continuing activity of a joined proposal with its carry-over',
     mraTemplate($this->proposal, $beta);
     $activity = mraActivity(proposalId: $beta->id);
     $october = mraReport('2026-10-01', MonthlyReportStatus::Validated);
-    ProjectActivityStatus::query()->create(['proposal_location_id' => mraRowOf($activity)->id, 'result_id' => $activity->id, 'status' => ActivityStatus::Ongoing, 'monthly_report_id' => $october->id]);
+    LocationActivityStatus::query()->create(['proposal_location_id' => mraRowOf($activity)->id, 'result_id' => $activity->id, 'status' => ActivityStatus::Ongoing, 'monthly_report_id' => $october->id]);
 
     $row = mraRows(mraReport('2026-12-01'))[$activity->id];
 
@@ -276,9 +276,9 @@ it('carries an unfinished activity over without a schedule row and stops a compl
     $completed = mraActivity();
     $october = mraReport('2026-10-01', MonthlyReportStatus::Validated);
 
-    ProjectActivityStatus::query()->create(['proposal_location_id' => mraRowOf($ongoing)->id, 'result_id' => $ongoing->id, 'status' => ActivityStatus::Ongoing, 'monthly_report_id' => $october->id]);
-    ProjectActivityStatus::query()->create(['proposal_location_id' => mraRowOf($late)->id, 'result_id' => $late->id, 'status' => ActivityStatus::NotStarted, 'monthly_report_id' => $october->id]);
-    ProjectActivityStatus::query()->create(['proposal_location_id' => mraRowOf($completed)->id, 'result_id' => $completed->id, 'status' => ActivityStatus::Completed, 'monthly_report_id' => $october->id]);
+    LocationActivityStatus::query()->create(['proposal_location_id' => mraRowOf($ongoing)->id, 'result_id' => $ongoing->id, 'status' => ActivityStatus::Ongoing, 'monthly_report_id' => $october->id]);
+    LocationActivityStatus::query()->create(['proposal_location_id' => mraRowOf($late)->id, 'result_id' => $late->id, 'status' => ActivityStatus::NotStarted, 'monthly_report_id' => $october->id]);
+    LocationActivityStatus::query()->create(['proposal_location_id' => mraRowOf($completed)->id, 'result_id' => $completed->id, 'status' => ActivityStatus::Completed, 'monthly_report_id' => $october->id]);
     mraSchedule($completed, '2026-12-01');
 
     $rows = mraRows(mraReport('2026-12-01'));
@@ -384,7 +384,7 @@ it('writes the statuses on validate, none on return, and restores them on a gran
     $slotHolder = mealManager();
     $activity = mraActivity();
     $october = mraReport('2026-10-01', MonthlyReportStatus::Validated);
-    ProjectActivityStatus::query()->create(['proposal_location_id' => mraRowOf($activity)->id, 'result_id' => $activity->id, 'status' => ActivityStatus::NotStarted, 'monthly_report_id' => $october->id]);
+    LocationActivityStatus::query()->create(['proposal_location_id' => mraRowOf($activity)->id, 'result_id' => $activity->id, 'status' => ActivityStatus::NotStarted, 'monthly_report_id' => $october->id]);
     $fresh = mraActivity();
     mraSchedule($fresh, '2026-11-01');
 
@@ -394,27 +394,27 @@ it('writes the statuses on validate, none on return, and restores them on a gran
 
     $this->actingAs($this->officer);
     app(ReturnMonthlyReport::class)->handle($november, MonthlyReportStatus::Submitted, 'Please check the dates.');
-    expect(ProjectActivityStatus::query()->where('result_id', $activity->id)->sole()->status)->toBe(ActivityStatus::NotStarted)
-        ->and(ProjectActivityStatus::query()->where('result_id', $fresh->id)->exists())->toBeFalse();
+    expect(LocationActivityStatus::query()->where('result_id', $activity->id)->sole()->status)->toBe(ActivityStatus::NotStarted)
+        ->and(LocationActivityStatus::query()->where('result_id', $fresh->id)->exists())->toBeFalse();
 
     Activity::withoutRecording(fn () => $november->fresh()->forceFill(['status' => MonthlyReportStatus::Submitted])->save());
     approveThroughBothSteps($november, $this->officer);
 
-    $started = ProjectActivityStatus::query()->where('result_id', $activity->id)->sole();
+    $started = LocationActivityStatus::query()->where('result_id', $activity->id)->sole();
     expect($started->status)->toBe(ActivityStatus::Started)
         ->and($started->started_on->toDateString())->toBe('2026-11-03')
         ->and($started->monthly_report_id)->toBe($november->id)
-        ->and(ProjectActivityStatus::query()->where('result_id', $fresh->id)->sole()->status)->toBe(ActivityStatus::Ongoing);
+        ->and(LocationActivityStatus::query()->where('result_id', $fresh->id)->sole()->status)->toBe(ActivityStatus::Ongoing);
 
     $this->actingAs($this->owner);
     $request = app(RequestMonthlyReportReopen::class)->handle($november->fresh(), MonthlyReportStatus::Validated, 'A figure was entered twice.');
     $this->actingAs($slotHolder);
     app(DecideMonthlyReportReopen::class)->handle($november->fresh(), $request->id, MonthlyReportStatus::Validated, true);
 
-    $restored = ProjectActivityStatus::query()->where('result_id', $activity->id)->sole();
+    $restored = LocationActivityStatus::query()->where('result_id', $activity->id)->sole();
     expect($restored->status)->toBe(ActivityStatus::NotStarted)
         ->and($restored->monthly_report_id)->toBe($october->id)
-        ->and(ProjectActivityStatus::query()->where('result_id', $fresh->id)->exists())->toBeFalse();
+        ->and(LocationActivityStatus::query()->where('result_id', $fresh->id)->exists())->toBeFalse();
 });
 
 it('confirms each activity on its own proposal\'s row when two proposals share the template, and a reopen restores exactly', function () {
@@ -424,8 +424,8 @@ it('confirms each activity on its own proposal\'s row when two proposals share t
     $betaActivity = mraActivity(proposalId: $beta->id);
     $betaRow = mraRowOf($betaActivity);
     $october = mraReport('2026-10-01', MonthlyReportStatus::Validated);
-    ProjectActivityStatus::query()->create(['proposal_location_id' => $this->row->id, 'result_id' => $alpha->id, 'status' => ActivityStatus::NotStarted, 'monthly_report_id' => $october->id]);
-    $before = DB::table('project_activity_statuses')->orderBy('id')->get(['id', 'proposal_location_id', 'result_id', 'status', 'started_on', 'completed_on', 'monthly_report_id'])->all();
+    LocationActivityStatus::query()->create(['proposal_location_id' => $this->row->id, 'result_id' => $alpha->id, 'status' => ActivityStatus::NotStarted, 'monthly_report_id' => $october->id]);
+    $before = DB::table('location_activity_statuses')->orderBy('id')->get(['id', 'proposal_location_id', 'result_id', 'status', 'started_on', 'completed_on', 'monthly_report_id'])->all();
 
     $november = mraReport('2026-11-01', MonthlyReportStatus::Submitted);
     MonthlyReportActivityEntry::query()->create(['monthly_report_id' => $november->id, 'result_id' => $alpha->id, 'status' => ActivityStatus::Started, 'started_on' => '2026-11-03']);
@@ -434,7 +434,7 @@ it('confirms each activity on its own proposal\'s row when two proposals share t
     $this->actingAs($this->officer);
     approveThroughBothSteps($november, $this->officer);
 
-    $written = DB::table('project_activity_statuses')->where('monthly_report_id', $november->id)->orderBy('result_id')->get();
+    $written = DB::table('location_activity_statuses')->where('monthly_report_id', $november->id)->orderBy('result_id')->get();
 
     expect($written->pluck('proposal_location_id', 'result_id')->map(fn (mixed $id): int => (int) $id)->all())
         ->toBe([$alpha->id => $this->row->id, $betaActivity->id => $betaRow->id]);
@@ -444,7 +444,7 @@ it('confirms each activity on its own proposal\'s row when two proposals share t
     $this->actingAs(mealManager());
     app(DecideMonthlyReportReopen::class)->handle($november->fresh(), $request->id, MonthlyReportStatus::Validated, true);
 
-    expect(DB::table('project_activity_statuses')->orderBy('id')->get(['id', 'proposal_location_id', 'result_id', 'status', 'started_on', 'completed_on', 'monthly_report_id'])->all())
+    expect(DB::table('location_activity_statuses')->orderBy('id')->get(['id', 'proposal_location_id', 'result_id', 'status', 'started_on', 'completed_on', 'monthly_report_id'])->all())
         ->toEqual($before);
 });
 
@@ -460,7 +460,7 @@ it('refuses to validate an activity whose proposal has no row at the report\'s p
 
     expect($errors['activities'])->toBe([__('monthly_reports.activity_no_location', ['proposal' => 'Proposal Beta'])])
         ->and($november->fresh()->status)->toBe(MonthlyReportStatus::Submitted)
-        ->and(DB::table('project_activity_statuses')->count())->toBe(0);
+        ->and(DB::table('location_activity_statuses')->count())->toBe(0);
 });
 
 it('reads the month\'s activities in a constant number of queries', function () {

@@ -210,7 +210,7 @@ final class MonthlyReportLineBuilder
                 continue;
             }
 
-            $groups[$libraryId] ??= ['entered_by' => IndicatorCollector::ProjectTeam, 'fixed_denominator' => null, 'shares' => []];
+            $groups[$libraryId] ??= ['entered_by' => IndicatorCollector::CenterTeam, 'fixed_denominator' => null, 'shares' => []];
             $groups[$libraryId]['shares'][$target->id] = $templateLine->fixed_denominator;
 
             if ($templateLine->entered_by === IndicatorCollector::Meal) {

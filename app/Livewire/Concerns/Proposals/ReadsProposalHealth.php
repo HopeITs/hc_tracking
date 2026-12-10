@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace App\Livewire\Concerns\Proposals;
 
-use App\Enums\ProposalPhase;
 use App\Enums\ProposalStatus;
 use App\Enums\TaskStatus;
 use App\Models\Donor;
 use App\Models\DonorProposal;
 use App\Models\DonorReport;
+use App\Models\HrCenter;
 use App\Models\PlanIndicator;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
+use App\Models\ProposalLocationCenter;
 use App\Models\Report;
 use App\Models\Task;
 use Carbon\CarbonImmutable;
@@ -20,24 +21,18 @@ use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
 
 /**
- * What proposals/show says needs doing: the dated deadline list and the
- * warnings, most urgent first.
+ * What proposals/show says is coming: the dated deadline list.
  *
  * Used by proposals/show only. It reads the page's #[Computed] proposal()
- * and the readings of ReadsProposalFunding, ReadsProposalDelivery and
- * ChartsProposalChronology; canViewAgreements() comes from
- * ChecksFinanceVisibility.
+ * and the readings of ReadsProposalFunding and ReadsProposalDelivery;
+ * canViewAgreements() comes from ChecksFinanceVisibility.
  *
  * @property-read Proposal $proposal  #[Computed] proposal()
  * @property-read Collection<int, DonorProposal> $agreements  #[Computed] agreements()
- * @property-read array<int, array{budget: float, received: float, pending: float, unscheduled: float, overdue: float, overdueCount: int, failedCount: int, foreignCount: int, missingNetCount: int, nextDue: CarbonImmutable|null}> $agreementMoney  #[Computed] agreementMoney()
- * @property-read array<string, array{committed: float, received: float, pending: float, unscheduled: float, percent: int, overdue: float, overdueCount: int, failedCount: int, nextDue: CarbonImmutable|null}> $moneyByCurrency  #[Computed] moneyByCurrency()
- * @property-read Collection<int, ProposalLocation> $projects  #[Computed] projects()
+ * @property-read Collection<int, ProposalLocation> $places  #[Computed] places()
  * @property-read Collection<int, Task> $tasks  #[Computed] tasks()
- * @property-read Collection<int, PlanIndicator> $targets  #[Computed] targets()
  * @property-read \Illuminate\Support\Collection<int, Report> $reports  #[Computed] reports()
  * @property-read Collection<int, DonorReport> $donorReports  #[Computed] donorReports()
- * @property-read array{start: CarbonImmutable, end: CarbonImmutable, days: int, dayIn: int, percent: float, state: string, untilStart: int, overBy: int} $term  #[Computed] term()
  * @property-read list<array{key: string, kind: string, date: CarbonImmutable, title: string, detail: string, state: string, days: int, url: string|null, tab: string}> $deadlines  #[Computed] deadlines()
  */
 trait ReadsProposalHealth
@@ -48,8 +43,8 @@ trait ReadsProposalHealth
     /**
      * Everything this grant still owes or is owed, on one dated list.
      *
-     * Pending tranches, reports not yet submitted, open tasks, project ends
-     * and the grant's own end. Finished items are left out — a deadline that
+     * Pending tranches, reports not yet submitted, open tasks, a center's
+     * planned stop and the grant's own end. Finished items are left out — a deadline that
      * has been met is history, and the status and funding tabs hold it.
      * Undated pending tranches have no deadline and are counted elsewhere.
      *
@@ -149,20 +144,25 @@ trait ReadsProposalHealth
             );
         }
 
-        foreach ($this->projects as $project) {
-            if ($project->end_date === null || $project->end_date->lt($today)) {
-                continue;
-            }
+        // A center follows the proposal's end; only a stop set ahead of time
+        // (on the row, or on one of its HR centers) is a date of its own.
+        foreach ($this->places as $place) {
+            foreach ($place->centers->isEmpty() ? [[null, $place->stopped_on]] : $place->centers->map(fn (ProposalLocationCenter $center): array => [$center->center_id, $center->stopped_on])->all() as [$centerId, $stopsOn]) {
+                if ($stopsOn === null || $stopsOn->lt($today)) {
+                    continue;
+                }
 
-            $push(
-                'project-'.$project->id,
-                'project',
-                $project->end_date,
-                __('proposals.project_ends', ['project' => $project->headline()]),
-                $project->program->name,
-                route('projects.show', $project),
-                'projects',
-            );
+                $name = $centerId === null ? $place->label() : (HrCenter::remembered($centerId)->name ?? $place->label());
+                $push(
+                    'center-'.$place->id.'-'.($centerId ?? 0),
+                    'center',
+                    $stopsOn,
+                    __('centers.deadline.stops', ['name' => $name]),
+                    $place->program?->name ?? '',
+                    $place->url(),
+                    'centers',
+                );
+            }
         }
 
         $grantEnd = $this->proposal->effectiveDateEnd() ?? $this->proposal->planned_date_end;
@@ -174,171 +174,5 @@ trait ReadsProposalHealth
         usort($items, fn (array $a, array $b): int => [$a['date'], $a['key']] <=> [$b['date'], $b['key']]);
 
         return $items;
-    }
-
-    /**
-     * Every problem on this grant worth a manager's attention, most urgent
-     * first. Each names the tab that holds its evidence.
-     *
-     * @return list<array{key: string, text: string, tab: string, critical: bool}>
-     */
-    #[Computed]
-    public function warnings(): array
-    {
-        $warnings = [];
-        $isLive = ! in_array($this->proposal->status, [ProposalStatus::Rejected, ProposalStatus::Completed], true);
-
-        foreach ($this->moneyByCurrency as $currency => $line) {
-            if ($line['overdueCount'] > 0) {
-                $warnings[] = [
-                    'key' => 'overdue-money-'.$currency,
-                    'text' => trans_choice('proposals.warning_overdue_tranches', $line['overdueCount'], [
-                        'count' => $line['overdueCount'],
-                        'amount' => number_format($line['overdue'], 2),
-                        'currency' => $currency,
-                    ]),
-                    'tab' => 'funding',
-                    'critical' => true,
-                ];
-            }
-
-            if ($line['failedCount'] > 0) {
-                $warnings[] = [
-                    'key' => 'failed-money-'.$currency,
-                    'text' => trans_choice('proposals.warning_failed_transfers', $line['failedCount'], ['count' => $line['failedCount'], 'currency' => $currency]),
-                    'tab' => 'funding',
-                    'critical' => true,
-                ];
-            }
-
-            if ($isLive && $this->term['state'] !== 'before' && $line['unscheduled'] > 0.0) {
-                $warnings[] = [
-                    'key' => 'unscheduled-money-'.$currency,
-                    'text' => __('proposals.warning_unscheduled_money', ['amount' => number_format($line['unscheduled'], 2), 'currency' => $currency]),
-                    'tab' => 'funding',
-                    'critical' => false,
-                ];
-            }
-        }
-
-        // Existence only, never an amount: a status corrected away from approved keeps its agreement.
-        if (! $this->proposal->status->isApprovedByDonor() && DonorProposal::query()->where('proposal_id', $this->proposalId)->exists()) {
-            $warnings[] = [
-                'key' => 'agreement-status-inconsistent',
-                'text' => __('funding_agreements.proposal_status_inconsistent_with_agreement'),
-                'tab' => 'funding',
-                'critical' => false,
-            ];
-        }
-
-        if (Donor::query()->pending()->whereKey($this->proposal->donor_id)->exists()) {
-            $warnings[] = [
-                'key' => 'donor-pending',
-                'text' => __('proposals.donor_request_pending'),
-                'tab' => 'status',
-                'critical' => false,
-            ];
-        }
-
-        $missingNet = collect($this->agreementMoney)->sum('missingNetCount');
-
-        if ($missingNet > 0) {
-            $warnings[] = [
-                'key' => 'missing-net',
-                'text' => trans_choice('funding_agreements.received_tranches_missing_net', $missingNet, ['count' => $missingNet]),
-                'tab' => 'funding',
-                'critical' => false,
-            ];
-        }
-
-        $overdueDonorReports = collect($this->deadlines)->where('kind', 'donor-report')->where('state', 'overdue')->count();
-
-        if ($overdueDonorReports > 0) {
-            $warnings[] = [
-                'key' => 'overdue-donor-reports',
-                'text' => trans_choice('proposals.warning_overdue_donor_reports', $overdueDonorReports, ['count' => $overdueDonorReports]),
-                'tab' => 'deadlines',
-                'critical' => true,
-            ];
-        }
-
-        $overdueReports = collect($this->deadlines)->where('kind', 'report')->where('state', 'overdue')->count();
-
-        if ($overdueReports > 0) {
-            $warnings[] = [
-                'key' => 'overdue-reports',
-                'text' => trans_choice('proposals.warning_overdue_reports', $overdueReports, ['count' => $overdueReports]),
-                'tab' => 'reports',
-                'critical' => true,
-            ];
-        }
-
-        $overdueTasks = collect($this->deadlines)->where('kind', 'task')->where('state', 'overdue')->count();
-
-        if ($overdueTasks > 0) {
-            $warnings[] = [
-                'key' => 'overdue-tasks',
-                'text' => trans_choice('proposals.warning_overdue_tasks', $overdueTasks, ['count' => $overdueTasks]),
-                'tab' => 'tasks',
-                'critical' => true,
-            ];
-        }
-
-        if ($isLive && $this->term['state'] === 'over') {
-            $warnings[] = [
-                'key' => 'term-over',
-                'text' => trans_choice('proposals.warning_term_over', $this->term['overBy'], ['count' => $this->term['overBy']]),
-                'tab' => 'status',
-                'critical' => true,
-            ];
-        }
-
-        $outrunning = $this->projects->filter(fn (ProposalLocation $project): bool => $project->end_date !== null
-            && $this->proposal->planned_date_end !== null
-            && $project->end_date->gt($this->proposal->planned_date_end))->count();
-
-        if ($outrunning > 0) {
-            $warnings[] = [
-                'key' => 'projects-outrun',
-                'text' => trans_choice('proposals.warning_projects_outrun', $outrunning, ['count' => $outrunning]),
-                'tab' => 'projects',
-                'critical' => false,
-            ];
-        }
-
-        $unreported = $this->targets->filter(fn (PlanIndicator $target): bool => $target->reports->isEmpty())->count();
-
-        if ($isLive && $this->term['state'] !== 'before' && $unreported > 0) {
-            $warnings[] = [
-                'key' => 'unreported-targets',
-                'text' => trans_choice('proposals.warning_unreported_targets', $unreported, ['count' => $unreported]),
-                'tab' => 'targets',
-                'critical' => false,
-            ];
-        }
-
-        $brokenChains = $this->targets->filter(fn (PlanIndicator $target): bool => $target->chainIssues() !== [])->count();
-
-        if ($brokenChains > 0) {
-            $warnings[] = [
-                'key' => 'broken-chains',
-                'text' => trans_choice('proposals.warning_target_chain_issues', $brokenChains, ['count' => $brokenChains]),
-                'tab' => 'targets',
-                'critical' => false,
-            ];
-        }
-
-        if ($this->canViewAgreements() && $this->agreements->isEmpty() && in_array($this->proposal->phase, [ProposalPhase::Implementation, ProposalPhase::Monitoring, ProposalPhase::Closure], true)) {
-            $warnings[] = [
-                'key' => 'no-agreement',
-                'text' => __('proposals.warning_no_agreement'),
-                'tab' => 'funding',
-                'critical' => false,
-            ];
-        }
-
-        usort($warnings, fn (array $a, array $b): int => $b['critical'] <=> $a['critical']);
-
-        return $warnings;
     }
 }

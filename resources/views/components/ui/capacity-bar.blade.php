@@ -30,7 +30,7 @@
         aria-valuemin="0"
         aria-valuemax="{{ $committedF }}"
         aria-valuenow="{{ $usedF }}"
-        aria-label="{{ __('projects.funding_envelope') }}"
+        aria-label="{{ __('ui.funding_envelope') }}"
     >
         <div class="{{ $fillClasses }} h-full rounded-full" style="width: {{ $isOver ? 100 : max(0, min(100, $pct)) }}%"></div>
     </div>

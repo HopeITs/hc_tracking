@@ -1,7 +1,7 @@
 {{--
     The Approve Proposal dialog of proposals/show (ManagesProposalApproval).
     The donor's decision, the grant dates and the evidence of the approval go
-    to ApproveProposal; the preview shows what each linked project will do.
+    to ApproveProposal; the preview shows what each center will do.
     The body renders only while the dialog is open.
 --}}
     <x-ui.modal
@@ -84,20 +84,20 @@
                     @endif
 
                     @if ($this->approvalPreview === [] && ! $hasLocationPlan)
-                        <p class="text-sm text-status-critical" data-test="approve-no-projects">{{ __('proposals.locations_required') }}</p>
+                        <p class="text-sm text-status-critical" data-test="approve-no-centers">{{ __('proposals.locations_required') }}</p>
                     @elseif ($this->approvalPreview !== [])
                         <ul class="divide-y divide-board-line rounded-lg border border-board-line">
-                            @foreach ($this->approvalPreview as $previewProjectId => $previewProject)
-                                <li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm" data-test="approve-preview-{{ $previewProject['outcome'] }}">
-                                    <span class="min-w-0 flex-1 font-medium text-secondary-dark dark:text-ink" dir="auto">{{ $previewProject['name'] }}</span>
+                            @foreach ($this->approvalPreview as $previewCenter)
+                                <li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm" data-test="approve-preview-{{ $previewCenter['outcome'] }}">
+                                    <span class="min-w-0 flex-1 font-medium text-secondary-dark dark:text-ink" dir="auto">{{ $previewCenter['name'] }}</span>
                                     <span @class([
                                         'inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold whitespace-nowrap',
-                                        'bg-status-good-soft text-status-good' => $previewProject['outcome'] === 'funded',
-                                        'bg-status-warn-soft text-status-warn' => $previewProject['outcome'] === 'waiting',
-                                        'bg-secondary-soft text-secondary-dark dark:bg-surface-2 dark:text-ink' => in_array($previewProject['outcome'], ['extended', 'skipped'], true),
+                                        'bg-status-good-soft text-status-good' => $previewCenter['outcome'] === 'funded',
+                                        'bg-status-warn-soft text-status-warn' => $previewCenter['outcome'] === 'waiting',
+                                        'bg-secondary-soft text-secondary-dark dark:bg-surface-2 dark:text-ink' => in_array($previewCenter['outcome'], ['extended', 'skipped'], true),
                                     ])>
-                                        <flux:icon :name="match ($previewProject['outcome']) { 'funded' => 'check-circle', 'waiting' => 'clock', 'extended' => 'arrows-right-left', default => 'minus-circle' }" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
-                                        {{ match ($previewProject['outcome']) {
+                                        <flux:icon :name="match ($previewCenter['outcome']) { 'funded' => 'check-circle', 'waiting' => 'clock', 'extended' => 'arrows-right-left', default => 'minus-circle' }" variant="micro" class="size-3 shrink-0" aria-hidden="true" />
+                                        {{ match ($previewCenter['outcome']) {
                                             'funded' => __('proposals.approval_outcome_funded'),
                                             'waiting' => __('proposals.approval_outcome_waiting'),
                                             'extended' => __('proposals.approval_outcome_extended'),

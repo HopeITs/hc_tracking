@@ -11,8 +11,8 @@ use Illuminate\Database\Eloquent\Builder;
 
 /**
  * How many targets a location row or a proposal carries, and how many of them
- * have reports (Y-10). The dialogs that remove a row, unlink a project or
- * delete a proposal say this before anything goes; a reported target is never
+ * have reports (Y-10). The dialogs that remove a row or delete a proposal
+ * say this before anything goes; a reported target is never
  * deleted. One query each.
  */
 final class TargetCounts

@@ -65,7 +65,7 @@ new #[Layout('layouts::desk'), Title('titles.my_reviews')] class extends Compone
     }
 
     /**
-     * Other people's unreviewed rows on proposals of the viewer's projects,
+     * Other people's unreviewed rows on proposals of the viewer's centers,
      * exactly the reviews the Desk's Waiting on others panel lists
      * (DeskWork::waitingReviews), matching the search.
      *
@@ -131,8 +131,8 @@ new #[Layout('layouts::desk'), Title('titles.my_reviews')] class extends Compone
     }
 
     /**
-     * Load a query oldest ask first with its proposal and projects, then keep
-     * the rows whose proposal or project name holds every search word, read
+     * Load a query oldest ask first with its proposal and centers, then keep
+     * the rows whose proposal or center place holds every search word, read
      * as the other pages read it (ArabicText::containsTyped: tashkeel, alef
      * forms and the wrong keyboard layout do not matter).
      *
@@ -228,7 +228,7 @@ new #[Layout('layouts::desk'), Title('titles.my_reviews')] class extends Compone
             @foreach ($this->reviews as $review)
                 @php
                     $isAwaiting = $review->isAwaitingReview($review->proposal);
-                    $project = $review->proposal->locations->sortBy('id')->first();
+                    $firstCenter = $review->proposal->locations->sortBy('id')->first();
                     $waitedDays = $review->created_at === null ? 0 : (int) $review->created_at->startOfDay()->diffInDays($today);
                     $isLong = $isAwaiting && $waitedDays > $this::LongWaitDays;
                     $askedOn = $review->created_at?->translatedFormat(__('formats.date'));
@@ -236,8 +236,8 @@ new #[Layout('layouts::desk'), Title('titles.my_reviews')] class extends Compone
                 <tr wire:key="review-{{ $review->id }}" data-review-row="{{ $isAwaiting ? 'awaiting' : 'done' }}" @if ($isLong) data-review-long @endif>
                     <x-ui.data-table.cell>
                         <span class="block font-semibold" dir="auto">{{ $review->proposal->name }}</span>
-                        @if ($project !== null)
-                            <span class="mt-0.5 block text-xs text-secondary-medium dark:text-ink-muted" dir="auto" data-review-project>{{ \App\Models\ProposalLocation::placeLabels([$project])[$project->id] }}</span>
+                        @if ($firstCenter !== null)
+                            <span class="mt-0.5 block text-xs text-secondary-medium dark:text-ink-muted" dir="auto" data-review-center>{{ \App\Models\ProposalLocation::placeLabels([$firstCenter])[$firstCenter->id] }}</span>
                         @endif
                     </x-ui.data-table.cell>
 

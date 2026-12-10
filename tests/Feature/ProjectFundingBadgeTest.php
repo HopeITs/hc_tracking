@@ -39,7 +39,9 @@ function draftLinkedTo(ProposalStatus $status, bool $ownerAcknowledged = false):
 test('fundingState follows the proposal and the owner', function () {
     expect(draftLinkedTo(ProposalStatus::Approved)->fundingState())->toBe('awaiting_owner')
         ->and(draftLinkedTo(ProposalStatus::Submitted)->fundingState())->toBe('awaiting_funding')
-        ->and(draftLinkedTo(ProposalStatus::Approved, ownerAcknowledged: true)->fundingState())->toBeNull()
+        // 2026-12-09: accepting no longer approves anything; the place then
+        // waits for MEAL's template until it is confirmed.
+        ->and(draftLinkedTo(ProposalStatus::Approved, ownerAcknowledged: true)->fundingState())->toBe('funded_awaiting_template')
         ->and(draftLinkedTo(ProposalStatus::ProposalDraft)->fundingState())->toBeNull()
         ->and(placeRowFrom([], 'approved')->fundingState())->toBe('funded_awaiting_template')
         ->and(placeRowFrom([], 'active')->fundingState())->toBeNull();
@@ -70,4 +72,4 @@ test('the detail page and the directory show the funding badge in English and Ar
         ->assertSee(__('projects.funded_awaiting_template'));
 
     expect([$awaitingFunding->id, $funded->id])->each->toBeInt();
-})->with(['en', 'ar']);
+})->with(['en', 'ar'])->skip('Removed with the project page (spec 2026-12-09): the center page and the Projects directory that showed the funding badge are gone; the Centers section shows the state word instead');

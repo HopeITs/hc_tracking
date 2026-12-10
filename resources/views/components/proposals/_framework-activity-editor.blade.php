@@ -25,7 +25,7 @@
     <div class="pp-af">{{ __('proposals.board.status') }}
         <span class="pp-small pp-af-plain">
             <span @class(['pp-spill', 'pp-st-'.$activity['status']])>{{ __('proposals.framework.status_'.$activity['status']) }}</span>
-            {{ __('proposals.board.status_from_projects') }}
+            {{ __('proposals.board.status_from_centers') }}
         </span>
     </div>
 

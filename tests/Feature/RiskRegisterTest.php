@@ -90,7 +90,7 @@ test('the register names the place a risk belongs to, on its own card', function
     expect($card)->toContain('Aleppo · Wells');
 });
 
-test('the place on a risk card opens the row page, also for a row with no project', function () {
+test('the place on a risk card opens its center card on the proposal', function () {
     $user = User::factory()->role('General Manager')->create();
     $row = placeRow();
     $risk = Risk::factory()->onRow($row)->create(['name' => 'Road closure']);
@@ -98,7 +98,7 @@ test('the place on a risk card opens the row page, also for a row with no projec
     $html = Livewire::actingAs($user)->test('pages::risks.index')->html();
     $link = str($html)->before('data-test="risk-place-'.$risk->id.'"')->afterLast('<a ')->toString();
 
-    expect($link)->toContain('href="'.route('projects.show', $row).'"');
+    expect($link)->toContain('href="'.$row->url().'"');
 });
 
 test('a risk with no location row still shows, with an unknown place', function () {

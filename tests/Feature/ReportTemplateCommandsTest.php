@@ -1,11 +1,9 @@
 <?php
 
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Enums\ReportTemplateStatus;
 use App\Enums\ResultType;
-use App\Events\LocationActivated;
 use App\Models\Activity;
 use App\Models\AnnualPlan;
 use App\Models\Indicator;
@@ -19,7 +17,6 @@ use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\Result;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 
 describe('annual-plans:ensure-2026', function () {
     test('creates the missing 2026 plan of every managed program once, copying the program manager', function () {
@@ -113,7 +110,7 @@ describe('report-templates:prefill-active', function () {
 
         $this->program = Program::factory()->create();
         $this->proposal = Proposal::factory()->create(['status' => ProposalStatus::Approved, 'actual_date_begin' => '2026-01-10', 'actual_date_end' => '2027-06-20']);
-        $row = fn (string $state, ?int $beneficiaries): ProposalLocation => Activity::withoutRecording(fn (): ProposalLocation => ProposalLocation::factory()->complete()->{$state}()->withCenters()->create([
+        $row = fn (string $state, ?int $beneficiaries): ProposalLocation => Activity::withoutRecording(fn (): ProposalLocation => ProposalLocation::factory()->complete()->withCenters()->{$state}()->create([
             'proposal_id' => $this->proposal->id,
             'program_id' => $this->program->id,
             'target_beneficiaries' => $beneficiaries,
@@ -121,6 +118,8 @@ describe('report-templates:prefill-active', function () {
         $this->active = $row('active', null);
         $this->approved = $row('approved', 40);
         $this->closed = $row('closed', 40);
+        // Stopped before the day the test runs on (the factory stops it on 1 Dec).
+        $this->closed->centers()->update(['stopped_on' => '2026-09-30']);
 
         $this->output = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $this->program->id, 'proposal_id' => $this->proposal->id]);
 
@@ -139,7 +138,7 @@ describe('report-templates:prefill-active', function () {
         ($this->target)($this->closed);
 
         $this->row = fn (ProposalLocation $row, string $template, int $created, int $skipped, string $unlinked): string => __('report_templates.console.prefill_row', [
-            'project' => $row->id,
+            'center' => $row->id,
             'template' => __('report_templates.console.template_'.$template),
             'created' => $created,
             'skipped' => $skipped,
@@ -147,8 +146,7 @@ describe('report-templates:prefill-active', function () {
         ]);
     });
 
-    test('creates a pending template with the bank questions and pending lines for active rows only, without activating anything', function () {
-        Event::fake([LocationActivated::class]);
+    test('creates a pending template with the bank questions and pending lines for running centers only, without passing any template gate', function () {
         NarrativeQuestion::factory()->monthly()->create();
         $questions = NarrativeQuestion::query()->active()->count();
         $proposalStatus = $this->proposal->status;
@@ -164,12 +162,11 @@ describe('report-templates:prefill-active', function () {
             ->and(DB::table('report_template_questions')->where('report_template_id', $template->id)->count())->toBe($questions)
             ->and(ReportTemplateLine::query()->orderBy('plan_indicator_id')->pluck('plan_indicator_id')->all())->toBe([$this->fixed->id, $this->count->id])
             ->and(ReportTemplateLine::query()->pluck('status')->unique()->all())->toBe([ReportTemplateLineStatus::Pending])
-            ->and($this->active->fresh()->status)->toBe(ProjectStatus::Active)
-            ->and($this->approved->fresh()->status)->toBe(ProjectStatus::Approved)
-            ->and($this->closed->fresh()->status)->toBe(ProjectStatus::Closed)
+            ->and($this->active->fresh()->isRunning())->toBeTrue()
+            ->and($this->approved->fresh()->isWaitingForTemplate())->toBeTrue()
+            ->and($this->closed->fresh()->hasStopped())->toBeTrue()
             ->and($this->proposal->fresh()->status)->toBe($proposalStatus);
 
-        Event::assertNotDispatched(LocationActivated::class);
     });
 
     test('a second run creates nothing and counts the lines already there', function () {
@@ -253,7 +250,7 @@ describe('report-templates:prefill-active', function () {
         expect($line->fresh()->fixed_denominator)->toBe(90);
     });
 
-    test('an active row with no line to plan gets no template', function () {
+    test('a running center with no line to plan gets no template', function () {
         $empty = placeRowFrom(['program_id' => $this->program->id], 'active');
 
         $this->artisan('report-templates:prefill-active')

@@ -29,7 +29,8 @@ use Illuminate\Validation\ValidationException;
  *   alone grants nothing. Terminal proposals are read-only.
  * - Scope (BOLA): every indicator is an instance under this proposal's
  *   framework and every `location_id` a row of this proposal; one foreign id
- *   rejects the whole batch. A cell naming `project_id` is refused (Y-10).
+ *   rejects the whole batch. A cell that still sends the retired
+ *   `project_id` (an old project id) is refused (Y-10).
  *   A row still waiting for its program takes no new or changed value.
  * - Place: a new target takes its row's place (PlanIndicator::placeColumnsForRow:
  *   one center, field work, or shared by several centers). Later row
@@ -118,8 +119,9 @@ final class SaveProposalTargetsGrid
             $plan = [];
 
             foreach ($cells as $index => $cell) {
-                if ($cell['has_project_id']) {
-                    $errors["cells.{$index}"] = __('targets.cell_project_not_accepted');
+                // The retired `project_id` cell shape is refused, never read.
+                if ($cell['sends_retired_id']) {
+                    $errors["cells.{$index}"] = __('targets.cell_center_not_accepted');
 
                     continue;
                 }
@@ -209,9 +211,9 @@ final class SaveProposalTargetsGrid
         // The one chain rule that still applies to a row target: an indicator
         // tied to a place takes targets only on that row (D-93).
         if ($target === null && $indicator->proposal_location_id !== null && $indicator->proposal_location_id !== $row->id) {
-            $issue = __('targets.issue_project_differs_from_indicator');
+            $issue = __('targets.issue_center_differs_from_indicator');
 
-            return __('targets.cell_chain_issue', ['issue' => is_string($issue) ? $issue : 'targets.issue_project_differs_from_indicator']);
+            return __('targets.cell_chain_issue', ['issue' => is_string($issue) ? $issue : 'targets.issue_center_differs_from_indicator']);
         }
 
         return null;
@@ -220,7 +222,7 @@ final class SaveProposalTargetsGrid
     /**
      * Apply the checked cells and record the summary.
      *
-     * @param  list<array{0: array{indicator_id: int, location_id: int, value: ?string, period: ?string, target_population: ?string, version: ?string, has_project_id: bool}, 1: Indicator, 2: ProposalLocation, 3: ?PlanIndicator}>  $plan
+     * @param  list<array{0: array{indicator_id: int, location_id: int, value: ?string, period: ?string, target_population: ?string, version: ?string, sends_retired_id: bool}, 1: Indicator, 2: ProposalLocation, 3: ?PlanIndicator}>  $plan
      * @return array{created: int, updated: int, deleted: int}
      */
     private function write(Proposal $proposal, array $plan): array
@@ -291,7 +293,7 @@ final class SaveProposalTargetsGrid
      * each one; nothing is written when any cell fails.
      *
      * @param  array<int, mixed>  $cells
-     * @return list<array{indicator_id: int, location_id: int, value: ?string, period: ?string, target_population: ?string, version: ?string, has_project_id: bool}>
+     * @return list<array{indicator_id: int, location_id: int, value: ?string, period: ?string, target_population: ?string, version: ?string, sends_retired_id: bool}>
      *
      * @throws ValidationException
      */
@@ -324,7 +326,7 @@ final class SaveProposalTargetsGrid
             'period' => isset($cell['value']) && $cell['value'] !== '' ? (string) $cell['period'] : null,
             'target_population' => isset($cell['target_population']) && $cell['target_population'] !== '' ? (string) $cell['target_population'] : null,
             'version' => isset($cell['version']) && $cell['version'] !== '' ? (string) $cell['version'] : null,
-            'has_project_id' => array_key_exists('project_id', $cell),
+            'sends_retired_id' => array_key_exists('project_id', $cell),
         ], array_values($data['cells']));
     }
 }

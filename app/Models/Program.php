@@ -9,6 +9,7 @@ use App\Concerns\RecordsActivity;
 use App\Enums\DonorAttribution;
 use App\Notifications\TracksActivity;
 use App\Observers\ProgramObserver;
+use App\Support\AppInstance;
 use App\Support\ArabicText;
 use Carbon\CarbonImmutable;
 use Database\Factories\ProgramFactory;
@@ -66,7 +67,7 @@ class Program extends Model implements TracksActivity
      * (HrProgram::namesById() and friends), so the shape of the call sites did
      * not have to change when the data came home. `is_active` is deliberately
      * not part of it: an inactive program still has to render its name
-     * wherever a project or plan points at it.
+     * wherever a center or plan points at it.
      *
      * @var array<int, array{name_en: string, name_ar: ?string, code: string, slug: string}>|null
      */
@@ -238,7 +239,7 @@ class Program extends Model implements TracksActivity
      */
     private static function lookup(): array
     {
-        $app = spl_object_id(app());
+        $app = AppInstance::id();
 
         if (self::$lookup === null || self::$lookupApp !== $app) {
             self::$lookup = static::query()->toBase()->get(['id', 'name_en', 'name_ar', 'code', 'slug'])
@@ -335,7 +336,7 @@ class Program extends Model implements TracksActivity
 
     /**
      * Only the programs still in use; an inactive one keeps rendering wherever
-     * a project or plan already points at it.
+     * a center or plan already points at it.
      *
      * @param  Builder<self>  $query
      */

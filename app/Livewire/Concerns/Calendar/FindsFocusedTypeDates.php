@@ -9,7 +9,6 @@ use App\Models\Donor;
 use App\Models\DonorReport;
 use App\Models\MonthlyReport;
 use App\Models\Proposal;
-use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\Task;
 use App\Models\TransfersTracking;
@@ -29,6 +28,7 @@ use Livewire\Attributes\Computed;
  * Used by calendar/index only. The page provides the #[Url] month,
  * anchorDate and viewMode; focusedType() and canViewDonors() come from
  * FiltersCalendarTypes, scopedEmployeeIds() from ScopesCalendarPeople,
+ * centerDates() from BuildsCalendarGrid,
  * canViewProposals(), canViewTransfers() and canViewAgreements() from
  * ChecksFinanceVisibility.
  *
@@ -40,7 +40,7 @@ trait FindsFocusedTypeDates
 {
     /**
      * Which per-day groupings of the calendar grid hold each type. Donor and
-     * project are composite (two source columns each), the same two queries
+     * center are composite (two sources each), the same two sources
      * focusedItems() merges for them.
      *
      * @return array<string, array<int, string>>
@@ -54,7 +54,7 @@ trait FindsFocusedTypeDates
             'proposal' => ['proposalsByDay', 'reviewMeetingsByDay'],
             'transfer' => ['transfersByDay'],
             'donor' => ['donorFollowUpsByDay', 'donorReportsByDay'],
-            'project' => ['projectStartsByDay', 'projectEndsByDay'],
+            'center' => ['centerStartsByDay', 'centerEndsByDay'],
         ];
     }
 
@@ -153,16 +153,7 @@ trait FindsFocusedTypeDates
                     'due_on'
                 ),
             ),
-            'project' => $this->pickCloserDate(
-                $this->nearestOrLatestDate(
-                    ProposalLocation::query()->whereIn('responsible_employee_id', $employeeIds)->whereNotNull('start_date'),
-                    'start_date'
-                ),
-                $this->nearestOrLatestDate(
-                    ProposalLocation::query()->whereIn('responsible_employee_id', $employeeIds)->whereNotNull('end_date'),
-                    'end_date'
-                ),
-            ),
+            'center' => $this->upcomingOrRecentRows(fn (bool $upcoming): \Illuminate\Support\Collection => $this->centerDateRows($employeeIds, $upcoming), 1)->first()['date'] ?? null,
             default => null,
         };
     }
@@ -192,7 +183,7 @@ trait FindsFocusedTypeDates
 
     /**
      * Picks whichever of two candidate dates sits fewer days from today, so
-     * a composite type (donor follow-ups + donor reports, project starts +
+     * a composite type (donor follow-ups + donor reports, center starts +
      * ends) jumps to whichever of its two sources is actually the nearer one.
      */
     protected function pickCloserDate(?CarbonImmutable $a, ?CarbonImmutable $b): ?CarbonImmutable
@@ -236,7 +227,7 @@ trait FindsFocusedTypeDates
 
     /**
      * The related-dates rows of a composite type (donor follow-ups + donor
-     * reports, project starts + ends): up to $limit upcoming rows across all
+     * reports, center starts + ends): up to $limit upcoming rows across all
      * of its sources, or, only when no source has anything upcoming, the
      * $limit most recent past ones in chronological order. Choosing per source
      * instead would let one source's past fallback crowd out the other's
@@ -312,6 +303,31 @@ trait FindsFocusedTypeDates
                 'title' => $this->monthlyReportPlace($report),
                 'subLabel' => $report->period->translatedFormat(__('formats.month_year')),
                 'date' => $this->monthlyReportDueOn($report),
+            ])
+            ->values();
+    }
+
+    /**
+     * The starts and ends of these people's centers that fall today or later
+     * ($upcoming) or before today, as related-dates rows. A center's days
+     * come from its period (centerDates()), so they are filtered in PHP.
+     *
+     * @param  array<int, int>  $employeeIds
+     * @return \Illuminate\Support\Collection<int, array{kind: string, id: int, url: string, title: string, subLabel: string, date: CarbonImmutable}>
+     */
+    protected function centerDateRows(array $employeeIds, bool $upcoming): \Illuminate\Support\Collection
+    {
+        $today = CarbonImmutable::today();
+
+        return $this->centerDates($employeeIds)
+            ->filter(fn (array $entry): bool => $upcoming ? $entry['date']->gte($today) : $entry['date']->lt($today))
+            ->map(fn (array $entry): array => [
+                'kind' => 'link',
+                'id' => $entry['center']->id,
+                'url' => $entry['center']->url(),
+                'title' => $entry['center']->headline(),
+                'subLabel' => (string) ($entry['starts'] ? __('calendar.center_starts') : __('calendar.center_ends')),
+                'date' => $entry['date'],
             ])
             ->values();
     }
@@ -423,31 +439,7 @@ trait FindsFocusedTypeDates
                     'date' => $report->due_on,
                 ])
             )),
-            'project' => $this->upcomingOrRecentRows(fn (bool $upcoming): \Illuminate\Support\Collection => $this->datedRecords(
-                ProposalLocation::query()->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])->whereIn('responsible_employee_id', $employeeIds)->whereNotNull('start_date'),
-                'start_date',
-                $upcoming
-            )->map(fn (ProposalLocation $row): array => [
-                'kind' => 'link',
-                'id' => $row->id,
-                'url' => route('projects.show', $row),
-                'title' => $row->headline(),
-                'subLabel' => __('calendar.project_starts'),
-                'date' => $row->start_date,
-            ])->concat(
-                $this->datedRecords(
-                    ProposalLocation::query()->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])->whereIn('responsible_employee_id', $employeeIds)->whereNotNull('end_date'),
-                    'end_date',
-                    $upcoming
-                )->map(fn (ProposalLocation $row): array => [
-                    'kind' => 'link',
-                    'id' => $row->id,
-                    'url' => route('projects.show', $row),
-                    'title' => $row->headline(),
-                    'subLabel' => __('calendar.project_ends'),
-                    'date' => $row->end_date,
-                ])
-            )),
+            'center' => $this->upcomingOrRecentRows(fn (bool $upcoming): \Illuminate\Support\Collection => $this->centerDateRows($employeeIds, $upcoming)),
             default => new \Illuminate\Support\Collection,
         };
     }

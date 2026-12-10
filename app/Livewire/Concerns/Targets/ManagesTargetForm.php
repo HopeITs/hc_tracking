@@ -24,7 +24,7 @@ use Livewire\Attributes\Locked;
  * delete confirmation, and the source label the list prints.
  *
  * Used by targets/index only. The page's mount() opens the form from
- * `?create=1`. Its options and syncFormProject() live in
+ * `?create=1`. Its options and syncFormLocation() live in
  * NarrowsTargetFormOptions (split off to keep each trait under 400 lines);
  * this trait unsets those computed options on open and reset. The page
  * provides resetPage() (WithPagination).
@@ -213,7 +213,7 @@ trait ManagesTargetForm
                 ->first();
 
             if ($row === null) {
-                $this->addError('targetLocationId', __('targets.issue_project_outside_plan_program'));
+                $this->addError('targetLocationId', __('targets.issue_center_outside_plan_program'));
 
                 return;
             }
@@ -254,7 +254,7 @@ trait ManagesTargetForm
             $picksRow = ! $target->exists || $target->isDirty(['proposal_location_id', 'indicator_id']);
 
             if ($picksRow && $indicator->proposal_location_id !== null && $indicator->proposal_location_id !== $row->id) {
-                $this->addError('targetLocationId', __('targets.issue_project_differs_from_indicator'));
+                $this->addError('targetLocationId', __('targets.issue_center_differs_from_indicator'));
 
                 return;
             }
@@ -296,7 +296,7 @@ trait ManagesTargetForm
 
         // The place moves with the row, for both source types (Y-16): one rule
         // for every target. An organisation-wide annual-plan target names no
-        // row, so it has no place (D-82) — as a target with no project had none.
+        // row, so it has no place (D-82).
         if (! $target->exists || $target->isDirty(['proposal_location_id', 'source_type', 'source_id'])) {
             $target->fill($row === null
                 ? ['city_id' => null, 'program_id' => null, 'center_id' => null, 'city_wide' => false, 'all_centers' => false]

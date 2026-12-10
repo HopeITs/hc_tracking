@@ -15,7 +15,7 @@ use Illuminate\Support\Traits\Localizable;
 
 /**
  * How a monthly report is named (Y-03, D-76): by its template's place and
- * its proposals, never by a project. One place for the index, the show page,
+ * its proposals. One place for the index, the show page,
  * the desk matrix, the alerts and the stored activity label, so two reports
  * of one place and month are always told apart the same way: by the
  * proposals each one covers.

@@ -1,6 +1,5 @@
 <?php
 
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Models\Activity;
@@ -27,7 +26,7 @@ use Livewire\Livewire;
 */
 
 /**
- * A template at the place of a new approved row (Y-18: the place is the row;
+ * A template at the place of a new funded and accepted row (Y-18: the place is the row;
  * the queue names it by its program), with one line per given status, each
  * for a target of the named proposal on that row.
  *
@@ -37,7 +36,7 @@ use Livewire\Livewire;
 function rtqTemplate(string $placeName, bool $confirmed = false, array $lineStatuses = [ReportTemplateLineStatus::Pending], string $proposalName = 'Winter WASH', array $rowAttributes = []): ReportTemplate
 {
     return Activity::withoutRecording(function () use ($placeName, $confirmed, $lineStatuses, $proposalName, $rowAttributes): ReportTemplate {
-        $proposal = Proposal::factory()->create(['name' => $proposalName]);
+        $proposal = Proposal::factory()->running()->create(['name' => $proposalName]);
         $row = placeRowFrom(['program_id' => Program::factory()->create(['name_en' => $placeName])->id, ...$rowAttributes], 'approved', $proposal);
         $template = ReportTemplate::factory()
             ->when($confirmed, fn ($factory) => $factory->confirmed())
@@ -132,9 +131,10 @@ test('the MEAL Manager slot holder sees every project', function () {
         ->assertSee('Homs Nutrition');
 });
 
-test('a pending template of a closed project is listed but not counted as waiting to be confirmed', function () {
+test('a pending template of a stopped center is listed but not counted as waiting to be confirmed', function () {
     rtqTemplate('Aleppo Literacy');
-    rtqTemplate('Homs Nutrition', rowAttributes: ['status' => ProjectStatus::Closed]);
+    $stopped = rtqTemplate('Homs Nutrition');
+    rtqRow($stopped)->centers()->update(['stopped_on' => now()->subMonth()->toDateString(), 'stopped_reason' => 'Closed by HR']);
 
     $page = Livewire::actingAs(mealManager())->test('pages::report-templates.index')
         ->assertSee('Aleppo Literacy')

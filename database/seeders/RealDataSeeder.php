@@ -17,7 +17,7 @@ use Illuminate\Database\Seeder;
  * `php artisan hr:sync-users` in production), because RealTasksSeeder picks
  * an existing user as the tasks' creator.
  *
- * Donors and projects come before the proposals that fund them, projects
+ * Donors and places come before the proposals that fund them, places
  * before their risks, results and tasks, and proposals before the results
  * that target them. Each seeder is a no-op
  * for rows it already inserted, so re-running is safe. Runs with activity
@@ -34,7 +34,7 @@ class RealDataSeeder extends Seeder
             $this->call([
                 RealAccountsSeeder::class,
                 RealDonorsSeeder::class,
-                RealProjectsSeeder::class,
+                RealPlacesSeeder::class,
                 RealProposalsSeeder::class,
                 RealResultsSeeder::class,
                 RealRisksSeeder::class,

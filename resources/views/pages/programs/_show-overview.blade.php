@@ -2,7 +2,7 @@
     The program page's Overview tab, built to be read top-down in one glance:
 
     1. "Needs your attention": the first few items, the rest one click away.
-    2. The projects as a card grid in two folding groups, "Needs attention"
+    2. The centers as a card grid in two folding groups, "Needs attention"
        (open) and "On track" (folded once anything needs attention). Each card
        shows pace and three key facts; targets and money fold under "Details".
     3. Program settings, folded.
@@ -13,17 +13,17 @@
     (TracksProgramHealth skips each query without its permission).
 --}}
 @php
-    use App\Enums\ProjectStatus;
-    use App\Support\ProjectPace;
+    use App\Enums\LocationState;
+    use App\Support\LocationPace;
 
-    $ledger = $this->projectLedger;
+    $ledger = $this->centerLedger;
     $attention = $this->attention;
     $showReports = auth()->user()?->can('reports.view') === true;
     $reportMonth = \Carbon\CarbonImmutable::today()->subMonthNoOverflow()->translatedFormat('M');
     $attentionPreview = 3;
 
-    $paceLabel = fn (string $pace, \App\Models\ProposalLocation $project): string => match ($pace) {
-        'closed' => $project->status->label(),
+    $paceLabel = fn (string $pace, LocationState $state): string => match ($pace) {
+        'closed' => $state->label(),
         'past_end' => __('programs.pace_past_end'),
         'not_started' => __('programs.pace_not_started'),
         'unmeasured' => __('programs.pace_unmeasured'),
@@ -34,8 +34,8 @@
         default => __('programs.pace_behind'),
     };
     $paceTone = fn (string $pace): string => match (true) {
-        in_array($pace, ProjectPace::CRITICAL, true) => 'dk-bad',
-        in_array($pace, ProjectPace::WARNING, true) => 'dk-warn',
+        in_array($pace, LocationPace::CRITICAL, true) => 'dk-bad',
+        in_array($pace, LocationPace::WARNING, true) => 'dk-warn',
         in_array($pace, ['on_track', 'complete'], true) => 'dk-good',
         default => 'dk-mute',
     };
@@ -56,9 +56,9 @@
         $filterCounts->get('closed', 0) > 0 ? ['key' => 'closed', 'label' => __('programs.filter_closed'), 'count' => $filterCounts->get('closed')] : null,
     ]));
     $ledgerItems = array_map(fn (array $row): array => [
-        'id' => $row['project']->id,
+        'id' => $row['center']->id,
         'filter' => $ledgerFilter($row),
-        'name' => mb_strtolower($row['project']->headline()),
+        'name' => mb_strtolower($row['center']->headline()),
     ], $ledgerRows);
 @endphp
 
@@ -75,7 +75,7 @@
 
         <div id="program-attention-body" class="dk-prog-fold-b" x-show="open" x-collapse>
             @if ($attention === [])
-                <p class="dk-prog-clear"><x-desk.icon name="check" />{{ $ledger === [] ? __('programs.attention_no_projects') : __('programs.attention_none') }}</p>
+                <p class="dk-prog-clear"><x-desk.icon name="check" />{{ $ledger === [] ? __('programs.attention_no_centers') : __('programs.attention_none') }}</p>
             @else
                 <ul class="dk-prog-attn">
                     @foreach ($attention as $item)
@@ -103,8 +103,8 @@
         </div>
     </section>
 
-    {{-- 2. The projects: one grid, filter chips, one row at a time; search covers every project. --}}
-    <section class="dk-prog-projects" aria-labelledby="program-ledger-heading" data-test="program-ledger"
+    {{-- 2. The centers: one grid, filter chips, one row at a time; search covers every center. --}}
+    <section class="dk-prog-centers" aria-labelledby="program-ledger-heading" data-test="program-ledger"
         x-data="{
             filter: 'all',
             rows: 1,
@@ -122,21 +122,21 @@
             pick(key) { this.filter = key; this.rows = 1 },
         }"
         x-init="$nextTick(() => measure())" @resize.window.debounce.150ms="measure()">
-        <div class="dk-prog-projects-h">
+        <div class="dk-prog-centers-h">
             <h2 id="program-ledger-heading">{{ __('programs.ledger_heading') }} <span class="dk-num">{{ count($ledger) }}</span></h2>
             @if (count($ledger) > 3)
                 <label class="dk-prog-search">
-                    <span class="sr-only">{{ __('programs.find_a_project') }}</span>
+                    <span class="sr-only">{{ __('programs.find_a_center') }}</span>
                     <x-desk.icon name="search" />
-                    <input type="search" x-model="query" placeholder="{{ __('programs.find_a_project') }}" data-test="program-ledger-search" />
+                    <input type="search" x-model="query" placeholder="{{ __('programs.find_a_center') }}" data-test="program-ledger-search" />
                 </label>
             @endif
         </div>
 
         @if ($ledger === [])
-            <p class="dk-prog-clear">{{ __('common.no_projects_yet') }}</p>
+            <p class="dk-prog-clear">{{ __('programs.card_no_centers') }}</p>
         @else
-            <div class="dk-prog-chips" role="group" aria-label="{{ __('programs.filter_projects') }}" :class="{ 'dk-prog-chips-off': searching }">
+            <div class="dk-prog-chips" role="group" aria-label="{{ __('programs.filter_centers') }}" :class="{ 'dk-prog-chips-off': searching }">
                 @foreach ($filters as $chip)
                     <button type="button" wire:key="program-filter-{{ $chip['key'] }}" @click="pick('{{ $chip['key'] }}')" :aria-pressed="(filter === '{{ $chip['key'] }}').toString()" aria-pressed="{{ $chip['key'] === 'all' ? 'true' : 'false' }}" data-ledger-filter="{{ $chip['key'] }}" @disabled($chip['count'] === 0 && $chip['key'] !== 'all')>
                         @if ($chip['key'] !== 'all')
@@ -151,27 +151,27 @@
             <ul class="dk-prog-cards" x-ref="grid">
                 @foreach ($ledgerRows as $row)
                         @php
-                            $project = $row['project'];
-                            $isActive = $project->status === ProjectStatus::Active;
+                            $center = $row['center'];
+                            $isActive = $row['state'] === LocationState::Running;
                         @endphp
-                        <li class="dk-prog-card" wire:key="program-card-{{ $project->id }}" data-ledger-row data-ledger-filter-key="{{ $ledgerFilter($row) }}"
-                            x-show="shows({{ $project->id }})" @if ($loop->index >= 1) x-cloak @endif>
+                        <li class="dk-prog-card" wire:key="program-card-{{ $center->id }}" data-ledger-row data-ledger-filter-key="{{ $ledgerFilter($row) }}"
+                            x-show="shows({{ $center->id }})" @if ($loop->index >= 1) x-cloak @endif>
 
                             {{-- 1. Name and city: the name always takes two lines so every card lines up. --}}
                             <div class="dk-prog-card-h">
                                 <h3 class="dk-prog-card-t">
-                                    <a href="{{ route('projects.show', $project) }}" wire:navigate class="dk-prog-card-link" title="{{ $project->headline() }} · {{ $project->label() }}">{{ $project->headline() }}</a>
+                                    <a href="{{ $center->url() }}" wire:navigate class="dk-prog-card-link" title="{{ $center->headline() }} · {{ $center->label() }}">{{ $center->headline() }}</a>
                                 </h3>
-                                <p class="dk-prog-card-o" data-ledger-city><x-desk.icon name="pin" />{{ $project->city?->name ?? '—' }}</p>
+                                <p class="dk-prog-card-o" data-ledger-city><x-desk.icon name="pin" />{{ $center->city?->name ?? '—' }}</p>
                             </div>
 
                             {{-- 2. Pace and progress: the tick on the bar marks where it should be by today. --}}
                             <div class="dk-prog-card-pace">
                                 <div class="dk-prog-card-row">
                                     @if ($row['pace'] === 'closed')
-                                        <x-ui.enum-badge :case="$project->status" />
+                                        <x-ui.enum-badge :case="$row['state']" />
                                     @else
-                                        <span class="dk-prog-pill {{ $paceTone($row['pace']) }}">{{ $paceLabel($row['pace'], $project) }}</span>
+                                        <span class="dk-prog-pill {{ $paceTone($row['pace']) }}">{{ $paceLabel($row['pace'], $row['state']) }}</span>
                                     @endif
                                     <span class="dk-prog-card-pct dk-num">{{ $row['progress'] === null ? '—' : $row['progress'].'%' }}</span>
                                 </div>
@@ -208,10 +208,10 @@
 
                             {{-- 4. Who runs it, pinned to the bottom. --}}
                             <div class="dk-prog-card-f">
-                                @if ($project->responsible)
-                                    <x-ui.avatar :src="\App\Models\HrEmployee::avatarUrl($project->responsible_employee_id)" class="dk-av dk-av-xs" aria-hidden="true" data-ledger-manager-photo />
+                                @if ($center->responsible)
+                                    <x-ui.avatar :src="\App\Models\HrEmployee::avatarUrl($center->responsible_employee_id)" class="dk-av dk-av-xs" aria-hidden="true" data-ledger-manager-photo />
                                 @endif
-                                <span>{{ $project->responsible?->name ?? __('common.not_assigned') }}</span>
+                                <span>{{ $center->responsible?->name ?? __('common.not_assigned') }}</span>
                             </div>
                         </li>
                 @endforeach

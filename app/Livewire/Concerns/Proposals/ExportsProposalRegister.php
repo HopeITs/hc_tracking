@@ -53,7 +53,7 @@ trait ExportsProposalRegister
             __('proposals.phase'),
             __('proposals.planned_start'),
             __('proposals.planned_end'),
-            __('common.projects'),
+            __('centers.section.title'),
             ...($canAgreements ? [__('common.donors'), __('finance_tables.agreements'), __('common.currency'), __('common.committed')] : []),
             ...($canTransfers ? [
                 __('finance_tables.received'),
@@ -79,7 +79,7 @@ trait ExportsProposalRegister
                     $proposal->phase->label(),
                     $proposal->planned_date_begin,
                     $proposal->planned_date_end,
-                    (int) $proposal->projects_count,
+                    (int) $proposal->centers_count,
                     ...($canAgreements ? [
                         $proposal->getAttribute('donor_names'),
                         (int) $proposal->money_agreements,

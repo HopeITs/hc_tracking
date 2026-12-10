@@ -1,6 +1,6 @@
 @props(['task', 'pausedIds' => null, 'full' => false])
 
-{{-- «Paused»: the task's project stands on a center HR has deactivated (D-66,
+{{-- «Paused»: the task's center is one HR has deactivated (D-66,
      W-02). Text with an icon, never colour alone; the due date and status are
      untouched. Pass `paused-ids` (ProposalLocation::pausedIds(), read once per render)
      so a list costs no query per row; `full` spells the consequence out. --}}

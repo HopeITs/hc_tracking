@@ -16,7 +16,7 @@
     $children = $node['children'];
     $lineage = $node['lineage'];
 
-    /* The one ResultType identity used across programs, projects and this page: an activity is a hollow dot with no accent bar. */
+    /* The one ResultType identity used across programs, proposals and this page: an activity is a hollow dot with no accent bar. */
     $mark = match ($result->type) {
         ResultType::Impact => 'bg-secondary-dark ring-secondary-dark dark:bg-ink dark:ring-ink',
         ResultType::Outcome => 'bg-primary ring-primary',
@@ -387,8 +387,8 @@
                                                     {{-- Plain text, not the funding tint: #6fb0bd on the dark card surface only reaches 2.9:1. --}}
                                                     <span class="font-bold text-secondary-dark dark:text-ink">· {{ implode(', ', $targetRow['donors']) }}</span>
                                                 @endif
-                                                @if ($targetRow['project'] !== null)
-                                                    <span class="text-secondary-medium dark:text-ink-muted">· {{ $targetRow['project'] }}</span>
+                                                @if ($targetRow['center'] !== null)
+                                                    <span class="text-secondary-medium dark:text-ink-muted">· {{ $targetRow['center'] }}</span>
                                                 @endif
                                             </span>
                                         </div>
@@ -408,7 +408,7 @@
                                                 ])>{{ __('results_framework.percent_achieved', ['percent' => number_format($targetRow['percent'], 0)]) }}</span>
                                             @endif
 
-                                            <flux:tooltip :content="$targetRow['reports'] > 0 ? __('results_framework.count_reports_count_approved', ['count' => $targetRow['reports'], 'approved' => $targetRow['approved']]) : __('projects.target_no_reports_yet')">
+                                            <flux:tooltip :content="$targetRow['reports'] > 0 ? __('results_framework.count_reports_count_approved', ['count' => $targetRow['reports'], 'approved' => $targetRow['approved']]) : __('results_framework.target_no_reports_yet')">
                                                 <span @class([
                                                     'ms-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
                                                     'bg-status-good-soft text-status-good' => $targetRow['reports'] > 0,

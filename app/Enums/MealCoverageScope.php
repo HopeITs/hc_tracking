@@ -9,11 +9,13 @@ namespace App\Enums;
  */
 enum MealCoverageScope: string
 {
-    /** Every project of a governorate (HR city). */
+    /** Every center of a governorate (HR city). */
     case City = 'city';
 
-    /** One project, overriding its governorate's officer. */
-    case Project = 'project';
-
+    /**
+     * One reporting place (a program at a center, or its field work across
+     * the governorate), overriding its governorate's officer. It replaced the
+     * old one-project scope (Y-14); no stored row uses that value any more.
+     */
     case Place = 'place';
 }

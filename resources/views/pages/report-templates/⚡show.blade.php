@@ -23,7 +23,7 @@ use Livewire\Component;
 
 /*
 | A report template's own page, Build tab (Task 1.4): the template is found by
-| its place from the route, never through a project. Header facts, the lines
+| its place from the route. Header facts, the lines
 | (edit, retire, confirm) and the narrative questions. Only the MEAL Manager
 | edits; everyone else who may see it reads. The talk and fillers sections
 | (Task 1.6) and the beneficiaries, extra fields and files sections (Task
