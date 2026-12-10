@@ -1,7 +1,7 @@
 <?php
 
 use App\Enums\Currency;
-use App\Enums\ProjectStatus;
+use App\Enums\LocationState;
 use App\Enums\ProposalStatus;
 use App\Models\DonorProposal;
 use App\Models\Program;
@@ -45,8 +45,6 @@ function agreementWithPlaces(int $places = 2): array
             'city_id' => $cityId,
             'program_id' => Program::factory()->create(['manager_id' => $employeeId])->id,
             'responsible_employee_id' => $employeeId,
-            'start_date' => '2026-11-01',
-            'end_date' => '2027-10-31',
             'sort' => $index,
         ]);
         $row->centers()->create(['center_id' => insertHrCenter($cityId, 'C'.Str::random(6))]);
@@ -78,29 +76,41 @@ function agreementGanttRows(DonorProposal $agreement): array
     return array_values($payload['rows'] ?? []);
 }
 
-test('the agreement Gantt lists one delivery row per place, with no project anywhere', function () {
+test('the agreement Gantt lists one delivery row per center, linked to its card on the proposal', function () {
     ['agreement' => $agreement, 'rows' => $rows] = agreementWithPlaces(2);
 
     $gantt = collect(agreementGanttRows($agreement));
-    $delivery = $gantt->where('kind', 'project')->values();
+    $delivery = $gantt->where('kind', 'center')->values();
 
     expect($gantt->firstWhere('id', 'delivery'))->not->toBeNull()
         ->and($delivery)->toHaveCount(2)
-        ->and($delivery->pluck('id')->all())->toBe(['project-'.$rows[0]->id, 'project-'.$rows[1]->id])
+        ->and($delivery->pluck('id')->all())->toBe(['center-'.$rows[0]->id, 'center-'.$rows[1]->id])
+        ->and($delivery->pluck('url')->all())->toBe([$rows[0]->url(), $rows[1]->url()])
         // A Gantt row is named by its proposal (`headline()`, Y-16's rule for
         // the shared branch), and every place of one agreement shares it.
         ->and($delivery->pluck('name')->unique()->all())->toBe([$rows[0]->headline()]);
 });
 
-test('a place carries its own period and status onto the chart', function () {
+test('a center is drawn over its proposal\'s period, with its state', function () {
     ['agreement' => $agreement, 'rows' => $rows] = agreementWithPlaces(1);
 
-    $delivery = collect(agreementGanttRows($agreement))->firstWhere('kind', 'project');
+    $delivery = collect(agreementGanttRows($agreement))->firstWhere('kind', 'center');
 
-    expect($delivery['status'])->toBe(ProjectStatus::Active->value)
-        ->and($delivery['start'])->not->toBeNull()
-        ->and($delivery['end'])->not->toBeNull()
+    // 2026-10-14: the proposal (and so the center) starts on 1 Nov 2026.
+    expect($delivery['status'])->toBe(LocationState::NotStarted->value)
+        ->and($delivery['start'])->toBe('2026-11-01')
+        ->and($delivery['end'])->toBe('2027-10-31')
         ->and($delivery['name'])->toBe($rows[0]->headline());
+});
+
+test('a center that joined late and stopped early is drawn over its own dates', function () {
+    ['agreement' => $agreement, 'rows' => $rows] = agreementWithPlaces(1);
+    $rows[0]->centers()->update(['joined_on' => '2027-01-01', 'stopped_on' => '2027-06-30', 'stopped_reason' => 'Closed by HR']);
+
+    $delivery = collect(agreementGanttRows($agreement))->firstWhere('kind', 'center');
+
+    expect($delivery['start'])->toBe('2027-01-01')
+        ->and($delivery['end'])->toBe('2027-06-30');
 });
 
 test('an agreement whose proposal has no place shows the grant alone, and no delivery group', function () {
@@ -118,7 +128,7 @@ test('an agreement whose proposal has no place shows the grant alone, and no del
 
     $gantt = collect(agreementGanttRows($agreement));
 
-    expect($gantt->where('kind', 'project'))->toHaveCount(0)
+    expect($gantt->where('kind', 'center'))->toHaveCount(0)
         ->and($gantt->firstWhere('id', 'delivery'))->toBeNull()
         ->and($gantt->firstWhere('id', 'proposal-'.$proposal->id))->not->toBeNull();
 });
@@ -127,11 +137,11 @@ test('the places of another proposal never reach this agreement chart', function
     ['agreement' => $agreement, 'rows' => $rows] = agreementWithPlaces(1);
     $other = agreementWithPlaces(1);
 
-    $delivery = collect(agreementGanttRows($agreement))->where('kind', 'project')->values();
+    $delivery = collect(agreementGanttRows($agreement))->where('kind', 'center')->values();
 
     expect($delivery)->toHaveCount(1)
-        ->and($delivery->first()['id'])->toBe('project-'.$rows[0]->id)
-        ->and($delivery->pluck('id')->all())->not->toContain('project-'.$other['rows'][0]->id);
+        ->and($delivery->first()['id'])->toBe('center-'.$rows[0]->id)
+        ->and($delivery->pluck('id')->all())->not->toContain('center-'.$other['rows'][0]->id);
 });
 
 test('a viewer without money access still sees the delivery but no amount', function () {

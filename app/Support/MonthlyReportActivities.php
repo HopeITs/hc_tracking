@@ -8,8 +8,8 @@ use App\Enums\ActivityStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ResultType;
 use App\Models\ActivitySchedule;
+use App\Models\LocationActivityStatus;
 use App\Models\MonthlyReport;
-use App\Models\ProjectActivityStatus;
 use App\Models\Proposal;
 use App\Models\Result;
 use Carbon\CarbonImmutable;
@@ -67,8 +67,8 @@ final class MonthlyReportActivities
             ->get()
             ->groupBy('result_id');
 
-        /** @var Collection<int, ProjectActivityStatus> $statuses */
-        $statuses = ProjectActivityStatus::query()
+        /** @var Collection<int, LocationActivityStatus> $statuses */
+        $statuses = LocationActivityStatus::query()
             ->whereIn('proposal_location_id', array_values($locationIds))
             ->whereIn('result_id', $activityIds)
             ->with('monthlyReport:id,period')

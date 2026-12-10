@@ -10,6 +10,7 @@ return [
     'not_set' => 'Not set',
     'or_continue_with_email' => 'Or continue with email',
     'over_by' => 'Over by :percent%',
+    'funding_envelope' => 'Funding envelope',
     'passkey_name' => 'Passkey name',
     'passkeys_are_not_supported_in_this_browser' => 'Passkeys are not supported in this browser.',
     'received' => 'Received',

@@ -33,7 +33,7 @@
                                 <span></span>
                                 <p class="type-label ps-5 {{ $mutedText }}">{{ __('common.proposals') }}</p>
                                 <span></span>
-                                <p class="type-label ps-5 {{ $mutedText }}">{{ __('common.projects') }}</p>
+                                <p class="type-label ps-5 {{ $mutedText }}">{{ __('centers.section.title') }}</p>
 
                                 {{-- Donors --}}
                                 <ul class="flex flex-col gap-2.5" style="height: {{ $flowHeight }}rem" role="list">
@@ -103,7 +103,7 @@
                                     @forelse ($graph['projects'] as $node)
                                         <li wire:key="flow-project-{{ $graph['currency'] }}-{{ $node['id'] }}">
                                             <a
-                                                href="{{ route('projects.show', $node['slug']) }}"
+                                                href="{{ $node['url'] }}"
                                                 wire:navigate
                                                 x-on:mouseenter="$store.proposalFlow.focus = '{{ $node['key'] }}'"
                                                 x-on:mouseleave="$store.proposalFlow.focus = null"
@@ -118,7 +118,7 @@
                                             </a>
                                         </li>
                                     @empty
-                                        <li class="ps-5 text-xs {{ $mutedText }}">{{ __('proposals.no_projects_linked') }}</li>
+                                        <li class="ps-5 text-xs {{ $mutedText }}">{{ __('proposals.no_centers_yet') }}</li>
                                     @endforelse
                                 </ul>
                             </div>

@@ -82,7 +82,7 @@
                             ['proposal', 'showProposals', 'calendar.proposal_deadline', 'calendar-filter-proposals'],
                             ['transfer', 'showTransfers', 'calendar.transfer', 'calendar-filter-transfers'],
                             ['donor', 'showDonors', 'calendar.donor_follow_up', 'calendar-filter-donors'],
-                            ['project', 'showProjects', 'calendar.project_timeline', 'calendar-filter-projects'],
+                            ['center', 'showCenters', 'calendar.center_timeline', 'calendar-filter-centers'],
                         ] as [$typeKey, $showProp, $labelKey, $testHook])
                             @continue(! $this->canSeeType($typeKey))
                             <div class="group flex items-center gap-1 rounded-md hover:bg-secondary-soft dark:hover:bg-white/[0.06]" role="option" aria-selected="{{ $$showProp ? 'true' : 'false' }}">

@@ -2,7 +2,6 @@
 
 namespace Database\Seeders;
 
-use App\Enums\ProjectStatus;
 use App\Models\AnnualPlan;
 use App\Models\Donor;
 use App\Models\DonorProposal;
@@ -58,20 +57,23 @@ class DemoDeliverySeeder extends Seeder
                 'planned_date_end' => $strategy->start_year.'-12-31',
             ]);
 
-            // One active place and one closed one per program, so every
-            // lifecycle filter in the UI has something on both sides of it.
-            // Y-18: a place is a row of its proposal.
+            // One running center and one stopped mid-year per program, so
+            // the Centers section shows both. Y-18: a place is a row of its
+            // proposal; its state is read from the facts written here (spec
+            // 2026-12-09 §6.2).
             $cities = $cityIds->shuffle()->values();
 
-            foreach ([ProjectStatus::Active, ProjectStatus::Closed] as $position => $status) {
+            foreach (['active', 'stopped'] as $position => $state) {
                 $cityId = $cities->get($position) ?? $cities->first();
+                $stopped = $state === 'stopped' ? ['stopped_on' => $strategy->start_year.'-06-30', 'stopped_reason' => 'The center closed at the end of its first cycle.'] : [];
 
-                ProposalLocation::factory()->{$status->value}()->create([
+                ProposalLocation::factory()->{$state}()->create([
                     'proposal_id' => $proposal->id,
                     'city_id' => $cityId,
                     'program_id' => $position > 0 && $cityId === $cities->first() ? null : $program->id,
                     'responsible_employee_id' => $employeeIds->random(),
                     'sort' => $position + 1,
+                    ...$stopped,
                 ]);
             }
 

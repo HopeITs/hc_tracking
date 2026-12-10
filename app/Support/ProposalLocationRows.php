@@ -11,6 +11,7 @@ use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Support\Reporting\PlaceBridge;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -306,8 +307,24 @@ final class ProposalLocationRows
      */
     private function refuseWhenRowInUse(ProposalLocation $row): void
     {
+        $reason = self::rowInUseReason($row);
+
+        if ($reason !== null) {
+            throw ValidationException::withMessages(['locations' => $reason]);
+        }
+    }
+
+    /**
+     * Why the row may not be removed (refuseWhenRowInUse()), or null when it
+     * may: it carries targets, risks, a schedule or a report template, tasks
+     * (they would point at nothing) or files (MediaOwnerObserver would delete
+     * them). Read by the Centers page to hide Delete up front
+     * (DeleteCenter::canDelete) and by SaveCenter before a row moves.
+     */
+    public static function rowInUseReason(ProposalLocation $row): ?string
+    {
         if ($row->targets()->exists()) {
-            throw ValidationException::withMessages(['locations' => __('proposals.location_has_targets')]);
+            return __('proposals.location_has_targets');
         }
 
         $inUse = $row->risks()->exists()
@@ -315,21 +332,44 @@ final class ProposalLocationRows
             || app(PlaceBridge::class)->templateIdsOfRow($row) !== [];
 
         if ($inUse) {
-            throw ValidationException::withMessages(['locations' => __('proposals.location_in_use')]);
+            return __('proposals.location_in_use');
         }
+
+        // By query: the task visibility scope must not hide another user's task.
+        if (DB::table('tasks')->where('source_type', $row->getMorphClass())->where('source_id', $row->getKey())->exists()) {
+            return __('centers.crud.in_use_tasks');
+        }
+
+        if (DB::table('media')->where('mediable_type', $row->getMorphClass())->where('mediable_id', $row->getKey())->exists()) {
+            return __('centers.crud.in_use_files');
+        }
+
+        return null;
     }
 
     /**
-     * Replace the centers of a row with the given ids, ascending.
+     * Bring the centers of a row in line with the given ids: only the
+     * centers no longer sent are deleted and only the new ones inserted, so
+     * a center that stays keeps its joined date, stop date and stop reason.
+     * The table has a composite key, so it is written by query.
      *
      * @param  list<int>  $centerIds
      */
     private function writeCenters(ProposalLocation $row, array $centerIds): void
     {
-        sort($centerIds);
-        $row->centers()->delete();
+        $wanted = array_values(array_unique(array_map(intval(...), $centerIds)));
+        sort($wanted);
 
-        foreach ($centerIds as $centerId) {
+        /** @var list<int> $stored */
+        $stored = array_values($row->centers()->pluck('center_id')->map(fn (mixed $id): int => (int) $id)->all());
+        $removed = array_values(array_diff($stored, $wanted));
+        $added = array_values(array_diff($wanted, $stored));
+
+        if ($removed !== []) {
+            $row->centers()->whereIn('center_id', $removed)->delete();
+        }
+
+        foreach ($added as $centerId) {
             $row->centers()->create(['center_id' => $centerId]);
         }
 

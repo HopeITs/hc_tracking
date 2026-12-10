@@ -22,7 +22,7 @@ use Illuminate\Support\Facades\Lang;
  * A new movement must get a catalog entry, never a line here without Dev 1.
  */
 const EVENT_CATALOG_IGNORED = [
-    'project.owner_changed' => 'Owner assignment flow, routed by the projects module map.',
+    'location.owner_changed' => 'Responsible assignment flow, routed by the locations module map.',
     'proposal.updated' => 'Field edits, logged but notify nobody.',
     'library_indicator.deleted' => 'Not a contracts §15 key; flagged to Dev 1 (catalog it or keep activity-only).',
     'meal_coverage.deleted' => 'Coverage removal is not a §15 movement.',
@@ -70,7 +70,7 @@ function recordedEventsOf(string $class): array
 
 /**
  * Every activity event the app records by name (recordActivity('…')) rather
- * than from a model hook, such as a place row's project.owner_changed.
+ * than from a model hook, such as a center's location.owner_changed.
  *
  * @return list<string>
  */

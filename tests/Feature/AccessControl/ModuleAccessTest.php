@@ -18,8 +18,8 @@ dataset('module pages', [
     'program' => [fn (): string => route('programs.show', Program::factory()->create())],
     'annual plans' => [fn (): string => route('annual-plans.index')],
     'annual plan' => [fn (): string => route('annual-plans.show', AnnualPlan::factory()->create())],
-    'projects' => [fn (): string => route('projects.index')],
-    'project' => [fn (): string => route('projects.show', placeRow())],
+    // A center is seen on its proposal, which the donor approved (2026-12-09).
+    'center' => [fn (): string => route('proposals.show', placeRow()->proposal)],
     'risks' => [fn (): string => route('risks.index')],
     'results' => [fn (): string => route('results.index')],
     'tasks' => [fn (): string => route('tasks.index')],

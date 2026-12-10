@@ -48,7 +48,7 @@ return [
         'one_time' => 'One time',
     ],
     'indicator_collector' => [
-        'project_team' => 'Project team',
+        'project_team' => 'Center team',
         'meal' => 'MEAL',
     ],
     'narrative_question_frequency' => [
@@ -144,7 +144,7 @@ return [
         'finance_manager' => 'Finance Manager',
         'fundraising_manager' => 'Projects & Fundraising Manager',
         'ceo' => 'CEO',
-        'project_owner' => 'Project owner',
+        'project_owner' => 'Center responsible',
         'program_manager' => 'Program manager',
         'additional' => 'Additional reviewer',
     ],
@@ -177,13 +177,15 @@ return [
         'off_hold' => 'Taken off hold',
         'extension' => 'Extension',
     ],
-    'project_status' => [
-        'draft' => 'Draft',
-        'submitted' => 'Submitted',
-        'approved' => 'Approved',
-        'active' => 'Active',
-        'closed' => 'Closed',
-        'archived' => 'Archived',
+    'location_state' => [
+        'not_funded' => 'Not funded yet',
+        'declined' => 'Declined by the responsible',
+        'waiting_for_responsible' => 'Waiting for the responsible',
+        'waiting_for_template' => 'Waiting for MEAL\'s template',
+        'not_started' => 'Not started yet',
+        'running' => 'Running',
+        'stopped' => 'Stopped',
+        'ended' => 'Ended',
     ],
     'proposal_phase' => [
         'ideation' => 'Ideation',

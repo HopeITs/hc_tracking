@@ -4,45 +4,57 @@ declare(strict_types=1);
 
 namespace App\Policies;
 
+use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\User;
+use Illuminate\Support\Facades\Gate;
 
 /**
- * A location row is one entry on the Projects screen (Y-16, D-93), so the
- * abilities that gated a project gate the row, rule for rule:
+ * A location row is a center inside its proposal (project removal,
+ * 2026-12-09): it is seen and managed from the proposal page's Centers
+ * section, never on a page of its own.
  *
- * - besides holders of the `projects.*` permissions, the employee responsible
+ * - Seeing a center follows seeing its proposal (`ProposalPolicy::view`).
+ * - Besides holders of `proposals.manage-centers`, the employee responsible
  *   for the row and the manager of its program answer for it
- *   (`User::ownedLocationIds()`) and may change what it delivers;
- * - nobody changes a row whose responsible has rejected the appointment;
- * - moving a row to another program or responsible stays a management
- *   decision (`projects.update`), never the responsible's;
- * - activating a row is MEAL confirming its report template (T33);
- * - rows are archived, never deleted.
- *
- * The permission keys stay `projects.*`: they name a screen and an ability,
- * not a table (`wave4/AGENT.md §8.5`).
+ *   (`User::ownedLocationIds()`) and may change what it delivers.
+ * - Stopping a center (or one of its HR centers) is for
+ *   `proposals.manage-centers` holders and the program's manager, not the
+ *   responsible.
+ * - Moving a row to another responsible stays a management decision
+ *   (`proposals.manage-centers`), never the responsible's.
+ * - Nobody changes a row whose responsible has rejected the appointment.
  *
  * Writing a row **as part of its proposal** (the proposal form, the link
- * wrappers) is a different act and still authorizes on the locked proposal
- * itself, not here, as it did before Y-16.
+ * wrappers) is a different act and still authorizes on the proposal itself,
+ * not here.
  */
 class ProposalLocationPolicy
 {
+    /**
+     * Whether the user may see centers at all: the holders of a permission
+     * that opens a proposal. A reviewer or a responsible reaches their own
+     * proposal's centers through `view`.
+     */
     public function viewAny(User $user): bool
     {
-        return $user->can('projects.view');
+        return $user->can('proposals.view') || $user->can('proposals.view-funded');
     }
 
+    /**
+     * A center is seen wherever its proposal is.
+     */
     public function view(User $user, ProposalLocation $location): bool
     {
-        return $user->can('projects.view');
+        $proposal = $this->proposalOf($location);
+
+        return $proposal !== null && Gate::forUser($user)->allows('view', $proposal);
     }
 
     /**
      * Nothing creates a row on its own: a row exists because a proposal has
-     * it (D-84, D-87), so the Projects screen offers no "New project" and the
-     * proposal form is the only way in (`proposals.update`).
+     * it (D-84, D-87), so the proposal form is the only way in
+     * (`proposals.update`).
      */
     public function create(User $user): bool
     {
@@ -50,8 +62,8 @@ class ProposalLocationPolicy
     }
 
     /**
-     * Change what the row delivers. Nobody can once its responsible has
-     * rejected the appointment.
+     * Change what the row delivers (joined date, sectors, working week).
+     * Nobody can once its responsible has rejected the appointment.
      */
     public function update(User $user, ProposalLocation $location): bool
     {
@@ -59,50 +71,54 @@ class ProposalLocationPolicy
             return false;
         }
 
-        return $user->can('projects.update') || in_array($location->id, $user->ownedLocationIds(), true);
+        return $user->can('proposals.manage-centers') || in_array($location->id, $user->ownedLocationIds(), true);
     }
 
     /**
-     * Move the row to another program or responsible: a management decision,
-     * not the responsible's. Locked for everyone once they have rejected.
+     * Stop a center, or one of its HR centers, from a date (or clear that
+     * date): `proposals.manage-centers` holders and the manager of the row's
+     * program, never the responsible alone. Locked once the responsible has
+     * rejected the appointment.
+     */
+    public function stop(User $user, ProposalLocation $location): bool
+    {
+        if ($location->isOwnerRejected()) {
+            return false;
+        }
+
+        return $user->can('proposals.manage-centers') || $this->managesProgramOf($user, $location);
+    }
+
+    /**
+     * Move the row to another responsible: a management decision, not the
+     * responsible's. Locked for everyone once they have rejected.
      */
     public function reassign(User $user, ProposalLocation $location): bool
     {
-        return ! $location->isOwnerRejected() && $user->can('projects.update');
+        return ! $location->isOwnerRejected() && $user->can('proposals.manage-centers');
     }
 
     /**
-     * Reopen a closed row as a draft (contracts.md §3). The proposal side
-     * decides, so this follows `proposals.update`, never `projects.update`.
+     * The proposal the row belongs to, loaded explicitly so a row read in a
+     * list never lazy loads it.
      */
-    public function reopenAsDraft(User $user, ProposalLocation $location): bool
+    private function proposalOf(ProposalLocation $location): ?Proposal
     {
-        return ! $location->isOwnerRejected() && $user->can('proposals.update');
+        if ($location->proposal_id === null) {
+            return null;
+        }
+
+        $location->loadMissing('proposal');
+
+        return $location->proposal;
     }
 
     /**
-     * Activate an approved row: MEAL, by confirming its report template (T33).
+     * Whether the user's HR employee manages the row's program.
      */
-    public function activate(User $user, ProposalLocation $location): bool
+    private function managesProgramOf(User $user, ProposalLocation $location): bool
     {
-        return $user->can('report-templates.manage');
-    }
-
-    /**
-     * Archive or restore the row.
-     */
-    public function delete(User $user, ProposalLocation $location): bool
-    {
-        return $user->can('projects.delete');
-    }
-
-    public function restore(User $user, ProposalLocation $location): bool
-    {
-        return false;
-    }
-
-    public function forceDelete(User $user, ProposalLocation $location): bool
-    {
-        return false;
+        return $location->program_id !== null
+            && in_array((int) $location->program_id, $user->managedProgramIds(), true);
     }
 }

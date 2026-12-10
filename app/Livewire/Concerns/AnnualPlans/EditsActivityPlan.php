@@ -260,7 +260,7 @@ trait EditsActivityPlan
             return $all;
         }
 
-        $own = array_values(array_filter($all, fn ($centre): bool => PlanUpdatePolicy::isProjectManager($user, $centre) || ($user->employee_id !== null && in_array((int) $user->employee_id, MealCoverage::responsibleForLocation($centre), true))));
+        $own = array_values(array_filter($all, fn ($centre): bool => PlanUpdatePolicy::isCenterResponsible($user, $centre) || ($user->employee_id !== null && in_array((int) $user->employee_id, MealCoverage::responsibleForLocation($centre), true))));
 
         return $own === [] ? $all : $own;
     }
@@ -300,8 +300,8 @@ trait EditsActivityPlan
     /**
      * The plan's centres whose governorate is missing or unknown in HR, so they
      * never appear under "Where does it run?": named with a link to the
-     * proposal, where its locations are fixed (Y-15), instead of a bare "No
-     * centres linked yet".
+     * center's card on its proposal, where its locations are fixed (Y-15),
+     * instead of a bare "No centres linked yet".
      *
      * @return list<array{name: string, url: string}>
      */
@@ -312,7 +312,7 @@ trait EditsActivityPlan
 
         foreach (ActivityPlanScope::locations($this->plan) as $location) {
             if (! array_key_exists($location->city_id, $this->cityNames)) {
-                $centres[] = ['name' => $location->label(), 'url' => route('proposals.show', $this->plan->proposal)];
+                $centres[] = ['name' => $location->label(), 'url' => $location->url()];
             }
         }
 

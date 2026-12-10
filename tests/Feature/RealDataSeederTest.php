@@ -6,7 +6,7 @@ use Database\Seeders\NotificationDemoSeeder;
 use Database\Seeders\RealAccountsSeeder;
 use Database\Seeders\RealDataSeeder;
 use Database\Seeders\RealDonorsSeeder;
-use Database\Seeders\RealProjectsSeeder;
+use Database\Seeders\RealPlacesSeeder;
 use Database\Seeders\RealProposalsSeeder;
 use Database\Seeders\RealResultsSeeder;
 use Database\Seeders\RealRisksSeeder;
@@ -23,7 +23,7 @@ function realSeedersInDependencyOrder(): array
     return [
         RealAccountsSeeder::class,
         RealDonorsSeeder::class,
-        RealProjectsSeeder::class,
+        RealPlacesSeeder::class,
         RealProposalsSeeder::class,
         RealResultsSeeder::class,
         RealRisksSeeder::class,

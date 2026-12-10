@@ -9,7 +9,7 @@ use App\Livewire\Concerns\Targets\NarrowsTargetFormOptions;
 use App\Livewire\Concerns\Targets\ReadsTargets;
 use App\Models\Indicator;
 use App\Models\PlanIndicator;
-use App\Support\Locations\ProjectRedirects;
+use App\Support\Locations\LocationRedirects;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -106,7 +106,7 @@ new #[Layout('layouts::desk'), Title('titles.targets')] class extends Component 
         }
 
         if ($legacy !== '' && ctype_digit($legacy)) {
-            $this->location = (string) (app(ProjectRedirects::class)->rowFor((int) $legacy)?->id ?? '');
+            $this->location = (string) (app(LocationRedirects::class)->rowFor((int) $legacy)?->id ?? '');
         }
     }
 };
@@ -178,7 +178,7 @@ new #[Layout('layouts::desk'), Title('titles.targets')] class extends Component 
                         @endforeach
                     </x-ui.header-filter-select>
 
-                    <x-ui.header-filter-select :label="__('common.project')" wire:model.live="location" :value="$location">
+                    <x-ui.header-filter-select :label="__('common.center')" wire:model.live="location" :value="$location">
                         <option value="">{{ __('targets.any_project') }}</option>
                         <option value="none">{{ __('common.organisation_wide') }}</option>
                         @foreach ($this->locationOptions as $locationOption)

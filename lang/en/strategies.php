@@ -38,7 +38,7 @@ return [
     'search_strategies' => 'Search strategies',
     'sort_by_annual_plans' => 'Sort by annual plans',
     'sort_by_name' => 'Sort by name',
-    'sort_by_projects' => 'Sort by projects',
+    'sort_by_projects' => 'Sort by centers',
     'strategic_period_start_to_end' => 'Strategic period :start to :end',
     'strategic_periods' => 'Strategic periods',
     'strategic_planning_cycles' => 'Strategic planning cycles',

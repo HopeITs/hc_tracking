@@ -84,7 +84,7 @@ test('the donor page lists reports still owed to the donor and records an agreem
         ->assertSee($agreement->donor->name);
 });
 
-test('an overdue donor report reaches the proposal deadlines and warnings', function () {
+test('an overdue donor report reaches the proposal deadlines and its needs-attention bar', function () {
     $user = User::factory()->role('Financial')->create();
     $agreement = DonorProposal::factory()->create();
     DonorReport::factory()->create([
@@ -95,8 +95,12 @@ test('an overdue donor report reaches the proposal deadlines and warnings', func
 
     $page = Livewire::actingAs($user)->test('pages::proposals.show', ['proposal' => $agreement->proposal])->instance();
 
-    expect(collect($page->deadlines)->where('kind', 'donor-report')->where('state', 'overdue'))->toHaveCount(1)
-        ->and(collect($page->warnings)->pluck('key'))->toContain('overdue-donor-reports');
+    $overdue = collect($page->deadlines)->where('kind', 'donor-report')->where('state', 'overdue');
+
+    // The warnings list went with the embedded proposal page (spec 2026-12-09);
+    // "Needs attention" is where the page raises it now.
+    expect($overdue)->toHaveCount(1)
+        ->and(collect($page->attentionItems)->where('late', true)->where('cat', 'reports')->pluck('key'))->toContain('late-'.$overdue->first()['key']);
 });
 
 test('a sent tranche is not an overdue deadline on the proposal page', function () {

@@ -2,10 +2,12 @@
     "More about this proposal" (FoldsProposalSections): folded rows with an
     icon, a title, one plain summary line and a red flag when needed. A body
     renders only while its section is open. Included by ⚡show.blade.php,
-    whose top PHP block defines $mutedText, $inkText, $hairline, $amount,
-    $term, $chronology and $arrivals.
+    whose top PHP block defines $mutedText, $inkText, $hairline and $amount.
+    A `#center-{id}` link opens the Centers section with that card in view
+    once the page has loaded, and again whenever the hash changes on the
+    page (openCenter()): the anchor never reaches the server.
 --}}
-<div class="pp-more" data-test="more-sections">
+<div class="pp-more" data-test="more-sections" x-data="{ openCenterFromHash() { const centerLink = window.location.hash.match(/^#center-(\d+)$/); if (centerLink) { $wire.openCenter(Number(centerLink[1])) } } }" x-init="openCenterFromHash()" x-on:hashchange.window="openCenterFromHash()">
     <div class="pp-more-head">
         <div>
             <h2>{{ __('proposals.sections.title') }}</h2>
@@ -51,6 +53,9 @@
                             @case('coming')
                                 @include('pages.proposals._show-coming-up')
                                 @break
+                            @case('centers')
+                                @include('pages.proposals._sec-centers')
+                                @break
                             @case('plan')
                                 @include('pages.proposals._sec-plan')
                                 @break
@@ -72,3 +77,5 @@
 </div>
 
 @include('pages.proposals._sec-history-modals')
+
+@include('pages.proposals._sec-centers-modals')

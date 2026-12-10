@@ -58,7 +58,7 @@ test('the directory searches english and arabic names and clears the search', fu
         ->assertSee('Damascus');
 });
 
-test('each city shows how many projects run in it', function () {
+test('each city shows how many centers run in it', function () {
     $aleppo = insertHrCity('Aleppo');
     insertHrCity('Homs');
     // Y-16 (D-93): the city directory counts the places that run in a city.
@@ -68,8 +68,8 @@ test('each city shows how many projects run in it', function () {
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::admin.cities')
-        ->assertSee('2 projects')
-        ->assertSee('0 projects');
+        ->assertSee('2 centers')
+        ->assertSee('0 centers');
 });
 
 test('city names are escaped in the directory', function () {
@@ -144,17 +144,18 @@ test('the directory sorts cities by project count', function () {
     expect($names)->toBe(['Aleppo', 'Homs']);
 });
 
-test('a city links straight to its filtered project list', function () {
-    $aleppo = insertHrCity('Aleppo');
+test('a city card no longer links to a center directory, which is gone', function () {
+    insertHrCity('Aleppo');
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::admin.cities')
-        ->assertSee(route('projects.index', ['city' => $aleppo]), false);
+        ->assertSee('Aleppo')
+        ->assertDontSee('/projects?city=', false);
 });
 
-test('the map view plots every city with a real link, even one the search would hide in the grid', function () {
+test('the map view plots every city, even one the search would hide in the grid', function () {
     insertHrCity('Aleppo');
-    $homs = insertHrCity('Homs');
+    insertHrCity('Homs');
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::admin.cities')
@@ -162,7 +163,7 @@ test('the map view plots every city with a real link, even one the search would 
         ->set('search', 'Homs')
         ->assertSee('Aleppo') // dimmed on the map, but never removed from it
         ->assertSee('Homs')
-        ->assertSee(route('projects.index', ['city' => $homs]), false);
+        ->assertDontSee('/projects?city=', false);
 });
 
 test('a city with no plotted position falls into the "not shown on map" tray', function () {
@@ -405,7 +406,7 @@ test('projects whose city HR does not list are counted apart and shown, not lost
 
     expect($component->instance()->summary()['coveredCities'])->toBe(1)
         ->and($component->instance()->unknownCityProjects())->toBe([
-            ['cityId' => $missingCityId, 'total' => 2, 'href' => route('projects.index', ['city' => $missingCityId])],
+            ['cityId' => $missingCityId, 'total' => 2],
         ]);
 
     $component->assertSeeHtml('data-unknown-city')

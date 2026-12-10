@@ -6,14 +6,14 @@ use Illuminate\Support\Facades\File;
 
 test('the permission catalog config drives permission names', function () {
     expect(config('access-control.groups'))->toHaveKey('programs')
-        ->and(config('access-control.groups.programs'))->toBe(['view', 'update']);
+        ->and(config('access-control.groups.programs'))->toBe(['view', 'create', 'update']);
 });
 
 test('the lifecycle modules carry exactly their contract actions', function (string $module, array $actions) {
     expect(config("access-control.groups.{$module}"))->toBe($actions);
 })->with([
     'indicator-library' => ['indicator-library', ['view', 'create', 'update', 'delete']],
-    'proposals' => ['proposals', ['view', 'create', 'update', 'delete', 'manage-reviewers', 'correct-status', 'approve', 'manage-partners', 'edit-details']],
+    'proposals' => ['proposals', ['view', 'create', 'update', 'delete', 'manage-reviewers', 'correct-status', 'approve', 'manage-partners', 'edit-details', 'manage-centers', 'view-funded']],
     'reports' => ['reports', ['view', 'create', 'update', 'delete', 'approve', 'mark-seen', 'reopen', 'aggregate', 'combined']],
     'meal-coverage' => ['meal-coverage', ['manage']],
     'supervisions' => ['supervisions', ['manage']],
@@ -32,6 +32,23 @@ test('report aggregation is never granted as a view-everything permission', func
 
 test('there is no media-deliverables module', function () {
     expect(config('access-control.groups'))->not->toHaveKey('media-deliverables');
+});
+
+test('every role that opens proposals also holds proposals.view-funded, so it names everyone who sees centers', function () {
+    $baselines = config('access-control.role_baselines');
+    $openers = array_keys(array_filter($baselines, fn (array $permissions): bool => in_array('proposals.view', $permissions, true)));
+
+    expect($openers)->not->toBeEmpty();
+
+    foreach ($openers as $role) {
+        expect($baselines[$role])->toContain('proposals.view-funded');
+    }
+});
+
+test('there is no projects module: a center is managed inside its proposal', function () {
+    expect(config('access-control.groups'))->not->toHaveKey('projects')
+        ->and(Permission::query()->where('name', 'like', 'projects.%')->pluck('name')->all())->toBe([])
+        ->and(collect(config('access-control.role_baselines'))->flatten()->filter(fn (string $permission): bool => str_starts_with($permission, 'projects.'))->all())->toBe([]);
 });
 
 test('every module and action in the catalog has a label in english and arabic', function (string $locale) {

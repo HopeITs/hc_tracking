@@ -32,7 +32,7 @@
 
                     <x-ui.form-select
                         wire:model="indicatorLocationId"
-                        :label="__('common.project')"
+                        :label="__('common.center')"
                         class="@2xl/modal:col-span-2"
                         :help="$indicatorResultId !== '' ? __('indicators.only_projects_delivering_the_result_program_are_offered') : null"
                     >

@@ -146,8 +146,6 @@ test('a fundraiser without agreements sees the proposal page without a funding t
         ->assertDontSeeHtml('data-section="money"')
         ->assertSeeHtml('data-section="plan"');
 
-    expect(collect($fundraiser->instance()->tabs)->pluck('key')->all())->not->toContain('funding');
-
     $funding = $page(fundraiserWithoutAgreements())->set('tab', 'funding');
     $funding->assertSet('tab', 'status')
         ->assertDontSee('731,942.00')
@@ -157,9 +155,7 @@ test('a fundraiser without agreements sees the proposal page without a funding t
     expect($instance->agreements)->toBeEmpty()
         ->and($instance->agreementMoney)->toBe([])
         ->and($instance->moneyByCurrency)->toBe([])
-        ->and($instance->donorReports)->toBeEmpty()
-        ->and(collect($instance->warnings)->pluck('key')->all())->not->toContain('no-agreement')
-        ->and($instance->arrivals['climbs'])->toBe([]);
+        ->and($instance->donorReports)->toBeEmpty();
 
     $page('Financial')->set('tab', 'funding')
         ->assertSet('tab', 'funding')
@@ -239,8 +235,7 @@ test('a fundraiser without agreements does not see agreement or MOU files on the
         ->assertDontSee('signed-mou.pdf');
 
     $documents = $fundraiser->instance()->documents;
-    expect($documents->pluck('id')->all())->toBe([$paperwork['note']->id])
-        ->and(collect($fundraiser->instance()->tabs)->firstWhere('key', 'documents')['count'])->toBe(1);
+    expect($documents->pluck('id')->all())->toBe([$paperwork['note']->id]);
 
     $fundraiser->call('openPreview', $paperwork['agreement']->id)->assertSet('previewingFileId', null);
     $fundraiser->call('openPreview', $paperwork['mou']->id)->assertSet('previewingFileId', null);

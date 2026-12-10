@@ -6,7 +6,6 @@ namespace App\Notifications\Alerts;
 
 use App\Enums\ArStatus;
 use App\Enums\MonthlyReportStatus;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ReportStatus;
 use App\Enums\TaskStatus;
@@ -14,7 +13,6 @@ use App\Models\DonorReport;
 use App\Models\HrDepartment;
 use App\Models\MonthlyReport;
 use App\Models\Proposal;
-use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\ReportTemplate;
 use App\Models\Task;
@@ -39,7 +37,11 @@ use Illuminate\Support\Collection;
 /**
  * Every open item that carries a date the deadline scanners watch. Closed
  * states follow the app's own definitions (Report::isOverdue(),
- * TransfersTracking::state(), ProjectStatus::isOpen()).
+ * TransfersTracking::state()).
+ *
+ * A center has no end date of its own to chase (spec 2026-12-09): it runs
+ * until its proposal ends, which `proposals()` already watches, or until it
+ * is stopped, which is a decision, not a deadline.
  */
 final class DeadlineCatalog
 {
@@ -74,7 +76,6 @@ final class DeadlineCatalog
             ...$this->proposals($limit, $saidByExtension),
             ...$endingWithFunds,
             ...$this->transfers($limit),
-            ...$this->projects($limit),
         ]);
     }
 
@@ -209,9 +210,8 @@ final class DeadlineCatalog
      * preparers, the responsibles of its rows at its place (D-84, read once
      * through MonthlyReportPreparers), and whoever prepared it; its label
      * names the proposals and the place, so two reports of one place and
-     * month are told apart. The legacy project id only scopes oversight,
-     * through PlaceBridge until coverage moves to places. A fixed number of
-     * queries.
+     * month are told apart. The center found through PlaceBridge only scopes
+     * oversight. A fixed number of queries.
      *
      * @return list<DeadlineItem>
      */
@@ -427,31 +427,6 @@ final class DeadlineCatalog
                 'transfer', (int) $row->id, 'transfers', $row->donor.' · '.$row->proposal.' · '.CarbonImmutable::parse($row->scheduled_date)->toDateString(),
                 CarbonImmutable::parse($row->scheduled_date), [], ['Financial'],
             ))->all());
-    }
-
-    /**
-     * The end date of every open place (Y-16, D-93): the deadline is the
-     * row's, named after its proposal, and held by its responsible employee.
-     *
-     * @return list<DeadlineItem>
-     */
-    private function projects(string $limit): array
-    {
-        $open = array_map(fn (ProjectStatus $status): string => $status->value, array_filter(ProjectStatus::cases(), fn (ProjectStatus $status): bool => $status->isOpen()));
-
-        $rows = ProposalLocation::query()
-            ->notPaused()
-            ->whereIn('proposal_locations.status', $open)
-            ->whereNotNull('end_date')
-            ->whereDate('end_date', '<=', $limit)
-            ->with(['centers', 'city:id,name_en,name_ar', 'program:id', 'proposal:id,name'])
-            ->get(['id', 'proposal_id', 'city_id', 'city_wide', 'program_id', 'end_date', 'responsible_employee_id']);
-
-        $users = $this->employees->usersFor($rows->pluck('responsible_employee_id')->filter()->map(fn ($id): int => (int) $id)->unique()->values()->all());
-
-        return array_values($rows->map(fn (ProposalLocation $row): DeadlineItem => new DeadlineItem(
-            'proposal_location', $row->id, 'projects', $row->headline(), $row->end_date, $this->unique([$users[(int) $row->responsible_employee_id] ?? null]),
-        ))->all());
     }
 
     /**

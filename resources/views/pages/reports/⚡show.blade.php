@@ -177,9 +177,9 @@ new #[Layout('layouts::desk'), Title('titles.report')] class extends Component {
             'href' => app(\App\Notifications\SubjectLinks::class)->routeFor('plan_indicator', $planIndicator->id) ?? route('results.index'),
         ],
         [
-            'label' => __('common.project'),
+            'label' => __('common.center'),
             'value' => $planIndicator->location?->label() ?? __('common.organisation_wide'),
-            'href' => $planIndicator->location !== null ? route('projects.show', $planIndicator->location) : null,
+            'href' => $planIndicator->location !== null ? $planIndicator->location->url() : null,
         ],
         ['label' => __('reports.committed_via'), 'value' => $sourceValue, 'href' => $sourceHref],
     ];
@@ -199,7 +199,7 @@ new #[Layout('layouts::desk'), Title('titles.report')] class extends Component {
         <x-slot:meta>
             <span class="tabular-nums">{{ __('reports.period_to_date', ['date' => $report->planned_date?->translatedFormat(__('formats.date'))]) }}</span>
             @if ($planIndicator->location !== null)
-                <a href="{{ route('projects.show', $planIndicator->location) }}" wire:navigate class="hover:underline"><bdi>{{ $planIndicator->location->label() }}</bdi></a>
+                <a href="{{ $planIndicator->location->url() }}" wire:navigate class="hover:underline"><bdi>{{ $planIndicator->location->label() }}</bdi></a>
             @else
                 <span>{{ __('common.organisation_wide') }}</span>
             @endif

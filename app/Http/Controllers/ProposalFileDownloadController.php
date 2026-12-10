@@ -18,19 +18,23 @@ class ProposalFileDownloadController extends Controller
     /**
      * Stream a proposal file to the browser.
      *
-     * The media row must belong to the proposal in the URL — the same IDOR
-     * guard ProjectFileDownloadController carries.
+     * The media row must belong to the proposal in the URL: filed on the
+     * proposal, on one of its status notes, or on one of its centers (spec
+     * 2026-12-09: a center's files are listed read-only in the proposal's
+     * documents). Anything else is a 404, whatever id the URL carries.
      */
     public function __invoke(Proposal $proposal, Media $media): StreamedResponse
     {
         Gate::authorize('view', $proposal);
 
-        abort_unless(
-            ($media->mediable_type === 'proposal' && $media->mediable_id === $proposal->id)
-            || ($media->mediable_type === 'proposal_status_note'
-                && $proposal->statusNotes()->whereKey($media->mediable_id)->exists()),
-            404
-        );
+        $belongsHere = match ($media->mediable_type) {
+            'proposal' => $media->mediable_id === $proposal->id,
+            'proposal_status_note' => $proposal->statusNotes()->whereKey($media->mediable_id)->exists(),
+            'proposal_location' => $proposal->locations()->whereKey($media->mediable_id)->exists(),
+            default => false,
+        };
+
+        abort_unless($belongsHere, 404);
 
         abort_if(
             $media->collection->isFundingPaper() && ! auth()->user()->can('funding-agreements.view'),

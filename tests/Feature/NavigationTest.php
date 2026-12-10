@@ -31,7 +31,7 @@ test('every page renders the sidebar and the top bar with its tools', function (
 
 test('the panels button sits on My desk only', function () {
     $this->actingAs(User::factory()->role('General Manager')->create())
-        ->get(route('projects.index'))
+        ->get(route('tasks.index'))
         ->assertOk()
         ->assertDontSee('data-panels-trigger', false);
 });
@@ -48,10 +48,10 @@ test('the profile menu leaves notification preferences and rules to the bell', f
 test('a Super Admin sidebar lists every page, grouped like the old sidebar, the Desk first', function () {
     $groups = app(Destinations::class)->sidebarFor(User::factory()->role('Super Admin')->create());
 
-    expect(array_column($groups, 'group'))->toBe(['overview', 'strategy_planning', 'projects_delivery', 'monitoring_evaluation', 'funding_finance', 'workspace', 'administration', 'you'])
+    expect(array_column($groups, 'group'))->toBe(['overview', 'strategy_planning', 'monitoring_evaluation', 'funding_finance', 'workspace', 'administration', 'you'])
         ->and($groups[0]['items'][0]['route'])->toBe('dashboard')
-        ->and(array_column($groups[6]['items'], 'route'))->toContain('admin.users.index', 'activity.index', 'admin.cities.index')
-        ->and(array_column($groups[3]['items'], 'route'))->toContain('report-templates.index', 'results.index')
+        ->and(array_column($groups[5]['items'], 'route'))->toContain('admin.users.index', 'activity.index', 'admin.cities.index')
+        ->and(array_column($groups[2]['items'], 'route'))->toContain('report-templates.index', 'results.index')
         ->not->toContain('indicators.index', 'targets.index');
 });
 
@@ -179,21 +179,21 @@ test('the current page is the sidebar link it lights up, a register lighting up 
     $destinations = app(Destinations::class);
 
     expect($destinations->currentFor($user, 'dashboard'))->toMatchArray(['route' => 'dashboard', 'group' => 'overview'])
-        ->and($destinations->currentFor($user, 'projects.show'))->toMatchArray(['route' => 'projects.index', 'group' => 'projects_delivery', 'group_label' => __('navigation.group_projects_delivery')])
+        ->and($destinations->currentFor($user, 'tasks.show'))->toMatchArray(['route' => 'tasks.index', 'group' => 'workspace', 'group_label' => __('navigation.group_workspace')])
         ->and($destinations->currentFor($user, 'reports.monthly-matrix')['route'])->toBe('reports.monthly-matrix')
         ->and($destinations->currentFor($user, 'notifications.index'))->toBeNull();
 });
 
 test('the top bar says where you are: the sidebar group, then the current page', function () {
-    $html = $this->actingAs(User::factory()->role('Super Admin')->create())->get(route('projects.index'))->assertOk()->getContent();
+    $html = $this->actingAs(User::factory()->role('Super Admin')->create())->get(route('tasks.index'))->assertOk()->getContent();
     $xpath = new DOMXPath(tap(new DOMDocument, fn (DOMDocument $document) => $document->loadHTML($html, LIBXML_NOERROR | LIBXML_NOWARNING)));
 
     $where = $xpath->query('//*[@data-desk-top-bar]//nav[@data-top-where]')->item(0);
     $page = $xpath->query('.//a', $where)->item(0);
 
-    expect(trim($xpath->query('.//li[1]', $where)->item(0)->textContent))->toBe(__('navigation.group_projects_delivery'))
-        ->and(trim($page->textContent))->toBe(__('common.projects'))
-        ->and($page->getAttribute('href'))->toBe(route('projects.index'))
+    expect(trim($xpath->query('.//li[1]', $where)->item(0)->textContent))->toBe(__('navigation.group_workspace'))
+        ->and(trim($page->textContent))->toBe(__('common.tasks'))
+        ->and($page->getAttribute('href'))->toBe(route('tasks.index'))
         ->and($page->getAttribute('aria-current'))->toBe('page');
 });
 
@@ -229,19 +229,19 @@ test('a super admin outside the MEAL Manager slot is not offered the risk librar
 
 test('the sidebar folds each group into one row and opens the group of the current page', function () {
     $this->actingAs(User::factory()->role('Super Admin')->create())
-        ->get(route('projects.index'))
-        ->assertSee('data-side-group-toggle="projects_delivery"', false)
+        ->get(route('tasks.index'))
+        ->assertSee('data-side-group-toggle="workspace"', false)
         ->assertSee('data-side-group-toggle="administration"', false)
         ->assertDontSee('data-side-group-toggle="overview"', false)
         ->assertSee('x-data="{ open: true ||', false)
         ->assertSee('x-data="{ open: false ||', false)
-        ->assertSee('data-side-link="projects.index"', false)
-        ->assertSee('data-side-fly="projects_delivery"', false);
+        ->assertSee('data-side-link="tasks.index"', false)
+        ->assertSee('data-side-fly="workspace"', false);
 });
 
 test('the sidebar redraws its unread badges when the bell announces new counts', function () {
     $this->actingAs(User::factory()->role('Super Admin')->create())
-        ->get(route('projects.index'))
+        ->get(route('tasks.index'))
         ->assertSee('x-on:notification-counts.window="syncCounts(', false)
         ->assertSee('data-side-group-modules="', false)
         ->assertSee('data-side-module="', false);

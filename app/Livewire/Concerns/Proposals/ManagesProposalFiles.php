@@ -22,27 +22,24 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
 
 /**
  * The documents on proposals/show: the proposal's own files (upload, edit,
- * delete) and the grant paperwork already filed on its funded projects.
+ * delete) and, read-only, the files already filed on its centers (spec
+ * 2026-12-09, decision 8: a center's files are no longer added or changed).
  *
  * Used by proposals/show only. The page provides proposalId and the
- * #[Computed] proposal() and tabs(); projects comes from
+ * #[Computed] proposal(); places comes from
  * ReadsProposalDelivery and canViewAgreements() from
  * ChecksFinanceVisibility. The page also uses WithFileUploads for newFile.
  *
  * @property int $proposalId
  * @property-read Proposal $proposal  #[Computed] proposal()
- * @property-read array<int, array{key: string, label: string, count: int}> $tabs  #[Computed] tabs()
- * @property-read Collection<int, ProposalLocation> $projects  #[Computed] projects()
+ * @property-read Collection<int, ProposalLocation> $places  #[Computed] places()
  * @property-read Collection<int, Media> $proposalFiles  #[Computed] proposalFiles()
  * @property-read Collection<int, Media> $conceptNoteFiles  #[Computed] conceptNoteFiles()
- * @property-read Collection<int, Media> $projectFiles  #[Computed] projectFiles()
+ * @property-read Collection<int, Media> $centerFiles  #[Computed] centerFiles()
  * @property-read Collection<int, Media> $documents  #[Computed] documents()
  */
 trait ManagesProposalFiles
 {
-    /** The file categories a funded project holds that belong to the grant's paperwork. */
-    private const GRANT_PAPER = [MediaCollection::Proposal, MediaCollection::Agreement, MediaCollection::Mou];
-
     public bool $showFileModal = false;
 
     public bool $confirmingFileDelete = false;
@@ -75,19 +72,6 @@ trait ManagesProposalFiles
             fn (MediaCollection $collection): string => $collection->value,
             array_filter(MediaCollection::cases(), fn (MediaCollection $collection): bool => $collection->isDonorReportOnly()
                 || (! $canViewAgreements && $collection->isFundingPaper())),
-        ));
-    }
-
-    /**
-     * The grant paperwork categories this viewer may see on funded projects.
-     *
-     * @return list<MediaCollection>
-     */
-    protected function visibleGrantPaper(): array
-    {
-        return array_values(array_filter(
-            self::GRANT_PAPER,
-            fn (MediaCollection $collection): bool => ! in_array($collection->value, $this->hiddenCollections(), true),
         ));
     }
 
@@ -129,34 +113,33 @@ trait ManagesProposalFiles
     }
 
     /**
-     * The grant paperwork — proposal, agreement, MOU — already filed on the
-     * projects this proposal funds. Shown read-only: each file belongs to its
-     * project and is managed there.
+     * The files already filed on this proposal's centers, every category the
+     * viewer may see. Shown read-only (spec 2026-12-09, decision 8): new
+     * files go on the proposal.
      *
      * @return Collection<int, Media>
      */
     #[Computed]
-    public function projectFiles(): Collection
+    public function centerFiles(): Collection
     {
-        // Y-16 (D-93): grant paper is filed on the place, not the project.
-        $locationIds = $this->projects->modelKeys();
+        $locationIds = $this->places->modelKeys();
 
         if ($locationIds === []) {
             return new Collection;
         }
 
-        $projects = $this->projects->keyBy('id');
+        $places = $this->places->keyBy('id');
 
         return Media::query()
             ->select(['id', 'mediable_type', 'mediable_id', 'collection', 'disk', 'path', 'original_name', 'type', 'size', 'uploaded_at', 'uploaded_by'])
             ->where('mediable_type', 'proposal_location')
             ->whereIn('mediable_id', $locationIds)
-            ->whereIn('collection', array_map(fn (MediaCollection $collection): string => $collection->value, $this->visibleGrantPaper()))
+            ->whereNotIn('collection', $this->hiddenCollections())
             ->with('uploader:id,hr_user_id,employee_id')
             ->orderByDesc('uploaded_at')
             ->orderByDesc('id')
             ->get()
-            ->each(fn (Media $media) => $media->setRelation('mediable', $projects->get($media->mediable_id)));
+            ->each(fn (Media $media) => $media->setRelation('mediable', $places->get($media->mediable_id)));
     }
 
     /**
@@ -236,7 +219,7 @@ trait ManagesProposalFiles
         );
 
         $this->closeFileModal();
-        unset($this->proposalFiles, $this->conceptNoteFiles, $this->documents, $this->tabs);
+        unset($this->proposalFiles, $this->conceptNoteFiles, $this->documents);
 
         Flux::toast(variant: 'success', text: $isCreate ? __('proposals.file_uploaded') : __('proposals.file_updated'));
     }
@@ -267,33 +250,31 @@ trait ManagesProposalFiles
 
         $this->confirmingFileDelete = false;
         $this->deletingFileId = null;
-        unset($this->proposalFiles, $this->conceptNoteFiles, $this->documents, $this->tabs);
+        unset($this->proposalFiles, $this->conceptNoteFiles, $this->documents);
 
         Flux::toast(variant: 'success', text: __('proposals.file_deleted'));
     }
 
     /**
-     * Every document the tab shows, in the order it shows them: the
-     * proposal's own files, then the funded projects' grant paperwork. The
-     * preview steps through this same list.
+     * Every document the docs section shows, in the order it shows them: the
+     * proposal's own files, then its centers' files. The preview steps
+     * through this same list.
      *
      * @return Collection<int, Media>
      */
     #[Computed]
     public function documents(): Collection
     {
-        return $this->proposalFiles->concat($this->projectFiles)->values();
+        return $this->proposalFiles->concat($this->centerFiles)->values();
     }
 
     /**
-     * Where a document downloads from: its own proposal route, or the route
-     * of the project it is filed on.
+     * Where a document downloads from: the proposal's own route, which also
+     * serves the files of its centers.
      */
     protected function documentDownloadUrl(Media $media): string
     {
-        return $media->mediable_type === 'proposal'
-            ? route('proposals.files.download', [$this->proposal, $media])
-            : route('projects.files.download', [ProposalLocation::query()->findOrFail($media->mediable_id), $media]);
+        return route('proposals.files.download', [$this->proposal, $media]);
     }
 
     public function closeFileModal(): void

@@ -46,7 +46,7 @@ The one place for every name, value, signature, payload, column and permission t
 | submitted | proposal draft | `reason` (donor asked to resubmit) | TransitionProposal |
 | submitted | rejected | `reason_min_10`, `effective_date` | TransitionProposal |
 | submitted | approved | `locations_complete` (W-34a; was "≥ 1 linked project") | **ApproveProposal only** (T08). Y-17: at least one row is required and the `linked_project` requirement is removed |
-| approved | active | — | **ActivateLocation only** (Y-17, called by T33, once every non-archived row of the proposal is active) |
+| approved | active | — | **ConfirmReportTemplate only** (spec 2026-12-09 §6.2; was ActivateLocation, Y-17: once no open center of the proposal still waits for its template) |
 | active | completed | `final_report`, `effective_date` | TransitionProposal |
 | rejected · completed | any live status except approved | `reason` | **CorrectProposalStatus only** (`is_correction = true`) |
 
@@ -88,7 +88,7 @@ A location row has a `status` (`ProjectStatus` values: `draft`, `approved`, `act
 **The open-project rule (L94) is withdrawn.** Two proposals may each have a row at the same city, program and center; whether they share a monthly report is MEAL's choice (D-77). `openProjectFor` is removed.
 
 ## §4 Status writers (guard tests enforce this)
-- `proposals.status` is written only in: `App\Actions\Proposals\TransitionProposal`, `CorrectProposalStatus`, `ApproveProposal`, `App\Actions\Locations\ActivateLocation` (Y-17), and the T04 data migration. Enforced by `tests/Feature/ProposalStatusWriteGuardTest.php` (source scan). `status` is **not** in `Proposal`'s `#[Fillable]`.
+- `proposals.status` is written only in: `App\Actions\Proposals\TransitionProposal`, `CorrectProposalStatus`, `ApproveProposal`, `App\Actions\ReportTemplates\ConfirmReportTemplate` (`approved → active`; spec 2026-12-09, replaces the deleted `ActivateLocation`), and the T04 data migration. Enforced by `tests/Feature/ProposalStatusWriteGuardTest.php` (source scan). `status` is **not** in `Proposal`'s `#[Fillable]`.
 - **W-06:** `proposals.on_hold_since` is set and cleared only in `App\Actions\Proposals\SetProposalOnHold` and `ClearProposalOnHold`, which write no status; `TransitionProposal` and `ApproveProposal` clear it as part of the move they make, and the W-06 data migration sets it once. Enforced by a second source scan in the same guard test. `on_hold_since` is **not** in `Proposal`'s `#[Fillable]`.
 - **Y-17: nothing writes the `projects` table.** `proposal_locations.status` is written only in `App\Actions\Locations\{ApproveLocationFromProposal, ActivateLocation, CloseLocation, ArchiveLocation, RestoreLocation, ReopenLocationAsDraft}` (§3). Enforced by `tests/Feature/LocationStatusWriteGuardTest.php`, which scans `app/` and `resources/views/` for both: a writer of a row's status outside that list, and **any** write to `projects` (`Project::create`, `->save()` on a `Project`, a `DB::table('projects')` write, `projects()->attach/detach/sync`). It replaces `ProjectStatusWriteGuardTest`.
 

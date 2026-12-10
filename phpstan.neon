@@ -44,27 +44,6 @@ parameters:
         # page, which PHPStan could not read before. Changing any of it is a
         # logic change, so each entry stays.
         -
-            # chronology() reads a tranche currency as `(...)?->value ?? ''`.
-            # transfers_tracking.amount_*_currency are NOT NULL (default USD), so
-            # PHPStan calls the `?? ''` fallback dead.
-            identifier: nullCoalesce.expr
-            path: app/Livewire/Concerns/Proposals/ChartsProposalChronology.php
-            count: 1
-        -
-            # chronology() skips a status note whose date is null;
-            # proposal_status_notes.date is NOT NULL (useCurrent()), so the check
-            # can never be true.
-            identifier: identical.alwaysFalse
-            path: app/Livewire/Concerns/Proposals/ChartsProposalChronology.php
-            count: 1
-        -
-            # laneLabels() returns its labels with a lane and an anchor added.
-            # PHPStan cannot express "template T plus two keys", so the docblock
-            # says list<T> and the added keys are reported as breaking T.
-            identifier: return.type
-            path: app/Livewire/Concerns/Proposals/ChartsProposalChronology.php
-            count: 1
-        -
             # agreementMoney() compares `amount_received_currency?->value` and
             # `amount_transfered_currency?->value`; both columns are NOT NULL
             # (default USD), so the `?->` is reported as never meeting null.
@@ -81,12 +60,11 @@ parameters:
             path: app/Livewire/Concerns/Proposals/ReadsProposalHealth.php
             count: 2
         -
-            # deadlines() tests $grantEnd (actual end ?? planned end) and
-            # warnings() tests planned_date_end against null;
-            # proposals.planned_date_end is NOT NULL, so both are always true.
+            # deadlines() tests $grantEnd (actual end ?? planned end) against
+            # null; proposals.planned_date_end is NOT NULL, so it is always true.
             identifier: notIdentical.alwaysTrue
             path: app/Livewire/Concerns/Proposals/ReadsProposalHealth.php
-            count: 2
+            count: 1
 
         # The calendar/index traits below hold code moved unchanged from the
         # page, which PHPStan could not read before. Changing any of it is a
@@ -266,38 +244,6 @@ parameters:
             # group; PHPStan only flags the `?->` as redundant on the left of `??`.
             identifier: nullsafe.neverNull
             path: app/Livewire/Concerns/Results/BuildsResultsTree.php
-            count: 1
-
-        # The projects/show traits below hold code moved unchanged from the page,
-        # which PHPStan could not read before. Eloquent\Collection::map() types
-        # its callback argument from TModel, so after groupBy() each group (itself
-        # a Collection) reads as a Model and `$group->first()->…` is mixed; a
-        # typed @param on the closure does not clear it. `->toBase()` between
-        # groupBy() and map() does (ReadsProjectFunding uses it); the entries
-        # below stay because there it would surface findings that need logic
-        # changes.
-        -
-            # targetsByResult(): the same Eloquent groupBy()/map() typing makes
-            # `first()->indicator(->result)` mixed, so the declared Result /
-            # Indicator / PlanIndicator shape is reported. Fixing the types with
-            # `->toBase()` would surface real findings that need logic changes:
-            # result/indicator are nullable (BelongsTo + first()), and the
-            # `$resultOrder[...] ?? 99` fallback is dead (ResultType has only
-            # those three cases).
-            identifier: return.type
-            path: app/Livewire/Concerns/Projects/ReadsProjectDelivery.php
-            count: 1
-        -
-            # The same chain: sortBy()'s callback reads `$group['result']->type`
-            # from that mis-typed shape, which PHPStan cannot resolve.
-            identifier: argument.unresolvableType
-            path: app/Livewire/Concerns/Projects/ReadsProjectDelivery.php
-            count: 1
-        -
-            # The same chain: values() after that sortBy() returns the
-            # unresolvable type.
-            identifier: method.unresolvableReturnType
-            path: app/Livewire/Concerns/Projects/ReadsProjectDelivery.php
             count: 1
 
         # The targets/index traits below hold code moved unchanged from the page,

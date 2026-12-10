@@ -24,7 +24,7 @@ Changes from the first redesign pass:
 - `filteredQuery(includeProject, includeMaterialised)` replaced the old `includeStatus` parameter — only ever applies `where('happened', true)`, never a "watching" condition.
 - The by-project rollup chart (`projectRollupChart()`) no longer compares Materialised vs Watching. It now compares **mitigated vs unmitigated** risk counts per project (`CASE WHEN solution IS NULL OR solution = '' THEN 0 ELSE 1 END`), still top 8 projects by total risk count, still respecting search + `materialisedOnly` (not the project filter).
 - The register card grid only shows a "Materialised" chip when `happened` is true; there is no chip/pill for a risk that hasn't materialised — absence of the chip is the signal, no "Watching" label anywhere on the page.
-- `common.watching` lang key is UNTOUCHED — projects/⚡show.blade.php still uses it for its own risk widget, which is out of scope here and wasn't touched.
+- `common.watching` lang key was left for the project page's risk widget; that page is gone (2026-12-09).
 
 Don't reintroduce a Materialised/Watching chart or filter here without checking with the user first.
 
@@ -48,7 +48,7 @@ Consequences in ⚡index.blade.php:
 
 Chart (`projectRiskChart()`, replacing the single-series `projectCountChart()` from the prior pass): two-series horizontal bar per project (top 8) — "Challenges" (happened=true, tone critical) vs "Potential risks" (happened=false, tone neutral) — still runs through the full `filteredQuery()` so it honors every active filter including the project filter. Added `riskLandscape()` (challenges/potential totals under current filters) rendered as a manual colored-dot legend above the chart, since `x-ui.chart` always hides ApexCharts' own legend by design — this is what makes the two series legible without relying on the x-axis alone.
 
-`common.materialised` / `common.watching` are still untouched (projects/⚡show.blade.php uses them for its own risk widget) — this page no longer references either key at all, using page-scoped `risks.challenge` / `risks.potential_risk` instead.
+`common.materialised` / `common.watching` were left for the project page's risk widget (that page is gone since 2026-12-09) — this page no longer references either key at all, using page-scoped `risks.challenge` / `risks.potential_risk` instead.
 
 ## Log/edit risk modal matches strategies' plain field styling; no subheading
 Per explicit user request. Two changes to the create/edit modal in ⚡index.blade.php:
@@ -66,4 +66,4 @@ Two places, two different wiring styles:
 - **Register card**: new `setHappened(int $riskId, bool $happened)` action lets you flip a risk's state directly from its card without opening the edit modal — `wire:click="setHappened({{ $risk->id }}, true/false)"` per option, reading `$risk->happened` for active state. This replaced the static "Challenge"/"Potential risk" chip entirely — the toggle IS the status indicator now, just interactive. `risks.challenge` lang key removed (no longer referenced); the true-state label reuses the shared `common.materialised` key (shared with projects/⚡show.blade.php's own risk widget — do not repurpose that key's wording for this page alone).
 - **Log/edit form**: same visual control, but wired to the form's `$happened` property via `wire:click="$set('happened', true/false)"` (not `wire:model` — there's no native radio input, so nothing for wire:model to bind to). Reading `$happened` for active state. `risks.this_risk_has_materialised` (old checkbox label) and the modal's `flux:subheading` are gone — see the "no subheading" note earlier in this file.
 
-Watch for stray orphaned lang keys after a `git merge` on this branch — `risks.no_mitigation_recorded_yet` momentarily got deleted in this pass because it looked unused from this page alone, but projects/⚡show.blade.php (owned by someone else) references it for its own risk widget. Grep the WHOLE app, not just this page, before removing a risks.* key.
+Watch for stray orphaned lang keys after a `git merge` on this branch — `risks.no_mitigation_recorded_yet` momentarily got deleted in this pass because it looked unused from this page alone, because another page referenced it (then the project page, deleted 2026-12-09). Grep the WHOLE app, not just this page, before removing a risks.* key.

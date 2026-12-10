@@ -53,21 +53,38 @@ final class RecipientFilter
     }
 
     /**
+     * The permissions that let someone hear about a module, any one of them
+     * enough (config `notifications.view_permissions`, else
+     * "{module}.view"), limited to the ones that exist.
+     *
+     * @return list<string>
+     */
+    public static function viewPermissionsFor(string $module): array
+    {
+        $configured = config("notifications.view_permissions.{$module}", "{$module}.view");
+        $names = array_values(array_filter(is_array($configured) ? $configured : [$configured], is_string(...)));
+
+        return $names === [] ? [] : array_values(Permission::query()->whereIn('name', $names)->pluck('name')->map(fn (mixed $name): string => (string) $name)->all());
+    }
+
+    /**
      * @param  list<int>  $ids
      * @return list<int>
      */
     private function withViewPermission(array $ids, string $module): array
     {
-        $permission = config("notifications.view_permissions.{$module}", "{$module}.view");
+        $permissions = self::viewPermissionsFor($module);
 
-        if (! Permission::query()->where('name', $permission)->exists()) {
+        if ($permissions === []) {
             return [];
         }
 
-        return array_values(User::permission($permission)
+        return array_values(User::permission($permissions)
             ->whereIn('users.id', $ids)
             ->pluck('users.id')
             ->map(fn (int|string $id): int => (int) $id)
+            ->unique()
+            ->values()
             ->all());
     }
 }

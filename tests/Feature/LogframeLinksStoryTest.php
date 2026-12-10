@@ -25,7 +25,7 @@ test('the empty targets checklist switches the proposal to the logframe tab in p
         ->assertDontSeeHtml('tab=logframe')
         ->set('tab', 'logframe')
         ->assertSet('tab', 'logframe');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the embedded proposal view is gone');
 
 test('the results framework never sends a proposal card to the project page, and leaves out a proposal the user cannot open', function () {
     Result::factory()->create(['type' => ResultType::Impact, 'program_id' => $this->program->id, 'proposal_id' => $this->proposal->id]);

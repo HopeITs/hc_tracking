@@ -21,25 +21,25 @@ final class CitiesCard extends PageCard
 
     public function figures(User $user): array
     {
-        $projects = $this->projectsByCity();
+        $centers = $this->centersByCity();
 
         return [
             $this->figure(__('desk-workspace.card.figure.active_cities'), HrCity::query()->where('is_active', true)->count(), 'good'),
-            $this->figure(__('desk-workspace.card.figure.cities_with_work'), $projects->filter()->count()),
-            $this->figure(__('desk-workspace.card.figure.projects'), $projects->sum()),
+            $this->figure(__('desk-workspace.card.figure.cities_with_work'), $centers->filter()->count()),
+            $this->figure(__('desk-workspace.card.figure.centers'), $centers->sum()),
         ];
     }
 
     public function hero(User $user): ?array
     {
-        $projects = $this->projectsByCity();
-        $top = collect($projects)->filter()->sortDesc()->take(3);
+        $centers = $this->centersByCity();
+        $top = collect($centers)->filter()->sortDesc()->take(3);
         $names = HrCity::query()->whereIn('id', $top->keys())->get(['id', 'name_en', 'name_ar'])->keyBy('id');
         $most = max(1, (int) $top->max());
 
         return [
             'kind' => 'podium',
-            'big' => $this->number((int) collect($projects)->filter()->count()),
+            'big' => $this->number((int) collect($centers)->filter()->count()),
             'caption' => (string) __('desk-workspace.card.figure.cities_with_work'),
             'tone' => 'active',
             'items' => $top->map(fn (int|string $count, int|string $id): array => [
@@ -58,21 +58,21 @@ final class CitiesCard extends PageCard
 
     protected function records(User $user, string $search): Collection
     {
-        $projects = $this->projectsByCity();
-        $most = (int) (collect($projects)->max() ?? 0);
+        $centers = $this->centersByCity();
+        $most = (int) (collect($centers)->max() ?? 0);
         $place = 0;
 
         return HrCity::query()->select(['id', 'name_en', 'name_ar', 'is_active'])->orderBy(HrCity::nameColumn())->get()
-            ->sortByDesc(fn (HrCity $city): int => (int) ($projects[$city->id] ?? 0))
-            ->map(function (HrCity $city) use ($projects, $most, &$place): array {
-                $count = (int) ($projects[$city->id] ?? 0);
+            ->sortByDesc(fn (HrCity $city): int => (int) ($centers[$city->id] ?? 0))
+            ->map(function (HrCity $city) use ($centers, $most, &$place): array {
+                $count = (int) ($centers[$city->id] ?? 0);
                 $place++;
 
                 return $this->shaped(
                     $this->row(
                         'ct-'.$city->id,
                         (string) $city->name,
-                        trans_choice('desk-workspace.card.projects', $count, ['count' => $count]),
+                        trans_choice('desk-workspace.card.centers', $count, ['count' => $count]),
                         $city->is_active ? null : $this->activeBadge(false),
                         route($this->route()),
                         $city->name_en.' '.$city->name_ar,
@@ -90,7 +90,7 @@ final class CitiesCard extends PageCard
      *
      * @return Collection<int, int> city id => places there
      */
-    private function projectsByCity(): Collection
+    private function centersByCity(): Collection
     {
         return ProposalLocation::query()->toBase()->whereNotNull('city_id')->selectRaw('city_id, count(*) as total')->groupBy('city_id')->pluck('total', 'city_id')
             ->map(fn (mixed $total): int => (int) $total);

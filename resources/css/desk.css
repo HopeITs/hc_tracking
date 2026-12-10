@@ -764,26 +764,6 @@ button.dk-step.dk-go:hover,button.dk-step.dk-go:focus-visible{ background:var(--
 .dk-dn-v .dk-meter{ width:96px;margin-top:3px }
 @container pb (max-width: 479px){ .dk-panel .dk-pb .dk-dn.dk-dn-money>li{ grid-template-areas:"n s" "m m" "v v" } }
 @container pb (max-width: 479px){ .dk-panel .dk-pb .dk-dn-v{ justify-items:start } }
-/* Every project: name · lens · health; at S/M the lens takes line 2, so every lens differs at every size */
-.dk-pj>li{ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) 104px;grid-template-areas:"n l h";align-items:center;gap:4px 14px;padding-block:9px;border-bottom:1px solid var(--line) }
-.dk-pj>li:last-child{ border-bottom:0 }
-.dk-pj-n{ grid-area:n;display:grid;min-width:0 }
-.dk-pj-n a{ display:flex;align-items:center;gap:6px;min-width:0;font-size:14px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
-.dk-pj-n a .dk-att{ flex:none }
-.dk-pj-n .dk-is{ margin:1px 0 0;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
-.dk-pj-l{ grid-area:l;display:grid;gap:4px;min-width:0;font-size:12.5px;color:var(--ink-2) }
-.dk-pj-l .dk-meter{ margin:0 }
-.dk-pj-l .dk-thread{ margin:0 }
-.dk-pj-v{ overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
-.dk-pj-v strong{ color:var(--money);font-weight:800 }
-.dk-pj-res{ display:flex;flex-wrap:wrap;gap:2px 14px }
-.dk-pj-res b{ font-size:14px;font-weight:800;color:var(--ink) }
-.dk-pj-res b.dk-bad{ color:var(--bad) }
-.dk-pj-tl{ position:relative;height:6px;border-radius:6px;background:var(--sunk) }
-.dk-pj-tl b{ position:absolute;inset-block:0;inset-inline-start:0;border-radius:6px;background:var(--ink-3) }
-.dk-pj-tl i{ position:absolute;top:-3px;width:2px;height:12px;background:var(--brand);border-radius:1px }
-.dk-pj-h{ grid-area:h;justify-self:end;white-space:nowrap }
-@container pb (max-width: 479px){ .dk-panel .dk-pb .dk-pj>li{ grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n h" "l l" } }
 /* My reviews + Report templates status: name · pill on line 1, meta · action on line 2 */
 .dk-rv>li,.dk-tp>li{ display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n s" "m a";align-items:center;gap:3px 12px;padding-block:9px;border-bottom:1px solid var(--line) }
 .dk-rv>li:last-child,.dk-tp>li:last-child{ border-bottom:0 }
@@ -1334,13 +1314,13 @@ button.dk-step.dk-go:hover,button.dk-step.dk-go:focus-visible{ background:var(--
 .dk-adm li.dk-lockd .dk-adm-row{ cursor:help }
 /* Meta lines that carry a date or a late flag wrap to a second line instead of clipping it */
 .dk-panel .dk-needs .dk-is,.dk-panel.dk-needs .dk-is,.dk-panel .dk-rv-m{ display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal!important }
-.dk-tk .dk-is>span:last-child,.dk-pj-v>span{ flex:none }
+.dk-tk .dk-is>span:last-child{ flex:none }
 .dk-pl-m:empty{ display:none }
 /* Targets at S/M: the values take their own line so the name keeps the width */
 @container pb (max-width: 479px){ .dk-panel .dk-pb .dk-tg>li{ grid-template-areas:"n s" "b b" "v v" } }
 @container pb (max-width: 479px){ .dk-panel .dk-pb .dk-tg-v{ justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis } }
 /* A name with its type or project after it stays on one line */
-.dk-panel :is(.dk-dn-n,.dk-fp-n,.dk-tg-n,.dk-pj-n a) .dk-is{ display:inline!important }
+.dk-panel :is(.dk-dn-n,.dk-fp-n,.dk-tg-n) .dk-is{ display:inline!important }
 .dk-pl-t:empty{ display:none }
 @container pb (min-width: 820px){ .dk-panel .dk-pb .dk-tg-b{ max-width:360px } }
 /* Fit the fixed panel height at S/M: avatars sit under the stepper instead of on their own line; tighter rows */

@@ -462,7 +462,7 @@ test('a proposal at two governorates gets one template per place, the second pla
     $secondCenter = insertHrCenter($secondCity, 'Idlib center', 'مركز إدلب');
     $row = Activity::withoutRecording(fn (): ProposalLocation => ProposalLocation::factory()->approved()->create([
         'proposal_id' => $proposal->id, 'city_id' => $secondCity, 'program_id' => $fixture['program']->id, 'city_wide' => false,
-        'responsible_employee_id' => $fixture['responsibleId'], 'start_date' => '2026-01-01', 'end_date' => '2026-12-31',
+        'responsible_employee_id' => $fixture['responsibleId'],
     ]));
     $row->centers()->create(['center_id' => $secondCenter]);
     donorReportTarget($proposal, $row->fresh(), $fixture['library']);

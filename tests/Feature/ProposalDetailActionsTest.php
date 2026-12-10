@@ -59,16 +59,14 @@ test('a tranche due today is not overdue, and one due yesterday is, everywhere o
     TransfersTracking::factory()->create(['donor_proposal_id' => $agreement->id, 'payment_amount' => '100.00', 'amount_transfered_currency' => Currency::Usd, 'scheduled_date' => '2026-06-15', 'ar_status' => ArStatus::Pending]);
 
     $page = proposalPage();
-    expect($page->instance()->moneyByCurrency['USD']['overdueCount'])->toBe(0)
-        ->and(collect($page->instance()->warnings)->pluck('key'))->not->toContain('overdue-money-USD');
+    expect($page->instance()->moneyByCurrency['USD']['overdueCount'])->toBe(0);
     // Stage 3b: the Money section (old Funding tab) marks a late tranche Late.
     $page->call('openSection', 'money')->assertDontSeeHtml('data-tranche-state="late"');
 
     $this->travelTo('2026-06-16');
 
     $page = proposalPage();
-    expect($page->instance()->moneyByCurrency['USD']['overdueCount'])->toBe(1)
-        ->and(collect($page->instance()->warnings)->pluck('key'))->toContain('overdue-money-USD');
+    expect($page->instance()->moneyByCurrency['USD']['overdueCount'])->toBe(1);
     $page->call('openSection', 'money')->assertSeeHtml('data-tranche-state="late"');
 });
 
@@ -186,6 +184,8 @@ test('a tranche cannot be pointed at a closed account, but one already on it may
 });
 
 test('a file uploads to the proposal and downloads only through its own proposal', function () {
+    // Livewire uploads fail their file rules under travelTo() (tests.md).
+    $this->travelBack();
     Storage::fake('local');
 
     proposalPage()
@@ -207,15 +207,15 @@ test('a file uploads to the proposal and downloads only through its own proposal
     $this->actingAs($this->user)->get(route('proposals.files.download', [Proposal::factory()->create(), $media]))->assertNotFound();
 });
 
-test('grant paperwork on funded projects is listed, their photos are not', function () {
-    // Y-16 (D-93): files hang off the place the proposal pays for.
+test('every file of its centers is listed read-only, grant paperwork and photos alike', function () {
+    // Spec 2026-12-09 (decision 8): a center's files stay listed, read-only, on its proposal.
     $row = placeRow(['proposal_id' => $this->proposal->id]);
     Media::factory()->create(['mediable_type' => 'proposal_location', 'mediable_id' => $row->id, 'collection' => MediaCollection::Mou, 'original_name' => 'mou.pdf']);
     Media::factory()->create(['mediable_type' => 'proposal_location', 'mediable_id' => $row->id, 'collection' => MediaCollection::Photo, 'original_name' => 'site.jpg']);
 
     proposalPage()->set('tab', 'documents')
         ->assertSeeText('mou.pdf')
-        ->assertDontSeeText('site.jpg');
+        ->assertSeeText('site.jpg');
 });
 
 test('deleting a proposal removes its file rows', function () {
@@ -241,14 +241,13 @@ test('deadlines list only open items in date order and group them by urgency', f
         ->and($deadlines->pluck('state')->all())->toBe(['overdue', 'soon', 'later']);
 });
 
-test('a draft report past its due date is owed, late and raised as a warning', function () {
+test('a draft report past its due date is owed and late', function () {
     $target = PlanIndicator::factory()->forProposal($this->proposal)->create();
     Report::factory()->create(['plan_indicator_id' => $target->id, 'planned_date' => '2026-05-31']);
     Report::factory()->approved()->create(['plan_indicator_id' => $target->id, 'planned_date' => '2026-03-31']);
 
     $page = proposalPage();
 
-    expect(collect($page->instance()->warnings)->pluck('key'))->toContain('overdue-reports');
     $page->set('tab', 'reports')->assertSeeHtml('data-report-tally-item="late"');
     expect($page->instance()->reports)->toHaveCount(2);
 });
@@ -261,7 +260,7 @@ test('money labels that would collide on the timeline climb into separate lanes'
     $lanes = collect(proposalPage()->instance()->chronology['money'])->pluck('lane')->all();
 
     expect($lanes)->toBe([0, 1]);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the money timeline (chronology and arrivals) lived only in the embedded proposal view');
 
 test('scheduling a tranche on a proposal with a single agreement preselects it', function () {
     $agreement = usdAgreement($this->proposal);
@@ -373,7 +372,7 @@ test('the money reading names the currency of the one agreement and lists no oth
 
     expect($money['caption'])->toContain('USD')
         ->and($money['others'])->toBeEmpty();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the readings strip (vitals) is no longer drawn on the proposal page');
 
 test('a user without proposal permissions sees no edit controls and cannot change anything', function () {
     $viewer = User::factory()->role('Team Member')->create()->givePermissionTo('proposals.view');

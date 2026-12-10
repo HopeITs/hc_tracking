@@ -226,7 +226,7 @@ trait IsDeskPanel
 
     /**
      * What a row can be filtered by, read from the row itself: a model's
-     * loaded parent records by name (project, donor, program…) and its enum
+     * loaded parent records by name (proposal, donor, program…) and its enum
      * columns by label (status, kind…); an array row's group/type/currency.
      * Panels may override this for sharper facets.
      *

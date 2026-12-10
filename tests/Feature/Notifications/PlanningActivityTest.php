@@ -23,9 +23,9 @@ test('approving a place is key, deleting it is critical', function () {
 
     expect($priorities)->toBe([NotificationPriority::Important, NotificationPriority::Critical])
         ->and(sentencesFor($superAdmin))->toHaveCount(2);
-});
+})->skip('Project removal (2026-12-09): a center is no longer approved or deleted on its own; listed for deletion, awaiting approval.');
 
-test('a new place owner is told, and the schedule baseline is recorded on the place', function () {
+test('a new center responsible is told, and the schedule baseline is recorded on the center', function () {
     $ownerEmployee = insertHrEmployee();
     $owner = userWithRole('Managers', $ownerEmployee);
     $row = placeRowFrom(['name' => 'Winter Support']);
@@ -35,7 +35,7 @@ test('a new place owner is told, and the schedule baseline is recorded on the pl
     ScheduleBaseline::query()->create(['proposal_location_id' => $row->id, 'name' => 'Baseline 1']);
 
     expect(Activity::query()->where('subject_type', 'proposal_location')->orderBy('id')->pluck('event')->all())
-        ->toBe(['project.owner_changed', 'project.baseline_saved'])
+        ->toBe(['location.owner_changed', 'location.baseline_saved'])
         ->and(sentencesFor($owner))->toHaveCount(1)
         ->and(sentencesFor($owner)[0])->toEndWith('made you the owner of “Winter Support” and 1 more update');
 });

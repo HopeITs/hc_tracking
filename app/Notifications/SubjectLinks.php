@@ -19,9 +19,10 @@ use App\Models\ReportTemplate;
 use App\Models\Strategy;
 use App\Models\Task;
 use App\Models\UserNotification;
-use App\Support\Locations\ProjectRedirects;
+use App\Support\Locations\LocationRedirects;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\Relation;
+use Illuminate\Support\Facades\Route;
 
 /**
  * Where a notification or activity row leads. Returns null when the record
@@ -38,7 +39,7 @@ final class SubjectLinks
     private array $preloaded = [];
 
     /**
-     * Successor rows fetched ahead by preload(), project id => row (null: none).
+     * Successor rows fetched ahead by preload(), old project id => row (null: none).
      *
      * @var array<int, ?ProposalLocation>
      */
@@ -60,7 +61,7 @@ final class SubjectLinks
             }
 
             if ($type === 'project') {
-                $rows = app(ProjectRedirects::class)->rowForMany($ids);
+                $rows = app(LocationRedirects::class)->rowForMany($ids);
 
                 foreach ($ids as $id) {
                     $this->successors[$id] = $rows[$id] ?? null;
@@ -84,7 +85,8 @@ final class SubjectLinks
     }
 
     /**
-     * The types whose page is a show route bound to the record itself.
+     * The types whose page is reached through the record itself (a show
+     * route bound to it, or a center's card on its proposal).
      *
      * @var array<string, class-string<Model>>
      */
@@ -106,7 +108,9 @@ final class SubjectLinks
     {
         $link = $notification->data['link'] ?? [];
 
-        if (isset($link['route'])) {
+        // A stored route that no longer exists (the project pages went on
+        // 2026-12-09) falls back to the subject rather than failing.
+        if (isset($link['route']) && Route::has($link['route'])) {
             return route($link['route'], $link['parameters'] ?? []);
         }
 
@@ -136,10 +140,10 @@ final class SubjectLinks
     {
         return match ($type) {
             'task' => $this->showRoute('tasks.show', Task::class, $id),
-            // Y-16 (D-93): the page is the row's. Anything still naming a
-            // project is answered by the row frozen in `project_redirects`
-            // (Y-18, D-94).
-            'proposal_location' => $this->showRoute('projects.show', ProposalLocation::class, $id),
+            // A center is seen in its proposal's Centers section (spec
+            // 2026-12-09). Anything still naming an old project is answered
+            // by the center `location_redirects` remembers (Y-18, D-94).
+            'proposal_location' => $this->locationRoute($id),
             'project' => $this->successorRoute($id),
             'program' => $this->showRoute('programs.show', Program::class, $id),
             'annual_plan' => $this->showRoute('annual-plans.show', AnnualPlan::class, $id),
@@ -228,13 +232,26 @@ final class SubjectLinks
     }
 
     /**
-     * The page of the row that took a project over (D-94, frozen in
-     * `project_redirects` by Y-18).
+     * A center's card on its proposal's page, or null when the center is
+     * gone.
      */
-    private function successorRoute(int $projectId): ?string
+    private function locationRoute(int $id): ?string
     {
-        $row = array_key_exists($projectId, $this->successors) ? $this->successors[$projectId] : app(ProjectRedirects::class)->rowFor($projectId);
+        $row = array_key_exists($id, $this->preloaded[ProposalLocation::class] ?? [])
+            ? $this->preloaded[ProposalLocation::class][$id]
+            : ProposalLocation::query()->find($id, ['id', 'proposal_id']);
 
-        return $row === null ? null : route('projects.show', $row);
+        return $row instanceof ProposalLocation ? $row->url() : null;
+    }
+
+    /**
+     * The center that took an old project over (D-94, remembered in
+     * `location_redirects`).
+     */
+    private function successorRoute(int $legacyProjectId): ?string
+    {
+        $row = array_key_exists($legacyProjectId, $this->successors) ? $this->successors[$legacyProjectId] : app(LocationRedirects::class)->rowFor($legacyProjectId);
+
+        return $row?->url();
     }
 }

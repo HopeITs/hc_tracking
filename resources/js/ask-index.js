@@ -13,7 +13,7 @@
  *   "add tasks to desk" / "pin evidence types"     → put it on My desk
  *   "remove matrix from desk"                       → take it off
  *   "new task" / "create donor" / "add task"        → open that form
- *   "open projects" / "projects"                    → open the page
+ *   "open proposals" / "proposals"                  → open the page
  *   "switch to …" / "close tabs" / "close all tabs" → Desk tabs
  *   "dark", "arabic", "customize", "tour", "layout money" → commands
  * What the viewer picks is remembered (frecency) and comes first next time.

@@ -70,7 +70,7 @@ test('the targets tab lists the indicators of its proposals and of its program f
         ->assertDontSeeHtml('data-scope-indicator="'.$this->proposalIndicator->id.'"');
 
     expect($otherProgramIndicator->exists && $elsewhere->exists)->toBeTrue();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s targets tab and scoping an indicator to a center are dropped (decision 8; ScopeIndicatorToLocation is deleted)');
 
 test('MEAL scopes a program-framework indicator to the row and it is logged', function () {
     projectTargetsTab($this->meal, $this->project)
@@ -81,18 +81,18 @@ test('MEAL scopes a program-framework indicator to the row and it is logged', fu
     // Y-16, D-93: the scope is the row's; project_id is left as it was.
     expect(DB::table('indicators')->where('id', $this->programIndicator->id)->value('proposal_location_id'))->toBe($this->row->id)
         ->and(Activity::query()->where('subject_type', 'indicator')->where('subject_id', $this->programIndicator->id)->exists())->toBeTrue();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s targets tab and scoping an indicator to a center are dropped (decision 8; ScopeIndicatorToLocation is deleted)');
 
 test('a project outside the result program is refused', function () {
     $outsider = placeRowFrom(['program_id' => Program::factory()->create()->id]);
 
     expect(fn () => scopeIndicator($outsider, $this->programIndicator))->toThrow(ValidationException::class);
     expect(DB::table('indicators')->where('id', $this->programIndicator->id)->value('proposal_location_id'))->toBeNull();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s targets tab and scoping an indicator to a center are dropped (decision 8; ScopeIndicatorToLocation is deleted)');
 
 test('a proposal-framework indicator cannot be scoped from the project page', function () {
     expect(fn () => scopeIndicator($this->project, $this->proposalIndicator))->toThrow(ModelNotFoundException::class);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s targets tab and scoping an indicator to a center are dropped (decision 8; ScopeIndicatorToLocation is deleted)');
 
 test('scoping that would strand a target on another project is refused', function () {
     $sibling = placeRowFrom(['program_id' => $this->program->id]);
@@ -106,7 +106,7 @@ test('scoping that would strand a target on another project is refused', functio
     }
 
     expect(DB::table('indicators')->where('id', $this->programIndicator->id)->value('proposal_location_id'))->toBeNull();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s targets tab and scoping an indicator to a center are dropped (decision 8; ScopeIndicatorToLocation is deleted)');
 
 test('users without indicator rights see no scope button and are refused', function (string $role) {
     $user = User::factory()->role($role)->create();
@@ -120,20 +120,20 @@ test('users without indicator rights see no scope button and are refused', funct
         ->assertForbidden();
 
     expect(DB::table('indicators')->where('id', $this->programIndicator->id)->value('proposal_location_id'))->toBeNull();
-})->with(['Public Relations Manager', 'Financial']);
+})->with(['Public Relations Manager', 'Financial'])->skip('Removed with the project page (spec 2026-12-09): the center page\'s targets tab and scoping an indicator to a center are dropped (decision 8; ScopeIndicatorToLocation is deleted)');
 
 test('the targets tab offers a New indicator link to the indicator directory scoped to this project', function () {
     projectTargetsTab($this->meal, $this->project)
         ->assertSeeHtml('data-new-indicator')
         ->assertSeeHtml('href="'.e(route('results.index', ['newIndicator' => 1, 'location' => $this->row->id])).'"')
         ->assertSee(__('projects.new_indicator'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s targets tab and scoping an indicator to a center are dropped (decision 8; ScopeIndicatorToLocation is deleted)');
 
 test('users without indicators.create see no New indicator link', function () {
     projectTargetsTab(User::factory()->role('Financial')->create(), $this->project)
         ->assertSee(__('projects.project_indicators'))
         ->assertDontSeeHtml('data-new-indicator');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page\'s targets tab and scoping an indicator to a center are dropped (decision 8; ScopeIndicatorToLocation is deleted)');
 
 function insertAnnualPlanFor(Program $program): int
 {

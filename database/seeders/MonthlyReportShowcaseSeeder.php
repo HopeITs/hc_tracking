@@ -328,7 +328,7 @@ class MonthlyReportShowcaseSeeder extends Seeder
     /**
      * Each listed activity's story across the year: drafts through the
      * action, other months written directly; validated months then confirm
-     * their statuses (project_activity_statuses) in month order.
+     * their statuses (location_activity_statuses) in month order.
      */
     private function fillActivities(MonthlyReport $report): void
     {

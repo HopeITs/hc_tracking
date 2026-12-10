@@ -46,23 +46,8 @@ beforeEach(function () {
 function uploadSurface(string $kind): array
 {
     return match ($kind) {
-        'project' => (function (): array {
-            // Y-16 (D-93): files hang off the location row, and the page is the row's.
-            $location = placeRow();
-            $user = User::factory()->role('General Manager')->create();
-
-            return [
-                'table' => 'media',
-                'page' => fn () => Livewire::actingAs($user)->test('pages::projects.show', ['project' => $location->slug])->set('tab', 'files')->call('openCreateFileModal'),
-                'user' => $user,
-                'fill' => fn (Testable $page) => $page->set('fileCategory', MediaCollection::Photo->value)->set('fileDisplayName', 'Site document'),
-                'row' => fn () => Media::query()->where('mediable_type', 'proposal_location')->where('mediable_id', $location->id)->latest('id')->firstOrFail(),
-                'download' => fn (Model $row) => route('projects.files.download', [$location, $row]),
-                'preview' => fn (Model $row) => route('projects.files.download', [$location, $row]),
-                'foreignDownload' => fn (Model $row) => route('projects.files.download', [placeRow(), $row]),
-                'edit' => null,
-            ];
-        })(),
+        // The center page went with the project page: no case reaches a removed surface.
+        'project' => test()->markTestSkipped('Removed with the project page (spec 2026-12-09): a center\'s files are no longer uploaded; they are listed read-only on the proposal and download through proposals.files.download (CentersSectionTest).'),
         'proposal' => (function (): array {
             $proposal = Proposal::factory()->create(['status' => ProposalStatus::Active]);
             $user = User::factory()->role('Financial')->create();

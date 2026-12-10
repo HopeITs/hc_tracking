@@ -372,9 +372,13 @@ trait ManagesProposalForm
 
         $this->resetProposalForm();
 
-        $place = $placeId !== null && $this->proposalActor()->can('projects.view')
+        $place = $placeId !== null && $this->proposalActor()->can('viewAny', ProposalLocation::class)
             ? ProposalLocation::query()->with('centers')->find($placeId)
             : null;
+
+        if ($place !== null && ! $this->proposalActor()->can('view', $place)) {
+            $place = null;
+        }
 
         if ($place !== null) {
             $this->seedLocationRowFromPlace($place);

@@ -3,31 +3,25 @@
 use Illuminate\Support\Facades\File;
 
 /*
-| contracts.md §3 and §4 as Y-17 leaves them: `proposal_locations.status` is
-| written only by the location actions the [contract] lists, and **nothing
-| under app/ writes the `projects` table at all**. This file replaces
-| ProjectStatusWriteGuardTest, whose allowlist named the ten project actions
-| Y-17 removed.
+| contracts.md §3 and §4 as the project removal (spec 2026-12-09) leaves
+| them: a location row has **no status of its own any more** (it is read
+| from facts, LocationState), so nothing writes one, and **nothing under
+| app/ writes the `projects` table at all**. This file replaced
+| ProjectStatusWriteGuardTest; the lifecycle actions its allowlist named
+| are gone, so the allowlist is empty.
 |
 | Both checks are source scans over app/ and resources/views/, so they catch
 | a write on a path no test exercises.
 */
 
 /**
- * The §3 writers of a location row's status.
+ * The writers of a location row's status: none, since the column is gone.
  *
  * @return list<string>
  */
 function locationStatusWriters(): array
 {
-    return [
-        'app/Actions/Locations/ApproveLocationFromProposal.php',
-        'app/Actions/Locations/ActivateLocation.php',
-        'app/Actions/Locations/CloseLocation.php',
-        'app/Actions/Locations/ArchiveLocation.php',
-        'app/Actions/Locations/RestoreLocation.php',
-        'app/Actions/Locations/ReopenLocationAsDraft.php',
-    ];
+    return [];
 }
 
 /**
@@ -150,7 +144,7 @@ test('the location scan ignores reads and other models', function (string $sourc
     'filter by status' => "ProposalLocation::query()->where('status', 'active')->get();",
 ]);
 
-test('only the contracts §3 writers write a location status', function () {
+test('nothing writes a location status any more', function () {
     $offenders = [];
 
     foreach (locationStatusScannedSources() as $path => $source) {

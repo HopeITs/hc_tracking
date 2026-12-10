@@ -10,6 +10,7 @@ use App\Models\HrCenter;
 use App\Models\HrCity;
 use App\Models\HrEmployee;
 use App\Models\Program;
+use App\Models\ProposalLocation;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
@@ -72,7 +73,7 @@ final class ProposalChangeLines
 
     /**
      * @param  array<string, mixed>  $change
-     * @param  array{donors: array<int, string>, cities: array<int, string>, employees: array<int, string>, projects: array<int, string>}  $names
+     * @param  array{donors: array<int, string>, cities: array<int, string>, employees: array<int, string>, centers: array<int, string>}  $names
      * @return array{field: string, label: string, place: string|null, from: string, to: string}
      */
     private static function line(string $field, array $change, array $names): array
@@ -105,7 +106,7 @@ final class ProposalChangeLines
             return [
                 'field' => $field,
                 'label' => __('proposals.change.fields.beneficiaries'),
-                'place' => $names['projects'][$locationId] ?? '#'.$locationId,
+                'place' => $names['centers'][$locationId] ?? '#'.$locationId,
                 'from' => self::plain($from),
                 'to' => self::plain($to),
             ];
@@ -132,7 +133,7 @@ final class ProposalChangeLines
      * One side of a location row: its centers (or field work) and responsible.
      *
      * @param  array<string, mixed>  $side
-     * @param  array{donors: array<int, string>, cities: array<int, string>, employees: array<int, string>, projects: array<int, string>}  $names
+     * @param  array{donors: array<int, string>, cities: array<int, string>, employees: array<int, string>, centers: array<int, string>}  $names
      */
     private static function rowValue(array $side, array $names): string
     {
@@ -162,16 +163,16 @@ final class ProposalChangeLines
      * Every name the lists need, one query per kind.
      *
      * @param  list<array<string, mixed>>  $changes
-     * @return array{donors: array<int, string>, cities: array<int, string>, employees: array<int, string>, projects: array<int, string>}
+     * @return array{donors: array<int, string>, cities: array<int, string>, employees: array<int, string>, centers: array<int, string>}
      */
     private static function names(array $changes): array
     {
-        $ids = ['donors' => [], 'cities' => [], 'employees' => [], 'projects' => []];
+        $ids = ['donors' => [], 'cities' => [], 'employees' => [], 'centers' => []];
 
         foreach ($changes as $change) {
             match ($change['field'] ?? null) {
                 'donorId' => array_push($ids['donors'], ...array_filter([$change['from'] ?? null, $change['to'] ?? null], 'is_numeric')),
-                'beneficiaries' => array_push($ids['projects'], (int) ($change['location_id'] ?? 0)),
+                'beneficiaries' => array_push($ids['centers'], (int) ($change['location_id'] ?? 0)),
                 'locations' => self::collectRowIds($change, $ids),
                 default => null,
             };
@@ -184,7 +185,7 @@ final class ProposalChangeLines
             'cities' => $ids['cities'] === [] ? [] : HrCity::query()->whereKey($ids['cities'])->get(['id', 'name_en', 'name_ar'])->mapWithKeys(fn (HrCity $city): array => [$city->id => (string) $city->name])->all(),
             'employees' => $ids['employees'] === [] ? [] : HrEmployee::query()->whereKey($ids['employees'])->get(HrEmployee::NameColumns)->mapWithKeys(fn (HrEmployee $employee): array => [$employee->id => (string) $employee->name])->all(),
             // Y-17: the ids are location rows, and a row is named by its place.
-            'projects' => $ids['projects'] === [] ? [] : ProposalLocation::query()->whereKey($ids['projects'])
+            'centers' => $ids['centers'] === [] ? [] : ProposalLocation::query()->whereKey($ids['centers'])
                 ->with(['city', 'program', 'centers'])->get()
                 ->mapWithKeys(fn (ProposalLocation $row): array => [$row->id => $row->label()])->all(),
         ];
@@ -192,7 +193,7 @@ final class ProposalChangeLines
 
     /**
      * @param  array<string, mixed>  $change
-     * @param  array{donors: list<mixed>, cities: list<mixed>, employees: list<mixed>, projects: list<mixed>}  $ids
+     * @param  array{donors: list<mixed>, cities: list<mixed>, employees: list<mixed>, centers: list<mixed>}  $ids
      */
     private static function collectRowIds(array $change, array &$ids): null
     {

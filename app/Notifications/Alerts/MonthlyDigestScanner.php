@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Notifications\Alerts;
 
+use App\Enums\AssignmentStatus;
 use App\Enums\NotificationKind;
 use App\Enums\NotificationPriority;
-use App\Enums\ProjectStatus;
+use App\Enums\ProposalStatus;
 use App\Models\Indicator;
 use App\Models\Program;
 use App\Models\ProposalLocation;
@@ -19,6 +20,7 @@ use App\Notifications\MonthlyDigestMail;
 use App\Notifications\NotificationPayload;
 use App\Support\MealCoverage;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -34,7 +36,7 @@ use Illuminate\Support\Facades\DB;
  * Waiting on their owning tasks: monthly reports (T17) and overdue
  * department tasks (T31).
  *
- * @phpstan-type Sections array{projects?: array{started: int, ended: int}, indicators?: array{off_track: int}, donor_reports?: array{due: int, overdue: int}}
+ * @phpstan-type Sections array{centers?: array{started: int, ended: int}, indicators?: array{off_track: int}, donor_reports?: array{due: int, overdue: int}}
  * @phpstan-type Fact array{id: int, program_id: int|null, bucket: string}
  * @phpstan-type Digest array{user: User, all_programs: bool, program_ids: list<int>, sections: Sections}
  */
@@ -45,12 +47,13 @@ final class MonthlyDigestScanner implements Scanner
     public const MailRule = 'monthly_digest_mail';
 
     /**
-     * Each section, its count lines (in order) and the permission that shows it.
+     * Each section, its count lines (in order) and the permissions that show
+     * it (any one of them). Centers are seen on their proposal's page.
      */
     private const Sections = [
-        'projects' => ['lines' => ['started', 'ended'], 'permission' => 'projects.view'],
-        'indicators' => ['lines' => ['off_track'], 'permission' => 'indicators.view'],
-        'donor_reports' => ['lines' => ['due', 'overdue'], 'permission' => 'funding-agreements.view'],
+        'centers' => ['lines' => ['started', 'ended'], 'permissions' => ['proposals.view', 'proposals.view-funded']],
+        'indicators' => ['lines' => ['off_track'], 'permissions' => ['indicators.view']],
+        'donor_reports' => ['lines' => ['due', 'overdue'], 'permissions' => ['funding-agreements.view']],
     ];
 
     /**
@@ -113,7 +116,7 @@ final class MonthlyDigestScanner implements Scanner
         }
 
         $facts = [
-            'projects' => $this->projectFacts($month),
+            'centers' => $this->centerFacts($month),
             'indicators' => $this->indicatorFacts($month),
             'donor_reports' => $this->donorReportFacts($month),
         ];
@@ -124,7 +127,7 @@ final class MonthlyDigestScanner implements Scanner
             $sections = [];
 
             foreach (self::Sections as $section => $definition) {
-                if ($user->can($definition['permission'])) {
+                if ($user->canAny($definition['permissions'])) {
                     $sections[$section] = $this->count($facts[$section], $definition['lines'], $scope);
                 }
             }
@@ -188,28 +191,35 @@ final class MonthlyDigestScanner implements Scanner
     }
 
     /**
-     * Places that started or ended in the month and actually ran (Y-16, D-93).
+     * Centers whose period started or ended in the month and that actually
+     * ran: funded by the donor, accepted by their responsible, and with
+     * MEAL's template confirmed (spec 2026-12-09 §6.2). The period comes from
+     * the model's one rule (`periodStart()` / `periodEnd()`: joined and
+     * stopped dates, else the proposal's), three queries whatever the count.
      *
      * @return list<Fact>
      */
-    private function projectFacts(CarbonImmutable $month): array
+    private function centerFacts(CarbonImmutable $month): array
     {
-        $from = $month->toDateString();
-        $to = $month->endOfMonth()->toDateString();
+        $from = $month->startOfMonth();
+        $to = $month->endOfMonth();
+        $funded = array_map(fn (ProposalStatus $status): string => $status->value, ProposalStatus::approvedByDonor());
         $facts = [];
 
-        ProposalLocation::query()
-            ->whereIn('proposal_locations.status', [ProjectStatus::Active, ProjectStatus::Closed, ProjectStatus::Archived])
-            ->where(fn ($query) => $query->whereBetween('start_date', [$from, $to])->orWhereBetween('end_date', [$from, $to]))
-            ->toBase()
-            ->get(['id', 'program_id', 'start_date', 'end_date'])
-            ->each(function (object $row) use (&$facts, $from, $to): void {
-                foreach (['started' => $row->start_date, 'ended' => $row->end_date] as $bucket => $date) {
-                    if ($date !== null && $date >= $from && $date <= $to) {
-                        $facts[] = ['id' => (int) $row->id, 'program_id' => $row->program_id === null ? null : (int) $row->program_id, 'bucket' => $bucket];
-                    }
+        $rows = ProposalLocation::query()
+            ->whereNotNull('proposal_locations.template_confirmed_at')
+            ->whereHas('ownerAssignment', fn (Builder $assignment) => $assignment->where('status', AssignmentStatus::Acknowledged->value))
+            ->whereHas('proposal', fn (Builder $proposal) => $proposal->whereIn('status', $funded))
+            ->with(['proposal', 'centers'])
+            ->get(['id', 'proposal_id', 'program_id', 'joined_on', 'stopped_on', 'template_confirmed_at']);
+
+        foreach ($rows as $row) {
+            foreach (['started' => $row->periodStart(), 'ended' => $row->periodEnd()] as $bucket => $date) {
+                if ($date !== null && $date->betweenIncluded($from, $to)) {
+                    $facts[] = ['id' => (int) $row->id, 'program_id' => $row->program_id === null ? null : (int) $row->program_id, 'bucket' => $bucket];
                 }
-            });
+            }
+        }
 
         return $facts;
     }

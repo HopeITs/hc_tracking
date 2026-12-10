@@ -25,38 +25,38 @@ test('every catalog event is listed with its default', function () {
     $events = $component->get('events');
 
     expect(array_column($events, 'key'))->toBe(EventCatalog::keys())
-        ->and($events[eventRow('project.created')])->toBe(['key' => 'project.created', 'enabled' => true, 'importance' => 'digest', 'oversight_roles' => []])
-        ->and($events[eventRow('project.approved')])->toBe(['key' => 'project.approved', 'enabled' => true, 'importance' => 'immediate', 'oversight_roles' => []]);
+        ->and($events[eventRow('location.sectors_changed')])->toBe(['key' => 'location.sectors_changed', 'enabled' => true, 'importance' => 'digest', 'oversight_roles' => []])
+        ->and($events[eventRow('location.stopped')])->toBe(['key' => 'location.stopped', 'enabled' => true, 'importance' => 'immediate', 'oversight_roles' => []]);
 });
 
 test('saving writes only the events that differ from the catalog', function () {
     userWithRole('Financial');
 
     eventSettingsPage()
-        ->set('events.'.eventRow('project.created').'.enabled', false)
+        ->set('events.'.eventRow('location.sectors_changed').'.enabled', false)
         ->set('events.'.eventRow('proposal.reviewer_added').'.importance', 'digest')
-        ->set('events.'.eventRow('project.approved').'.oversight_roles', ['Financial'])
+        ->set('events.'.eventRow('location.stopped').'.oversight_roles', ['Financial'])
         ->call('save')
         ->assertHasNoErrors();
 
     $catalog = app(EventCatalog::class);
 
     expect(app(NotificationSettings::class)->get('event_overrides'))->toEqual([
-        'project.created' => ['enabled' => false],
+        'location.sectors_changed' => ['enabled' => false],
         'proposal.reviewer_added' => ['importance' => 'digest'],
-        'project.approved' => ['oversight_roles' => ['Financial']],
+        'location.stopped' => ['oversight_roles' => ['Financial']],
     ])
-        ->and($catalog->effective('project.created')['enabled'])->toBeFalse()
+        ->and($catalog->effective('location.sectors_changed')['enabled'])->toBeFalse()
         ->and($catalog->effective('proposal.reviewer_added')['importance'])->toBe(EventImportance::Digest)
-        ->and($catalog->effective('project.approved')['oversight_roles'])->toBe(['Financial']);
+        ->and($catalog->effective('location.stopped')['oversight_roles'])->toBe(['Financial']);
 });
 
 test('putting an event back to its default removes the override', function () {
-    app(NotificationSettings::class)->save(['event_overrides' => ['project.created' => ['enabled' => false]]]);
+    app(NotificationSettings::class)->save(['event_overrides' => ['location.sectors_changed' => ['enabled' => false]]]);
 
     eventSettingsPage()
-        ->assertSet('events.'.eventRow('project.created').'.enabled', false)
-        ->set('events.'.eventRow('project.created').'.enabled', true)
+        ->assertSet('events.'.eventRow('location.sectors_changed').'.enabled', false)
+        ->set('events.'.eventRow('location.sectors_changed').'.enabled', true)
         ->call('save')
         ->assertHasNoErrors();
 
@@ -65,7 +65,7 @@ test('putting an event back to its default removes the override', function () {
 
 test('scanner events keep their catalog importance and none-oversight events take no roles', function () {
     eventSettingsPage()
-        ->set('events.'.eventRow('project.started').'.importance', 'digest')
+        ->set('events.'.eventRow('monthly_report.due').'.importance', 'digest')
         ->set('events.'.eventRow('department_task.created').'.oversight_roles', ['MEAL'])
         ->call('save')
         ->assertHasNoErrors();
@@ -75,7 +75,7 @@ test('scanner events keep their catalog importance and none-oversight events tak
 
 test('a non-administrator cannot save event overrides', function () {
     eventSettingsPage('Managers')
-        ->set('events.'.eventRow('project.created').'.enabled', false)
+        ->set('events.'.eventRow('location.sectors_changed').'.enabled', false)
         ->call('save')
         ->assertForbidden();
 
@@ -97,7 +97,7 @@ test('event overrides are validated', function (string $field, mixed $value, ?st
 
     expect(app(NotificationSettings::class)->get('event_overrides'))->toBe([]);
 })->with([
-    'unknown event' => ['key', 'project.teleported', 'notifications.settings.events.unknown_event'],
+    'unknown event' => ['key', 'location.teleported', 'notifications.settings.events.unknown_event'],
     'bad importance' => ['importance', 'someday', null],
     'enabled not boolean' => ['enabled', 'maybe', null],
 ]);
@@ -118,18 +118,18 @@ test('oversight roles must exist and never be Super Admin', function (string $ro
 test('stale stored overrides are flagged, left out of the form and dropped on save', function () {
     userWithRole('MEAL');
     app(NotificationSettings::class)->save(['event_overrides' => [
-        'project.teleported' => ['enabled' => false],
-        'project.approved' => ['oversight_roles' => ['MEAL', 'Astronauts']],
+        'location.teleported' => ['enabled' => false],
+        'location.stopped' => ['oversight_roles' => ['MEAL', 'Astronauts']],
     ]]);
 
     $component = eventSettingsPage()
-        ->assertSee('project.teleported')
+        ->assertSee('location.teleported')
         ->assertSee('Astronauts')
-        ->assertSet('events.'.eventRow('project.approved').'.oversight_roles', ['MEAL']);
+        ->assertSet('events.'.eventRow('location.stopped').'.oversight_roles', ['MEAL']);
 
     $component->call('save')->assertHasNoErrors();
 
-    expect(app(NotificationSettings::class)->get('event_overrides'))->toBe(['project.approved' => ['oversight_roles' => ['MEAL']]]);
+    expect(app(NotificationSettings::class)->get('event_overrides'))->toBe(['location.stopped' => ['oversight_roles' => ['MEAL']]]);
 });
 
 test('events are grouped by module and titled in arabic', function () {
@@ -138,7 +138,7 @@ test('events are grouped by module and titled in arabic', function () {
     eventSettingsPage()
         ->assertSeeHtml('id="rules-events"')
         ->assertSee(__('notifications.modules.proposals'))
-        ->assertSee(__('notifications.events.project.approved.title'))
+        ->assertSee(__('notifications.events.location.stopped.title'))
         ->assertDontSee('Super Admin');
 });
 
@@ -157,13 +157,13 @@ test('the event section adds a flat number of queries however many overrides are
         return $queries;
     };
 
-    app(NotificationSettings::class)->save(['event_overrides' => ['project.created' => ['enabled' => false]]]);
+    app(NotificationSettings::class)->save(['event_overrides' => ['location.sectors_changed' => ['enabled' => false]]]);
     $render(); // warms the settings cache and the remembered HR lookups
     $few = $render();
 
     app(NotificationSettings::class)->save(['event_overrides' => collect(EventCatalog::keys())
         ->mapWithKeys(fn (string $key): array => [$key => ['enabled' => false, 'oversight_roles' => ['MEAL', 'Financial', 'Astronauts']]])
-        ->put('project.teleported', ['enabled' => false])
+        ->put('location.teleported', ['enabled' => false])
         ->all()]);
     $render();
 
@@ -171,7 +171,7 @@ test('the event section adds a flat number of queries however many overrides are
 });
 
 test('each event picks its oversight roles with plain checkboxes, not a Flux menu per row', function () {
-    $index = eventRow('project.approved');
+    $index = eventRow('location.stopped');
 
     eventSettingsPage()
         ->assertSeeHtml('wire:model="events.'.$index.'.oversight_roles" value="Financial"')

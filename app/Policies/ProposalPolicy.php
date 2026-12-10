@@ -22,13 +22,18 @@ class ProposalPolicy
     }
 
     /**
-     * Determine whether the user can view the model: proposals.view holders,
-     * and the people asked to review it (T07). Being a reviewer grants no
-     * permission; the money on the page stays behind its own permissions.
+     * Determine whether the user can view the model: proposals.view holders;
+     * proposals.view-funded holders once the donor has approved it (the
+     * delivery roles, where its centers are seen); the people asked to review
+     * it (T07); and the people answering for one of its centers. None of these
+     * grants a permission: the money on the page stays behind its own.
      */
     public function view(User $user, Proposal $proposal): bool
     {
-        return $user->can('proposals.view') || $this->isReviewer($user, $proposal) || $this->ownsAProject($user, $proposal);
+        return $user->can('proposals.view')
+            || ($user->can('proposals.view-funded') && $this->isApprovedByDonor($proposal))
+            || $this->isReviewer($user, $proposal)
+            || $this->answersForACenter($user, $proposal);
     }
 
     /**
@@ -44,7 +49,7 @@ class ProposalPolicy
      */
     public function update(User $user, Proposal $proposal): bool
     {
-        return $user->can('proposals.update') || $this->ownsAProject($user, $proposal);
+        return $user->can('proposals.update') || $this->answersForACenter($user, $proposal);
     }
 
     /**
@@ -61,8 +66,8 @@ class ProposalPolicy
      * Determine whether the user can move the proposal to a status.
      *
      * The transition table, not this ability, decides which moves exist. A
-     * project owner may carry the proposal along its steps, but closing it as
-     * rejected stays with the holders of proposals.update.
+     * center's responsible may carry the proposal along its steps, but
+     * closing it as rejected stays with the holders of proposals.update.
      */
     public function transition(User $user, Proposal $proposal, ProposalStatus $to): bool
     {
@@ -70,7 +75,7 @@ class ProposalPolicy
             return true;
         }
 
-        return $to !== ProposalStatus::Rejected && $this->ownsAProject($user, $proposal);
+        return $to !== ProposalStatus::Rejected && $this->answersForACenter($user, $proposal);
     }
 
     /**
@@ -184,13 +189,13 @@ class ProposalPolicy
     }
 
     /**
-     * Whether the user owns a project the proposal funds: the project owner
-     * is its project manager and the proposal's owner (contracts §15.2), so
-     * the steps the project page puts on them are theirs to do (user
-     * decision 2026-11-12). Recording the donor's decision stays with
+     * Whether the user answers for one of the proposal's centers: the
+     * center's responsible is the proposal's owner (contracts §15.2), so the
+     * steps the proposal puts on them are theirs to do (user decision
+     * 2026-11-12). Recording the donor's decision stays with
      * proposals.approve (D-70).
      */
-    private function ownsAProject(User $user, Proposal $proposal): bool
+    private function answersForACenter(User $user, Proposal $proposal): bool
     {
         if ($user->employee_id === null || $proposal->getKey() === null) {
             return false;
@@ -202,8 +207,8 @@ class ProposalPolicy
     }
 
     /**
-     * The owner employee ids of a proposal's projects, read once per request
-     * (a page asks the policy once per listed project).
+     * The responsible employee ids of a proposal's centers, read once per
+     * request (a page asks the policy once per listed center).
      *
      * @return list<int>
      */
@@ -213,6 +218,27 @@ class ProposalPolicy
         $request = spl_object_id(request());
 
         return $cache[$request][$proposalId] ??= Proposal::ownerEmployeeIdsFor([$proposalId])[$proposalId] ?? [];
+    }
+
+    /**
+     * Whether the donor has approved the proposal (approved, active, final
+     * reports or completed). A proposal read without its status (a narrow
+     * select for a link) has it read once from the database rather than
+     * failing on the missing attribute.
+     */
+    private function isApprovedByDonor(Proposal $proposal): bool
+    {
+        if (array_key_exists('status', $proposal->getAttributes())) {
+            return $proposal->status->isApprovedByDonor();
+        }
+
+        if ($proposal->getKey() === null) {
+            return false;
+        }
+
+        $status = Proposal::query()->whereKey($proposal->getKey())->value('status');
+
+        return $status instanceof ProposalStatus && $status->isApprovedByDonor();
     }
 
     /**

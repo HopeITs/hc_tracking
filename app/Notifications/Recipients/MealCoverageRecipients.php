@@ -8,7 +8,7 @@ use App\Models\Activity;
 
 /**
  * MEAL coverage (the cities module): the new officer is assigned, the
- * previous officer and, for a project, the governorate officer it overrides
+ * previous officer and, for a center, the governorate officer it overrides
  * are told (contracts §15.2). Oversight comes from the event catalog (T21).
  */
 final class MealCoverageRecipients extends ModuleRecipients

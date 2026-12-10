@@ -12,7 +12,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Indicators in card form: how many are measured and how, and each one with
- * the result or project it measures; a row opens its inspector on the page.
+ * the result or center it measures; a row opens its inspector on the page.
  */
 final class IndicatorsCard extends PageCard
 {

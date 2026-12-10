@@ -72,8 +72,8 @@
         <dl class="mt-10 grid gap-x-8 gap-y-6 border-y py-6 @2xl/detail:grid-cols-3 {{ $hairline }}" data-readings>
             <div class="min-w-0">
                 <dt class="type-label {{ $mutedText }}">{{ __('donors.projects_funded') }}</dt>
-                <dd class="mt-2 text-4xl leading-none font-extrabold tracking-tight tabular-nums {{ $inkText }}" data-projects-funded>{{ $this->projects->count() }}</dd>
-                <dd class="mt-2 text-xs tabular-nums {{ $mutedText }}">{{ __('donors.count_active_count_closed', ['active' => $this->projectCounts['open'], 'closed' => $this->projectCounts['closed']]) }}</dd>
+                <dd class="mt-2 text-4xl leading-none font-extrabold tracking-tight tabular-nums {{ $inkText }}" data-centers-funded>{{ $this->centers->count() }}</dd>
+                <dd class="mt-2 text-xs tabular-nums {{ $mutedText }}">{{ __('donors.count_active_count_closed', ['active' => $this->centerCounts['open'], 'closed' => $this->centerCounts['closed']]) }}</dd>
             </div>
             <div class="min-w-0">
                 <dt class="type-label {{ $mutedText }}">{{ __('donors.reports_submitted') }}</dt>
@@ -170,7 +170,7 @@
             @endif
         </section>
 
-        {{-- Each agreement threaded to the projects it funds and the reports filed against its targets. --}}
+        {{-- Each agreement threaded to the centers it funds and the reports filed against its targets. --}}
         <section class="mt-10 pb-10" aria-labelledby="agreements-heading" data-agreements>
             <div class="flex flex-wrap items-center justify-between gap-3">
                 <h2 id="agreements-heading" class="text-lg font-bold {{ $inkText }}">{{ __('donors.agreements_and_what_they_fund') }}</h2>
@@ -237,21 +237,25 @@
                                 <p class="mt-3 text-sm {{ $mutedText }}">{{ __('donors.no_projects_linked') }}</p>
                             @else
                                 <ol class="mt-3 flex flex-col">
-                                    @foreach ($agreement->proposal->locations as $project)
-                                        <li class="relative flex min-w-0 gap-3 pb-3 last:pb-0" wire:key="agreement-{{ $agreement->id }}-project-{{ $project->id }}" data-funded-project="{{ $project->id }}">
+                                    @foreach ($agreement->proposal->locations as $center)
+                                        @php
+                                            $centerState = $center->state();
+                                            $centerOpen = $center->isOpen();
+                                        @endphp
+                                        <li class="relative flex min-w-0 gap-3 pb-3 last:pb-0" wire:key="agreement-{{ $agreement->id }}-center-{{ $center->id }}" data-funded-center="{{ $center->id }}">
                                             <span class="relative flex w-3 shrink-0 justify-center" aria-hidden="true">
                                                 @unless ($loop->last)
                                                     <span class="absolute top-3 bottom-[-0.75rem] w-px bg-secondary-soft dark:bg-line-strong"></span>
                                                 @endunless
                                                 <span @class([
                                                     'relative z-10 mt-1.5 size-2.5 rounded-full',
-                                                    'bg-secondary-dark dark:bg-ink-muted' => $project->status->isOpen(),
-                                                    'border-2 border-secondary-light bg-white dark:bg-surface-1' => ! $project->status->isOpen(),
+                                                    'bg-secondary-dark dark:bg-ink-muted' => $centerOpen,
+                                                    'border-2 border-secondary-light bg-white dark:bg-surface-1' => ! $centerOpen,
                                                 ])></span>
                                             </span>
                                             <div class="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                                                <a href="{{ route('projects.show', $project) }}" wire:navigate @class(['min-w-0 text-sm underline-offset-4 hover:underline', 'font-semibold '.$inkText => $project->status->isOpen(), $mutedText => ! $project->status->isOpen()])>{{ $project->headline() }}</a>
-                                                <x-ui.enum-badge :case="$project->status" />
+                                                <a href="{{ $center->url() }}" wire:navigate @class(['min-w-0 text-sm underline-offset-4 hover:underline', 'font-semibold '.$inkText => $centerOpen, $mutedText => ! $centerOpen])>{{ $center->label() }}</a>
+                                                <x-ui.enum-badge :case="$centerState" />
                                             </div>
                                         </li>
                                     @endforeach

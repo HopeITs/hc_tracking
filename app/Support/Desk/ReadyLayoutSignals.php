@@ -5,16 +5,14 @@ declare(strict_types=1);
 namespace App\Support\Desk;
 
 use App\Enums\ArStatus;
-use App\Enums\ProjectStatus;
+use App\Enums\ProposalPhase;
 use App\Enums\RagStatus;
 use App\Enums\TaskStatus;
-use App\Livewire\Concerns\Desk\ReadsDeskFlow;
 use App\Models\Donor;
 use App\Models\DonorReport;
 use App\Models\HrEmployee;
 use App\Models\Indicator;
 use App\Models\Proposal;
-use App\Models\ProposalLocation;
 use App\Models\Task;
 use App\Models\TaskAssignee;
 use App\Models\TransfersTracking;
@@ -27,7 +25,7 @@ use Illuminate\Support\Collection;
 /**
  * One live line per ready layout: what that layout would show right now,
  * read for the signed-in viewer through the same scopes and queries as the
- * panels (DeskWork, ReadsDeskFlow, TeamScope, TransfersTracking::inState,
+ * panels (DeskWork, TeamScope, TransfersTracking::inState,
  * Indicator::ragStatus), and the suggestion they lead to. Only the Desk's
  * readySignals action calls this, when the Customize sheet opens: never
  * during a render.
@@ -38,7 +36,7 @@ use Illuminate\Support\Collection;
  * critical or warn, the headline total when it is neutral, 0 when all is well.
  *
  * critical is late work this viewer is responsible for: their own decisions,
- * tasks, donor reports and projects, or the organisation's figures only for
+ * tasks and donor reports, or the organisation's figures only for
  * the role that holds them (CaredForBy). Anything else that is late, however
  * large, is warn. Only critical can take the suggestion, so the suggestion
  * never moves on organisation-wide figures.
@@ -47,8 +45,6 @@ use Illuminate\Support\Collection;
  */
 class ReadyLayoutSignals
 {
-    use ReadsDeskFlow;
-
     /**
      * How many times the favourite's count another layout's critical count
      * must reach to take the suggestion from it.
@@ -93,7 +89,6 @@ class ReadyLayoutSignals
                 'money' => $this->money(),
                 'donors' => $this->donors(in_array('duties', $panels, true)),
                 'tasks' => $this->tasks(),
-                'delivery' => $this->delivery(),
                 'impact' => $this->impact(),
                 'fundraising' => $this->fundraising(),
                 'team' => $this->team(),
@@ -241,29 +236,6 @@ class ReadyLayoutSignals
     }
 
     /**
-     * The projects card's default count (every location row, shared through
-     * DeskWork) and the Project flow panel's late figure (ReadsDeskFlow).
-     * Critical only for rows the viewer owns (Y-16, D-93).
-     *
-     * @return Signal
-     */
-    private function delivery(): array
-    {
-        $projects = DeskWork::locationsOnCard($this->viewer)->get(['id', 'responsible_employee_id']);
-
-        if ($projects->isEmpty()) {
-            return $this->signal(__('desk.ready.signal.projects_none'), 'neutral', 0);
-        }
-
-        $flow = $this->flow();
-        $headline = trans_choice('desk.ready.signal.projects', $projects->count(), ['count' => $projects->count()]);
-
-        return $flow['late'] > 0
-            ? $this->signal($this->join($headline, trans_choice('desk.ready.signal.late', $flow['late'], ['count' => $flow['late']])), $flow['mine'] > 0 ? 'critical' : 'warn', $flow['mine'] > 0 ? $flow['mine'] : $flow['late'])
-            : $this->signal($this->join($headline, __('desk.ready.signal.projects_ok')), 'good', 0);
-    }
-
-    /**
      * Targets on pace this year, read as At a glance reads them: only what
      * Indicator::ragStatus() can rate.
      *
@@ -364,20 +336,20 @@ class ReadyLayoutSignals
     }
 
     /**
-     * Running projects, as At a glance counts them.
+     * Proposals being written or reviewed, At a glance's first figure and
+     * counted as it counts them (its running figure went on 2026-12-09).
      *
      * @return Signal
      */
     private function overview(): array
     {
-        if (! $this->canView('projects')) {
+        if (! $this->canView('proposals')) {
             return $this->signal(__('desk.ready.signal.overview_none'), 'neutral', 0);
         }
 
-        // Y-16 (D-93): running places, as the register counts them.
-        $running = $this->visible(ProposalLocation::query(), 'projects')->where('proposal_locations.status', ProjectStatus::Active)->count();
+        $pipeline = Proposal::query()->whereIn('status', [...ProposalPhase::Ideation->statuses(), ...ProposalPhase::Planning->statuses()])->count();
 
-        return $this->signal(trans_choice('desk.ready.signal.running', $running, ['count' => $running]), 'neutral', $running);
+        return $this->signal(trans_choice('desk.ready.signal.overview_pipeline', $pipeline, ['count' => $pipeline]), 'neutral', $pipeline);
     }
 
     /**

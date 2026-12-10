@@ -9,7 +9,7 @@ namespace App\Livewire\Concerns;
  * server-side, not only hidden in Blade (.ai/rules/pages.md), so every page
  * asks the same three questions the same way.
  *
- * Used by calendar, donors, projects/show, proposals (index and show),
+ * Used by calendar, donors, proposals (index and show),
  * targets and timeline. The page provides nothing; it only calls the methods.
  */
 trait ChecksFinanceVisibility

@@ -11,7 +11,7 @@ use Livewire\Component;
 
 /**
  * Donor reporting: donor reports not yet submitted, overdue first then
- * soonest due — donor, project (or proposal), report type, days left or
+ * soonest due — donor, proposal, report type, days left or
  * late, and where it stands (draft: nothing generated yet; ready: its
  * snapshot is generated, waiting to be submitted). One row per report:
  * when a report was regenerated as a new version, only the newest open
@@ -62,7 +62,7 @@ new class extends Component {
         };
     }
 
-    public function projectOf(DonorReport $report): string
+    public function proposalOf(DonorReport $report): string
     {
         // Y-16 (D-93): the report reports for a proposal's places; its own
         // name is the proposal's, so that is what the panel shows.
@@ -76,7 +76,7 @@ new class extends Component {
     {
         return array_filter([
             'donor' => $row->donorProposal?->donor?->name,
-            'project' => $this->projectOf($row),
+            'proposal' => $this->proposalOf($row),
             'status' => __('desk.donor_report_state.'.$this->stateOf($row)),
         ]);
     }
@@ -104,12 +104,12 @@ new class extends Component {
                     $state = $this->stateOf($report);
                     $person = $report->responsible_employee_id === null ? null : ($this->people[$report->responsible_employee_id] ?? null);
                     $donor = $report->donorProposal?->donor?->name ?? '—';
-                    $project = $this->projectOf($report);
+                    $proposal = $this->proposalOf($report);
                 @endphp
                 <li wire:key="dr-{{ $report->id }}">
                     <a href="{{ route('donor-reports.show', $report) }}" wire:navigate class="dk-dr-n" title="{{ $report->title }}">{{ $report->title }}</a>
                     <span @class(['dk-dr-t dk-num', 'dk-bad' => $days < 0, 'dk-warn' => $days >= 0 && $days <= 7]) title="{{ $report->due_on->translatedFormat(__('formats.date')) }}">{{ $days < 0 ? trans_choice('desk.days_late', -$days, ['count' => -$days]) : trans_choice('desk.days_left', $days, ['count' => $days]) }}</span>
-                    <span class="dk-dr-m dk-is" title="{{ $donor }} · {{ $project }}@if (filled($person)) · {{ $person }}@endif">{{ $donor }} · {{ $project }} · {{ $report->type->label() }}@if (filled($person)) · {{ $person }}@endif</span>
+                    <span class="dk-dr-m dk-is" title="{{ $donor }} · {{ $proposal }}@if (filled($person)) · {{ $person }}@endif">{{ $donor }} · {{ $proposal }} · {{ $report->type->label() }}@if (filled($person)) · {{ $person }}@endif</span>
                     <span @class(['dk-pill dk-dr-s', 'dk-bad' => $state === 'overdue', 'dk-act' => $state === 'ready', 'dk-mute' => $state === 'draft'])>{{ __('desk.donor_report_state.'.$state) }}</span>
                 </li>
             @endforeach

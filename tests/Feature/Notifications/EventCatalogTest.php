@@ -14,8 +14,8 @@ use Illuminate\Support\Facades\Lang;
 function contractEventKeys(): array
 {
     return [
-        'project.created', 'project.owner_acknowledged', 'project.owner_declined', 'project.approved', 'project.activated',
-        'project.period_changed', 'project.started', 'project.ended', 'project.closed', 'project.archived', 'project.sectors_changed',
+        // A center of a proposal (project removal, 2026-12-09): only what still moves on it.
+        'location.owner_acknowledged', 'location.owner_declined', 'location.period_changed', 'location.stopped', 'location.restarted', 'location.sectors_changed',
         'proposal.created', 'proposal.status_changed', 'proposal.review_requested', 'proposal.reviewer_added', 'proposal.reviewer_removed',
         'proposal.reviewer_seen', 'proposal.need_assessment_added', 'proposal.approved', 'proposal.approved_without_agreement',
         'proposal.on_hold_reminder', 'proposal.ending_with_funds.due', 'proposal.responsible_inactive', 'proposal.final_report_accepted', 'proposal.beneficiaries_changed', 'proposal.change_requested', 'proposal.change_reviewed', 'proposal.change_approved', 'proposal.change_rejected', 'proposal.concept_note_updated', 'proposal.targets_saved',
@@ -97,9 +97,9 @@ test('importance, oversight and critical follow the contract', function () {
     expect($digest)->toBe([
         'donor_report.saved', 'donor_report.submitted',
         'library_indicator.created', 'library_indicator.deactivated', 'library_indicator.reactivated', 'library_indicator.updated',
+        'location.sectors_changed',
         'meal_coverage.assigned', 'meal_coverage.place_assigned', 'meal_coverage.project_assigned', 'meal_coverage.responsible_changed',
         'program.logframe_missing',
-        'project.archived', 'project.created', 'project.sectors_changed',
         'proposal.concept_note_updated', 'proposal.created', 'proposal.deleted', 'proposal.grant_dates_set', 'proposal.locations_changed', 'proposal.need_assessment_added', 'proposal.negotiation_noted', 'proposal.project_linked', 'proposal.project_unlinked',
         'proposal.reviewer_removed', 'proposal.reviewer_seen', 'proposal.risk_attached', 'proposal.risk_detached', 'proposal.stage_tasks_created', 'proposal.targets_saved',
         'result.created', 'result.deleted', 'result.updated',
@@ -107,7 +107,7 @@ test('importance, oversight and critical follow the contract', function () {
     ])
         ->and($critical)->toBe([
             'department_task.returned', 'monthly_report.reopen_decided', 'monthly_report.reopen_escalated', 'monthly_report.returned', 'monthly_report.returned_to_officer',
-            'project.activated', 'project.approved', 'proposal.approved', 'proposal.change_requested', 'proposal.status_changed',
+            'proposal.approved', 'proposal.change_requested', 'proposal.status_changed',
         ])
         ->and($management)->toBe(['transfer.generated', 'transfer.late', 'transfer.received'])
         ->and($none)->toBe(['department_task.created', 'department_task.delivered', 'department_task.due', 'department_task.returned', 'donor.approved', 'donor.declined', 'donor.requested', 'monthly_report.officer_approved', 'monthly_report.returned_to_officer', 'nudge.sent', 'proposal.plan_rebased',
@@ -130,17 +130,17 @@ test('every key has a title and a body in English and Arabic', function () {
 
 test('effective merges the admin overrides into the definition', function () {
     saveEventOverrides([
-        'project.closed' => ['importance' => 'digest', 'oversight_roles' => ['Financial', 'Super Admin']],
-        'project.started' => ['enabled' => false],
-        'project.ended' => ['importance' => 'loud'],
+        'location.stopped' => ['importance' => 'digest', 'oversight_roles' => ['Financial', 'Super Admin']],
+        'location.restarted' => ['enabled' => false],
+        'location.period_changed' => ['importance' => 'loud'],
     ]);
     $catalog = app(EventCatalog::class);
 
-    expect($catalog->effective('project.closed'))
-        ->toMatchArray(['importance' => EventImportance::Digest, 'enabled' => true, 'oversight_roles' => ['Financial'], 'module' => 'projects'])
-        ->and($catalog->effective('project.started')['enabled'])->toBeFalse()
-        ->and($catalog->effective('project.ended')['importance'])->toBe(EventImportance::Immediate)
-        ->and($catalog->effective('project.approved'))->toMatchArray(['enabled' => true, 'oversight_roles' => []]);
+    expect($catalog->effective('location.stopped'))
+        ->toMatchArray(['importance' => EventImportance::Digest, 'enabled' => true, 'oversight_roles' => ['Financial'], 'module' => 'locations'])
+        ->and($catalog->effective('location.restarted')['enabled'])->toBeFalse()
+        ->and($catalog->effective('location.period_changed')['importance'])->toBe(EventImportance::Immediate)
+        ->and($catalog->effective('location.owner_declined'))->toMatchArray(['enabled' => true, 'oversight_roles' => []]);
 });
 
 test('an unknown key has no definition', function () {
@@ -148,7 +148,8 @@ test('an unknown key has no definition', function () {
 
     expect(app(EventCatalog::class)->effective('made.up'))->toBeNull()
         ->and(EventCatalog::has('made.up'))->toBeFalse()
-        ->and(EventCatalog::has('project.closed'))->toBeTrue();
+        ->and(EventCatalog::has('location.stopped'))->toBeTrue()
+        ->and(EventCatalog::has('project.closed'))->toBeFalse();
 });
 
 test('an activity event finds its catalog key', function () {

@@ -201,7 +201,7 @@ class TaskPolicy
      * Whether the task is assigned to the user, or was raised or is assigned
      * within their HR department — the department half of
      * TaskVisibilityScope. A task a scoped user only sees because they answer
-     * for its project or program stays view-only for them.
+     * for its center or program stays view-only for them.
      */
     private function isOwnOrDepartmentWork(User $user, Task $task): bool
     {

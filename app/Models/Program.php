@@ -9,6 +9,7 @@ use App\Concerns\RecordsActivity;
 use App\Enums\DonorAttribution;
 use App\Notifications\TracksActivity;
 use App\Observers\ProgramObserver;
+use App\Support\AppInstance;
 use App\Support\ArabicText;
 use Carbon\CarbonImmutable;
 use Database\Factories\ProgramFactory;
@@ -238,7 +239,7 @@ class Program extends Model implements TracksActivity
      */
     private static function lookup(): array
     {
-        $app = spl_object_id(app());
+        $app = AppInstance::id();
 
         if (self::$lookup === null || self::$lookupApp !== $app) {
             self::$lookup = static::query()->toBase()->get(['id', 'name_en', 'name_ar', 'code', 'slug'])

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Models\Concerns;
 
+use App\Support\AppInstance;
 use Closure;
 
 /**
@@ -39,7 +40,7 @@ trait RemembersHrLookup
      */
     protected static function rememberedHrLookup(Closure $load): array
     {
-        $app = spl_object_id(app());
+        $app = AppInstance::id();
 
         if (self::$hrLookup['app'] !== $app || microtime(true) - self::$hrLookup['loaded_at'] > 60) {
             self::$hrLookup = ['app' => $app, 'loaded_at' => microtime(true), 'entries' => $load(), 'absent' => []];

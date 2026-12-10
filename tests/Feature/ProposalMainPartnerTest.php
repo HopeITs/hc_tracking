@@ -238,15 +238,16 @@ test('the filter line counts the distinct Main Partners and the proposals routed
     $component->assertSeeHtml('data-main-partner-summary');
 });
 
-test('the agreement page says the agreement, transfers and reports go through the Main Partner', function () {
+test('the agreement page says the agreement and transfers go through the Main Partner', function () {
     $mainPartner = Donor::factory()->create(['name' => 'Syriac Cross']);
     $agreement = DonorProposal::factory()->create();
     $agreement->proposal->update(['main_partner_id' => $mainPartner->id]);
 
+    // The agreement page lists no donor reports since its 2026-12-01 redesign;
+    // the reports note shows on the donor report page instead.
     Livewire::actingAs(userWithRole('Financial'))->test('pages::funding-agreements.show', ['donorProposal' => $agreement])
         ->assertSeeHtml('data-main-partner-note="agreement"')
         ->assertSeeHtml('data-main-partner-note="transfers"')
-        ->assertSeeHtml('data-main-partner-note="reports"')
         ->assertSee('Syriac Cross');
 });
 

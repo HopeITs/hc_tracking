@@ -64,12 +64,12 @@ test('person dropdowns and filters on the task and calendar pages read the share
     expect($html)->toContain('picker-options')
         ->and($html)->not->toContain('@js(')
         ->and($html)->not->toContain('Olga Other');
-})->with(['pages::tasks.index', 'pages::calendar.index', 'pages::projects.index']);
+})->with(['pages::tasks.index', 'pages::calendar.index']);
 
 test('a person filter hands its employee list url to the filter menu', function () {
     $user = User::factory()->role('General Manager')->create();
 
-    $html = Livewire::actingAs($user)->test('pages::projects.index')->html();
+    $html = Livewire::actingAs($user)->test('pages::calendar.index')->html();
 
     expect($html)->toContain('data-employees-url="'.e(route('employees.picker-options', ['l' => app()->getLocale(), 'v' => HrEmployee::PickerListVersion])).'"')
         ->and($html)->not->toContain('@js(');
@@ -77,15 +77,12 @@ test('a person filter hands its employee list url to the filter menu', function 
 
 test('no page renders the whole employee list into server-side options', function () {
     // Person pickers use the `employees` prop (one shared, cached list drawn in
-    // the browser). These list a short, filtered set of people (or, for the
-    // projects index, cities that share the name · secondary_name markup) on purpose.
+    // the browser). These list a short, filtered set of people on purpose.
     $allowed = [
         'admin/_cities-meal-modal.blade.php' => 'only the people who may be a MEAL officer (active, can approve reports)',
         'annual-plans/⚡index.blade.php' => 'only employees who already own a plan',
         'annual-plans/_plan-review.blade.php' => 'only the people who may be a MEAL officer (active, can approve reports)',
         'programs/⚡index.blade.php' => 'only employees who already manage a program',
-        'projects/⚡index.blade.php' => 'the city filter, not people',
-        'projects/_index-project-modal.blade.php' => 'only the program managers a project owner may be picked from',
     ];
 
     $offenders = [];

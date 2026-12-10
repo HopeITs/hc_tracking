@@ -28,7 +28,8 @@ use Illuminate\Support\Number;
  * My agenda (user decision 2026-10-27): every dated item between two days
  * that involves the viewer, soonest first, for the Coming up panel. Tasks
  * assigned to or created by them; monthly reports still in draft
- * on their projects or prepared by them, on their due date; indicator
+ * at their centers or prepared by them, on their due date, for months
+ * inside their center's period (MonthlyReportPeriods); indicator
  * reports still in draft (reports viewers); pending tranches (transfers
  * viewers; once sent, one past its date is in transit, not overdue); and the donor reports they are responsible for. Proposals carry
  * no deadline column, so none appear. Each query keeps the module checks.
@@ -38,7 +39,7 @@ use Illuminate\Support\Number;
 trait ReadsDeskAgenda
 {
     /**
-     * @return Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, project: string|null, href: string}>
+     * @return Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, source: string|null, href: string}>
      */
     protected function agendaBetween(CarbonImmutable $from, CarbonImmutable $to): Collection
     {
@@ -59,7 +60,7 @@ trait ReadsDeskAgenda
                 'date' => $task->due_date,
                 'title' => $task->title,
                 'context' => $this->taskParentName($task),
-                'project' => $this->taskParentName($task),
+                'source' => $this->taskParentName($task),
                 'href' => route('tasks.show', $task),
             ]);
 
@@ -76,6 +77,7 @@ trait ReadsDeskAgenda
             ->where('status', MonthlyReportStatus::Draft)
             ->where(fn (Builder $query) => $query->whereIn('report_template_id', $preparedTemplateIds === [] ? [0] : $preparedTemplateIds)->orWhere('prepared_by', $user->id))
             ->whereBetween('period', [$from->subMonths(2)->startOfMonth()->toDateString(), $to->toDateString()])
+            ->tap(MonthlyReportPeriods::whereInsidePeriod(...))
             ->get();
         $workingDays = MonthlyReportPeriods::workingDaysOf($monthlyReports->pluck('template')->unique('id')->values());
         $places = app(MonthlyReportNames::class)->placesFor($monthlyReports->pluck('template'));
@@ -86,7 +88,7 @@ trait ReadsDeskAgenda
                 'date' => MonthlyReportPeriods::fromLoaded($report->template, new EloquentCollection, $workingDays[$report->report_template_id] ?? null)->effectiveDueDate($report),
                 'title' => (string) __('desk.agenda_monthly_report', ['month' => $report->period->translatedFormat('F Y')]),
                 'context' => $places[$report->report_template_id] ?? '—',
-                'project' => $places[$report->report_template_id] ?? null,
+                'source' => $places[$report->report_template_id] ?? null,
                 'href' => route('monthly-reports.show', $report),
             ])
             ->filter(fn (array $item): bool => $item['date']->betweenIncluded($from, $to));
@@ -104,7 +106,7 @@ trait ReadsDeskAgenda
                 'date' => $report->planned_date,
                 'title' => $report->planIndicator?->indicator->name ?? (string) __('dashboard.report'),
                 'context' => (string) __('dashboard.report_due'),
-                'project' => null,
+                'source' => null,
                 'href' => route('reports.show', $report),
             ]);
 
@@ -128,7 +130,7 @@ trait ReadsDeskAgenda
                     'donor' => $transfer->donorProposal?->donor->name ?? '—',
                 ]),
                 'context' => (string) __('dashboard.scheduled_transfer'),
-                'project' => null,
+                'source' => null,
                 'href' => $this->transferHref($transfer),
             ]);
 
@@ -149,7 +151,7 @@ trait ReadsDeskAgenda
                     'donor' => $installment->agreement?->donor->name ?? '—',
                 ]),
                 'context' => (string) __('dashboard.installment_number_due', ['number' => $installment->sequence]),
-                'project' => null,
+                'source' => null,
                 'href' => route('funding-agreements.show', $installment->agreement),
             ]);
 
@@ -166,7 +168,7 @@ trait ReadsDeskAgenda
                 'date' => $report->due_on,
                 'title' => $report->title,
                 'context' => $report->donorProposal?->donor->name ?? '—',
-                'project' => null,
+                'source' => null,
                 'href' => route('donor-reports.show', $report),
             ]);
 

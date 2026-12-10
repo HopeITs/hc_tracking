@@ -4,12 +4,10 @@ declare(strict_types=1);
 
 namespace App\Models;
 
-use App\Actions\Locations\ApproveLocationFromProposal;
 use App\Concerns\HasAssignments;
-use App\Concerns\HasSlug;
 use App\Concerns\RecordsParentActivity;
 use App\Enums\AssignmentStatus;
-use App\Enums\ProjectStatus;
+use App\Enums\LocationState;
 use App\Enums\ProposalStatus;
 use App\Notifications\ActivityRecorder;
 use App\Notifications\TracksActivity;
@@ -30,6 +28,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\MorphMany;
 use Illuminate\Database\Eloquent\Relations\MorphOne;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Collection;
 
 /**
@@ -53,13 +52,12 @@ use Illuminate\Support\Collection;
  * @property bool $is_new
  * @property bool $city_wide
  * @property int $sort
- * @property string|null $slug
- * @property ProjectStatus $status
- * @property CarbonImmutable|null $start_date
- * @property CarbonImmutable|null $end_date
+ * @property CarbonImmutable|null $joined_on
+ * @property CarbonImmutable|null $stopped_on
+ * @property string|null $stopped_reason
+ * @property CarbonImmutable|null $template_confirmed_at
  * @property string $schedule_weekend
  * @property list<int>|null $working_days
- * @property string|null $description
  * @property int|null $target_beneficiaries
  * @property int|null $target_men
  * @property int|null $target_women
@@ -76,12 +74,11 @@ use Illuminate\Support\Collection;
     'is_new',
     'city_wide',
     'sort',
-    'status',
-    'start_date',
-    'end_date',
+    'joined_on',
+    'stopped_on',
+    'stopped_reason',
     'schedule_weekend',
     'working_days',
-    'description',
     'target_beneficiaries',
     'target_men',
     'target_women',
@@ -92,7 +89,7 @@ use Illuminate\Support\Collection;
 class ProposalLocation extends Model implements TracksActivity
 {
     /** @use HasFactory<ProposalLocationFactory> */
-    use HasAssignments, HasFactory, HasSlug, RecordsParentActivity;
+    use HasAssignments, HasFactory, RecordsParentActivity;
 
     /**
      * Mirror the column defaults so an unrefreshed model reads them.
@@ -105,30 +102,8 @@ class ProposalLocation extends Model implements TracksActivity
         'is_new' => false,
         'city_wide' => false,
         'sort' => 0,
-        'status' => 'draft',
         'schedule_weekend' => 'sat-sun',
     ];
-
-    /**
-     * The row's readable route key: the proposal's internal number, the city
-     * and the program. Written once by the Y-11 backfill or on create; never
-     * regenerated (HasSlug).
-     */
-    protected function slugSource(): string
-    {
-        // Read from the table, not $this->proposal: callers often have the
-        // relation loaded with a narrow select, and
-        // strict mode raises MissingAttributeException on the missing column.
-        $number = Proposal::query()->whereKey($this->proposal_id)->value('internal_project_number');
-
-        $parts = array_filter([
-            $number,
-            $this->city?->name,
-            $this->program_id === null ? null : $this->program?->name,
-        ]);
-
-        return $parts === [] ? 'location-'.$this->proposal_id : implode(' ', $parts);
-    }
 
     /**
      * @return array<string, string>
@@ -142,9 +117,9 @@ class ProposalLocation extends Model implements TracksActivity
             'is_new' => 'boolean',
             'city_wide' => 'boolean',
             'sort' => 'integer',
-            'status' => ProjectStatus::class,
-            'start_date' => 'date',
-            'end_date' => 'date',
+            'joined_on' => 'date',
+            'stopped_on' => 'date',
+            'template_confirmed_at' => 'datetime',
             'working_days' => 'array',
             'target_beneficiaries' => 'integer',
             'target_men' => 'integer',
@@ -171,13 +146,7 @@ class ProposalLocation extends Model implements TracksActivity
     }
 
     /**
-     * The HR centers of this row.
-     *
-     * @return HasMany<ProposalLocationCenter, $this>
-     */
-    /**
-     * The HR employee responsible for this row (Y-16): the twin of
-     * `Project::user()`, which the Projects screen read as its owner.
+     * The HR employee responsible for this row.
      *
      * A plain lookup against the read-only HR connection, like every other
      * HR link: no join crosses the two databases.
@@ -189,6 +158,11 @@ class ProposalLocation extends Model implements TracksActivity
         return $this->belongsTo(HrEmployee::class, 'responsible_employee_id');
     }
 
+    /**
+     * The HR centers of this row, each with its own joined / stopped dates.
+     *
+     * @return HasMany<ProposalLocationCenter, $this>
+     */
     public function centers(): HasMany
     {
         return $this->hasMany(ProposalLocationCenter::class)->orderBy('center_id');
@@ -219,13 +193,7 @@ class ProposalLocation extends Model implements TracksActivity
     }
 
     /**
-     * The proposal targets of this row (Y-10, D-91): one per indicator.
-     *
-     * @return HasMany<PlanIndicator, $this>
-     */
-    /**
-     * Whether this row's first centre is one HR has deactivated (D-66), the
-     * twin of `Project::hasInactiveCenter()`. Read from the in-memory HR
+     * Whether this row's first centre is one HR has deactivated (D-66). Read from the in-memory HR
      * lookup, so a page of rows costs no query per row. A city-wide row is
      * field work (D-88) and has no centre to be inactive.
      */
@@ -245,11 +213,9 @@ class ProposalLocation extends Model implements TracksActivity
     }
 
     /**
-     * The project indicator instances scoped to this row (Y-16, D-93).
-     *
-     * An instance with no row is shared by the proposal's rows; the project
-     * page adds those separately (ReadsProjectDelivery), so this relation is
-     * the row's own set.
+     * The indicator instances scoped to this row (Y-16, D-93). An instance
+     * with no row is shared by the proposal's rows, so this relation is the
+     * row's own set.
      *
      * @return HasMany<Indicator, $this>
      */
@@ -259,26 +225,25 @@ class ProposalLocation extends Model implements TracksActivity
     }
 
     /**
-     * The monthly reports of this row's place, oldest first (Y-16).
-     *
-     * Not a relation: a monthly report belongs to a **template**, and a
-     * template reaches a row only by matching its place, which no foreign key
-     * expresses (App\Support\Locations\MonthlyReportsAtRows). Joining on the
-     * project instead would hand the same report to every row of that project,
-     * and two proposals may share a place (D-77).
-     *
-     * A list of rows should fill this in one read with setMonthlyReports();
-     * a single row may read it here.
-     *
-     * @return Collection<int, MonthlyReport>
-     */
-    /**
      * The reports of this row's place once read; see monthlyReports().
      *
      * @var Collection<int, MonthlyReport>|null
      */
     protected ?Collection $monthlyReportsAtPlace = null;
 
+    /**
+     * The monthly reports of this row's place, oldest first (Y-16).
+     *
+     * Not a relation: a monthly report belongs to a **template**, and a
+     * template reaches a row only by matching its place, which no foreign key
+     * expresses (App\Support\Locations\MonthlyReportsAtRows); two proposals
+     * may share a place (D-77).
+     *
+     * A list of rows should fill this in one read with setMonthlyReports();
+     * a single row may read it here.
+     *
+     * @return Collection<int, MonthlyReport>
+     */
     public function monthlyReports(): Collection
     {
         return $this->monthlyReportsAtPlace ??= app(MonthlyReportsAtRows::class)->forRow($this);
@@ -306,6 +271,11 @@ class ProposalLocation extends Model implements TracksActivity
         return $this->hasMany(Risk::class, 'proposal_location_id');
     }
 
+    /**
+     * The proposal targets of this row (Y-10, D-91): one per indicator.
+     *
+     * @return HasMany<PlanIndicator, $this>
+     */
     public function targets(): HasMany
     {
         return $this->hasMany(PlanIndicator::class, 'proposal_location_id');
@@ -432,11 +402,260 @@ class ProposalLocation extends Model implements TracksActivity
     }
 
     /**
-     * Whether the row is still being delivered (ProjectStatus::isOpen()).
+     * Whether work at this center is still ahead: not stopped, not ended, and
+     * its proposal not rejected (spec 2026-12-09 §6.2). The SQL twin is the
+     * `open()` scope.
      */
     public function isOpen(): bool
     {
-        return $this->status->isOpen();
+        $this->loadMissing(['proposal', 'centers']);
+        $proposal = $this->proposal;
+
+        if ($proposal === null || in_array($proposal->status, [ProposalStatus::Rejected, ProposalStatus::FinalReports, ProposalStatus::Completed], true)) {
+            return false;
+        }
+
+        if ($this->hasStopped()) {
+            return false;
+        }
+
+        // A period only runs out once the donor approved: a center still in the pipeline stays open.
+        if (in_array($proposal->status, [ProposalStatus::Approved, ProposalStatus::Active], true)) {
+            $end = $proposal->periodEnd();
+
+            return $end === null || $end->gte(CarbonImmutable::today());
+        }
+
+        return true;
+    }
+
+    /**
+     * Where the center stands on a day, read from facts — never stored (spec
+     * 2026-12-09 §6.2). The SQL twins are the `running()`, `stopped()` and
+     * `open()` scopes, and LocationPeriodTest keeps both in step.
+     *
+     * In order: the proposal (not funded; in final reports or completed),
+     * an explicit stop, the responsible's answer, MEAL's template, then the
+     * period itself.
+     */
+    public function state(?CarbonImmutable $on = null): LocationState
+    {
+        $on = ($on ?? CarbonImmutable::today())->startOfDay();
+        $this->loadMissing(['proposal', 'centers', 'ownerAssignment']);
+        $status = $this->proposal?->status;
+
+        if ($status === null || ! $status->isApprovedByDonor()) {
+            return LocationState::NotFunded;
+        }
+
+        if (in_array($status, [ProposalStatus::FinalReports, ProposalStatus::Completed], true)) {
+            return LocationState::Ended;
+        }
+
+        if ($this->hasStopped($on)) {
+            return LocationState::Stopped;
+        }
+
+        if ($this->isOwnerRejected()) {
+            return LocationState::Declined;
+        }
+
+        if ($this->isWaitingForResponsible()) {
+            return LocationState::WaitingForResponsible;
+        }
+
+        if ($this->isWaitingForTemplate()) {
+            return LocationState::WaitingForTemplate;
+        }
+
+        $windows = $this->windows();
+
+        foreach ($windows as [$start, $end]) {
+            if (($start === null || $start->lte($on)) && ($end === null || $end->gte($on))) {
+                return LocationState::Running;
+            }
+        }
+
+        foreach ($windows as [$start]) {
+            if ($start !== null && $start->gt($on)) {
+                return LocationState::NotStarted;
+            }
+        }
+
+        return LocationState::Ended;
+    }
+
+    /**
+     * Whether the center runs on a day (today by default).
+     */
+    public function isRunning(?CarbonImmutable $on = null): bool
+    {
+        // A paused center (HR deactivated its center, D-66) still reads Running,
+        // but its work does not run (spec 2026-12-09 §6.2).
+        return $this->state($on) === LocationState::Running && ! $this->isPaused();
+    }
+
+    /**
+     * Whether the center was stopped before a day: the row's own stop date,
+     * or, for a row with HR centers, every one of its centers stopped.
+     * Running through the stop date itself, stopped from the day after.
+     */
+    public function hasStopped(?CarbonImmutable $on = null): bool
+    {
+        $on = ($on ?? CarbonImmutable::today())->startOfDay();
+        $this->loadMissing('centers');
+        $stops = $this->centers->isNotEmpty()
+            ? $this->centers->map(fn (ProposalLocationCenter $center): ?CarbonImmutable => $center->stopped_on)->all()
+            : [$this->stopped_on];
+
+        foreach ($stops as $stop) {
+            if ($stop === null || $stop->gte($on)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether the responsible has not accepted the center yet. A refusal is
+     * not waiting: it is `isOwnerRejected()`.
+     */
+    public function isWaitingForResponsible(): bool
+    {
+        $this->loadMissing('ownerAssignment');
+        $status = $this->ownerAssignment?->status;
+
+        return $status !== AssignmentStatus::Acknowledged && $status !== AssignmentStatus::Rejected;
+    }
+
+    /**
+     * Whether MEAL has not confirmed the center's report template yet
+     * (`ConfirmReportTemplate` records it once with `markTemplateConfirmed()`).
+     */
+    public function isWaitingForTemplate(): bool
+    {
+        return $this->template_confirmed_at === null;
+    }
+
+    /**
+     * Record, once, that MEAL confirmed the report template of this center.
+     */
+    public function markTemplateConfirmed(): void
+    {
+        if ($this->template_confirmed_at !== null) {
+            return;
+        }
+
+        // A query, not save(): only the first confirmation counts, even under
+        // a race, and a save on a just-created row would re-raise the
+        // responsible's acceptance (HasAssignments syncs on wasRecentlyCreated).
+        $now = now();
+        static::query()->whereKey($this->getKey())->whereNull('template_confirmed_at')->update(['template_confirmed_at' => $now]);
+        $this->setAttribute('template_confirmed_at', static::query()->whereKey($this->getKey())->value('template_confirmed_at') ?? $now);
+        $this->syncOriginalAttribute('template_confirmed_at');
+    }
+
+    /**
+     * The first day the center runs: its own joined date, else the
+     * proposal's start. With HR centers, the earliest of theirs; null when
+     * one of them has no date at all.
+     */
+    public function periodStart(): ?CarbonImmutable
+    {
+        $starts = array_column($this->windows(), 0);
+
+        if (in_array(null, $starts, true)) {
+            return null;
+        }
+
+        return collect($starts)->sort()->first();
+    }
+
+    /**
+     * The last day the center runs: its own stop date, else the proposal's
+     * end. With HR centers, the latest of theirs; null when one of them has
+     * no end at all.
+     */
+    public function periodEnd(): ?CarbonImmutable
+    {
+        $ends = array_column($this->windows(), 1);
+
+        if (in_array(null, $ends, true)) {
+            return null;
+        }
+
+        return collect($ends)->sort()->last();
+    }
+
+    /**
+     * The window of one HR center of this row, or of the row itself when the
+     * center is null or not on the row (field work, centre not set).
+     *
+     * @return array{0: ?CarbonImmutable, 1: ?CarbonImmutable}
+     */
+    public function periodForCenter(?int $centerId): array
+    {
+        $this->loadMissing(['proposal', 'centers']);
+        $center = $centerId === null ? null : $this->centers->first(fn (ProposalLocationCenter $one): bool => $one->center_id === $centerId);
+
+        return $center === null
+            ? $this->window($this->joined_on, $this->stopped_on)
+            : $this->window($center->joined_on, $center->stopped_on);
+    }
+
+    /**
+     * Where this center is seen: its card in the Centers section of its
+     * proposal (spec 2026-12-09 §6.3).
+     */
+    public function url(): string
+    {
+        return self::urlFor((int) $this->proposal_id, (int) $this->id);
+    }
+
+    /**
+     * The link to a center's card, without loading the center: the
+     * proposal's page (by its slug, read once per request for a whole list)
+     * with the `#center-{id}` anchor the Centers section opens on.
+     */
+    public static function urlFor(int $proposalId, int $locationId): string
+    {
+        $proposal = (new Proposal)->newFromBuilder(['id' => $proposalId]);
+
+        return route('proposals.show', $proposal).'#center-'.$locationId;
+    }
+
+    /**
+     * The window of each HR center, or of the row when it has none.
+     *
+     * @return list<array{0: ?CarbonImmutable, 1: ?CarbonImmutable}>
+     */
+    private function windows(): array
+    {
+        $this->loadMissing(['proposal', 'centers']);
+
+        if ($this->centers->isEmpty()) {
+            return [$this->window($this->joined_on, $this->stopped_on)];
+        }
+
+        return array_values($this->centers->map(fn (ProposalLocationCenter $center): array => $this->window($center->joined_on, $center->stopped_on))->all());
+    }
+
+    /**
+     * One window: the joined date or the proposal's start, and the earlier of
+     * the stop date and the proposal's end.
+     *
+     * @return array{0: ?CarbonImmutable, 1: ?CarbonImmutable}
+     */
+    private function window(?CarbonImmutable $joinedOn, ?CarbonImmutable $stoppedOn): array
+    {
+        $proposalEnd = $this->proposal?->periodEnd();
+        $end = match (true) {
+            $stoppedOn !== null && $proposalEnd !== null => $stoppedOn->lt($proposalEnd) ? $stoppedOn : $proposalEnd,
+            default => $stoppedOn ?? $proposalEnd,
+        };
+
+        return [$joinedOn ?? $this->proposal?->periodStart(), $end];
     }
 
     /**
@@ -454,61 +673,28 @@ class ProposalLocation extends Model implements TracksActivity
     }
 
     /**
-     * The four demographic targets added up, or null when none is set
-     * (Y-16): the twin of `Project::targetDemographicTotal()`, on the columns
-     * Y-11 moved onto the row.
-     */
-    public function targetDemographicTotal(): ?int
-    {
-        $parts = [$this->target_men, $this->target_women, $this->target_boys, $this->target_girls];
-
-        if (array_filter($parts, fn (?int $part): bool => $part !== null) === []) {
-            return null;
-        }
-
-        return (int) array_sum($parts);
-    }
-
-    /**
-     * Where the row stands on its way to being funded, for the badge on the
-     * Projects screen; null when nothing is pending (Y-16).
-     *
-     * The twin of `Project::fundingState()`, and simpler for the same reason:
-     * a row is of exactly one proposal (D-93), so there is one status to read
-     * rather than a set to scan.
+     * Where the center stands on its way to running, for a badge; null when
+     * nothing is pending: awaiting funding (the proposal is submitted to the
+     * donor), awaiting the responsible's answer, or awaiting MEAL's template.
      */
     public function fundingState(): ?string
     {
-        $this->loadMissing(['proposal:id,status', 'ownerAssignment']);
+        $this->loadMissing(['proposal', 'ownerAssignment']);
+        $proposalStatus = $this->proposal?->status;
 
-        if ($this->status === ProjectStatus::Approved) {
-            return 'funded_awaiting_template';
+        if ($proposalStatus?->isApprovedByDonor() !== true) {
+            return $proposalStatus === ProposalStatus::Submitted ? 'awaiting_funding' : null;
         }
 
-        if ($this->status !== ProjectStatus::Draft) {
+        if ($this->isOwnerRejected()) {
             return null;
         }
 
-        $proposalStatus = $this->proposal?->status;
-
-        if ($proposalStatus?->isApprovedByDonor() === true) {
-            return $this->isOwnerRejected() || $this->ownerAssignment?->status === AssignmentStatus::Acknowledged ? null : 'awaiting_owner';
+        if ($this->isWaitingForResponsible()) {
+            return 'awaiting_owner';
         }
 
-        return $proposalStatus === ProposalStatus::Submitted ? 'awaiting_funding' : null;
-    }
-
-    /**
-     * Whether the proposal behind this row is still live (Y-16).
-     *
-     * The twin of `Project::hasActiveProposal()`, and simpler: a row is of
-     * exactly one proposal (D-93), so there is nothing to scan.
-     */
-    public function hasActiveProposal(): bool
-    {
-        $this->loadMissing('proposal:id,status');
-
-        return $this->proposal !== null && ! $this->proposal->status->isTerminal();
+        return $this->isWaitingForTemplate() ? 'funded_awaiting_template' : null;
     }
 
     /**
@@ -637,13 +823,98 @@ class ProposalLocation extends Model implements TracksActivity
         $query->whereDoesntHave('centers', fn (Builder $center) => $center->whereIn('center_id', $inactive));
     }
 
+    /**
+     * Centers whose work is still ahead: the SQL twin of `isOpen()`. The
+     * proposal is neither rejected nor past delivery, its period has not run
+     * out, and the center is not stopped.
+     *
+     * @param  Builder<static>  $query
+     */
     #[Scope]
     protected function open(Builder $query): void
     {
-        $query->whereIn('status', array_values(array_map(
-            fn (ProjectStatus $status): string => $status->value,
-            array_filter(ProjectStatus::cases(), fn (ProjectStatus $status): bool => $status->isOpen()),
-        )));
+        $day = CarbonImmutable::today()->toDateString();
+        $closed = [ProposalStatus::Rejected->value, ProposalStatus::FinalReports->value, ProposalStatus::Completed->value];
+
+        $query->whereExists(fn ($proposal) => $proposal->selectRaw('1')
+            ->from('proposals as open_p')
+            ->whereColumn('open_p.id', 'proposal_locations.proposal_id')
+            ->whereNotIn('open_p.status', $closed)
+            // A period only runs out once the donor approved: a center still in the pipeline stays open.
+            ->where(fn ($period) => $period
+                ->whereNotIn('open_p.status', [ProposalStatus::Approved->value, ProposalStatus::Active->value])
+                ->orWhereRaw('coalesce(open_p.extended_date_end, open_p.actual_date_end, open_p.planned_date_end) is null')
+                ->orWhereRaw('coalesce(open_p.extended_date_end, open_p.actual_date_end, open_p.planned_date_end) >= ?', [$day])))
+            ->whereNot(fn (Builder $stopped) => $this->stopped($stopped, CarbonImmutable::today()));
+    }
+
+    /**
+     * Centers running on a day (today by default): the SQL twin of
+     * `isRunning()`. The proposal is approved or active, the responsible
+     * accepted, MEAL confirmed the template, and one window — an HR center's,
+     * or the row's own when it has none — holds the day.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function running(Builder $query, ?CarbonImmutable $on = null): void
+    {
+        $day = ($on ?? CarbonImmutable::today())->toDateString();
+        $start = 'coalesce(%s.joined_on, run_p.actual_date_begin, run_p.planned_date_begin)';
+        $holds = fn (string $table): string => sprintf('(%1$s is null or %1$s <= ?)', sprintf($start, $table));
+
+        $this->notPaused($query);
+
+        $query->whereNotNull('proposal_locations.template_confirmed_at')
+            ->whereHas('ownerAssignment', fn (Builder $assignment) => $assignment->where('status', AssignmentStatus::Acknowledged->value))
+            ->whereExists(fn ($proposal) => $proposal->selectRaw('1')
+                ->from('proposals as run_p')
+                ->whereColumn('run_p.id', 'proposal_locations.proposal_id')
+                ->whereIn('run_p.status', [ProposalStatus::Approved->value, ProposalStatus::Active->value])
+                ->whereRaw('(coalesce(run_p.extended_date_end, run_p.actual_date_end, run_p.planned_date_end) is null or coalesce(run_p.extended_date_end, run_p.actual_date_end, run_p.planned_date_end) >= ?)', [$day])
+                ->where(fn ($window) => $window
+                    ->where(fn ($row) => $row
+                        ->whereNotExists(fn ($center) => $center->selectRaw('1')->from('proposal_location_centers as run_c0')->whereColumn('run_c0.proposal_location_id', 'proposal_locations.id'))
+                        ->whereRaw($holds('proposal_locations'), [$day])
+                        ->where(fn ($stop) => $stop->whereNull('proposal_locations.stopped_on')->orWhere('proposal_locations.stopped_on', '>=', $day)))
+                    ->orWhereExists(fn ($center) => $center->selectRaw('1')
+                        ->from('proposal_location_centers as run_c')
+                        ->whereColumn('run_c.proposal_location_id', 'proposal_locations.id')
+                        ->whereRaw($holds('run_c'), [$day])
+                        ->where(fn ($stop) => $stop->whereNull('run_c.stopped_on')->orWhere('run_c.stopped_on', '>=', $day)))));
+    }
+
+    /**
+     * Centers stopped before a day (today by default): the SQL twin of
+     * `hasStopped()`. A row with no HR center by its own stop date; a row
+     * with HR centers once every one of them is stopped.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function stopped(Builder $query, ?CarbonImmutable $on = null): void
+    {
+        $day = ($on ?? CarbonImmutable::today())->toDateString();
+
+        $query->where(fn (Builder $either) => $either
+            ->where(fn (Builder $row) => $row
+                ->whereDoesntHave('centers')
+                ->whereNotNull('proposal_locations.stopped_on')
+                ->where('proposal_locations.stopped_on', '<', $day))
+            ->orWhere(fn (Builder $row) => $row
+                ->whereHas('centers')
+                ->whereDoesntHave('centers', fn (Builder $center) => $center->where(fn (Builder $open) => $open->whereNull('stopped_on')->orWhere('stopped_on', '>=', $day)))));
+    }
+
+    /**
+     * Centers whose report template MEAL has not confirmed yet.
+     *
+     * @param  Builder<static>  $query
+     */
+    #[Scope]
+    protected function waitingForTemplate(Builder $query): void
+    {
+        $query->whereNull('proposal_locations.template_confirmed_at');
     }
 
     /**
@@ -660,24 +931,10 @@ class ProposalLocation extends Model implements TracksActivity
     }
 
     /**
-     * The responsible acknowledged being in charge: a draft that waits on a
-     * donor-approved proposal becomes approved. A no-op otherwise. The twin
-     * of `Project::assignmentAcknowledged()` (contracts.md §3).
-     */
-    public function assignmentAcknowledged(string $field): void
-    {
-        if ($field === 'responsible_employee_id') {
-            app(ApproveLocationFromProposal::class)->handle($this, 'owner_acknowledgement');
-        }
-    }
-
-    /**
-     * The row's own activities (Y-17). The row records no created / updated
-     * / deleted event of its own — `SaveProposal` records the set's change
-     * for the whole proposal — but it IS the subject of the lifecycle
-     * activities its actions write by hand, so it answers the recorder.
-     * The module and the event keys stay `projects` / `project.*`: they name
-     * a screen, not a table (wave4/AGENT.md §8.5).
+     * The row's own activities. The row records no created / updated /
+     * deleted event of its own — `SaveProposal` records the set's change for
+     * the whole proposal — but it IS the subject of the activities its
+     * actions write by hand (`location.*`), so it answers the recorder.
      *
      * @param  array<string, array{0: mixed, 1: mixed}>  $changes
      * @param  array<string, mixed>  $properties
@@ -689,7 +946,7 @@ class ProposalLocation extends Model implements TracksActivity
 
     public function activityModule(): string
     {
-        return 'projects';
+        return 'locations';
     }
 
     public function activityProgramId(): ?int

@@ -1,7 +1,6 @@
 <?php
 
 return [
-    'active_projects' => 'المشاريع النشطة',
     'all' => 'الكل',
     'all_clear' => 'لا يوجد شيء متأخر اليوم',
     'coming_up' => 'القادم',
@@ -37,7 +36,6 @@ return [
     'no_funding_yet' => 'لا يوجد تمويل مسجل بعد',
     'no_funding_yet_body' => 'أضف اتفاقية تمويل لتتبع الأموال الملتزم بها والمستلمة.',
     'no_pending_transfers' => 'لا توجد تحويلات معلقة',
-    'no_projects_yet' => 'لا توجد مشاريع بعد',
     'no_proposals_yet' => 'لا توجد مقترحات بعد',
     'no_receipts_yet' => 'لم تُستلم أموال خلال آخر 12 شهرًا',
     'nothing_needs_attention' => 'لا شيء يحتاج إلى متابعة الآن',
@@ -47,9 +45,6 @@ return [
     'of_committed' => 'من أصل :amount ملتزم به',
     'pending_transfers' => '{1} تحويل معلق واحد · :amount :currency|{2} تحويلان معلقان · :amount :currency|[3,10] :count تحويلات معلقة · :amount :currency|[11,*] :count تحويلًا معلقًا · :amount :currency',
     'portfolio_pulse' => 'نبض المحفظة',
-    'projects' => 'المشاريع',
-    'projects_by_status' => 'المشاريع حسب الحالة',
-    'projects_by_status_hint' => 'جميع المشاريع في كل البرامج',
     'proposal_moved' => 'انتقل :proposal إلى :status',
     'proposal_pipeline' => 'مسار المقترحات',
     'proposal_pipeline_hint' => 'المقترحات المفتوحة حسب مرحلة العمل',
@@ -65,7 +60,7 @@ return [
     'report_due' => 'تقرير مستحق',
     'report_submitted' => 'قدّم :user تقريرًا عن :indicator',
     'reports_awaiting_meal_review' => 'تقارير لم يطّلع عليها MEAL',
-    'risk_in' => 'خطر · :project',
+    'risk_in' => 'خطر · :center',
     'risks' => 'المخاطر',
     'reviews' => 'المراجعات',
     'review_asked_of_you' => 'مطلوب منك مراجعة :stage',

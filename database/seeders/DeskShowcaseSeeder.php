@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Enums\ArStatus;
+use App\Enums\AssignmentStatus;
 use App\Enums\DeliveryState;
 use App\Enums\MealCoverageScope;
 use App\Enums\MonthlyReportStatus;
@@ -30,6 +31,7 @@ use App\Models\Task;
 use App\Models\TransfersTracking;
 use App\Models\User;
 use Carbon\CarbonImmutable;
+use Database\Seeders\Concerns\SeedsPlaceFacts;
 use Database\Seeders\Concerns\SeedsReportTemplates;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
@@ -40,7 +42,7 @@ use Illuminate\Support\Collection;
  * panel has something to show: reviews waiting on each administrator, tasks
  * of theirs due today / this week / late, monthly
  * reports waiting for validation, report templates, strategic pillars,
- * supervisions and agreement installments. It reuses existing projects,
+ * supervisions and agreement installments. It reuses existing centers,
  * proposals and HR employees (never creates HR people) and is safe to run
  * again: each block tops up to its target count.
  *
@@ -48,6 +50,7 @@ use Illuminate\Support\Collection;
  */
 class DeskShowcaseSeeder extends Seeder
 {
+    use SeedsPlaceFacts;
     use SeedsReportTemplates;
 
     public function run(): void
@@ -56,7 +59,7 @@ class DeskShowcaseSeeder extends Seeder
             $today = CarbonImmutable::today();
             $admins = User::query()->role(config('access-control.administrator_roles', []))->whereNotNull('employee_id')->get();
             $employees = User::query()->whereNotNull('employee_id')->whereNotIn('id', $admins->pluck('id'))->limit(12)->pluck('employee_id')->map(fn ($id): int => (int) $id)->all();
-            $projects = ProposalLocation::query()->with('centers')->orderBy('id')->limit(12)->get();
+            $rows = ProposalLocation::query()->with('centers')->orderBy('id')->limit(12)->get();
             $proposals = Proposal::query()->limit(8)->get();
 
             // Four proposals under review (two at concept note, two at proposal) so reviews have somewhere to wait.
@@ -99,7 +102,7 @@ class DeskShowcaseSeeder extends Seeder
                         'status' => TaskStatus::Todo,
                         'due_date' => $today->addDays($offset)->toDateString(),
                         'source_type' => 'proposal_location',
-                        'source_id' => $projects->random()->id,
+                        'source_id' => $rows->random()->id,
                         'created_by' => $admin->id,
                     ]);
                     $task->taskAssignees()->create(['employee_id' => $employeeId]);
@@ -114,21 +117,21 @@ class DeskShowcaseSeeder extends Seeder
             // Monthly reports waiting for validation, by people other than the administrators.
             $preparer = User::query()->whereNotIn('id', $admins->pluck('id'))->value('id');
 
-            foreach ($projects->take(5) as $i => $project) {
+            foreach ($rows->take(5) as $i => $row) {
                 $period = $today->startOfMonth()->subMonths($i + 1)->toDateString();
 
-                $template = $this->reportTemplateFor($project, $admins->first()->id ?? $preparer);
+                $template = $this->reportTemplateFor($row, $admins->first()->id ?? $preparer);
 
                 MonthlyReport::query()->firstOrCreate(
                     ['report_template_id' => $template->id, 'period' => $period],
                     ['status' => MonthlyReportStatus::Submitted, 'prepared_by' => $preparer, 'submitted_by' => $preparer, 'submitted_at' => now()->subDays($i + 1)],
                 );
 
-                // Each administrator is the MEAL officer of some of these projects, so To validate has rows.
+                // Each administrator is the MEAL officer of some of these centers, so To validate has rows.
                 $officer = $admins->values()->get($i % max(1, $admins->count()));
 
                 if ($officer !== null) {
-                    $place = $project->place();
+                    $place = $row->place();
 
                     MealCoverageAssignment::query()->firstOrCreate(
                         ['scope_type' => MealCoverageScope::Place, 'scope_key' => 'place:'.$place->key()],
@@ -138,8 +141,8 @@ class DeskShowcaseSeeder extends Seeder
             }
 
             // Report templates for MEAL to confirm.
-            foreach ($projects->take(3) as $project) {
-                $this->reportTemplateFor($project);
+            foreach ($rows->take(3) as $row) {
+                $this->reportTemplateFor($row);
             }
 
             // Strategic pillars on every strategy.
@@ -151,7 +154,7 @@ class DeskShowcaseSeeder extends Seeder
 
             $this->linkProgramsToCurrentStrategy($today->year);
 
-            $this->seedDecisionsAndWaiting($admins, $employees, $projects, $underReview, $today);
+            $this->seedDecisionsAndWaiting($admins, $employees, $rows, $underReview, $today);
             $this->seedTransfers($today);
             $this->seedTargetsBehind($admins->first()?->id ?? $preparer, $today);
 
@@ -171,28 +174,36 @@ class DeskShowcaseSeeder extends Seeder
     }
 
     /**
-     * Per administrator: two projects they own (so their proposals' reviews
+     * Per administrator: two centers they answer for (so their proposals' reviews
      * and deliverable requests wait on others), late tasks they gave others,
      * tasks sent for their review, and media / finance deliverables in every
      * delivery state.
      *
      * @param  Collection<int, User>  $admins
      * @param  list<int>  $employees
-     * @param  Collection<int, ProposalLocation>  $projects
+     * @param  Collection<int, ProposalLocation>  $rows
      * @param  Collection<int, Proposal>  $underReview
      */
-    private function seedDecisionsAndWaiting(Collection $admins, array $employees, Collection $projects, Collection $underReview, CarbonImmutable $today): void
+    private function seedDecisionsAndWaiting(Collection $admins, array $employees, Collection $rows, Collection $underReview, CarbonImmutable $today): void
     {
-        if ($employees === [] || $projects->isEmpty()) {
+        if ($employees === [] || $rows->isEmpty()) {
             return;
         }
 
         foreach ($admins->values() as $n => $admin) {
-            $owned = $projects->slice(6 + $n * 2, 2);
+            $owned = $rows->slice(6 + $n * 2, 2);
             ProposalLocation::query()->whereKey($owned->pluck('id')->all())->update(['responsible_employee_id' => $admin->employee_id]);
 
+            // A center its responsible had accepted stays accepted under its
+            // new responsible, so it keeps its state.
+            foreach ($owned as $row) {
+                if ($row->currentAssignment('responsible_employee_id')?->status === AssignmentStatus::Acknowledged) {
+                    $this->acknowledgeResponsible($row->fresh());
+                }
+            }
+
             // Their proposal reviews still unread by colleagues.
-            foreach ($owned as $i => $project) {
+            foreach ($owned as $i => $row) {
                 $proposal = $underReview->get($i % max(1, $underReview->count()));
 
                 if ($proposal === null) {
@@ -202,7 +213,7 @@ class DeskShowcaseSeeder extends Seeder
                 // Y-18 (D-93): a place is a row of one proposal, so the
                 // administrator answers for the same place on the proposal under review.
                 ProposalLocation::query()->firstOrCreate(
-                    ['proposal_id' => $proposal->id, 'city_id' => $project->city_id, 'program_id' => $project->program_id],
+                    ['proposal_id' => $proposal->id, 'city_id' => $row->city_id, 'program_id' => $row->program_id],
                     ['responsible_employee_id' => $admin->employee_id, 'sort' => (int) ProposalLocation::query()->where('proposal_id', $proposal->id)->max('sort') + 1],
                 );
                 ProposalReviewer::query()->firstOrCreate(
@@ -230,7 +241,7 @@ class DeskShowcaseSeeder extends Seeder
                     continue;
                 }
 
-                $project = $owned->values()->get($i % max(1, $owned->count())) ?? $projects->first();
+                $row = $owned->values()->get($i % max(1, $owned->count())) ?? $rows->first();
                 $department = $kind === null ? null : HrDepartment::query()->where('name', $kind === TaskKind::Financial ? 'Finance' : 'Communication')->value('id');
 
                 $task = Task::query()->create([
@@ -239,7 +250,7 @@ class DeskShowcaseSeeder extends Seeder
                     'status' => $status,
                     'due_date' => $today->addDays($offset)->toDateString(),
                     'source_type' => 'proposal_location',
-                    'source_id' => $project->id,
+                    'source_id' => $row->id,
                     'kind' => $kind ?? TaskKind::General,
                     'department_id' => $department,
                     'delivery_state' => $state,

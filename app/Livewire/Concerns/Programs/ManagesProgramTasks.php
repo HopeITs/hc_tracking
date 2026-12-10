@@ -300,7 +300,7 @@ trait ManagesProgramTasks
 
     /**
      * Add a task from a group's one-line row, assigned to the person adding
-     * it. The group names where it goes, as "program" or "project:ID".
+     * it. The group names where it goes, as "program" or "location:ID".
      */
     public function addProgramTask(string $title, string $target): void
     {
@@ -392,7 +392,7 @@ trait ManagesProgramTasks
      */
     protected function programTasksChanged(string $message): void
     {
-        unset($this->tasks, $this->healthFigures, $this->attention, $this->projectLedger, $this->tabs);
+        unset($this->tasks, $this->healthFigures, $this->attention, $this->centerLedger, $this->tabs);
 
         Flux::toast(variant: 'success', text: $message);
     }

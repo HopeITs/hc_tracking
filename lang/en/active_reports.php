@@ -72,7 +72,7 @@ return [
     'sum_wait' => 'submitted, waiting for MEAL',
     'sum_this_month' => ':month · open',
     'sum_this_month_body' => 'drafts for this month, not due yet',
-    'place' => 'Place · project',
+    'place' => 'Place · center',
     'prepared_by' => 'Prepared by',
     'due_on' => 'due :date',
     'months_behind' => '{1} :count month behind|[2,*] :count months behind',

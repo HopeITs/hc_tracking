@@ -10,8 +10,8 @@ use App\Models\ActivitySchedule;
 use App\Models\AnnualPlan;
 use App\Models\Donor;
 use App\Models\Indicator;
+use App\Models\LocationActivityStatus;
 use App\Models\PlanIndicator;
-use App\Models\ProjectActivityStatus;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Result;
@@ -36,7 +36,7 @@ use Illuminate\Validation\Rule;
  * reports). No money is read.
  *
  * Activities also carry each center's confirmed status (T17's
- * project_activity_statuses, D-51), one query for the whole chain.
+ * location_activity_statuses, D-51), one query for the whole chain.
  *
  * @phpstan-type ChainTarget array{id: int, center: string, centerId: int|null, source: string|null, target: float, achieved: float, percent: float|null, status: string, issues: list<string>}
  * @phpstan-type ChainIndicator array{indicator: Indicator, code: string|null, name: string, linked: bool, inactive: bool, gaps: list<string>, targets: list<ChainTarget>}
@@ -71,7 +71,7 @@ final class ResultsChain
     /**
      * Confirmed activity statuses, keyed by activity id.
      *
-     * @var array<int, list<ProjectActivityStatus>>
+     * @var array<int, list<LocationActivityStatus>>
      */
     private array $statusesByActivity = [];
 
@@ -411,7 +411,7 @@ final class ResultsChain
         $activityIds = $this->results->where('type', ResultType::Activity)->modelKeys();
 
         if ($activityIds !== []) {
-            $statuses = ProjectActivityStatus::query()
+            $statuses = LocationActivityStatus::query()
                 ->select(['id', 'proposal_location_id', 'result_id', 'status'])
                 ->whereIn('result_id', $activityIds)
                 ->with(['location', 'location.city', 'location.program', 'location.centers'])

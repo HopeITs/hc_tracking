@@ -54,7 +54,7 @@ test('indicator and data-gap alerts are never sent on a non-working day', functi
     $meal = userWithRole('MEAL');
     Activity::withoutRecording(function (): void {
         Indicator::factory()->create(['frequency' => 'monthly', 'target' => null, 'created_at' => '2026-01-01']);
-        placeRowFrom(['end_date' => '2026-01-31'], 'active');
+        placeRowFrom([], 'active');
     });
     $sunday = CarbonImmutable::parse('2026-03-01 06:00');
 
@@ -66,16 +66,17 @@ test('indicator and data-gap alerts are never sent on a non-working day', functi
 test('data gaps fire at most once a week', function () {
     $ownerEmployee = insertHrEmployee();
     $owner = userWithRole('Managers', $ownerEmployee);
-    Activity::withoutRecording(fn () => placeRowFrom(['user_id' => $ownerEmployee, 'end_date' => '2026-01-31'], 'active'));
+    // A running center (its proposal runs through 2026) with no indicators.
+    Activity::withoutRecording(fn () => placeRowFrom(['user_id' => $ownerEmployee], 'active'));
     $scanner = app(DataGapScanner::class);
 
     $first = $scanner->scan(CarbonImmutable::parse('2026-09-21 06:00'));
     $sameWeek = $scanner->scan(CarbonImmutable::parse('2026-09-23 06:00'));
     $nextWeek = $scanner->scan(CarbonImmutable::parse('2026-09-28 06:00'));
 
-    expect($first)->toBe(2) // no indicators, past end date
+    expect($first)->toBe(1) // no indicators
         ->and($sameWeek)->toBe(0)
-        ->and($nextWeek)->toBe(2)
+        ->and($nextWeek)->toBe(1)
         ->and(UserNotification::query()->forUser($owner)->pluck('priority')->unique()->map->value->all())->toBe(['info']);
 });
 

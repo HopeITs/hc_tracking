@@ -1,7 +1,7 @@
 <?php
 
 use App\Enums\Currency;
-use App\Enums\ProjectStatus;
+use App\Enums\LocationState;
 use App\Enums\ProposalStatus;
 use App\Enums\RagStatus;
 use App\Enums\ResultType;
@@ -51,19 +51,21 @@ test('the enum badge renders a red RAG status with the critical classes', functi
         ->and($html)->not->toContain('bg-primary');
 });
 
-test('the enum badge renders project states by their tone', function (ProjectStatus $status, string $tone) {
+test('the enum badge renders center states by their tone', function (LocationState $status, string $tone) {
     $html = Blade::render('<x-ui.enum-badge :case="$case" />', ['case' => $status]);
 
     expect($html)->toContain('data-tone="'.$tone.'"')
         ->and($html)->not->toContain('bg-secondary-dark')
         ->and($html)->not->toContain('bg-primary');
 })->with([
-    'draft' => [ProjectStatus::Draft, 'neutral'],
-    'submitted' => [ProjectStatus::Submitted, 'active'],
-    'approved' => [ProjectStatus::Approved, 'good'],
-    'active' => [ProjectStatus::Active, 'active'],
-    'closed' => [ProjectStatus::Closed, 'good'],
-    'archived' => [ProjectStatus::Archived, 'neutral'],
+    'not funded' => [LocationState::NotFunded, 'neutral'],
+    'declined' => [LocationState::Declined, 'critical'],
+    'waiting for the responsible' => [LocationState::WaitingForResponsible, 'warn'],
+    'waiting for the template' => [LocationState::WaitingForTemplate, 'warn'],
+    'not started' => [LocationState::NotStarted, 'neutral'],
+    'running' => [LocationState::Running, 'active'],
+    'stopped' => [LocationState::Stopped, 'good'],
+    'ended' => [LocationState::Ended, 'neutral'],
 ]);
 
 test('the enum badge renders a non-status enum with the neutral tone', function () {

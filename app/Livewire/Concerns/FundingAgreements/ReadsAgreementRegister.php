@@ -287,7 +287,7 @@ trait ReadsAgreementRegister
                 'donor:id,name',
                 'proposal:id,name,internal_project_number,status',
                 // Y-16 (D-93): the places the proposal pays for, named by it.
-                'proposal.locations' => fn ($query) => $query->select(['proposal_locations.id', 'proposal_locations.proposal_id', 'proposal_locations.slug', 'proposal_locations.city_id', 'proposal_locations.city_wide', 'proposal_locations.program_id'])->orderBy('proposal_locations.id'),
+                'proposal.locations' => fn ($query) => $query->select(['proposal_locations.id', 'proposal_locations.proposal_id', 'proposal_locations.city_id', 'proposal_locations.city_wide', 'proposal_locations.program_id'])->orderBy('proposal_locations.id'),
                 'proposal.locations.city:id,name_en,name_ar',
                 'proposal.locations.centers',
                 'transfers' => fn ($query) => $query

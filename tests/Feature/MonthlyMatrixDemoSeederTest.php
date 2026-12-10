@@ -10,6 +10,7 @@ use App\Models\MonthlyReport;
 use App\Models\PlanIndicator;
 use App\Models\Program;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\ReportTemplate;
 use App\Models\Result;
@@ -19,7 +20,7 @@ use Database\Seeders\MonthlyMatrixDemoSeeder;
 test('the demo seeder fills the monthly matrix once, in other hands than the first user, and records no activity', function () {
     $this->travelTo('2026-11-23 10:00:00');
 
-    [$indicator, $target, $firstUserId] = Activity::withoutRecording(function (): array {
+    [$indicator, $target, $firstUserId, $row] = Activity::withoutRecording(function (): array {
         $firstUserId = User::factory()->create()->id;
         User::factory()->create();
         $program = Program::factory()->create();
@@ -32,8 +33,9 @@ test('the demo seeder fills the monthly matrix once, in other hands than the fir
             'program_id' => $program->id,
             'target' => '1200',
         ]);
+        $row = ProposalLocation::factory()->create(['proposal_id' => $proposal->id, 'city_id' => $target->city_id, 'program_id' => $program->id, 'responsible_employee_id' => insertHrEmployee()]);
 
-        return [$indicator, $target, $firstUserId];
+        return [$indicator, $target, $firstUserId, $row];
     });
     $activityBefore = Activity::query()->count();
 
@@ -53,5 +55,9 @@ test('the demo seeder fills the monthly matrix once, in other hands than the fir
         ->and($statuses())->toBe($first)
         ->and(Report::query()->where('plan_indicator_id', $target->id)->count())->toBe($mirrors)
         ->and(MonthlyReport::query()->where('submitted_by', $firstUserId)->exists())->toBeFalse()
+        // The place's row records MEAL's confirmation, as ConfirmReportTemplate does.
+        ->and($row->fresh()->isWaitingForTemplate())->toBeFalse()
+        // ...and its responsible's acceptance, which MEAL's confirmation follows.
+        ->and($row->fresh()->isWaitingForResponsible())->toBeFalse()
         ->and(Activity::query()->count())->toBe($activityBefore);
 });

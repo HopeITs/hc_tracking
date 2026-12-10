@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Livewire\Concerns\Programs;
 
+use App\Enums\LocationState;
 use App\Enums\MonthlyReportStatus;
-use App\Enums\ProjectStatus;
 use App\Enums\TaskStatus;
 use App\Models\DonorProposal;
 use App\Models\MonthlyReport;
@@ -15,42 +15,42 @@ use App\Models\ProposalLocation;
 use App\Models\Task;
 use App\Models\TaskAssignee;
 use App\Models\TransfersTracking;
+use App\Support\LocationPace;
 use App\Support\Locations\MonthlyReportsAtRows;
-use App\Support\ProjectPace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Collection as SupportCollection;
 use Livewire\Attributes\Computed;
 
 /**
- * The tracking view of programs/show: one ledger row per project (pace,
+ * The tracking view of programs/show: one ledger row per center (pace,
  * tasks, last month's report, targets and money), the ranked
  * "needs your attention" list built from it, and the one-word health verdict.
  *
- * Every figure comes from a fixed number of grouped reads, so the project
+ * Every figure comes from a fixed number of grouped reads, so the center
  * count never adds queries. Report, target and money figures are skipped
  * server-side for viewers without the matching permission.
  *
  * @property int $programId
  * @property-read Program $program  #[Computed] program()
  * @property-read Collection<int, Task> $tasks  #[Computed] tasks()
- * @property-read array<int, array<string, mixed>> $projectLedger  #[Computed] projectLedger()
+ * @property-read array<int, array<string, mixed>> $centerLedger  #[Computed] centerLedger()
  * @property-read array<int, array{key: string, tone: string, text: string, label: string, href: string, mine: bool}> $attention  #[Computed] attention()
- * @property-read array{projects: int, active: int, pastDueTasks: int, mine: int, targets: array{total: int, reached: int}|null} $healthFigures  #[Computed] healthFigures()
+ * @property-read array{centers: int, active: int, pastDueTasks: int, mine: int, targets: array{total: int, reached: int}|null} $healthFigures  #[Computed] healthFigures()
  *
- * @method int|null taskProjectId(Task $task)
+ * @method int|null taskCenterId(Task $task)
  */
 trait TracksProgramHealth
 {
     /**
-     * Past-due tasks a project carries before that alone flags it. One late
-     * chore in a busy project is routine; a pile of them is a signal.
+     * Past-due tasks a center carries before that alone flags it. One late
+     * chore in a busy center is routine; a pile of them is a signal.
      */
     public const PAST_DUE_TASKS_THRESHOLD = 3;
 
     /**
      * Whether the viewer may see agreement budgets and transfers: both money
-     * permissions, as on the project's own Funding tab.
+     * permissions, as on the proposal's own money section.
      */
     public function canViewProgramMoney(): bool
     {
@@ -74,10 +74,11 @@ trait TracksProgramHealth
     }
 
     /**
-     * One row per project with everything a tracker checks.
+     * One row per center with everything a tracker checks.
      *
      * @return array<int, array{
-     *     project: Project,
+     *     center: ProposalLocation,
+     *     state: LocationState,
      *     progress: int|null,
      *     elapsed: float|null,
      *     pace: string,
@@ -93,16 +94,17 @@ trait TracksProgramHealth
      * }>
      */
     #[Computed]
-    public function projectLedger(): array
+    public function centerLedger(): array
     {
         $today = CarbonImmutable::today();
 
-        // Y-16 (D-93): the ledger is one line per **place** of the program,
-        // which is what the projects directory counts when filtered by it.
-        $projects = ProposalLocation::query()
-            ->select(['id', 'proposal_id', 'slug', 'status', 'start_date', 'end_date', 'program_id', 'responsible_employee_id', 'city_id', 'city_wide'])
+        // Y-16 (D-93): the ledger is one line per center of the program. Its
+        // state and period are read from facts (spec 2026-12-09 §6.2), so
+        // the proposal's status and dates and the owner assignment ride along.
+        $centers = ProposalLocation::query()
+            ->select(['id', 'proposal_id', 'program_id', 'responsible_employee_id', 'city_id', 'city_wide', 'joined_on', 'stopped_on', 'template_confirmed_at'])
             ->where('program_id', $this->programId)
-            ->with(['responsible', 'city', 'centers', 'program:id', 'proposal:id,name'])
+            ->with(['responsible', 'city', 'centers', 'program:id', 'ownerAssignment', 'proposal:id,slug,name,status,planned_date_begin,planned_date_end,actual_date_begin,actual_date_end,extended_date_end'])
             ->withCount([
                 'risks as happened_risks_count' => fn ($query) => $query->where('happened', true),
             ])
@@ -110,29 +112,33 @@ trait TracksProgramHealth
             ->sortBy(fn (ProposalLocation $row): string => $row->headline())
             ->values();
 
-        $ids = array_map(intval(...), array_values($projects->modelKeys()));
-        $taskCounts = $this->taskCountsByProject();
-        $reports = $this->reportStatusByProject($projects);
-        $targets = $this->targetTotalsByProject($ids);
-        [$funding, $lateTransfers] = $this->fundingByProject($projects);
+        $ids = array_map(intval(...), array_values($centers->modelKeys()));
+        $taskCounts = $this->taskCountsByCenter();
+        $reports = $this->reportStatusByCenter($centers);
+        $targets = $this->targetTotalsByCenter($ids);
+        [$funding, $lateTransfers] = $this->fundingByCenter($centers);
 
-        return $projects
-            ->map(function (ProposalLocation $project) use ($taskCounts, $reports, $targets, $funding, $lateTransfers, $today): array {
+        return $centers
+            ->map(function (ProposalLocation $center) use ($taskCounts, $reports, $targets, $funding, $lateTransfers, $today): array {
                 $progress = null;
+                $state = $center->state($today);
+                $start = $center->periodStart();
+                $end = $center->periodEnd();
 
                 return [
-                    'project' => $project,
+                    'center' => $center,
+                    'state' => $state,
                     'progress' => $progress,
-                    'elapsed' => ProjectPace::elapsed($project->start_date, $project->end_date, $today),
-                    'pace' => ProjectPace::rate($project->status, $project->start_date, $project->end_date, $progress, $today),
-                    'openTasks' => $taskCounts[$project->id]['open'] ?? 0,
-                    'pastDueTasks' => $taskCounts[$project->id]['pastDue'] ?? 0,
-                    'report' => $reports === null ? null : ($reports[$project->id] ?? null),
-                    'reportExpected' => $reports !== null && $project->status === ProjectStatus::Active,
-                    'targets' => $targets === null ? null : ($targets[$project->id] ?? ['total' => 0, 'reached' => 0, 'percent' => null]),
-                    'funding' => $funding === null ? null : ($funding[$project->id] ?? []),
-                    'lateTransfers' => $lateTransfers[$project->id] ?? 0,
-                    'happenedRisks' => (int) $project->getAttribute('happened_risks_count'),
+                    'elapsed' => LocationPace::elapsed($start, $end, $today),
+                    'pace' => LocationPace::rate($state, $start, $end, $progress, $today),
+                    'openTasks' => $taskCounts[$center->id]['open'] ?? 0,
+                    'pastDueTasks' => $taskCounts[$center->id]['pastDue'] ?? 0,
+                    'report' => $reports === null ? null : ($reports[$center->id] ?? null),
+                    'reportExpected' => $reports !== null && $state === LocationState::Running,
+                    'targets' => $targets === null ? null : ($targets[$center->id] ?? ['total' => 0, 'reached' => 0, 'percent' => null]),
+                    'funding' => $funding === null ? null : ($funding[$center->id] ?? []),
+                    'lateTransfers' => $lateTransfers[$center->id] ?? 0,
+                    'happenedRisks' => (int) $center->getAttribute('happened_risks_count'),
                 ];
             })
             ->map(function (array $row): array {
@@ -155,7 +161,7 @@ trait TracksProgramHealth
      */
     protected function rowNeedsAttention(array $row): bool
     {
-        return in_array($row['pace'], [...ProjectPace::CRITICAL, ...ProjectPace::WARNING], true)
+        return in_array($row['pace'], [...LocationPace::CRITICAL, ...LocationPace::WARNING], true)
             || ($row['reportExpected'] && $row['report'] === null)
             || $row['pastDueTasks'] >= self::PAST_DUE_TASKS_THRESHOLD;
     }
@@ -166,7 +172,7 @@ trait TracksProgramHealth
      *
      * @return array<int, array{open: int, pastDue: int}>
      */
-    protected function taskCountsByProject(): array
+    protected function taskCountsByCenter(): array
     {
         $counts = [];
 
@@ -175,7 +181,7 @@ trait TracksProgramHealth
                 continue;
             }
 
-            $key = $this->taskProjectId($task) ?? 0;
+            $key = $this->taskCenterId($task) ?? 0;
             $counts[$key] ??= ['open' => 0, 'pastDue' => 0];
             $counts[$key]['open']++;
 
@@ -197,7 +203,7 @@ trait TracksProgramHealth
      * @param  SupportCollection<int, ProposalLocation>  $rows
      * @return array<int, MonthlyReportStatus>|null
      */
-    protected function reportStatusByProject(SupportCollection $rows): ?array
+    protected function reportStatusByCenter(SupportCollection $rows): ?array
     {
         if (auth()->user()?->can('reports.view') !== true) {
             return null;
@@ -224,7 +230,7 @@ trait TracksProgramHealth
      * @param  list<int>  $locationIds
      * @return array<int, array{total: int, reached: int, percent: float|null}>|null
      */
-    protected function targetTotalsByProject(array $locationIds): ?array
+    protected function targetTotalsByCenter(array $locationIds): ?array
     {
         if (auth()->user()?->can('targets.view') !== true) {
             return null;
@@ -260,7 +266,7 @@ trait TracksProgramHealth
      * @param  SupportCollection<int, ProposalLocation>  $rows
      * @return array{0: array<int, list<array{currency: string, committed: float, received: float}>>|null, 1: array<int, int>}
      */
-    protected function fundingByProject(SupportCollection $rows): array
+    protected function fundingByCenter(SupportCollection $rows): array
     {
         if (! $this->canViewProgramMoney() || $rows->isEmpty()) {
             return [null, []];
@@ -271,12 +277,12 @@ trait TracksProgramHealth
         $late = [];
 
         foreach ($agreements as $agreement) {
-            foreach ($agreement['projectIds'] as $projectId) {
+            foreach ($agreement['centerIds'] as $centerId) {
                 $currency = $agreement['currency'];
-                $funding[$projectId][$currency] ??= ['currency' => $currency, 'committed' => 0.0, 'received' => 0.0];
-                $funding[$projectId][$currency]['committed'] += $agreement['committed'];
-                $funding[$projectId][$currency]['received'] += $agreement['received'];
-                $late[$projectId] = ($late[$projectId] ?? 0) + $agreement['lateTranches'];
+                $funding[$centerId][$currency] ??= ['currency' => $currency, 'committed' => 0.0, 'received' => 0.0];
+                $funding[$centerId][$currency]['committed'] += $agreement['committed'];
+                $funding[$centerId][$currency]['received'] += $agreement['received'];
+                $late[$centerId] = ($late[$centerId] ?? 0) + $agreement['lateTranches'];
             }
         }
 
@@ -290,13 +296,13 @@ trait TracksProgramHealth
      * row's own `proposal_id` and no `project_proposal` read is needed.
      *
      * @param  SupportCollection<int, ProposalLocation>  $rows
-     * @return list<array{id: int, currency: string, committed: float, received: float, lateTranches: int, projectIds: list<int>}>
+     * @return list<array{id: int, currency: string, committed: float, received: float, lateTranches: int, centerIds: list<int>}>
      */
     protected function programAgreements(SupportCollection $rows): array
     {
         $links = $rows
             ->filter(fn (ProposalLocation $row): bool => $row->proposal_id !== null)
-            ->map(fn (ProposalLocation $row): object => (object) ['project_id' => $row->id, 'proposal_id' => $row->proposal_id])
+            ->map(fn (ProposalLocation $row): object => (object) ['center_id' => $row->id, 'proposal_id' => $row->proposal_id])
             ->groupBy('proposal_id');
 
         if ($links->isEmpty()) {
@@ -314,7 +320,7 @@ trait TracksProgramHealth
                 'committed' => (float) $agreement->budget,
                 'received' => (float) $agreement->transfers->sum(fn (TransfersTracking $transfer): float => (float) $transfer->net_amount_received),
                 'lateTranches' => $agreement->transfers->filter(fn (TransfersTracking $transfer): bool => $transfer->state() === 'late')->count(),
-                'projectIds' => array_values(array_unique(array_map(intval(...), $links->get($agreement->proposal_id)?->pluck('project_id')->all() ?? []))),
+                'centerIds' => array_values(array_unique(array_map(intval(...), $links->get($agreement->proposal_id)?->pluck('center_id')->all() ?? []))),
             ])
             ->all());
     }
@@ -332,7 +338,7 @@ trait TracksProgramHealth
             return null;
         }
 
-        $rows = collect(array_map(fn (array $row): ProposalLocation => $row['project'], $this->projectLedger));
+        $rows = collect(array_map(fn (array $row): ProposalLocation => $row['center'], $this->centerLedger));
 
         return array_values(collect($this->programAgreements($rows))
             ->groupBy('currency')
@@ -347,12 +353,12 @@ trait TracksProgramHealth
     /**
      * Program-wide totals for the header figures.
      *
-     * @return array{projects: int, active: int, pastDueTasks: int, mine: int, targets: array{total: int, reached: int}|null}
+     * @return array{centers: int, active: int, pastDueTasks: int, mine: int, targets: array{total: int, reached: int}|null}
      */
     #[Computed]
     public function healthFigures(): array
     {
-        $ledger = collect($this->projectLedger);
+        $ledger = collect($this->centerLedger);
         $employeeId = auth()->user()?->employee_id;
         $mine = $employeeId === null ? 0 : $this->tasks
             ->filter(fn (Task $task): bool => $this->isTaskPastDue($task) && $task->taskAssignees->contains(fn (TaskAssignee $assignee): bool => (int) $assignee->employee_id === (int) $employeeId))
@@ -360,8 +366,8 @@ trait TracksProgramHealth
         $canViewTargets = auth()->user()?->can('targets.view') === true;
 
         return [
-            'projects' => $ledger->count(),
-            'active' => $ledger->filter(fn (array $row): bool => $row['project']->status === ProjectStatus::Active)->count(),
+            'centers' => $ledger->count(),
+            'active' => $ledger->filter(fn (array $row): bool => $row['state'] === LocationState::Running)->count(),
             'pastDueTasks' => $this->tasks->filter(fn (Task $task): bool => $this->isTaskPastDue($task))->count(),
             'mine' => $mine,
             // Y-16 (D-44): the headline counts the **program's** targets, not
@@ -401,7 +407,7 @@ trait TracksProgramHealth
     public function attention(): array
     {
         $items = [];
-        $ledger = collect($this->projectLedger);
+        $ledger = collect($this->centerLedger);
         $figures = $this->healthFigures;
         $tasksTab = route('programs.show', ['program' => $this->program, 'tab' => 'tasks']);
         $month = $this->trackedReportMonth();
@@ -418,24 +424,24 @@ trait TracksProgramHealth
         }
 
         foreach ($ledger as $row) {
-            $project = $row['project'];
-            $projectHref = route('projects.show', $project);
-            $isMine = auth()->user()?->employee_id !== null && (int) $project->responsible_employee_id === (int) auth()->user()->employee_id;
+            $center = $row['center'];
+            $centerHref = $center->url();
+            $isMine = auth()->user()?->employee_id !== null && (int) $center->responsible_employee_id === (int) auth()->user()->employee_id;
 
             if ($row['pace'] === 'past_end') {
-                $items[] = ['key' => 'past_end', 'tone' => 'critical', 'mine' => $isMine, 'href' => $projectHref, 'label' => __('programs.attention_open_project'),
-                    'text' => __('programs.attention_past_end', ['project' => $project->headline()])];
+                $items[] = ['key' => 'past_end', 'tone' => 'critical', 'mine' => $isMine, 'href' => $centerHref, 'label' => __('programs.attention_open_project'),
+                    'text' => __('programs.attention_past_end', ['center' => $center->headline()])];
             } elseif ($row['pace'] === 'behind') {
-                $items[] = ['key' => 'behind', 'tone' => 'critical', 'mine' => $isMine, 'href' => $projectHref, 'label' => __('programs.attention_open_project'),
-                    'text' => __('programs.attention_behind', ['project' => $project->headline(), 'progress' => $row['progress'], 'expected' => (int) round((float) $row['elapsed'])])];
+                $items[] = ['key' => 'behind', 'tone' => 'critical', 'mine' => $isMine, 'href' => $centerHref, 'label' => __('programs.attention_open_project'),
+                    'text' => __('programs.attention_behind', ['center' => $center->headline(), 'progress' => $row['progress'], 'expected' => (int) round((float) $row['elapsed'])])];
             } elseif ($row['pace'] === 'slipping') {
-                $items[] = ['key' => 'slipping', 'tone' => 'warn', 'mine' => $isMine, 'href' => $projectHref, 'label' => __('programs.attention_open_project'),
-                    'text' => __('programs.attention_slipping', ['project' => $project->headline()])];
+                $items[] = ['key' => 'slipping', 'tone' => 'warn', 'mine' => $isMine, 'href' => $centerHref, 'label' => __('programs.attention_open_project'),
+                    'text' => __('programs.attention_slipping', ['center' => $center->headline()])];
             }
 
             if ($row['lateTransfers'] > 0) {
-                $items[] = ['key' => 'transfers', 'tone' => 'warn', 'mine' => false, 'href' => route('transfers.index', ['stage' => 'late', 'search' => $project->headline()]), 'label' => __('programs.attention_open_transfers'),
-                    'text' => trans_choice('programs.attention_late_transfers', $row['lateTransfers'], ['count' => $row['lateTransfers'], 'project' => $project->headline()])];
+                $items[] = ['key' => 'transfers', 'tone' => 'warn', 'mine' => false, 'href' => route('transfers.index', ['stage' => 'late', 'search' => $center->headline()]), 'label' => __('programs.attention_open_transfers'),
+                    'text' => trans_choice('programs.attention_late_transfers', $row['lateTransfers'], ['count' => $row['lateTransfers'], 'center' => $center->headline()])];
             }
         }
 
@@ -465,12 +471,12 @@ trait TracksProgramHealth
 
     /**
      * The one-word read on the program: at_risk with any alarm, attention
-     * with only warnings, on_track otherwise; null with no project to judge.
+     * with only warnings, on_track otherwise; null with no center to judge.
      */
     #[Computed]
     public function healthVerdict(): ?string
     {
-        if ($this->projectLedger === []) {
+        if ($this->centerLedger === []) {
             return null;
         }
 

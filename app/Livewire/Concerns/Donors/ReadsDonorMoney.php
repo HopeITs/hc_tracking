@@ -6,6 +6,7 @@ namespace App\Livewire\Concerns\Donors;
 
 use App\Enums\ArStatus;
 use App\Models\DonorProposal;
+use App\Models\ProposalLocation;
 use App\Models\TransfersTracking;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Builder;
@@ -56,11 +57,14 @@ trait ReadsDonorMoney
             ->select(['id', 'slug', 'donor_id', 'proposal_id', 'budget', 'currency', 'external_project_number'])
             ->where('donor_id', $this->donorId)
             ->with([
-                'proposal:id,slug,name,internal_project_number,status',
-                'proposal.locations:id,proposal_id,slug,status,city_id,city_wide,program_id',
+                // The proposal's dates and each center's facts are what a
+                // center's state is read from (spec 2026-12-09 §6.2).
+                'proposal:id,slug,name,internal_project_number,status,planned_date_begin,planned_date_end,actual_date_begin,actual_date_end,extended_date_end',
+                'proposal.locations:id,proposal_id,city_id,city_wide,program_id,joined_on,stopped_on,template_confirmed_at',
                 'proposal.locations.city:id,name_en,name_ar',
                 'proposal.locations.program:id',
                 'proposal.locations.centers',
+                'proposal.locations.ownerAssignment',
                 'transfers' => fn ($query) => $query
                     ->select(['id', 'donor_proposal_id', 'account_id', 'payment_amount', 'amount_transfered_currency', 'scheduled_date', 'transfer_date', 'fees', 'fees_currency', 'amount_received', 'exchange_rate', 'net_amount_received', 'amount_received_currency', 'receive_date', 'ar_status'])
                     ->when(! $canViewTransfers, fn ($query) => $query->whereRaw('1 = 0'))
@@ -77,7 +81,10 @@ trait ReadsDonorMoney
                     ->orderBy('id'),
             ])
             ->orderBy('id')
-            ->get();
+            ->get()
+            // Each center reads its state through its proposal: hand it the
+            // one already loaded instead of a query per center.
+            ->each(fn (DonorProposal $agreement) => $agreement->proposal?->locations->each(fn (ProposalLocation $center) => $center->setRelation('proposal', $agreement->proposal)));
     }
 
     /**

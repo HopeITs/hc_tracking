@@ -10,6 +10,7 @@ use App\Enums\IndicatorMeasure;
 use App\Enums\Period;
 use App\Enums\ReportStatus;
 use App\Notifications\TracksActivity;
+use App\Support\AppInstance;
 use App\Support\Reporting\ReportPlace;
 use Carbon\CarbonImmutable;
 use Database\Factories\PlanIndicatorFactory;
@@ -149,7 +150,7 @@ class PlanIndicator extends Model implements TracksActivity
 
         // City names are remembered for the request, so a caller naming one
         // target at a time costs one HR query per city, not per target.
-        $app = spl_object_id(app());
+        $app = AppInstance::id();
         self::$cityNames[$app] ??= [];
         $missing = array_values(array_diff($targets->pluck('city_id')->unique()->map(intval(...))->all(), array_keys(self::$cityNames[$app])));
 

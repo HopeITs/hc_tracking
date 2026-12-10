@@ -12,7 +12,7 @@ use App\Livewire\Concerns\Indicators\SummarisesIndicators;
 use App\Models\Indicator;
 use App\Models\ProposalLocation;
 use App\Models\Result;
-use App\Support\Locations\ProjectRedirects;
+use App\Support\Locations\LocationRedirects;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Locked;
@@ -144,7 +144,7 @@ new #[Layout('layouts::desk'), Title('titles.indicators')] class extends Compone
 
         $projectId = request()->integer('project');
 
-        return $projectId > 0 ? app(ProjectRedirects::class)->rowFor($projectId)?->id : null;
+        return $projectId > 0 ? app(LocationRedirects::class)->rowFor($projectId)?->id : null;
     }
 
     public function updatedSearch(): void

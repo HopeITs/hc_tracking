@@ -52,7 +52,7 @@ new class extends Component {
     }
 
     /**
-     * @return Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, project: string|null, href: string}>
+     * @return Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, source: string|null, href: string}>
      */
     #[Computed]
     public function events(): Collection
@@ -63,7 +63,7 @@ new class extends Component {
     }
 
     /**
-     * @return Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, project: string|null, href: string}>
+     * @return Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, source: string|null, href: string}>
      */
     #[Computed]
     public function monthEvents(): Collection
@@ -97,8 +97,8 @@ new class extends Component {
     /**
      * The items the chosen filters keep, without paging them.
      *
-     * @param  Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, project: string|null, href: string}>  $items
-     * @return Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, project: string|null, href: string}>
+     * @param  Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, source: string|null, href: string}>  $items
+     * @return Collection<int, array{key: string, kind: string, date: CarbonImmutable, title: string, context: string, source: string|null, href: string}>
      */
     public function filtered(Collection $items): Collection
     {
@@ -112,7 +112,7 @@ new class extends Component {
     {
         return array_filter([
             'type' => __('desk.kind.'.$row['kind']),
-            'project' => $row['project'],
+            'source' => $row['source'],
         ], fn (?string $value): bool => $value !== null && $value !== '');
     }
 };

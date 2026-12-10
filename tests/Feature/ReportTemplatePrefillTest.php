@@ -2,7 +2,6 @@
 
 use App\Enums\IndicatorCollector;
 use App\Enums\LineSchedule;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Enums\ReportTemplateStatus;
@@ -57,8 +56,6 @@ function prefillRow(Proposal $proposal, Program $program, ?int $beneficiaries, ?
         $attributes = [
             'proposal_id' => $proposal->id,
             'program_id' => $program->id,
-            'start_date' => '2026-11-01',
-            'end_date' => '2027-10-31',
             'target_beneficiaries' => $beneficiaries,
         ];
 
@@ -163,7 +160,7 @@ test('handling the approval twice creates no duplicate template, line or questio
 test('a new approved proposal at another place gets its own pending template and leaves the confirmed template and lines alone', function () {
     $first = prefillProposal('2025-01-01', '2026-12-31');
     $firstRow = prefillRow($first, $this->program, 50);
-    Activity::withoutRecording(fn () => $firstRow->update(['status' => ProjectStatus::Active]));
+    $firstRow->markTemplateConfirmed();
     $template = ReportTemplate::factory()->confirmed()->forPlace($firstRow->place(), $first)->create();
     $existing = ReportTemplateLine::factory()->confirmed()->create([
         'report_template_id' => $template->id,
@@ -186,7 +183,7 @@ test('a new approved proposal at another place gets its own pending template and
         ->and($added->status)->toBe(ReportTemplateLineStatus::Pending)
         ->and($added->effective_from->toDateString())->toBe('2026-12-01')
         ->and($existing->fresh()->toArray())->toBe($before)
-        ->and($firstRow->fresh()->status)->toBe(ProjectStatus::Active);
+        ->and($firstRow->fresh()->isWaitingForTemplate())->toBeFalse();
 });
 
 test('a second proposal at an occupied place waits for MEAL and a re-run adds nothing', function () {

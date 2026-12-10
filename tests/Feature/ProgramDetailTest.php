@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\DonorAttribution;
-use App\Enums\ProjectStatus;
 use App\Enums\ResultType;
 use App\Models\AnnualPlan;
 use App\Models\DonorProposal;
@@ -265,7 +264,7 @@ test('program detail renders a program with nothing attached', function () {
         ->get(route('programs.show', $program))
         ->assertOk()
         ->assertSeeText('Bare Program')
-        ->assertSeeText('No projects yet');
+        ->assertSeeText('No centers yet');
 });
 
 test('the monthly reports figure opens the program\'s matrix for combined readers and its Report Tracker month for everyone else', function () {
@@ -359,7 +358,7 @@ test('program results chain lists each contributing proposal under the program r
 test('the program overview ranks the viewer\'s own past-due tasks first and calls the program at risk', function () {
     $employeeId = insertHrEmployee();
     $program = Program::factory()->create();
-    $project = placeRowFrom(['program_id' => $program->id, 'name' => 'Wells Repair']);
+    $project = placeRowFrom(['program_id' => $program->id, 'name' => 'Wells Repair', 'start_date' => now()->subMonth(), 'end_date' => now()->addYear()]);
     $mine = Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'due_date' => now()->subDays(3)]);
     $mine->taskAssignees()->delete();
     $mine->taskAssignees()->create(['employee_id' => $employeeId]);
@@ -377,14 +376,15 @@ test('the program overview ranks the viewer\'s own past-due tasks first and call
         ->and($page->instance()->healthFigures['pastDueTasks'])->toBe(2);
 });
 
-test('the projects grid lists each project once behind filter chips that count them', function () {
+test('the centers grid lists each center once behind filter chips that count them', function () {
     $program = Program::factory()->create();
+    // Running with no report for last month: it needs attention.
     $late = placeRowFrom([
-        'program_id' => $program->id, 'name' => 'Late Wells', 'status' => ProjectStatus::Active,
-        'start_date' => now()->subYear(), 'end_date' => now()->subMonth(),
+        'program_id' => $program->id, 'name' => 'Late Wells', 'status' => 'active',
+        'start_date' => now()->subYear(), 'end_date' => now()->addMonth(),
     ]);
     $fine = placeRowFrom([
-        'program_id' => $program->id, 'name' => 'Fresh Start', 'status' => ProjectStatus::Active,
+        'program_id' => $program->id, 'name' => 'Fresh Start', 'status' => 'active',
         'start_date' => now()->addMonth(), 'end_date' => now()->addYear(),
     ]);
 
@@ -401,20 +401,21 @@ test('the projects grid lists each project once behind filter chips that count t
         ->and($html)->not->toContain('data-ledger-group');
 
     $page->assertSeeInOrder(['Late Wells', 'Fresh Start'])
-        ->assertSeeHtml('href="'.route('projects.show', $late).'"')
+        ->assertSeeHtml('href="'.$late->url().'"')
         ->assertSeeHtml('data-ledger-city')
         ->assertSeeHtml('data-ledger-manager-photo')
         ->assertDontSee('Targets and funding')
         ->assertSeeHtml('data-test="program-ledger-more"')
-        ->assertSee('Load 1 project');
+        ->assertSee('Load 1 center');
 });
 
 test('the attention list shows three items first and loads more three at a time', function () {
     $program = Program::factory()->create();
-    foreach (range(1, 5) as $ignored) {
+    // Still waiting for MEAL's template when its period ran out: past its end.
+    foreach (range(1, 7) as $ignored) {
         placeRowFrom([
             'program_id' => $program->id,
-            'status' => ProjectStatus::Active,
+            'status' => 'approved',
             'start_date' => now()->subYear(),
             'end_date' => now()->subMonth(),
         ]);
@@ -432,19 +433,19 @@ test('the attention list shows three items first and loads more three at a time'
         ->assertSee('Load 3 more');
 });
 
-test('the program overview flags a missing monthly report for its project', function () {
+test('the program overview flags a missing monthly report for its running center', function () {
     $program = Program::factory()->create();
-    $project = placeRowFrom(['program_id' => $program->id, 'name' => 'Shelter Fix', 'status' => ProjectStatus::Active]);
+    $project = placeRowFrom(['program_id' => $program->id, 'name' => 'Shelter Fix', 'status' => 'active', 'start_date' => now()->subYear(), 'end_date' => now()->addYear()]);
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::programs.show', ['program' => $program])
-        ->assertSee('1 active project has no '.now()->subMonthNoOverflow()->translatedFormat('F').' report yet')
+        ->assertSee('1 running center has no '.now()->subMonthNoOverflow()->translatedFormat('F').' report yet')
         ->assertSeeHtml('data-ledger-report');
 });
 
 test('the program overview calls a program with nothing late on track', function () {
     $program = Program::factory()->create();
-    placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Closed]);
+    placeRowFrom(['program_id' => $program->id, 'status' => 'closed']);
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::programs.show', ['program' => $program])
@@ -497,17 +498,17 @@ test('the program overview totals money per project and counts an agreement shar
         ->test('pages::programs.show', ['program' => $program]);
 
     expect($page->instance()->programFunding)->toBe([['currency' => 'USD', 'committed' => 1000.0, 'received' => 400.0]])
-        ->and(collect($page->instance()->projectLedger)->pluck('funding')->all())
+        ->and(collect($page->instance()->centerLedger)->pluck('funding')->all())
         ->each->toBe([['currency' => 'USD', 'committed' => 1000.0, 'received' => 400.0]]);
 });
 
-test('a project needs attention only once its past-due tasks reach the threshold', function () {
+test('a center needs attention only once its past-due tasks reach the threshold', function () {
     $program = Program::factory()->create();
-    $project = placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Closed]);
+    $project = placeRowFrom(['program_id' => $program->id, 'status' => 'closed']);
     $pastDue = fn () => Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'due_date' => now()->subDays(2)]);
     $needsAttention = fn (): bool => Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::programs.show', ['program' => $program])
-        ->instance()->projectLedger[0]['needsAttention'];
+        ->instance()->centerLedger[0]['needsAttention'];
 
     foreach (range(1, 2) as $i) {
         $pastDue();
@@ -544,8 +545,8 @@ test('the tasks tab lists each project beside the picked project tasks, the late
 test('a late transfer is listed for attention but does not flag the project card', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $program = Program::factory()->create();
-    $proposal = Proposal::factory()->create();
-    $project = placeRowFrom(['program_id' => $program->id, 'status' => ProjectStatus::Closed], proposal: $proposal);
+    $proposal = Proposal::factory()->running()->create(['planned_date_begin' => now()->subYear()->toDateString(), 'planned_date_end' => now()->addYear()->toDateString()]);
+    $project = placeRowFrom(['program_id' => $program->id, 'status' => 'closed'], proposal: $proposal);
     $agreement = DonorProposal::factory()->create(['proposal_id' => $proposal->id, 'currency' => 'USD']);
     TransfersTracking::factory()->create([
         'donor_proposal_id' => $agreement->id,
@@ -558,5 +559,5 @@ test('a late transfer is listed for attention but does not flag the project card
         ->test('pages::programs.show', ['program' => $program]);
 
     expect(array_column($page->instance()->attention, 'key'))->toContain('transfers')
-        ->and($page->instance()->projectLedger[0]['needsAttention'])->toBeFalse();
+        ->and($page->instance()->centerLedger[0]['needsAttention'])->toBeFalse();
 });

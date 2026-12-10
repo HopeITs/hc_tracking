@@ -91,8 +91,6 @@ function mmProposal(ProposalLocation $location, string $begin = '2026-01-01', st
             'city_id' => $location->city_id,
             'center_id' => $location->centerIds()[0] ?? null,
             'user_id' => $location->responsible_employee_id,
-            'start_date' => $location->start_date,
-            'end_date' => $location->end_date,
         ], 'active', $proposal);
 
         return $proposal;
@@ -268,6 +266,24 @@ test('a month lands in its column and every state has its own cell', function ()
         ->and($cells['2026-09']['state'])->toBe(MatrixCellState::NotSubmitted) // started, no report
         ->and($cells['2026-12']['state'])->toBe(MatrixCellState::Upcoming)
         ->and($rows[$library->code]['total'])->toBe(12.0); // only the validated month counts
+});
+
+test('a draft after its center stopped is no report that month, while a draft before the stop is still not sent', function () {
+    $location = mmPlace();
+    $proposal = mmProposal($location);
+    $library = LibraryIndicator::factory()->create();
+    $target = mmTarget($proposal, $location, $library, '100');
+
+    mmLine(mmReport($location, '2026-08-01', MonthlyReportStatus::Draft), $library, [$target], 5);
+    mmLine(mmReport($location, '2026-09-01', MonthlyReportStatus::Draft), $library, [$target], 6);
+    ProposalLocation::query()->where('city_id', $location->city_id)->where('program_id', $location->program_id)
+        ->update(['stopped_on' => '2026-08-20', 'stopped_reason' => 'Ended early']);
+
+    $cells = mmRows(Livewire::actingAs(mmViewer())->withQueryParams(['to' => '2026-12'])->test('pages::reports.monthly-matrix'))[$library->code]['cells'];
+
+    expect($cells['2026-08']['state'])->toBe(MatrixCellState::NotSubmitted)
+        ->and($cells['2026-09']['state'])->toBe(MatrixCellState::OutsidePeriod)
+        ->and($cells['2026-09']['value'])->toBeNull();
 });
 
 test('a row is a place: center · city, or Center not set, never a project', function () {
@@ -1082,7 +1098,7 @@ test('the page shows the same targets and totals as ReportExtraction', function 
 test('the legacy ?center=<project id> and ?year= links resolve to the place and the window, then clear', function () {
     $places = mmPlaces();
     $location = $places['rows'][1];
-    DB::table('project_redirects')->insert(['slug' => 'legacy-place', 'project_id' => 424242, 'proposal_location_id' => $location->id, 'created_at' => now(), 'updated_at' => now()]);
+    DB::table('location_redirects')->insert(['slug' => 'legacy-place', 'legacy_project_id' => 424242, 'proposal_location_id' => $location->id, 'created_at' => now(), 'updated_at' => now()]);
 
     Livewire::actingAs(mmViewer())
         ->withQueryParams(['center' => '424242', 'year' => '2025'])

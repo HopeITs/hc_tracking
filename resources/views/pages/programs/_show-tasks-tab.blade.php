@@ -48,7 +48,7 @@
             default => 'later',
         }],
         'assignee' => $task->taskAssignees->pluck('employee_id')->filter()->unique()->map(fn (int $id): string => 'employee-'.$id)->values()->all() ?: ['unassigned'],
-        default => [($projectId = $this->taskProjectId($task)) === null ? 'program' : 'project-'.$projectId],
+        default => [($centerId = $this->taskCenterId($task)) === null ? 'program' : 'project-'.$centerId],
     };
 
     $groupMeta = [];
@@ -63,12 +63,12 @@
         }
         $groupMeta['unassigned'] = ['label' => __('programs.tasks_unassigned_group'), 'href' => null, 'target' => null, 'photo' => null];
     } else {
-        // Projects usually repeat their program's name; the side list drops it so the names differ at a glance.
+        // Centers usually repeat their program's name; the side list drops it so the names differ at a glance.
         $programPrefix = mb_strtolower(trim((string) $this->program->name)).' ';
-        foreach ($this->allProjects as $project) {
-            $projectName = $project->headline();
-            $short = $programPrefix !== ' ' && str_starts_with(mb_strtolower($projectName), $programPrefix) ? trim(mb_substr($projectName, mb_strlen($programPrefix))) : '';
-            $groupMeta['project-'.$project->id] = ['label' => $projectName, 'short' => $short !== '' ? $short : $projectName, 'href' => route('projects.show', $project), 'target' => 'location:'.$project->id, 'photo' => null];
+        foreach ($this->allCenters as $center) {
+            $centerName = $center->headline();
+            $short = $programPrefix !== ' ' && str_starts_with(mb_strtolower($centerName), $programPrefix) ? trim(mb_substr($centerName, mb_strlen($programPrefix))) : '';
+            $groupMeta['project-'.$center->id] = ['label' => $centerName, 'short' => $short !== '' ? $short : $centerName, 'href' => $center->url(), 'target' => 'location:'.$center->id, 'photo' => null];
         }
         $groupMeta['program'] = ['label' => __('programs.work_not_tied_to_a_project'), 'href' => null, 'target' => 'program', 'photo' => null];
     }

@@ -326,7 +326,9 @@ test('the update page and its export answer 404 for a row that is not one of the
 
     $this->actingAs($this->mealManager)->get(route('plan-updates.show', [$this->plan, $foreign, '2027-01']))->assertNotFound();
     $this->actingAs($this->mealManager)->get(route('plan-updates.export', [$this->plan, $foreign, '2027-01']))->assertNotFound();
-    $this->actingAs($this->mealManager)->get('/annual-plans/'.$this->plan->slug.'/updates/'.$this->centre->id.'/2027-01')->assertNotFound();
+
+    // A center has no slug any more (spec 2026-12-09): its id is the route key.
+    expect(route('plan-updates.show', [$this->plan, $this->centre, '2027-01']))->toEndWith('/updates/'.$this->centre->id.'/2027-01');
 });
 
 test('a follow-up task fired by a sent update is written on the centre\'s row and sourced on it', function () {
@@ -349,6 +351,6 @@ test('the reminder tells the centre\'s project manager and links the row\'s upda
     $this->artisan('annual-plans:remind', ['--date' => '2027-01-28'])->assertSuccessful();
 
     Notification::assertSentTo($this->projectManager, AppNotification::class, fn (AppNotification $notification): bool => $notification->payload->key === 'notifications.events.annual_plan.update_due'
-        && $notification->payload->link['parameters'][1] === $this->centre->slug
+        && $notification->payload->link['parameters'][1] === $this->centre->getRouteKey()
         && $notification->payload->params['centre'] === $this->centre->fresh(['city', 'program', 'centers'])->label());
 });

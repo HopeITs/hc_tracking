@@ -45,11 +45,11 @@ final class QuickActions
         $types = match ($subjectType) {
             'task' => $this->taskActions($subjectId, $user),
             'report' => $this->reportActions($subjectId, $user),
-            // Y-16 (D-93): a place is the subject (Y-18 re-pointed and then
-            // retired every stored `project` subject).
+            // A center is the subject (Y-16, D-93); it is seen on its
+            // proposal's page.
             'proposal_location' => [
                 ...$this->assignmentActions('proposal_location', $subjectId, $user),
-                ...($this->ownerHasLeft($subjectId, $user) ? ['project.reassign'] : []),
+                ...($this->ownerHasLeft($subjectId, $user) ? ['location.reassign'] : []),
             ],
             'proposal' => array_values(array_filter([
                 $this->canRecordAgreementFor($subjectId, $user) ? 'agreement.record' : null,
@@ -70,8 +70,9 @@ final class QuickActions
      * @return list<string>
      */
     /**
-     * Opens the place so its owner can be changed. Nothing is reassigned
-     * here: D-62 asks a person to choose, it does not choose for them.
+     * Opens the center, on its proposal's page, so its responsible can be
+     * changed. Nothing is reassigned here: D-62 asks a person to choose, it
+     * does not choose for them.
      *
      * @return array{ok: bool, message: string, redirect: string|null}
      */
@@ -89,24 +90,26 @@ final class QuickActions
     }
 
     /**
-     * Whether a project is still named after somebody who has left HR, so
+     * Whether a center is still named after somebody who has left HR, so
      * the people who may change it are offered the way to reassign it
      * (D-62, W-35). HR is only read; nothing about its status is stored.
      */
     private function ownerHasLeft(int $locationId, User $user): bool
     {
-        // Either permission, as the prompt allows: the Public Relations
-        // Manager is who the alert tells and holds `proposals.update`, not
-        // `projects.update`, so requiring the latter would send them a
-        // notification they could not act on. The action only opens the
-        // page; the project form re-checks before anything is saved.
-        if (! $user->can('projects.update') && ! $user->can('proposals.update')) {
+        $row = ProposalLocation::query()->with('ownerAssignment')->find($locationId, ['id', 'proposal_id', 'program_id', 'responsible_employee_id']);
+        $ownerId = $row?->responsible_employee_id;
+
+        if ($row === null || $ownerId === null) {
             return false;
         }
 
-        $ownerId = ProposalLocation::ownerEmployeeIdFor($locationId);
-
-        if ($ownerId === null) {
+        // Whoever may change the center (ProposalLocationPolicy::update), or
+        // the proposal form where the responsible is picked: the Public
+        // Relations Manager is who the alert tells and holds
+        // `proposals.update`, so the center's own rights alone would send
+        // them a notification they could not act on. The action only opens
+        // the page; the form re-checks before anything is saved.
+        if (! Gate::forUser($user)->allows('update', $row) && ! $user->can('proposals.update')) {
             return false;
         }
 
@@ -130,8 +133,8 @@ final class QuickActions
     }
 
     /**
-     * The pending assignment a notification's subject stands for (Y-18: the
-     * row alone, every older ask on a project having been re-pointed).
+     * The pending assignment a notification's subject stands for: the
+     * center's own (Y-18 re-pointed every older ask).
      */
     private function pendingOwnerAssignment(User $user, string $subjectType, int $subjectId): ?Assignment
     {
@@ -201,7 +204,7 @@ final class QuickActions
                 : $this->result(false, 'forbidden'),
             'assignment.acknowledge', 'assignment.reject' => $this->runAssignment($user, $notification, $type),
             'agreement.record' => $this->runRecordAgreement($user, $id),
-            'project.reassign' => $this->runReassign($user, $id),
+            'location.reassign' => $this->runReassign($user, $id),
             'proposal.request_extension' => $this->runRequestExtension($user, $id),
             'alert.snooze' => $this->snooze($user, $notification),
             default => $this->result(false, 'unavailable'),
@@ -252,7 +255,7 @@ final class QuickActions
 
         return $url === null
             ? $this->result(false, 'missing')
-            : ['ok' => true, 'message' => 'notifications.quick.opening_extension', 'redirect' => $url.'?extend=1'];
+            : ['ok' => true, 'message' => 'notifications.quick.opening_extension', 'redirect' => self::withQuery($url, 'extend=1')];
     }
 
     /**
@@ -275,7 +278,7 @@ final class QuickActions
 
         return $url === null
             ? $this->result(false, 'missing')
-            : ['ok' => true, 'message' => 'notifications.quick.opening_record', 'redirect' => $url.'?record_agreement=1'];
+            : ['ok' => true, 'message' => 'notifications.quick.opening_record', 'redirect' => self::withQuery($url, 'record_agreement=1')];
     }
 
     /**
@@ -297,11 +300,16 @@ final class QuickActions
         }
 
         if ($type === 'assignment.reject') {
-            $url = app(SubjectLinks::class)->routeFor((string) $notification->subject_type, (int) $notification->subject_id);
+            $subjectType = (string) $notification->subject_type;
+            $subjectId = (int) $notification->subject_id;
+            $url = app(SubjectLinks::class)->routeFor($subjectType, $subjectId);
+            // The anchor never reaches the server, so a center's decline form
+            // is named in the query too (`?respond=reject&center=12#center-12`).
+            $query = $subjectType === 'proposal_location' ? 'respond=reject&center='.$subjectId : 'respond=reject';
 
             return $url === null
                 ? $this->result(false, 'missing')
-                : ['ok' => true, 'message' => 'notifications.quick.opening_record', 'redirect' => $url.'?respond=reject'];
+                : ['ok' => true, 'message' => 'notifications.quick.opening_record', 'redirect' => self::withQuery($url, $query)];
         }
 
         $assignment->acknowledge($user);
@@ -401,6 +409,18 @@ final class QuickActions
         $this->inbox->snooze($user, $notification->id, 'tomorrow');
 
         return $this->result(true, 'snoozed');
+    }
+
+    /**
+     * A page link with a query added before its anchor, so a center's card
+     * (`…/proposals/{slug}#center-{id}`) still opens with it in view:
+     * `?respond=reject&center=12#center-12`.
+     */
+    private static function withQuery(string $url, string $query): string
+    {
+        [$page, $anchor] = str_contains($url, '#') ? explode('#', $url, 2) : [$url, null];
+
+        return $page.(str_contains($page, '?') ? '&' : '?').$query.($anchor === null ? '' : '#'.$anchor);
     }
 
     /**

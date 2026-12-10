@@ -29,7 +29,7 @@ test('the home page is the desk: greeting, the role layout and the add tile', fu
         ->assertSee('data-desk-hello', false)
         ->assertDontSee('data-desk-hello-figures', false)
         ->assertSee('data-panel="glance"', false)
-        ->assertSee('data-panel="flow"', false)
+        ->assertDontSee('data-panel="flow"', false)
         ->assertSeeHtml('class="dk-addtile"')
         ->assertDontSee('data-desk-customize-trigger', false);
 });
@@ -46,7 +46,7 @@ test('the add tile is gone once every panel the viewer may open is on the desk',
 
 test('desk pages keep the copyright footer', function () {
     $this->actingAs(User::factory()->role('General Manager')->create())
-        ->get(route('projects.index'))
+        ->get(route('tasks.index'))
         ->assertSeeText(__('authentication.copyright_notice', ['year' => now()->year]));
 });
 

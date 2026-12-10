@@ -7,13 +7,13 @@ use App\Http\Controllers\DonorReportPrintController;
 use App\Http\Controllers\EmailTwoFactorController;
 use App\Http\Controllers\EmployeeAvatarController;
 use App\Http\Controllers\EmployeePickerOptionsController;
+use App\Http\Controllers\LegacyCenterRedirectController;
 use App\Http\Controllers\MarkNotificationReadController;
 use App\Http\Controllers\MarkTourSeenController;
 use App\Http\Controllers\MonthlyReportFileDownloadController;
 use App\Http\Controllers\OpenNotificationController;
 use App\Http\Controllers\PlanUpdateExportController;
 use App\Http\Controllers\PlanUpdateFileDownloadController;
-use App\Http\Controllers\ProjectFileDownloadController;
 use App\Http\Controllers\ProposalFileDownloadController;
 use App\Http\Controllers\ProposalFilePreviewController;
 use App\Http\Controllers\ReportFileDownloadController;
@@ -25,6 +25,7 @@ use App\Http\Controllers\ToggleDeskItemController;
 use App\Http\Controllers\ToggleNavPinController;
 use App\Http\Middleware\EnsureTwoFactorIsEnabled;
 use App\Models\ProgramTemplate;
+use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\RiskLibrary;
 use App\Models\Task;
@@ -119,18 +120,14 @@ Route::middleware(['auth', EnsureTwoFactorIsEnabled::class])->group(function () 
         ->can('annual-plans.view')
         ->name('plan-updates.files.download');
 
-    Route::livewire('projects', 'pages::projects.index')
-        ->can('projects.view')
-        ->name('projects.index');
+    // Project removal (spec 2026-12-09 §6.4): a center has no page of its own;
+    // old links land on its card in the proposal, or on the proposal's file.
+    Route::get('projects/{slug}', [LegacyCenterRedirectController::class, 'show'])
+        ->name('legacy.center');
 
-    Route::livewire('projects/{project}', 'pages::projects.show')
-        ->can('projects.view')
-        ->name('projects.show');
-
-    Route::get('projects/{project}/files/{media}/download', ProjectFileDownloadController::class)
-        ->can('projects.view')
-        ->middleware('throttle:files')
-        ->name('projects.files.download');
+    Route::get('projects/{slug}/files/{media}/download', [LegacyCenterRedirectController::class, 'file'])
+        ->whereNumber('media')
+        ->name('legacy.center.file');
 
     Route::livewire('risks', 'pages::risks.index')
         ->can('risks.view')
@@ -200,6 +197,11 @@ Route::middleware(['auth', EnsureTwoFactorIsEnabled::class])->group(function () 
     Route::livewire('proposals', 'pages::proposals.index')
         ->can('proposals.view')
         ->name('proposals.index');
+
+    // Every physical center the user may see; a center opens as its card on its proposal.
+    Route::livewire('centers', 'pages::centers.index')
+        ->can('viewAny', ProposalLocation::class)
+        ->name('centers.index');
 
     Route::livewire('proposals/{proposal}', 'pages::proposals.show')
         ->can('view', 'proposal')

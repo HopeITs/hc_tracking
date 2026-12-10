@@ -15,7 +15,7 @@ use App\Support\MealCoverage;
 
 /**
  * The oversight layer of a catalog event (contracts.md §15.1): MEAL (role
- * holders + the project's officer) and General Management (role + roles the
+ * holders + the center's officer) and General Management (role + roles the
  * admin added for that event), per the event's oversight mode. A separate
  * layer: it never widens a module's watcher roles. Super Admin never
  * oversees anything (D-20a).

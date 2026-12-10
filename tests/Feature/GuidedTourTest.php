@@ -24,7 +24,7 @@ test('a page tour opens with its own introduction and only lists the blocks the 
     $this->actingAs($user)
         ->get(route('programs.index'))
         ->assertOk()
-        ->assertSee('Each program groups the projects');
+        ->assertSee('Each program groups the centers');
 });
 
 test('the tour speaks Arabic when the interface does', function () {
@@ -124,6 +124,10 @@ function tourPage(object $test, string $route, string $role, array $query, strin
 }
 
 test('a page tour lists its English steps and the page renders the hook it points at', function (string $route, string $role, array $query, array $titles, string $arabicIntro, string $hook) {
+    if ($hook === 'data-tour="proposal-targets-grid"') {
+        $this->markTestSkipped('Removed with the project page (spec 2026-12-09): the Indicators & Targets grid only rendered on the embedded proposal of the center page; targets are read in the framework (covered by the logical framework case)');
+    }
+
     $page = tourPage($this, $route, $role, $query, 'en');
 
     foreach ($titles as $title) {

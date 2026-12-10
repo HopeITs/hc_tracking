@@ -14,7 +14,7 @@ use App\Support\Reporting\PlaceBridge;
  * Monthly reports (contracts §13 Events, §15.2, T17A, Y-03). Oversight (MEAL +
  * General Management) comes from the event catalog. The "owner" of §15.2 is
  * the report's preparer side (D-84): the responsibles of the template's
- * location rows at its place (MonthlyReportPreparers), never a project owner.
+ * location rows at its place (MonthlyReportPreparers), never through a center page.
  *
  * - `monthly_report.submitted` → the responsible MEAL officer (reached
  *   through PlaceBridge until coverage moves to places) and the MEAL Manager

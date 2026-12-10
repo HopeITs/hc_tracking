@@ -1,12 +1,12 @@
 <?php
 
 use App\Jobs\RunScanner;
+use App\Notifications\Alerts\DataGapScanner;
 use App\Notifications\Alerts\DueSoonScanner;
 use App\Notifications\Alerts\MonthlyDigestScanner;
 use App\Notifications\Alerts\OffTrackIndicatorScanner;
 use App\Notifications\Alerts\OnHoldReminderScanner;
 use App\Notifications\Alerts\OversightDigestScanner;
-use App\Notifications\Alerts\ProjectDatesScanner;
 use App\Notifications\Alerts\ResponsibleInactiveScanner;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\DevCommands;
@@ -21,14 +21,14 @@ test('a scan group queues one job per scanner', function () {
     Queue::assertPushed(RunScanner::class, fn (RunScanner $job): bool => $job->scanner === DueSoonScanner::class);
 });
 
-test('the daily group queues the project dates, on-hold reminder and oversight digest scanners', function () {
+test('the daily group queues the data gap, on-hold reminder, responsible and oversight digest scanners', function () {
     Queue::fake();
 
     $this->artisan('notifications:scan daily')->assertSuccessful();
 
-    Queue::assertPushed(RunScanner::class, 6);
+    Queue::assertPushed(RunScanner::class, 5);
 
-    foreach ([ProjectDatesScanner::class, OnHoldReminderScanner::class, ResponsibleInactiveScanner::class, OversightDigestScanner::class] as $scanner) {
+    foreach ([DataGapScanner::class, OnHoldReminderScanner::class, ResponsibleInactiveScanner::class, OversightDigestScanner::class] as $scanner) {
         Queue::assertPushed(RunScanner::class, fn (RunScanner $job): bool => $job->scanner === $scanner);
     }
 });

@@ -9,9 +9,9 @@ use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
 /**
- * The six D-47 sectors, and one sector for every seeded project that has
- * none, so the project list, filter and page have something to show. Runs
- * after the project seeders. Query builder and insertOrIgnore only, so it is
+ * The six D-47 sectors, and one sector for every seeded center that has
+ * none, so the proposal's Centers section has something to show. Runs after
+ * the seeders that write the centers. Query builder and insertOrIgnore only, so it is
  * idempotent and records no activity (DatabaseSeeder also wraps it in
  * Activity::withoutRecording).
  */

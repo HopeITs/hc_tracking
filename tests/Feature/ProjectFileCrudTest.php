@@ -33,7 +33,7 @@ test('uploading a valid file creates a media row and writes the file to disk', f
         ->and($media->uploaded_by)->toBe($user->id);
 
     Storage::disk('local')->assertExists($media->path);
-});
+})->skip('Removed with the project page (spec 2026-12-09): adding a file to a center is dropped (decision 8); new files go on the proposal');
 
 test('a display name typed without an extension keeps the uploaded files real extension, so the download filename still opens correctly', function () {
     Storage::fake('local');
@@ -54,7 +54,7 @@ test('a display name typed without an extension keeps the uploaded files real ex
     $media = Media::where('mediable_type', 'proposal_location')->where('mediable_id', $row->id)->sole();
 
     expect($media->original_name)->toBe('Site visit.jpg');
-});
+})->skip('Removed with the project page (spec 2026-12-09): adding a file to a center is dropped (decision 8); new files go on the proposal');
 
 test('uploading a file over 5mb is refused on upload and stores no row, disk file or temporary file', function () {
     Storage::fake('local');
@@ -77,7 +77,7 @@ test('uploading a file over 5mb is refused on upload and stores no row, disk fil
     expect(Media::where('mediable_type', 'proposal_location')->where('mediable_id', $row->id)->count())->toBe(0)
         ->and(Storage::disk('tmp-for-tests')->allFiles())->toBe([]);
     Storage::disk('local')->assertDirectoryEmpty('media/locations/'.$row->id);
-});
+})->skip('Removed with the project page (spec 2026-12-09): adding a file to a center is dropped (decision 8); new files go on the proposal');
 
 test('uploading a file with a disallowed extension is refused on upload and stores no row or temporary file', function () {
     Storage::fake('local');
@@ -99,7 +99,7 @@ test('uploading a file with a disallowed extension is refused on upload and stor
 
     expect(Media::where('mediable_type', 'proposal_location')->where('mediable_id', $row->id)->count())->toBe(0)
         ->and(Storage::disk('tmp-for-tests')->allFiles())->toBe([]);
-});
+})->skip('Removed with the project page (spec 2026-12-09): adding a file to a center is dropped (decision 8); new files go on the proposal');
 
 test('editing a file updates its category and display name only', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -129,7 +129,7 @@ test('editing a file updates its category and display name only', function () {
         ->and($media->path)->toBe('media/locations/'.$row->id.'/original-path.pdf')
         ->and($media->disk)->toBe('local')
         ->and($media->size)->toBe(12345);
-});
+})->skip('Removed with the project page (spec 2026-12-09): editing a center\'s file is dropped (decision 8); its files are read-only');
 
 test('editing a file with a display name that already carries the right extension does not double it', function () {
     $user = User::factory()->role('General Manager')->create();
@@ -150,7 +150,7 @@ test('editing a file with a display name that already carries the right extensio
         ->assertHasNoErrors();
 
     expect($media->refresh()->original_name)->toBe('Already Named.pdf');
-});
+})->skip('Removed with the project page (spec 2026-12-09): editing a center\'s file is dropped (decision 8); its files are read-only');
 
 test('deleting a file removes the media row and the file from disk', function () {
     Storage::fake('local');
@@ -172,9 +172,9 @@ test('deleting a file removes the media row and the file from disk', function ()
 
     expect(Media::find($media->id))->toBeNull();
     Storage::disk('local')->assertMissing($path);
-});
+})->skip('Removed with the project page (spec 2026-12-09): deleting a center\'s file is dropped (decision 8); its files are read-only');
 
-test('the download route streams a file that belongs to the project in the url', function () {
+test('a file of a center downloads through the file route of its proposal', function () {
     Storage::fake('local');
     $user = User::factory()->role('General Manager')->create();
     $row = placeRowFrom();
@@ -188,13 +188,13 @@ test('the download route streams a file that belongs to the project in the url',
     ]);
 
     $this->actingAs($user)
-        ->get(route('projects.files.download', [$row, $media]))
+        ->get(route('proposals.files.download', [$row->proposal, $media]))
         ->assertOk()
         ->assertDownload('report.pdf')
         ->assertHeader('X-Content-Type-Options', 'nosniff');
 });
 
-test('the download route stops scripted mass downloads but leaves other users unaffected', function () {
+test('downloading a file of a center stops scripted mass downloads but leaves other users unaffected', function () {
     $this->freezeTime();
     Storage::fake('local');
     $user = User::factory()->role('General Manager')->create();
@@ -210,19 +210,19 @@ test('the download route stops scripted mass downloads but leaves other users un
     ]);
 
     foreach (range(1, 60) as $attempt) {
-        $this->actingAs($user)->get(route('projects.files.download', [$row, $media]))->assertOk();
+        $this->actingAs($user)->get(route('proposals.files.download', [$row->proposal, $media]))->assertOk();
     }
 
     $this->actingAs($user)
-        ->get(route('projects.files.download', [$row, $media]))
+        ->get(route('proposals.files.download', [$row->proposal, $media]))
         ->assertStatus(429);
 
     $this->actingAs($colleague)
-        ->get(route('projects.files.download', [$row, $media]))
+        ->get(route('proposals.files.download', [$row->proposal, $media]))
         ->assertOk();
 });
 
-test('the download route returns 404 instead of crashing when the media row has no real file on disk', function () {
+test('downloading a file of a center returns 404 instead of crashing when the media row has no real file on disk', function () {
     Storage::fake('local');
     $user = User::factory()->role('General Manager')->create();
     $row = placeRowFrom();
@@ -233,11 +233,11 @@ test('the download route returns 404 instead of crashing when the media row has 
     ]);
 
     $this->actingAs($user)
-        ->get(route('projects.files.download', [$row, $media]))
+        ->get(route('proposals.files.download', [$row->proposal, $media]))
         ->assertNotFound();
 });
 
-test('the download route rejects a media id belonging to a different project', function () {
+test('the file route of a proposal rejects a file of a center of another proposal', function () {
     Storage::fake('local');
     $user = User::factory()->role('General Manager')->create();
     $row = placeRowFrom();
@@ -248,7 +248,7 @@ test('the download route rejects a media id belonging to a different project', f
     ]);
 
     $this->actingAs($user)
-        ->get(route('projects.files.download', [$row, $media]))
+        ->get(route('proposals.files.download', [$row->proposal, $media]))
         ->assertNotFound();
 });
 
@@ -274,4 +274,4 @@ test('editing and deleting reject a media id belonging to a different project', 
         ->assertNotFound();
 
     expect(Media::find($media->id))->not->toBeNull();
-});
+})->skip('Removed with the project page (spec 2026-12-09): editing and deleting a center\'s file are dropped (decision 8); the proposal route\'s own BOLA case stays above');

@@ -4,14 +4,13 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
-use App\Support\Locations\LocationFromSlug;
 use Closure;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Keeps the records a person works in (a project, a monthly report, a funding
+ * Keeps the records a person works in (a monthly report, a funding
  * agreement) on users.nav_recent, for the sidebar's "Most used" list. Every
  * successful page load of a record counts one use (a Desk tab's load too);
  * never a Livewire update.
@@ -20,6 +19,10 @@ use Symfony\Component\HttpFoundation\Response;
  * was opened, weighted by how lately (opened today counts four times, this
  * week twice, this month once, older half), so the records someone keeps
  * going back to stay on top while a one-off look soon gives way.
+ *
+ * Only the pages in `Pages` are kept: an entry saved for a page that is no
+ * longer tracked (a center's own page, before centers moved into their proposal)
+ * is dropped when the list is read, so it never takes a place on the list.
  */
 class RemembersRecentRecord
 {
@@ -35,7 +38,6 @@ class RemembersRecentRecord
      * @var array<string, array{parameter: string, kind: string}>
      */
     public const array Pages = [
-        'projects.show' => ['parameter' => 'project', 'kind' => 'project'],
         'monthly-reports.show' => ['parameter' => 'monthlyReport', 'kind' => 'monthly_report'],
         'funding-agreements.show' => ['parameter' => 'donorProposal', 'kind' => 'agreement'],
     ];
@@ -52,13 +54,6 @@ class RemembersRecentRecord
         }
 
         $record = $request->route()->parameter($page['parameter']);
-
-        // Y-16: `projects.show` carries a slug, not a bound model, because an old
-        // project slug has to redirect to its row rather than 404 (D-94). A
-        // 200 means the slug was a row's, so resolve it here.
-        if (is_string($record) && $page['kind'] === 'project') {
-            $record = app(LocationFromSlug::class)->row($record);
-        }
 
         if (! $record instanceof Model || ! method_exists($record, 'activityLabel')) {
             return $response;
@@ -120,8 +115,8 @@ class RemembersRecentRecord
     }
 
     /**
-     * The stored list, well formed. Entries saved before counting began count as one use, opened
-     * a minute apart in the order they were kept (newest first).
+     * The stored list, well formed and limited to the tracked pages. Entries saved before counting
+     * began count as one use, opened a minute apart in the order they were kept (newest first).
      *
      * @return list<array{route: string, key: string, label: string, kind: string, n: int, t: int}>
      */
@@ -132,6 +127,10 @@ class RemembersRecentRecord
 
         foreach (is_array($stored) ? $stored : [] as $item) {
             if (! is_array($item) || ! is_string($item['route'] ?? null) || ! is_scalar($item['key'] ?? null) || ! is_string($item['label'] ?? null) || ! is_string($item['kind'] ?? null)) {
+                continue;
+            }
+
+            if (! array_key_exists($item['route'], self::Pages)) {
                 continue;
             }
 

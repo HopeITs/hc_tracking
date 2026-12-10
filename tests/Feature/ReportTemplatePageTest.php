@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\AssignmentStatus;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Models\Activity;
 use App\Models\Assignment;
@@ -35,7 +34,7 @@ function rtpPlaced(): array
             'actual_date_begin' => '2026-11-01',
             'actual_date_end' => '2027-10-31',
         ]);
-        $row = placeRowFrom(['status' => ProjectStatus::Approved, 'start_date' => '2026-11-01', 'end_date' => '2027-10-31'], proposal: $proposal);
+        $row = placeRowFrom(['status' => 'approved', 'start_date' => '2026-11-01', 'end_date' => '2027-10-31'], proposal: $proposal);
 
         Assignment::query()->create([
             'assignable_type' => 'proposal_location',
@@ -64,7 +63,7 @@ test('the old template tab link redirects to the template page of the location p
     ['row' => $row, 'template' => $template] = rtpPlaced();
 
     rtpPage(['tab' => 'template'], $row)->assertRedirect(route('report-templates.show', $template));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the project page and its ?tab=template link are gone; old links land on the proposal (legacy.center).');
 
 test('a template id of the link is honoured only when it belongs to that location', function () {
     ['row' => $row, 'proposal' => $proposal, 'template' => $first] = rtpPlaced();
@@ -73,7 +72,7 @@ test('a template id of the link is honoured only when it belongs to that locatio
 
     rtpPage(['tab' => 'template', 'template' => (string) $second->id], $row)->assertRedirect(route('report-templates.show', $second));
     rtpPage(['tab' => 'template', 'template' => (string) $foreign->id], $row)->assertRedirect(route('report-templates.show', $first));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the project page and its ?tab=template link are gone; old links land on the proposal (legacy.center).');
 
 test('a location without a template keeps the default tab and shows no template tab', function () {
     ['row' => $row, 'template' => $template] = rtpPlaced();
@@ -83,10 +82,10 @@ test('a location without a template keeps the default tab and shows no template 
         ->assertNoRedirect()
         ->assertSet('tab', 'template')
         ->assertDontSeeHtml('data-report-template');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the project page and its ?tab=template link are gone; old links land on the proposal (legacy.center).');
 
 test('a project page without the tab query never redirects', function () {
     ['row' => $row] = rtpPlaced();
 
     rtpPage([], $row)->assertNoRedirect();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the project page and its ?tab=template link are gone; old links land on the proposal (legacy.center).');

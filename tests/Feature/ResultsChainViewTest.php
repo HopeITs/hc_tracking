@@ -5,10 +5,10 @@ use App\Models\ActivitySchedule;
 use App\Models\AnnualPlan;
 use App\Models\Indicator;
 use App\Models\LibraryIndicator;
+use App\Models\LocationActivityStatus;
 use App\Models\MonthlyReport;
 use App\Models\PlanIndicator;
 use App\Models\Program;
-use App\Models\ProjectActivityStatus;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\Report;
@@ -87,7 +87,7 @@ test('the chain reads a flat number of queries for 3 or 30 nodes', function (str
                 $activity = chainNode($proposal, ResultType::Activity, chainNode($proposal, ResultType::Output, $outcome));
                 $target = chainTarget(chainIndicator($outcome), $source, $this->centerA, 10);
                 Report::factory()->approved()->create(['plan_indicator_id' => $target->id, 'value' => 4]);
-                ProjectActivityStatus::factory()->create(['proposal_location_id' => $this->centerA->id, 'result_id' => $activity->id, 'monthly_report_id' => $report->id]);
+                LocationActivityStatus::factory()->create(['proposal_location_id' => $this->centerA->id, 'result_id' => $activity->id, 'monthly_report_id' => $report->id]);
                 ActivitySchedule::factory()->create(['result_id' => $activity->id, 'month' => '2026-03-01']);
             }
         }

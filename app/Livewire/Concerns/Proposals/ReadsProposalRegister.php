@@ -11,6 +11,7 @@ use App\Enums\ProposalStatus;
 use App\Enums\TaskStatus;
 use App\Models\Donor;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\Scopes\TaskVisibilityScope;
 use App\Notifications\UnreadSubjects;
 use App\Support\AgreementMoney;
@@ -167,10 +168,12 @@ trait ReadsProposalRegister
 
         $relations = [
             // Y-16 (D-93): a dossier lists the places the proposal pays for.
-            'locations' => fn ($query) => $query->select(['proposal_locations.id', 'proposal_locations.proposal_id', 'proposal_locations.slug', 'proposal_locations.status', 'proposal_locations.city_id', 'proposal_locations.city_wide', 'proposal_locations.program_id'])->orderBy('proposal_locations.id'),
+            'locations' => fn ($query) => $query->select(['proposal_locations.id', 'proposal_locations.proposal_id', 'proposal_locations.city_id', 'proposal_locations.city_wide', 'proposal_locations.program_id', 'proposal_locations.joined_on', 'proposal_locations.stopped_on', 'proposal_locations.template_confirmed_at'])->orderBy('proposal_locations.id'),
             'locations.city:id,name_en,name_ar',
             'locations.program:id',
             'locations.centers',
+            // A dossier names each center's state (LocationState), read from facts.
+            'locations.ownerAssignment',
             'statusNotes' => fn ($query) => $query->select(['id', 'proposal_id', 'status', 'context', 'date'])->orderByDesc('date')->orderByDesc('id'),
         ];
 
@@ -185,7 +188,7 @@ trait ReadsProposalRegister
         }
 
         return $this->filteredQuery()
-            ->select(['id', 'name', 'internal_project_number', 'planned_date_begin', 'planned_date_end', 'actual_date_begin', 'actual_date_end', 'status', 'kind', 'on_hold_since', 'updated_at'])
+            ->select(['id', 'name', 'internal_project_number', 'planned_date_begin', 'planned_date_end', 'actual_date_begin', 'actual_date_end', 'extended_date_end', 'status', 'kind', 'on_hold_since', 'updated_at'])
             ->with($relations)
             // Task progress is organisation-wide: every viewer sees the same figures.
             ->withCount([
@@ -198,7 +201,13 @@ trait ReadsProposalRegister
             ])
             ->orderByDesc('planned_date_begin')
             ->orderBy('id')
-            ->paginate(15);
+            ->paginate(15)
+            // Each center reads its state from its own proposal, already here.
+            ->through(function (Proposal $proposal): Proposal {
+                $proposal->locations->each(fn (ProposalLocation $row) => $row->setRelation('proposal', $proposal));
+
+                return $proposal;
+            });
     }
 
     /** @return Collection<int, int> */

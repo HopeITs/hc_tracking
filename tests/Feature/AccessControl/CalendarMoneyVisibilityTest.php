@@ -66,7 +66,7 @@ test('managers get no filter entries or legend for the money types', function ()
 
     Livewire::actingAs(userWithRole('Managers', $employeeId))->test('pages::calendar.index')
         ->set('showTypeFilterMenu', true)
-        ->assertSee('data-test="calendar-filter-projects"', false)
+        ->assertSee('data-test="calendar-filter-centers"', false)
         ->assertDontSee('data-test="calendar-filter-proposals"', false)
         ->assertDontSee('data-test="calendar-filter-transfers"', false)
         ->assertDontSee('data-test="calendar-filter-donors"', false)
@@ -86,7 +86,7 @@ test('a hidden type cannot be switched on, focused or reached from the browser',
         ->assertSet('showProposals', false)
         ->call('focusOnlyType', 'transfer')
         ->assertSet('showTransfers', true)
-        ->assertSet('showProjects', true)
+        ->assertSet('showCenters', true)
         ->assertDontSee('data-test="calendar-focused-banner"', false);
 
     // Hiding every visible type must not leave a hidden one "focused".
@@ -95,7 +95,7 @@ test('a hidden type cannot be switched on, focused or reached from the browser',
         ->set('showProposals', true)
         ->set('showTransfers', true)
         ->set('showDonors', true)
-        ->call('toggleType', 'project')
+        ->call('toggleType', 'center')
         ->assertDontSee(calendarChip('transfer', $fixture['transfer']->id), false)
         ->assertDontSee(calendarChip('donor-followup', $fixture['donor']->id), false)
         ->assertDontSee('123,457.89');

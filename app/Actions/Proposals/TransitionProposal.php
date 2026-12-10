@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Actions\Proposals;
 
 use App\Enums\MediaCollection;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ReviewStage;
 use App\Enums\StatusNoteKind;
@@ -218,9 +217,10 @@ final class TransitionProposal
 
     /**
      * Warning keys (contracts.md §6) this move raises. Neither blocks it:
-     * all_projects_archived (T04) when a review starts while every linked
-     * project is archived; reviewers_unseen (T07, D-15) when the proposal goes
-     * to the donor while a reviewer of that stage has not seen it.
+     * all_centers_stopped when a review starts while every center of the
+     * proposal is stopped;
+     * reviewers_unseen (T07, D-15) when the proposal goes to the donor while
+     * a reviewer of that stage has not seen it.
      *
      * @return list<string>
      */
@@ -236,10 +236,9 @@ final class TransitionProposal
             return [];
         }
 
-        // Y-17: auto-archive when every row of the proposal is archived.
-        $allArchived = $proposal->locations()->exists()
-            && ! $proposal->locations()->where('status', '!=', ProjectStatus::Archived->value)->exists();
+        $centers = $proposal->locations()->count();
+        $allStopped = $centers > 0 && $proposal->locations()->stopped()->count() === $centers;
 
-        return $allArchived ? ['all_projects_archived'] : [];
+        return $allStopped ? ['all_centers_stopped'] : [];
     }
 }

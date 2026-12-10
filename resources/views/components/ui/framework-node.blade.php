@@ -408,7 +408,7 @@
                                                 ])>{{ __('results_framework.percent_achieved', ['percent' => number_format($targetRow['percent'], 0)]) }}</span>
                                             @endif
 
-                                            <flux:tooltip :content="$targetRow['reports'] > 0 ? __('results_framework.count_reports_count_approved', ['count' => $targetRow['reports'], 'approved' => $targetRow['approved']]) : __('projects.target_no_reports_yet')">
+                                            <flux:tooltip :content="$targetRow['reports'] > 0 ? __('results_framework.count_reports_count_approved', ['count' => $targetRow['reports'], 'approved' => $targetRow['approved']]) : __('results_framework.target_no_reports_yet')">
                                                 <span @class([
                                                     'ms-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
                                                     'bg-status-good-soft text-status-good' => $targetRow['reports'] > 0,

@@ -427,8 +427,8 @@
                                 <div class="min-w-0 flex-1 basis-48 self-center">
                                     <p class="truncate text-sm font-semibold text-secondary-dark dark:text-ink" dir="auto">{{ $row['name'] }}</p>
                                     <p class="truncate text-xs {{ $mutedText }}">{{ $row['place'] }}</p>
-                                    <x-projects.host-center-badge :host-name="$row['hosted']" class="mt-0.5" />
-                                    <x-projects.center-inactive-badge :inactive="$row['centerInactive']" class="mt-0.5" />
+                                    <x-centers.host-center-badge :host-name="$row['hosted']" class="mt-0.5" />
+                                    <x-centers.center-inactive-badge :inactive="$row['centerInactive']" class="mt-0.5" />
                                 </div>
                                 @unless ($isRenewal)
                                     <x-ui.form-input wire:model="beneficiaries.{{ $row['id'] }}" :label="__('proposals.target_beneficiaries')" type="number" min="1" step="1" inputmode="numeric" dir="ltr" class="w-36" />
@@ -437,7 +437,7 @@
                         @endforeach
                     </ul>
                 @elseif ($editing)
-                    <p class="text-sm {{ $mutedText }}">{{ __('proposals.no_projects_linked') }}</p>
+                    <p class="text-sm {{ $mutedText }}">{{ __('proposals.no_centers_yet') }}</p>
                 @endif
 
                 @if ($needsBeneficiariesReason && ! $changeRequest)

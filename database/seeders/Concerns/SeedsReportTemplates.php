@@ -11,14 +11,21 @@ use Carbon\CarbonImmutable;
  * Hands seeders the report template a place's monthly reports hang on
  * (contracts §13, Y-03): the template at the row's place that its proposal
  * already joins, else a new one at that place, joined by the row's proposal.
- * Y-18: the place is a location row; nothing here reads `projects`. Run it
- * under Activity::withoutRecording, as every seeder does.
+ * The place is a location row (Y-18). A confirmation is also recorded on the
+ * row (`template_confirmed_at`), as ConfirmReportTemplate does: it is one of
+ * the facts a center's state is read from (spec 2026-12-09 §6.2). MEAL only
+ * confirms a center its responsible accepted, so the acceptance is written
+ * first (SeedsPlaceFacts::acknowledgeResponsible()). Run it under
+ * Activity::withoutRecording, as every seeder does.
  */
 trait SeedsReportTemplates
 {
+    use SeedsPlaceFacts;
+
     /**
      * The row's template, confirmed by $confirmedBy (on $confirmedAt, or now)
-     * when one is given and it is not confirmed yet.
+     * when one is given and it is not confirmed yet; the row's responsible
+     * then counts as having accepted it and the row its template as confirmed.
      */
     protected function reportTemplateFor(ProposalLocation $row, ?int $confirmedBy = null, ?CarbonImmutable $confirmedAt = null): ReportTemplate
     {
@@ -51,6 +58,11 @@ trait SeedsReportTemplates
                 'confirmed_at' => $confirmedAt ?? now(),
                 'confirmed_by' => $confirmedBy,
             ])->save();
+        }
+
+        if ($confirmedBy !== null) {
+            $this->acknowledgeResponsible($row, $confirmedAt);
+            $row->markTemplateConfirmed();
         }
 
         return $template;

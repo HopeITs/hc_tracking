@@ -3,7 +3,6 @@
 use App\Actions\ReportTemplates\ConfirmReportTemplate;
 use App\Actions\ReportTemplates\SaveReportTemplateFillers;
 use App\Actions\ReportTemplates\SetReportTemplateReviewer;
-use App\Enums\ProjectStatus;
 use App\Models\Activity;
 use App\Models\MealCoverageAssignment;
 use App\Models\MonthlyReport;
@@ -47,7 +46,7 @@ function ttfSetup(bool $fieldWork = false): array
             'center_id' => $fieldWork ? null : $centerId, 'city_wide' => $fieldWork,
         ]);
         ProposalLocation::query()->whereIn('proposal_id', $template->proposals()->pluck('proposals.id'))->update([
-            'responsible_employee_id' => $responsible, 'status' => ProjectStatus::Active->value, 'city_wide' => $fieldWork,
+            'responsible_employee_id' => $responsible, 'template_confirmed_at' => '2026-01-01 00:00:00', 'city_wide' => $fieldWork,
         ]);
 
         return $template;

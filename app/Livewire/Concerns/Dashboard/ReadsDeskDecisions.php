@@ -143,8 +143,8 @@ trait ReadsDeskDecisions
     }
 
     /**
-     * Proposals of the viewer's own projects that wait on them (user decision
-     * 2026-11-12: the project owner is its project manager): a concept note
+     * Proposals of the viewer's own centers that wait on them (user decision
+     * 2026-11-12: a center's responsible carries its proposal): a concept note
      * or a proposal still being written, or in review and ready to move on.
      *
      * @return Collection<int, array{key: string, kind: string, title: string, context: string, who: string, since: CarbonImmutable|null, due: CarbonImmutable|null, late: bool, href: string, action: string, taskId: int|null}>
@@ -214,7 +214,7 @@ trait ReadsDeskDecisions
     /**
      * The other half of the annual plan loop: a plan MEAL sent back waits on
      * its program manager to fix it and send it again, the same way an
-     * unfinished proposal of their own project does (ownerProposalSteps).
+     * unfinished proposal of their own center does (ownerProposalSteps).
      * The program is eager loaded because the policy reads its manager.
      *
      * @return Collection<int, array{key: string, kind: string, title: string, context: string, who: string, since: CarbonImmutable|null, due: CarbonImmutable|null, late: bool, href: string, action: string, taskId: int|null}>

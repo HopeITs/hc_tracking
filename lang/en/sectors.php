@@ -11,7 +11,7 @@ return [
 
     'add_sector' => 'Add sector',
     'edit_sector' => 'Edit sector',
-    'dialog_description' => 'Sectors describe what a project covers. Every new project needs at least one.',
+    'dialog_description' => 'Sectors describe what a center covers. Every new center needs at least one.',
     'fields' => [
         'name_ar' => 'Name in Arabic',
         'name_en' => 'Name in English',
@@ -19,10 +19,10 @@ return [
     'name_en_help' => 'Optional. Without it, the Arabic name shows in English too.',
 
     'empty_heading' => 'No sectors yet',
-    'empty_body' => 'Sectors describe what a project covers. MEAL and the General Management add them here.',
+    'empty_body' => 'Sectors describe what a center covers. MEAL and the General Management add them here.',
     'read_only_note' => 'Only MEAL and the General Management change this list.',
-    'list_label' => 'Sectors, in the order the project form offers them',
-    'used_by' => '{0} Not used yet|{1} Used by 1 project|[2,*] Used by :count projects',
+    'list_label' => 'Sectors, in the order the center form offers them',
+    'used_by' => '{0} Not used yet|{1} Used by 1 center|[2,*] Used by :count centers',
     'inactive' => 'Inactive',
     'position' => 'Position :position',
 
@@ -33,10 +33,10 @@ return [
     'reactivate_name' => 'Reactivate “:name”',
 
     'deactivate_title' => 'Deactivate “:name”?',
-    'deactivate_message' => 'It stays on the projects that have it, but is no longer offered for new projects.',
+    'deactivate_message' => 'It stays on the centers that have it, but is no longer offered for new centers.',
     'deactivate' => 'Deactivate',
     'delete_title' => 'Delete “:name”?',
-    'delete_message' => 'No project uses it, so it is removed for good.',
+    'delete_message' => 'No center uses it, so it is removed for good.',
     'delete' => 'Delete',
     'deactivate_instead' => 'Deactivate instead',
 
@@ -48,7 +48,7 @@ return [
 
     'sectors' => 'Sectors',
     'choose_sectors' => 'Choose sectors',
-    'picker_help' => 'What the project covers. Choose at least one.',
+    'picker_help' => 'What the center covers. Choose at least one.',
     'no_sectors_available' => 'No active sector yet. Ask MEAL to add one.',
     'all_sectors' => 'All sectors',
     'none' => 'No sector',

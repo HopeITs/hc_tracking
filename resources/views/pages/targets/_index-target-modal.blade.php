@@ -13,7 +13,7 @@
             @php
                 $formIndicator = $this->formIndicator;
                 $formIsPercentage = $formIndicator?->measure === IndicatorMeasure::Percentage;
-                $indicatorHelp = $formIndicator === null ? null : $formIndicator->measure->label().($formIndicator->location !== null ? ' · '.__('targets.scoped_to_project', ['project' => $formIndicator->location->label()]) : '');
+                $indicatorHelp = $formIndicator === null ? null : $formIndicator->measure->label().($formIndicator->location !== null ? ' · '.__('targets.scoped_to_project', ['center' => $formIndicator->location->label()]) : '');
             @endphp
 
             {{-- The indicator comes first: it decides which plans and projects fit. --}}
@@ -61,7 +61,7 @@
                         wire:model="targetLocationId"
                         :label="__('targets.location')"
                         :disabled="$formIndicator?->proposal_location_id !== null"
-                        :locked-reason="$formIndicator?->location !== null ? __('targets.scoped_to_project', ['project' => $formIndicator->location->label()]) : null"
+                        :locked-reason="$formIndicator?->location !== null ? __('targets.scoped_to_project', ['center' => $formIndicator->location->label()]) : null"
                         :required="$targetSourceType === 'proposal'"
                         :help="$targetSourceId === '' ? null : ($this->formLocationOptions === [] ? __('targets.no_locations') : ($targetSourceType === 'proposal' ? __('targets.location_help') : __('targets.only_projects_in_the_plan_program_are_offered')))"
                         class="@2xl/modal:col-span-2"

@@ -6,11 +6,11 @@ use Illuminate\Database\Seeder;
 
 /**
  * Runs every showcase seeder in order, so each page and panel of the app has
- * fake data to show: the Desk, the Al-Wadi project, the Monthly Matrix, the
+ * fake data to show: the Desk, the Al-Wadi center, the Monthly Matrix, the
  * Report Tracker, annual plans with their monthly updates, the monthly report
  * extras (answers, files, risks, reopen requests), proposal change requests,
  * strategic plans, the risk library and to-dos. Then every program,
- * proposal, project, report and task is topped up record by record, and the
+ * proposal, center, report and task is topped up record by record, and the
  * monthly seeders run once more so the places those top-ups added get their
  * monthly reports too.
  *

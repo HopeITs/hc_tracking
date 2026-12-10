@@ -2,7 +2,6 @@
 
 use App\Enums\ArStatus;
 use App\Enums\MonthlyReportStatus;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\ReportTemplateStatus;
 use App\Enums\ResultType;
@@ -46,7 +45,7 @@ test('a project with a late monthly report is off track, one with a report waiti
         ->and($lines[$calm->id]['health'])->toBe('good');
 
     $panel->assertSeeInOrder(['Late Wells', 'Soon Clinic', 'Calm School']);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the desk\'s Every project and Project flow cards are deleted (decision 3)');
 
 /*
 | Desk page review, 6 Nov 2026: DISC Homs read "129 days late" and
@@ -69,7 +68,7 @@ test('an active project past its end date is off track on the panel and late in 
     Livewire::actingAs($viewer)->test('desk.panels.flow', ['size' => 'XL'])
         ->assertSeeText(trans_choice('desk-cards.flow.late', 1, ['count' => 1]))
         ->assertDontSeeText(__('desk-cards.flow.all_on_track'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the desk\'s Every project and Project flow cards are deleted (decision 3)');
 
 test('the flow headline counts projects that need a look instead of calling them on track', function () {
     $soon = placeRowFrom(['start_date' => '2025-01-01', 'end_date' => '2027-06-30'], 'active');
@@ -78,18 +77,18 @@ test('the flow headline counts projects that need a look instead of calling them
     Livewire::actingAs(User::factory()->role('General Manager')->create())->test('desk.panels.flow', ['size' => 'XL'])
         ->assertSeeText(trans_choice('desk-cards.flow.watch', 1, ['count' => 1]))
         ->assertDontSeeText(__('desk-cards.flow.all_on_track'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the desk\'s Every project and Project flow cards are deleted (decision 3)');
 
 test('an approved proposal is staged by how far its project got: acknowledgement, template, running, closing', function () {
-    $stageOf = function (ProjectStatus $status, ?string $endDate = null): ProposalLocation {
+    $stageOf = function (string $status, ?string $endDate = null): ProposalLocation {
         $proposal = Proposal::factory()->create(['status' => ProposalStatus::Approved]);
 
-        return placeRowFrom(['start_date' => '2025-01-01', 'end_date' => $endDate], $status->value, $proposal);
+        return placeRowFrom(['start_date' => '2025-01-01', 'end_date' => $endDate], $status, $proposal);
     };
-    $draft = $stageOf(ProjectStatus::Draft);
-    $approved = $stageOf(ProjectStatus::Approved, '2027-06-30');
-    $running = $stageOf(ProjectStatus::Active, '2027-06-30');
-    $ended = $stageOf(ProjectStatus::Active, '2026-06-30');
+    $draft = $stageOf('draft');
+    $approved = $stageOf('approved', '2027-06-30');
+    $running = $stageOf('active', '2027-06-30');
+    $ended = $stageOf('active', '2026-06-30');
 
     $lines = Livewire::actingAs(User::factory()->role('General Manager')->create())->test('desk.panels.projects', ['size' => 'XL'])->call('setScope', 'all')->instance()->lines;
 
@@ -97,7 +96,7 @@ test('an approved proposal is staged by how far its project got: acknowledgement
         ->and($lines[$approved->id]['stage'])->toBe(4)
         ->and($lines[$running->id]['stage'])->toBe(5)
         ->and($lines[$ended->id]['stage'])->toBe(6);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the desk\'s Every project and Project flow cards are deleted (decision 3)');
 
 test('a project the donor approved but with no dates says the dates are missing, not that it waits for a donor', function () {
     placeRowFrom(['name' => 'Undated Clinic', 'start_date' => null, 'end_date' => null], 'active', Proposal::factory()->create(['status' => ProposalStatus::Approved]));
@@ -107,7 +106,7 @@ test('a project the donor approved but with no dates says the dates are missing,
 
     expect(substr_count($html, 'data-dates-not-set'))->toBe(1)
         ->and(substr_count($html, __('desk.no_dates_yet')))->toBe(1);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the desk\'s Every project and Project flow cards are deleted (decision 3)');
 
 test('a project takes its stage from its leading proposal', function () {
     $proposal = Proposal::factory()->create(['status' => ProposalStatus::ProposalReview]);
@@ -116,7 +115,7 @@ test('a project takes its stage from its leading proposal', function () {
     $lines = Livewire::actingAs(User::factory()->role('General Manager')->create())->test('desk.panels.projects', ['size' => 'XL'])->instance()->lines;
 
     expect($lines[$row->id]['stage'])->toBe(2);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the desk\'s Every project and Project flow cards are deleted (decision 3)');
 
 test('the stepper moves a task assigned to me up to under review, never to done', function () {
     $me = userWithRole('Team Member', insertHrEmployee());
@@ -242,7 +241,7 @@ test('the projects panel opens on the dates lens and keeps start and end under t
         ->assertSee('— → —')
         ->call('setLens', 'nonsense')
         ->assertSet('lens', 'dates');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the desk\'s Every project and Project flow cards are deleted (decision 3)');
 
 test('a target behind links to its indicator and to its place', function () {
     // Y-16 (D-93): an instance scoped to a place names and links that place.
@@ -258,7 +257,7 @@ test('a target behind links to its indicator and to its place', function () {
 
     Livewire::actingAs($user)->test('desk.panels.targets', ['size' => 'L'])
         ->assertSeeHtml('href="'.app(SubjectLinks::class)->routeFor('indicator', $indicator->id).'" wire:navigate')
-        ->assertSeeHtml('href="'.route('projects.show', $row).'" wire:navigate')
+        ->assertSeeHtml('href="'.$row->url().'" wire:navigate')
         ->assertSee('People reached')
         ->assertSee($row->label());
 });
@@ -269,7 +268,7 @@ test('someone who owns no place sees every place without picking a scope', funct
     Livewire::actingAs(userWithRole('General Manager', insertHrEmployee()))->test('desk.panels.projects', ['size' => 'XL'])
         ->assertSee('Aleppo Wells')
         ->assertDontSeeHtml('data-model="scope"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the desk\'s Every project and Project flow cards are deleted (decision 3)');
 
 test('an owner starts on every project and can narrow to their own', function () {
     $owner = userWithRole('Managers', insertHrEmployee());
@@ -282,7 +281,7 @@ test('an owner starts on every project and can narrow to their own', function ()
         ->call('setScope', 'mine')
         ->assertSee('My Wells')
         ->assertDontSee('Their Clinic');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the desk\'s Every project and Project flow cards are deleted (decision 3)');
 
 test('the pipeline names the donor a proposal is written for before any agreement is signed', function () {
     $donor = Donor::factory()->create(['name' => 'Caritas Poland']);
@@ -393,45 +392,52 @@ test('each project lens shows its own line: money counts only its currency, resu
     $panel->call('setLens', 'results')->assertSee(__('desk.targets_on_pace'))
         ->call('setLens', 'dates')->assertSee(trans_choice('desk.days_left', 107, ['count' => 107]))
         ->call('setLens', 'money')->assertSee('€40,000');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the desk\'s Every project and Project flow cards are deleted (decision 3)');
 
-test('report templates status lists running places missing a template first, then pending, then approved', function () {
+test('report templates status lists funded centers missing a template first, then pending, then approved', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     // Y-16 (D-93, D-75): one line per place, and a template reaches a place
     // by matching it, so each place sits in a city of its own here.
-    $place = function (string $name, ProjectStatus $status): ProposalLocation {
+    $place = function (string $name, ?string $state, array $facts = [], ?Proposal $proposal = null): ProposalLocation {
         $city = insertHrCity($name.' City');
 
         return placeRowFrom([
             'name' => $name,
-            'status' => $status,
             'city_id' => $city,
             'center_id' => insertHrCenter($city, $name.' Center'),
-        ]);
+            ...$facts,
+        ], $state, $proposal);
     };
 
-    $missing = $place('No Template Yet', ProjectStatus::Active);
-    $pending = $place('Pending One', ProjectStatus::Active);
-    $approved = $place('Approved One', ProjectStatus::Active);
+    $missing = $place('No Template Yet', 'active');
+    $pending = $place('Pending One', 'active');
+    $approved = $place('Approved One', 'approved');
     ReportTemplate::factory()->forPlace($pending->place(), $pending->proposal)->create(['status' => ReportTemplateStatus::Pending]);
     ReportTemplate::factory()->forPlace($approved->place(), $approved->proposal)->create(['status' => ReportTemplateStatus::Confirmed]);
-    $place('Closed Long Ago', ProjectStatus::Closed);
+    // Spec 2026-12-09 §6.2: a stopped center, one whose responsible has not
+    // accepted it and one whose proposal the donor has not approved are left out.
+    $place('Stopped Long Ago', 'stopped', ['stopped_on' => '2026-06-30']);
+    $place('Not Accepted Yet', null);
+    $place('Still A Draft', 'approved', [], Proposal::factory()->create(['name' => 'Still A Draft', 'status' => ProposalStatus::ConceptNote]));
 
     $card = Livewire::actingAs(mealManager())->test('desk.panels.templates', ['size' => 'M']);
 
-    expect($card->instance()->rows->map(fn (array $row): array => [$row['project']->headline(), $row['state']])->all())->toBe([
+    expect($card->instance()->rows->map(fn (array $row): array => [$row['row']->headline(), $row['state']])->all())->toBe([
         ['No Template Yet', 'missing'], ['Pending One', 'pending'], ['Approved One', 'approved'],
     ]);
-    $card->assertSee(__('desk.template_action.missing'))->assertDontSee('Closed Long Ago');
+    $card->assertSee(__('desk.template_action.missing'))
+        ->assertDontSee('Stopped Long Ago')
+        ->assertDontSee('Not Accepted Yet')
+        ->assertDontSee('Still A Draft');
 });
 
-test('Create on a project with no template pre-fills it and opens its Report template tab; Review and Open link to that tab', function () {
+test('Create on a center with no template pre-fills it and opens its report template; Review and Open link to it', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $pendingCity = insertHrCity('Pending City');
-    $pendingRow = placeRowFrom(['name' => 'Pending One', 'status' => ProjectStatus::Active, 'city_id' => $pendingCity, 'center_id' => insertHrCenter($pendingCity, 'Pending Center')]);
+    $pendingRow = placeRowFrom(['name' => 'Pending One', 'city_id' => $pendingCity, 'center_id' => insertHrCenter($pendingCity, 'Pending Center')], 'active');
     $pendingTemplate = ReportTemplate::factory()->forPlace($pendingRow->place(), $pendingRow->proposal)->create(['status' => ReportTemplateStatus::Pending]);
     $proposal = Proposal::factory()->create(['name' => 'Ready To Plan', 'status' => ProposalStatus::Approved, 'actual_date_begin' => '2026-11-15', 'actual_date_end' => '2027-10-20']);
-    // The panel lists places still being delivered (an approved place counts).
+    // The panel lists centers still ahead: one waiting for its template counts.
     $row = placeRowFrom(['start_date' => '2026-11-01', 'end_date' => '2027-10-31', 'target_beneficiaries' => 120], 'approved', $proposal);
     $output = Result::factory()->create(['type' => ResultType::Output, 'program_id' => $row->program_id, 'proposal_id' => $proposal->id]);
     $indicator = Indicator::factory()->create(['result_id' => $output->id, 'library_indicator_id' => LibraryIndicator::factory()->create()->id]);
@@ -448,7 +454,7 @@ test('Create on a project with no template pre-fills it and opens its Report tem
 
 test('Create on a place with nothing to plan makes no template and stays on the desk', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
-    $row = placeRowFrom(['name' => 'No Targets Yet', 'status' => ProjectStatus::Active]);
+    $row = placeRowFrom(['name' => 'No Targets Yet'], 'active');
 
     Livewire::actingAs(mealManager())->test('desk.panels.templates', ['size' => 'L'])
         ->call('createTemplate', $row->id)

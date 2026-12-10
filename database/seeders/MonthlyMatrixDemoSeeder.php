@@ -22,6 +22,7 @@ use App\Models\MonthlyReport;
 use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportLineShare;
 use App\Models\PlanIndicator;
+use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\User;
@@ -30,6 +31,7 @@ use App\Support\MonthlyReportGenerator;
 use App\Support\MonthlyReportLineBuilder;
 use App\Support\MonthlyReportMirrors;
 use Carbon\CarbonImmutable;
+use Database\Seeders\Concerns\SeedsPlaceFacts;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Collection;
@@ -43,7 +45,9 @@ use Illuminate\Support\Facades\DB;
  *    (meal:seed-indicator-library) stops while HR shares a program code
  *    between two programs, so this demo links institutionally instead.
  * 2. Gives every place holding targets a confirmed report template with one
- *    confirmed monthly line per target, joined by the place's proposals.
+ *    confirmed monthly line per target, joined by the place's proposals;
+ *    their location rows there record MEAL's confirmation, as
+ *    ConfirmReportTemplate does (spec 2026-12-09 §6.2).
  * 3. Creates the monthly reports, builds their lines and fills them:
  *    January to September validated, October submitted, November a draft.
  *    The `reports` mirrors are written through MonthlyReportMirrors, as the
@@ -58,6 +62,8 @@ use Illuminate\Support\Facades\DB;
  */
 class MonthlyMatrixDemoSeeder extends Seeder
 {
+    use SeedsPlaceFacts;
+
     private const FIRST_MONTH = '2026-01-01';
 
     private const LAST_MONTH = '2026-11-01';
@@ -199,6 +205,22 @@ class MonthlyMatrixDemoSeeder extends Seeder
         $template->proposals()->attach(
             $proposalIds->diff($joined)->mapWithKeys(fn (int $id): array => [$id => ['joined_at' => now(), 'joined_by' => $actorId]])->all(),
         );
+
+        $confirmedAt = CarbonImmutable::parse('2025-12-15 09:00:00');
+        $unconfirmed = ProposalLocation::query()
+            ->whereIn('proposal_id', $template->proposals()->pluck('proposals.id'))
+            ->where('city_id', $place->city_id)
+            ->where('program_id', $place->program_id)
+            ->where('city_wide', false)
+            ->whereDoesntHave('centers')
+            ->whereNull('template_confirmed_at')
+            ->get();
+
+        foreach ($unconfirmed as $row) {
+            $this->acknowledgeResponsible($row, $confirmedAt);
+        }
+
+        ProposalLocation::query()->whereKey($unconfirmed->modelKeys())->update(['template_confirmed_at' => $confirmedAt]);
 
         return $template;
     }

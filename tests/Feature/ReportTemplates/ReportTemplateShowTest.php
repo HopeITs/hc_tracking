@@ -1,9 +1,10 @@
 <?php
 
+use App\Enums\AssignmentStatus;
 use App\Enums\IndicatorCollector;
 use App\Enums\MonthlyReportStatus;
 use App\Enums\NarrativeQuestionFrequency;
-use App\Enums\ProjectStatus;
+use App\Enums\ProposalStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Enums\ReportTemplateStatus;
 use App\Events\ReportTemplateConfirmed;
@@ -59,7 +60,7 @@ function rtsTemplate(bool $confirmed = false): array
         $template = ReportTemplate::factory()
             ->when($confirmed, fn ($factory) => $factory->confirmed())
             ->create(['city_id' => $cityId, 'program_id' => $program->id, 'center_id' => $centerId]);
-        ProposalLocation::query()->whereIn('proposal_id', $template->proposals()->pluck('proposals.id'))->update(['responsible_employee_id' => $responsible, 'status' => ProjectStatus::Active->value]);
+        ProposalLocation::query()->whereIn('proposal_id', $template->proposals()->pluck('proposals.id'))->update(['responsible_employee_id' => $responsible, 'template_confirmed_at' => '2026-01-01 00:00:00']);
 
         return $template;
     });
@@ -183,6 +184,13 @@ test('the MEAL Manager confirms the selected pending lines', function () {
     Event::fake([ReportTemplateConfirmed::class]);
     $made = rtsTemplate();
     $line = rtsLine($made['template'], $made['proposal']);
+    // A template is confirmed for a funded center whose responsible accepted it.
+    Activity::withoutRecording(function () use ($made): void {
+        $made['proposal']->forceFill(['status' => ProposalStatus::Approved, 'actual_date_begin' => '2026-01-01'])->save();
+        ProposalLocation::query()->where('proposal_id', $made['proposal']->id)->firstOrFail()->assignments()->create([
+            'field' => 'responsible_employee_id', 'employee_id' => $made['responsible'], 'status' => AssignmentStatus::Acknowledged, 'responded_at' => now(),
+        ]);
+    });
 
     rtsPage(mealManager(), $made['template'])
         ->set('selectedTemplateLineIds', [(string) $line->id])

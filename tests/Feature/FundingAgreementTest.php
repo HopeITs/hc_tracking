@@ -474,7 +474,7 @@ test('agreement detail links its donor and proposal, and no longer lists connect
         ->assertSee(route('donors.show', $donor), false)
         ->assertSee(route('proposals.show', $proposal), false)
         ->assertDontSee(route('funding-agreements.show', $sibling), false)
-        ->assertDontSee(route('projects.show', $row), false);
+        ->assertDontSee($row->url(), false);
 });
 
 test('a tranche saved from the agreement page is filed against that agreement even when the payload names another', function () {

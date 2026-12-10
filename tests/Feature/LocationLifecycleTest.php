@@ -7,7 +7,6 @@ use App\Actions\Locations\CloseLocation;
 use App\Actions\Locations\ReopenLocationAsDraft;
 use App\Actions\Locations\RestoreLocation;
 use App\Enums\AssignmentStatus;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Events\LocationActivated;
 use App\Models\Assignment;
@@ -81,8 +80,8 @@ beforeEach(function () {
 test('a new row is a draft with no dates', function () {
     $row = ProposalLocation::factory()->create();
 
-    expect($row->fresh())->status->toBe(ProjectStatus::Draft)->start_date->toBeNull()->end_date->toBeNull();
-});
+    expect($row->fresh())->status->toBe('draft')->start_date->toBeNull()->end_date->toBeNull();
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('writing a row asks its responsible to acknowledge being in charge', function () {
     $row = approvableRow();
@@ -90,7 +89,7 @@ test('writing a row asks its responsible to acknowledge being in charge', functi
     expect($row->currentAssignment('responsible_employee_id'))->not->toBeNull()
         ->and($row->currentAssignment('responsible_employee_id')->status)->toBe(AssignmentStatus::Pending)
         ->and($row->isAssignmentAcknowledged('responsible_employee_id'))->toBeFalse();
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('approval dates a waiting row but leaves it a draft', function () {
     $row = approvableRow();
@@ -100,10 +99,10 @@ test('approval dates a waiting row but leaves it a draft', function () {
     expect(app(ApproveLocationFromProposal::class)->handle($row, 'proposal_approval'))->toBeFalse();
 
     expect($row->fresh())
-        ->status->toBe(ProjectStatus::Draft)
+        ->status->toBe('draft')
         ->start_date->toDateString()->toBe('2026-01-01')
         ->end_date->toDateString()->toBe('2026-12-31');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('the responsible acknowledging an already approved proposal approves the row', function () {
     $row = approvableRow();
@@ -115,8 +114,8 @@ test('the responsible acknowledging an already approved proposal approves the ro
     $this->actingAs(User::factory()->create(['employee_id' => $assignment->employee_id]));
 
     expect(app(ApproveLocationFromProposal::class)->handle($row->fresh(), 'owner_acknowledgement'))->toBeTrue();
-    expect($row->fresh()->status)->toBe(ProjectStatus::Approved);
-});
+    expect($row->fresh()->status)->toBe('approved');
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('an acknowledged row is approved the moment its proposal is', function () {
     $row = approvableRow();
@@ -125,8 +124,8 @@ test('an acknowledged row is approved the moment its proposal is', function () {
     $this->actingAs($this->approver);
 
     expect(app(ApproveLocationFromProposal::class)->handle($row->fresh(), 'proposal_approval'))->toBeTrue();
-    expect($row->fresh())->status->toBe(ProjectStatus::Approved)->start_date->not->toBeNull();
-});
+    expect($row->fresh())->status->toBe('approved')->start_date->not->toBeNull();
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('approving a row twice writes one change', function () {
     $row = approvableRow();
@@ -136,8 +135,8 @@ test('approving a row twice writes one change', function () {
     $approve = fn () => app(ApproveLocationFromProposal::class)->handle($row->fresh(), 'proposal_approval');
 
     expect($approve())->toBeTrue()->and($approve())->toBeFalse();
-    expect($row->fresh()->status)->toBe(ProjectStatus::Approved);
-});
+    expect($row->fresh()->status)->toBe('approved');
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('a row whose proposal is not approved by the donor is left alone', function () {
     $row = approvableRow([], ['status' => ProposalStatus::Submitted, 'actual_date_begin' => null, 'actual_date_end' => null]);
@@ -146,8 +145,8 @@ test('a row whose proposal is not approved by the donor is left alone', function
     $this->actingAs($this->approver);
 
     expect(app(ApproveLocationFromProposal::class)->handle($row->fresh(), 'proposal_approval'))->toBeFalse();
-    expect($row->fresh())->status->toBe(ProjectStatus::Draft)->start_date->toBeNull();
-});
+    expect($row->fresh())->status->toBe('draft')->start_date->toBeNull();
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('a row whose responsible rejected the appointment is skipped', function () {
     $row = approvableRow();
@@ -156,8 +155,8 @@ test('a row whose responsible rejected the appointment is skipped', function () 
     $this->actingAs($this->approver);
 
     expect(app(ApproveLocationFromProposal::class)->handle($row->fresh(), 'proposal_approval'))->toBeFalse();
-    expect($row->fresh())->status->toBe(ProjectStatus::Draft)->start_date->toBeNull();
-});
+    expect($row->fresh())->status->toBe('draft')->start_date->toBeNull();
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('approval takes the dates of the row own proposal and never shortens them', function () {
     $row = approvableRow();
@@ -172,7 +171,7 @@ test('approval takes the dates of the row own proposal and never shortens them',
     app(ApproveLocationFromProposal::class)->handle($row->fresh(), 'proposal_approval');
 
     expect($row->fresh()->end_date->toDateString())->toBe('2026-12-31');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('an approved and dated row activates and dispatches LocationActivated', function () {
     Event::fake([LocationActivated::class]);
@@ -185,9 +184,9 @@ test('an approved and dated row activates and dispatches LocationActivated', fun
     $this->actingAs($this->meal);
     app(ActivateLocation::class)->handle($row->fresh(), 'template_confirmation');
 
-    expect($row->fresh()->status)->toBe(ProjectStatus::Active);
+    expect($row->fresh()->status)->toBe('active');
     Event::assertDispatched(LocationActivated::class, fn (LocationActivated $event): bool => $event->row->is($row));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('activating the last row of a proposal moves the proposal to active', function () {
     $row = approvableRow();
@@ -208,7 +207,7 @@ test('activating the last row of a proposal moves the proposal to active', funct
     app(ActivateLocation::class)->handle($second->fresh(), 'template_confirmation');
 
     expect(Proposal::query()->find($row->proposal_id)->status)->toBe(ProposalStatus::Active);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('an archived row does not hold the proposal back from activating', function () {
     $row = approvableRow();
@@ -225,7 +224,7 @@ test('an archived row does not hold the proposal back from activating', function
     app(ActivateLocation::class)->handle($row->fresh(), 'template_confirmation');
 
     expect(Proposal::query()->find($row->proposal_id)->status)->toBe(ProposalStatus::Active);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('activation is refused for a row that is not approved', function () {
     $row = approvableRow();
@@ -234,8 +233,8 @@ test('activation is refused for a row that is not approved', function () {
 
     expect(fn () => app(ActivateLocation::class)->handle($row, 'template_confirmation'))
         ->toThrow(ValidationException::class, 'Only an approved project can be activated.');
-    expect($row->fresh()->status)->toBe(ProjectStatus::Draft);
-});
+    expect($row->fresh()->status)->toBe('draft');
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('activating a row twice raises one event', function () {
     Event::fake([LocationActivated::class]);
@@ -250,7 +249,7 @@ test('activating a row twice raises one event', function () {
 
     expect(fn () => app(ActivateLocation::class)->handle($row->fresh(), 'template_confirmation'))->toThrow(ValidationException::class);
     Event::assertDispatchedTimes(LocationActivated::class, 1);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('activation needs the template right', function () {
     $row = approvableRow();
@@ -261,7 +260,7 @@ test('activation needs the template right', function () {
     $this->actingAs(User::factory()->create());
 
     expect(fn () => app(ActivateLocation::class)->handle($row->fresh(), 'template_confirmation'))->toThrow(AuthorizationException::class);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('only an active row can be closed', function () {
     $row = ProposalLocation::factory()->active()->complete()->create();
@@ -269,11 +268,11 @@ test('only an active row can be closed', function () {
     $this->actingAs($this->manager);
     app(CloseLocation::class)->handle($row);
 
-    expect($row->fresh())->status->toBe(ProjectStatus::Closed)->start_date->not->toBeNull();
+    expect($row->fresh())->status->toBe('closed')->start_date->not->toBeNull();
 
     expect(fn () => app(CloseLocation::class)->handle($row->fresh()))
         ->toThrow(ValidationException::class, 'Only an active project can be closed.');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('closing needs the right to change the row', function () {
     $row = ProposalLocation::factory()->active()->complete()->create();
@@ -281,8 +280,8 @@ test('closing needs the right to change the row', function () {
     $this->actingAs(User::factory()->create());
 
     expect(fn () => app(CloseLocation::class)->handle($row))->toThrow(AuthorizationException::class);
-    expect($row->fresh()->status)->toBe(ProjectStatus::Active);
-});
+    expect($row->fresh()->status)->toBe('active');
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('archiving keeps the dates for a later restore', function () {
     $row = ProposalLocation::factory()->active()->complete()->create();
@@ -290,12 +289,12 @@ test('archiving keeps the dates for a later restore', function () {
     $this->actingAs($this->manager);
     app(ArchiveLocation::class)->handle($row);
 
-    expect($row->fresh())->status->toBe(ProjectStatus::Archived)->start_date->not->toBeNull();
-});
+    expect($row->fresh())->status->toBe('archived')->start_date->not->toBeNull();
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
-test('restoring an archived row follows D-27', function (bool $dated, ProjectStatus $expected) {
+test('restoring an archived row follows D-27', function (bool $dated, string $expected) {
     $row = ProposalLocation::factory()->complete()->create([
-        'status' => ProjectStatus::Archived,
+        'status' => 'archived',
         ...($dated ? ['start_date' => '2026-01-01', 'end_date' => '2026-12-31'] : []),
     ]);
 
@@ -303,9 +302,9 @@ test('restoring an archived row follows D-27', function (bool $dated, ProjectSta
 
     expect(app(RestoreLocation::class)->handle($row))->toBe($expected);
     expect($row->fresh()->status)->toBe($expected);
-})->with([
-    'dated' => [true, ProjectStatus::Closed],
-    'dateless' => [false, ProjectStatus::Draft],
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).')->with([
+    'dated' => [true, 'closed'],
+    'dateless' => [false, 'draft'],
 ]);
 
 test('a second row at the same place no longer blocks a restore', function () {
@@ -316,14 +315,14 @@ test('a second row at the same place no longer blocks a restore', function () {
         'city_id' => $open->city_id,
         'program_id' => $open->program_id,
         'responsible_employee_id' => $open->responsible_employee_id,
-        'status' => ProjectStatus::Archived,
+        'status' => 'archived',
     ]);
     $archived->centers()->create(['center_id' => $open->centerIds()[0]]);
 
     $this->actingAs($this->manager);
 
-    expect(app(RestoreLocation::class)->handle($archived))->toBe(ProjectStatus::Draft);
-});
+    expect(app(RestoreLocation::class)->handle($archived))->toBe('draft');
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('restoring a row that is not archived changes nothing', function () {
     $row = ProposalLocation::factory()->active()->complete()->create();
@@ -332,16 +331,16 @@ test('restoring a row that is not archived changes nothing', function () {
 
     expect(fn () => app(RestoreLocation::class)->handle($row))
         ->toThrow(ValidationException::class, 'Only an archived project can be restored.');
-    expect($row->fresh()->status)->toBe(ProjectStatus::Active);
-});
+    expect($row->fresh()->status)->toBe('active');
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('restore needs the archive right', function () {
-    $row = ProposalLocation::factory()->complete()->create(['status' => ProjectStatus::Archived]);
+    $row = ProposalLocation::factory()->complete()->create(['status' => 'archived']);
 
     $this->actingAs(User::factory()->create());
 
     expect(fn () => app(RestoreLocation::class)->handle($row))->toThrow(AuthorizationException::class);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('a closed row reopens as a dateless draft', function () {
     $row = ProposalLocation::factory()->closed()->complete()->create();
@@ -349,8 +348,8 @@ test('a closed row reopens as a dateless draft', function () {
     $this->actingAs($this->approver);
     app(ReopenLocationAsDraft::class)->handle($row);
 
-    expect($row->fresh())->status->toBe(ProjectStatus::Draft)->start_date->toBeNull()->end_date->toBeNull();
-});
+    expect($row->fresh())->status->toBe('draft')->start_date->toBeNull()->end_date->toBeNull();
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('reopening a row that is already a draft is a no-op, and any other status is refused', function () {
     $draft = ProposalLocation::factory()->complete()->create();
@@ -359,10 +358,10 @@ test('reopening a row that is already a draft is a no-op, and any other status i
     $this->actingAs($this->approver);
     app(ReopenLocationAsDraft::class)->handle($draft);
 
-    expect($draft->fresh()->status)->toBe(ProjectStatus::Draft);
+    expect($draft->fresh()->status)->toBe('draft');
     expect(fn () => app(ReopenLocationAsDraft::class)->handle($active))->toThrow(ValidationException::class);
-    expect($active->fresh()->status)->toBe(ProjectStatus::Active);
-});
+    expect($active->fresh()->status)->toBe('active');
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('a concurrent activate and close never both win', function () {
     $row = approvableRow();
@@ -380,8 +379,8 @@ test('a concurrent activate and close never both win', function () {
     $this->actingAs($this->meal);
 
     expect(fn () => app(ActivateLocation::class)->handle($row->fresh(), 'template_confirmation'))->toThrow(ValidationException::class);
-    expect($row->fresh()->status)->toBe(ProjectStatus::Closed);
-});
+    expect($row->fresh()->status)->toBe('closed');
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('approve and acknowledge lock the row before its proposal', function () {
     // The two paths into ApproveLocationFromProposal must take the same
@@ -396,7 +395,7 @@ test('approve and acknowledge lock the row before its proposal', function () {
     expect($rowLock)->not->toBeFalse()
         ->and($proposalLock)->not->toBeFalse()
         ->and($rowLock)->toBeLessThan($proposalLock);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('an unknown approval path is a programming error', function () {
     $row = approvableRow();
@@ -405,12 +404,12 @@ test('an unknown approval path is a programming error', function () {
 
     expect(fn () => app(ApproveLocationFromProposal::class)->handle($row, 'by_hand'))->toThrow(InvalidArgumentException::class);
     expect(fn () => app(ActivateLocation::class)->handle($row, 'by_hand'))->toThrow(InvalidArgumentException::class);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');
 
 test('the lifecycle messages read in Arabic', function () {
     app()->setLocale('ar');
 
-    $row = ProposalLocation::factory()->complete()->create(['status' => ProjectStatus::Archived]);
+    $row = ProposalLocation::factory()->complete()->create(['status' => 'archived']);
     $active = ProposalLocation::factory()->active()->complete()->create();
 
     $this->actingAs($this->manager);
@@ -423,4 +422,4 @@ test('the lifecycle messages read in Arabic', function () {
 
     expect(fn () => app(CloseLocation::class)->handle($active->fresh()))
         ->toThrow(ValidationException::class, 'لا يُغلق إلا مشروع نشط');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the row lifecycle actions (approve, activate, close, archive, restore, reopen) are gone; a center follows its proposal (LocationState).');

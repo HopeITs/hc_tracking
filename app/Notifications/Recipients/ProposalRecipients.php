@@ -21,13 +21,13 @@ use App\Support\Slots;
  * (important) and rejected (critical) are ★.
  *
  * A beneficiary change after approval (proposal.beneficiaries_changed, D-25)
- * also reaches MEAL: the officer responsible for each changed project
+ * also reaches MEAL: the officer responsible for each changed center
  * (MealCoverage) directly, and every MEAL role holder as a watcher. MEAL holds
  * no proposals.view, so those people skip the permission check for this event.
  *
  * The review loop (T07, contracts §15.2): a review request reaches the
  * reviewers it names, an added or removed reviewer is told, a reviewer who
- * has seen the proposal tells the project owners, and a need assessment tells
+ * has seen the proposal tells the centers' responsibles, and a need assessment tells
  * the owners and the MEAL Manager slot. Reviewers hold no proposals.view
  * (ProposalPolicy::view admits them), so the proposal's reviewers, the
  * removed reviewer and the MEAL Manager skip the permission check for these
@@ -43,7 +43,7 @@ use App\Support\Slots;
  * The activity carries names and dates only.
  *
  * The approval rebase (proposal.plan_rebased, T31) is the system's: it tells
- * the project owners, and only when a task date was cut at the
+ * the centers' responsibles, and only when a task date was cut at the
  * grant end, so they can re-plan it. No watcher hears of it, and the owners
  * (who hold no proposals.view) skip the permission check for it.
  */
@@ -70,9 +70,9 @@ final class ProposalRecipients extends WatcherRecipients
     private const Extended = 'proposal.extended';
 
     /**
-     * The proposal's owners are its project managers (2026-11-12): a status
-     * change or a newly linked project tells them, since the next step on
-     * the project page is theirs.
+     * The proposal's owners are its centers' responsibles (2026-11-12): a status
+     * change or a newly linked center tells them, since the next step on
+     * the proposal page is theirs.
      */
     private const StatusChanged = 'proposal.status_changed';
 
@@ -125,20 +125,20 @@ final class ProposalRecipients extends WatcherRecipients
             self::BeneficiariesChanged => $this->mealOfficerIds($activity),
             self::ReviewRequested => $this->idsFromProperty($activity, 'employee_ids'),
             self::ReviewerAdded, self::ReviewerRemoved => $this->idsFromProperty($activity, 'employee_id'),
-            self::ReviewerSeen => $this->projectOwnerIds($activity),
-            self::NeedAssessmentAdded => $this->uniqueIds([...$this->projectOwnerIds($activity), Slots::holderOf('meal_manager')]),
+            self::ReviewerSeen => $this->centerResponsibleIds($activity),
+            self::NeedAssessmentAdded => $this->uniqueIds([...$this->centerResponsibleIds($activity), Slots::holderOf('meal_manager')]),
             self::NegotiationNoted => $this->uniqueIds([
                 ...ProposalReviewer::query()->where('proposal_id', $activity->subject_id)->pluck('employee_id')->all(),
                 Slots::holderOf('ceo'),
             ]),
-            self::PlanRebased => $this->hasClippedDates($activity) ? $this->projectOwnerIds($activity) : [],
-            self::Extended => $this->projectOwnerIds($activity),
+            self::PlanRebased => $this->hasClippedDates($activity) ? $this->centerResponsibleIds($activity) : [],
+            self::Extended => $this->centerResponsibleIds($activity),
             // A move into a step that waits on the owners already sends them
             // "waiting on you" (ProposalOwnerNotifier); one message, not two.
-            self::StatusChanged => array_key_exists((string) $this->changedTo($activity, 'status'), ProposalOwnerNotifier::Steps) ? [] : $this->projectOwnerIds($activity),
-            self::ProjectLinked => $this->projectOwnerIds($activity),
+            self::StatusChanged => array_key_exists((string) $this->changedTo($activity, 'status'), ProposalOwnerNotifier::Steps) ? [] : $this->centerResponsibleIds($activity),
+            self::ProjectLinked => $this->centerResponsibleIds($activity),
             self::Approved => $this->uniqueIds([
-                ...$this->projectOwnerIds($activity),
+                ...$this->centerResponsibleIds($activity),
                 ...ProposalReviewer::query()->where('proposal_id', $activity->subject_id)->pluck('employee_id')->all(),
             ]),
             self::ChangeRequested => $this->uniqueIds([Slots::holderOf('finance_manager'), Slots::holderOf('meal_manager')]),
@@ -185,12 +185,12 @@ final class ProposalRecipients extends WatcherRecipients
 
         if ($activity->event === self::PlanRebased) {
             return $this->hasClippedDates($activity)
-                ? $this->uniqueIds(array_values(app(EmployeeRecipients::class)->usersFor($this->projectOwnerIds($activity))))
+                ? $this->uniqueIds(array_values(app(EmployeeRecipients::class)->usersFor($this->centerResponsibleIds($activity))))
                 : [];
         }
 
         if ($activity->event === self::Extended) {
-            return $this->uniqueIds(array_values(app(EmployeeRecipients::class)->usersFor($this->projectOwnerIds($activity))));
+            return $this->uniqueIds(array_values(app(EmployeeRecipients::class)->usersFor($this->centerResponsibleIds($activity))));
         }
 
         if (in_array($activity->event, [self::StatusChanged, self::ProjectLinked, self::Approved], true)) {
@@ -342,12 +342,12 @@ final class ProposalRecipients extends WatcherRecipients
     }
 
     /**
-     * The owners of the projects the proposal funds: the proposal has no
+     * The responsibles of the proposal's centers: the proposal has no
      * owner of its own (contracts §15.2 "proposal owner").
      *
      * @return list<int>
      */
-    private function projectOwnerIds(Activity $activity): array
+    private function centerResponsibleIds(Activity $activity): array
     {
         // Y-17: the proposal's places are its own location rows (D-93), and
         // the person answering for a place is the row's responsible.

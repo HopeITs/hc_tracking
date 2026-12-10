@@ -724,7 +724,7 @@ document.addEventListener('alpine:init', () => {
             const today = this.todayDay;
             const work = this.rows.filter((row) => row.kind !== 'group');
             const dated = work.filter((row) => row.startDay !== null);
-            const projects = work.filter((row) => row.kind === 'project' && !String(row.id).startsWith('funded-'));
+            const projects = work.filter((row) => row.kind === 'center' && !String(row.id).startsWith('funded-'));
             const records = (projects.length > 0 ? projects : work.filter((row) => row.kind === 'proposal')).filter((row) => row.startDay !== null);
             const open = (row) => row.progress < 100 && row.endDay !== null;
 
@@ -786,7 +786,7 @@ document.addEventListener('alpine:init', () => {
             const scale = width / (this.toDay - this.fromDay + 1);
             const place = (day) => (day - this.fromDay) * scale;
             const records = this.rows.filter(
-                (row) => row.startDay !== null && ((row.kind === 'project' && !String(row.id).startsWith('funded-')) || row.kind === 'proposal'),
+                (row) => row.startDay !== null && ((row.kind === 'center' && !String(row.id).startsWith('funded-')) || row.kind === 'proposal'),
             );
             const packed = packLanes(
                 records.map((row) => ({ id: row.id, start: row.startDay, end: row.endDay, tone: row.tone, kind: row.kind, name: row.name })),
@@ -935,7 +935,7 @@ document.addEventListener('alpine:init', () => {
                     return tags.funds ?? role;
                 }
 
-                return row.kind === 'project' ? tags.cofunded ?? role : tags.obligation ?? role;
+                return row.kind === 'center' ? tags.cofunded ?? role : tags.obligation ?? role;
             }
 
             return '';
@@ -1026,7 +1026,7 @@ document.addEventListener('alpine:init', () => {
                 upstream: inRole('up').length,
                 downstream: inRole('down').length,
                 proposals: money.filter((entry) => entry.kind === 'proposal'),
-                funded: money.filter((entry) => entry.kind === 'project'),
+                funded: money.filter((entry) => entry.kind === 'center'),
                 obligations: money.filter((entry) => entry.kind === 'transfer' || entry.kind === 'report'),
                 children: children.slice(0, 8),
                 moreChildren: Math.max(0, children.length - 8),

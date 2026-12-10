@@ -4,19 +4,23 @@ declare(strict_types=1);
 
 namespace App\Actions\ReportTemplates;
 
-use App\Actions\Locations\ActivateLocation;
 use App\Enums\CollectionFrequency;
 use App\Enums\LineSchedule;
-use App\Enums\ProjectStatus;
+use App\Enums\LocationState;
+use App\Enums\ProposalStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Enums\ReportTemplateStatus;
+use App\Events\ProposalStatusChanged;
 use App\Events\ReportTemplateConfirmed;
 use App\Models\HrEmployee;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
+use App\Models\ProposalLocationCenter;
+use App\Models\ProposalStatusNote;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Support\Reporting\PlaceBridge;
+use App\Support\Reporting\ReportPlace;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -26,21 +30,28 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * MEAL confirms pending lines of a project's report template (contracts.md
- * §12.4, D-04b, D-39, D-41).
+ * MEAL confirms pending lines of a center's report template (contracts.md
+ * §12.4, D-04b, D-39, D-41; spec 2026-12-09 §6.2).
  *
- * One transaction, locking the template then the project: every selected
- * line must belong to the template (a foreign id rejects the batch as not
- * found), still be `pending`, have a library-linked target and, on
- * `library_default`, a library frequency with automatic months. At least one
- * line must be confirmed once done. The first confirmation moves the template
- * to `confirmed`. An `approved` project is then activated through Team A's
- * ActivateLocation in the same transaction (this action never writes a
- * project or proposal status); on an `active` project the newly confirmed
- * lines record `report_template.lines_added` (proposals and month range) for
- * the owner instead. Nothing is retroactive. Notifications,
- * LocationActivated and, on the first confirmation, ReportTemplateConfirmed
- * (which generates the monthly reports) fire after the commit.
+ * One transaction, locking the template, then the centers (location rows)
+ * of the confirmed lines' proposals at its place, then those proposals:
+ * every selected line must belong to the template (a foreign id rejects the
+ * batch as not found), still be `pending`, have a library-linked target and,
+ * on `library_default`, a library frequency with automatic months. At least
+ * one line must be confirmed once done. The first confirmation moves the
+ * template to `confirmed`.
+ *
+ * A center can start reporting once its proposal is funded and its
+ * responsible accepted it (LocationState); a center that is not funded,
+ * declined, still waiting for its responsible, or stopped refuses the whole
+ * batch with the reason. Each center still waiting for its template is
+ * marked confirmed (`markTemplateConfirmed()`, the template gate of a
+ * running center), and its proposal moves `approved → active` once every
+ * open center of it has its template confirmed. On a center already past
+ * that gate the newly confirmed lines record `report_template.lines_added`
+ * (proposals and month range) for the owner instead. Nothing is
+ * retroactive. On the first confirmation ReportTemplateConfirmed (which
+ * generates the monthly reports) fires after the commit.
  */
 final class ConfirmReportTemplate
 {
@@ -54,7 +65,40 @@ final class ConfirmReportTemplate
         CollectionFrequency::OneTime,
     ];
 
-    public function __construct(private ActivateLocation $activateLocation, private PlaceBridge $places) {}
+    /**
+     * The states that keep a center from reporting: its proposal is not
+     * funded, its responsible has not accepted it, or it was stopped.
+     */
+    private const RefusingStates = [
+        LocationState::NotFunded,
+        LocationState::Declined,
+        LocationState::WaitingForResponsible,
+        LocationState::Stopped,
+    ];
+
+    public function __construct(private PlaceBridge $places) {}
+
+    /**
+     * Whether a template at this place can be confirmed for the center: its
+     * proposal is funded, its responsible accepted it, and neither the row
+     * nor the place's HR center on it is stopped. Load `proposal`, `centers`
+     * and `ownerAssignment` on a list of rows first.
+     */
+    public static function acceptsCenter(ProposalLocation $row, ReportPlace $place): bool
+    {
+        return ! in_array(self::stateAt($row, $place), self::RefusingStates, true);
+    }
+
+    /**
+     * The center's state as the template at this place sees it: stopped as
+     * soon as its own HR center is, even while the row's other centers run.
+     */
+    private static function stateAt(ProposalLocation $row, ReportPlace $place): LocationState
+    {
+        $center = $place->centerId === null ? null : $row->centers->first(fn (ProposalLocationCenter $one): bool => $one->center_id === $place->centerId);
+
+        return $center?->hasStopped() === true ? LocationState::Stopped : $row->state();
+    }
 
     /**
      * @param  list<int>  $lineIds
@@ -79,13 +123,17 @@ final class ConfirmReportTemplate
             $this->ensureConfirmable($lines);
             $proposalIds = array_values($lines->pluck('planIndicator')->filter(fn ($target): bool => $target->source_type === 'proposal')
                 ->pluck('source_id')->map(fn ($id): int => (int) $id)->unique()->values()->all());
-            // Y-17: activation belongs to the location row, so the rows of
-            // the template's proposals at its place are what is checked and
-            // activated here.
-            $rows = $this->places->rowsForConfirmation($locked, $proposalIds);
+            $place = $locked->place();
+            // The centers of the confirmed lines' proposals at the template's
+            // place are what is checked and marked here: the template gate
+            // is theirs.
+            $rows = $this->places->rowsForConfirmation($locked, $proposalIds)->load(['proposal', 'centers', 'ownerAssignment']);
+
             foreach ($rows as $row) {
-                if (! in_array($row->status, [ProjectStatus::Approved, ProjectStatus::Active], true)) {
-                    throw ValidationException::withMessages(['template' => $this->notApprovedReason($row)]);
+                $reason = $this->blockingReason($row, $place);
+
+                if ($reason !== null) {
+                    throw ValidationException::withMessages(['template' => $reason]);
                 }
             }
 
@@ -119,18 +167,23 @@ final class ConfirmReportTemplate
                 ReportTemplateConfirmed::dispatch($locked->id);
             }
 
-            $activated = false;
-            foreach ($rows as $row) {
-                if ($row->status === ProjectStatus::Approved) {
-                    $this->activateLocation->handle($row, 'template_confirmation');
-                    $activated = true;
-                }
+            $started = $rows->filter(fn (ProposalLocation $row): bool => $row->isWaitingForTemplate())->values();
+
+            foreach ($started as $row) {
+                $row->markTemplateConfirmed();
             }
 
-            if (! $activated && $lines->isNotEmpty()) {
+            foreach ($started->map(fn (ProposalLocation $row): int => (int) $row->proposal_id)->unique()->sort()->values() as $proposalId) {
+                $this->activateProposal($proposalId);
+            }
+
+            if ($started->isEmpty() && $lines->isNotEmpty()) {
                 $row = $rows->first() ?? $this->places->rowFor($locked);
-                $end = $rows->isNotEmpty() ? $rows->max('end_date') : $row?->end_date;
-                $this->recordLinesAdded($locked, $lines, $row?->id, $end);
+                $ends = ($rows->isNotEmpty() ? $rows : collect([$row]))
+                    ->filter()
+                    ->map(fn (ProposalLocation $one): ?CarbonImmutable => $this->periodEndAt($one, $place))
+                    ->filter();
+                $this->recordLinesAdded($locked, $lines, $row?->id, $ends->isEmpty() ? null : $ends->max());
             }
 
             return $locked;
@@ -155,59 +208,113 @@ final class ConfirmReportTemplate
     {
         $proposals = $template->proposals()->get()->keyBy('id');
         $proposalIds = array_values(array_map(intval(...), $proposals->keys()->all()));
+        $place = $template->place();
+        $rows = $this->places->rowsAtPlace($template, $proposalIds)->loadMissing(['proposal', 'ownerAssignment']);
+        $blocked = [];
 
-        return array_values($this->places->rowsAtPlace($template, $proposalIds)
-            ->reject(fn (ProposalLocation $row): bool => in_array($row->status, [ProjectStatus::Approved, ProjectStatus::Active], true))
-            ->map(fn (ProposalLocation $row): array => [
-                'reason' => $this->notApprovedReason($row),
-                'proposal' => $proposals->get($row->proposal_id),
-                'row' => $row,
-                'awaitingEmployeeId' => $this->awaitingResponsible($row),
-            ])
-            ->all());
+        foreach ($rows as $row) {
+            $reason = $this->blockingReason($row, $place);
+            $proposal = $proposals->get($row->proposal_id);
+
+            if ($reason !== null && $proposal instanceof Proposal) {
+                $blocked[] = [
+                    'reason' => $reason,
+                    'proposal' => $proposal,
+                    'row' => $row,
+                    'awaitingEmployeeId' => $this->awaitingResponsible($row),
+                ];
+            }
+        }
+
+        return $blocked;
     }
 
     /**
-     * The responsible a draft place still waits on to accept, or null (no
-     * responsible, a refusal, or an answer already given).
+     * Why a center of the template holds the confirmation back, or null when
+     * it can start reporting, named so the MEAL Manager knows what to fix:
+     * it waits for its responsible to accept (or for another one after a
+     * refusal), its proposal is not funded, or it was stopped (the row, or
+     * the HR center of the template on it).
      */
-    private function awaitingResponsible(ProposalLocation $row): ?int
+    private function blockingReason(ProposalLocation $row, ReportPlace $place): ?string
     {
-        $row->loadMissing('ownerAssignment');
+        $state = self::stateAt($row, $place);
 
-        return $row->status === ProjectStatus::Draft
-            && $row->responsible_employee_id !== null
-            && ! $row->isOwnerRejected()
-            && ! $row->isAssignmentAcknowledged('responsible_employee_id')
-                ? (int) $row->responsible_employee_id
-                : null;
-    }
+        if (! in_array($state, self::RefusingStates, true)) {
+            return null;
+        }
 
-    /**
-     * Why a place of the template holds the confirmation back, named so the
-     * MEAL Manager knows what to fix: a draft place waits for its responsible
-     * to accept (or for another one after a refusal), even on an approved
-     * proposal (ApproveLocationFromProposal).
-     */
-    private function notApprovedReason(ProposalLocation $row): string
-    {
-        $place = $row->loadMissing(['city', 'program', 'centers', 'ownerAssignment'])->label();
-        $isWaitingForResponsible = $row->status === ProjectStatus::Draft
-            && ($row->isOwnerRejected() || ! $row->isAssignmentAcknowledged('responsible_employee_id'));
+        $label = $row->loadMissing(['city', 'program', 'centers'])->label();
 
-        if (! $isWaitingForResponsible) {
-            return __('report_templates.confirm_blocked.status', ['place' => $place, 'status' => $row->status->label()]);
+        if (! in_array($state, [LocationState::WaitingForResponsible, LocationState::Declined], true)) {
+            return __('report_templates.confirm_blocked.status', ['place' => $label, 'status' => $state->label()]);
         }
 
         if ($row->responsible_employee_id === null) {
-            return __('report_templates.confirm_blocked.no_responsible', ['place' => $place]);
+            return __('report_templates.confirm_blocked.no_responsible', ['place' => $label]);
         }
 
         $name = HrEmployee::query()->find($row->responsible_employee_id, HrEmployee::NameColumns)->name ?? '#'.$row->responsible_employee_id;
 
-        return $row->isOwnerRejected()
-            ? __('report_templates.confirm_blocked.declined', ['place' => $place, 'name' => $name])
-            : __('report_templates.confirm_blocked.not_accepted', ['place' => $place, 'name' => $name]);
+        return $state === LocationState::Declined
+            ? __('report_templates.confirm_blocked.declined', ['place' => $label, 'name' => $name])
+            : __('report_templates.confirm_blocked.not_accepted', ['place' => $label, 'name' => $name]);
+    }
+
+    /**
+     * The responsible a center still waits on to accept, or null (no
+     * responsible, a refusal, an answer already given, or a proposal not
+     * funded yet).
+     */
+    private function awaitingResponsible(ProposalLocation $row): ?int
+    {
+        return $row->responsible_employee_id !== null && $row->state() === LocationState::WaitingForResponsible
+            ? (int) $row->responsible_employee_id
+            : null;
+    }
+
+    /**
+     * Move the proposal `approved → active` once none of its open centers
+     * is still waiting for its template: one note, one event, and nothing
+     * when a center has yet to be confirmed or the proposal has already
+     * moved. A stopped center, or one whose period has run out, holds
+     * nothing back.
+     */
+    private function activateProposal(int $proposalId): void
+    {
+        $proposal = Proposal::query()->whereKey($proposalId)->lockForUpdate()->firstOrFail();
+
+        if ($proposal->status !== ProposalStatus::Approved) {
+            return;
+        }
+
+        if ($proposal->locations()->open()->waitingForTemplate()->exists()) {
+            return;
+        }
+
+        $proposal->status = ProposalStatus::Active;
+        $proposal->save();
+
+        ProposalStatusNote::query()->create([
+            'proposal_id' => $proposal->id,
+            'status' => ProposalStatus::Active,
+            'context' => __('proposals.activated_with_report_template'),
+            'date' => today()->toDateString(),
+            'changed_by' => Auth::id(),
+            'is_correction' => false,
+        ]);
+
+        ProposalStatusChanged::dispatch($proposal->id, ProposalStatus::Approved, ProposalStatus::Active, Auth::user()?->id);
+    }
+
+    /**
+     * The last day the template reports for at this center: the window of
+     * its HR center, or the row's own period for field work and a center
+     * not set.
+     */
+    private function periodEndAt(ProposalLocation $row, ReportPlace $place): ?CarbonImmutable
+    {
+        return $place->centerId !== null ? $row->periodForCenter($place->centerId)[1] : $row->periodEnd();
     }
 
     /**
@@ -265,12 +372,12 @@ final class ConfirmReportTemplate
     }
 
     /**
-     * Tell the owner of an active place which proposals the new lines come
+     * Tell the owner of a running center which proposals the new lines come
      * from and the months they cover (`report_template.lines_added`).
      *
      * @param  Collection<int, ReportTemplateLine>  $lines
      * @param  int|null  $locationId  the row the template reports for (oversight reads it)
-     * @param  CarbonImmutable|null  $rowEnd  the latest end date of those rows
+     * @param  CarbonImmutable|null  $rowEnd  the latest last day of those centers
      */
     private function recordLinesAdded(ReportTemplate $template, Collection $lines, ?int $locationId, ?CarbonImmutable $rowEnd): void
     {

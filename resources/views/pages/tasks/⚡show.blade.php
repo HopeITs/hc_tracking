@@ -133,9 +133,10 @@ new #[Layout('layouts::desk'), Title('titles.task')] class extends Component
             ->with([
                 'source' => fn (MorphTo $source) => $source
                     ->morphWith([
-                        Proposal::class => ['donor:id,name', 'locations:id,proposal_id,slug,city_id,city_wide,program_id'],
-                        // Y-16 (D-93): a task's place, with what the header names.
-                        ProposalLocation::class => ['program', 'responsible', 'city', 'centers', 'proposal:id,slug,name,donor_id', 'proposal.donor:id,name'],
+                        Proposal::class => ['donor:id,name', 'locations:id,proposal_id,city_id,city_wide,program_id'],
+                        // Y-16 (D-93): a task's center, with what the header names and the
+                        // proposal dates its period falls back to.
+                        ProposalLocation::class => ['program', 'responsible', 'city', 'centers', 'proposal:id,slug,name,donor_id,planned_date_begin,planned_date_end,actual_date_begin,actual_date_end,extended_date_end', 'proposal.donor:id,name'],
                         Program::class => ['manager', 'strategy:id,name'],
                     ])
                     ->morphWithCount([Program::class => ['locations']]),

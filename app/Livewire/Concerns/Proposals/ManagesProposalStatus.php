@@ -306,8 +306,8 @@ trait ManagesProposalStatus
 
         Flux::toast(variant: 'success', text: __('proposals.status_changed_and_recorded'));
 
-        if (in_array('all_projects_archived', $result->warnings, true)) {
-            Flux::toast(variant: 'warning', text: __('proposals.warning_all_projects_archived'));
+        if (in_array('all_centers_stopped', $result->warnings, true)) {
+            Flux::toast(variant: 'warning', text: __('proposals.warning_all_centers_stopped'));
         }
 
         if (in_array('reviewers_unseen', $result->warnings, true)) {

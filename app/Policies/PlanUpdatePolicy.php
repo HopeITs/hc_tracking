@@ -16,12 +16,12 @@ use App\Support\MealCoverage;
 /**
  * Who does what on a monthly plan update (2026-11-11 agreement):
  *
- * - The centre's project manager (the location row's responsible, Y-15)
+ * - The centre's responsible (the location row's responsible, Y-15)
  *   fills, saves and sends it, answers questions, and fixes it when returned.
  * - The row's MEAL officer (MealCoverage::responsibleForLocation, Y-14) writes
  *   Accountability & Feedback, approves, returns or asks.
  * - The MEAL manager (ActivityPlanPolicy::isMealManager) reviews, returns
- *   to the project manager or to the officer, or asks.
+ *   to the responsible or to the officer, or asks.
  * - The program manager marks it seen, with an optional note, only after
  *   the MEAL manager reviewed it.
  * - Everyone involved reads every part at every stage; the CEO (General
@@ -35,7 +35,7 @@ class PlanUpdatePolicy
     }
 
     /**
-     * Only the chain of this centre's update reads it: its project manager,
+     * Only the chain of this centre's update reads it: its responsible,
      * its MEAL officer, the MEAL manager and the plan's program manager
      * (Super Admin passes each check). Another centre's manager does not.
      */
@@ -45,7 +45,7 @@ class PlanUpdatePolicy
             return false;
         }
 
-        return self::isProjectManager($user, $location)
+        return self::isCenterResponsible($user, $location)
             || self::isOfficer($user, $location)
             || ActivityPlanPolicy::isMealManager($user)
             || self::isProgramManager($user, $plan);
@@ -57,7 +57,7 @@ class PlanUpdatePolicy
     public static function canFill(User $user, ActivityPlan $plan, ProposalLocation $location, ?PlanUpdate $update): bool
     {
         return $plan->status === ActivityPlanStatus::Approved
-            && self::isProjectManager($user, $location)
+            && self::isCenterResponsible($user, $location)
             && ($update === null || $update->status->isEditable());
     }
 
@@ -80,7 +80,7 @@ class PlanUpdatePolicy
     public function answer(User $user, PlanUpdate $planUpdate): bool
     {
         return in_array($planUpdate->status, [PlanUpdateStatus::Sent, PlanUpdateStatus::OfficerApproved, PlanUpdateStatus::Reviewed], true)
-            && self::isProjectManager($user, $planUpdate->location()->firstOrFail());
+            && self::isCenterResponsible($user, $planUpdate->location()->firstOrFail());
     }
 
     public function downloadFile(User $user, PlanUpdate $planUpdate): bool
@@ -89,9 +89,9 @@ class PlanUpdatePolicy
     }
 
     /**
-     * The centre's project manager: the location row's responsible employee.
+     * The centre's responsible: the location row's responsible employee.
      */
-    public static function isProjectManager(User $user, ProposalLocation $location): bool
+    public static function isCenterResponsible(User $user, ProposalLocation $location): bool
     {
         if ($user->hasRole('Super Admin')) {
             return true;

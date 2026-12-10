@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\Currency;
+use App\Enums\ProposalStatus;
 use App\Models\Donor;
 use App\Models\DonorProposal;
 use App\Models\Program;
@@ -33,8 +34,7 @@ test('"what is late?" lists every late item the viewer may see, worst first', fu
 });
 
 /**
- * The proposal part of each Ask result label: a place is listed as
- * "<proposal> · <place>" (Y-16, D-93), and these tests are about the name
+ * The name part of each Ask result label: these tests are about the name
  * the search matched.
  *
  * @param  array<int, array{label: string}>  $items
@@ -52,14 +52,16 @@ test('"money" answers per currency only for people who see funding agreements an
         ->and(askAs(User::factory()->role('Team Member')->create(), 'money')['answers'])->toBe([]);
 });
 
-test('names find projects and donors the viewer may open, and never the others', function () {
-    placeRowFrom(['name' => 'Aleppo Wells'], null, Proposal::factory()->running()->create(['name' => 'Aleppo Wells']));
+test('names find proposals and donors the viewer may open, and never the others', function () {
+    Proposal::factory()->running()->create(['name' => 'Aleppo Wells']);
+    Proposal::factory()->create(['name' => 'Aleppo Draft', 'status' => ProposalStatus::ConceptNote]);
     Donor::factory()->create(['name' => 'Aleppo Foundation']);
 
     $labels = fn (User $user): array => collect(askAs($user, 'aleppo')['groups'])->flatMap(fn (array $group) => askNames($group['items']))->all();
 
-    expect($labels(User::factory()->role('Financial')->create()))->toContain('Aleppo Wells', 'Aleppo Foundation')
-        ->and($labels(User::factory()->role('Team Member')->create()))->toContain('Aleppo Wells')->not->toContain('Aleppo Foundation');
+    // A center is found through its proposal: who sees funded proposals finds the running one, never the draft (2026-12-09).
+    expect($labels(User::factory()->role('Financial')->create()))->toContain('Aleppo Wells', 'Aleppo Draft', 'Aleppo Foundation')
+        ->and($labels(User::factory()->role('Team Member')->create()))->toContain('Aleppo Wells')->not->toContain('Aleppo Draft', 'Aleppo Foundation');
 });
 
 test('"Go to" offers only the pages the viewer may open', function () {
@@ -110,11 +112,22 @@ test('"my tasks this week" lists only my open tasks due within seven days', func
     expect(array_column($results['groups'][0]['items'], 'label'))->toBe(['Mine soon']);
 });
 
-test('"how many projects" counts only what the viewer may see', function () {
-    collect(range(1, 3))->each(fn () => placeRow());
+test('"how many proposals" counts only what the viewer may see', function () {
+    Proposal::factory()->running()->count(2)->create();
+    Proposal::factory()->create(['status' => ProposalStatus::ConceptNote]);
 
-    expect(askAs(User::factory()->role('Super Admin')->create(), 'how many projects')['answers'][0]['title'])->toBe('3 projects')
-        ->and(askAs(User::factory()->create(), 'how many projects')['answers'][0]['title'])->toBe('0 projects');
+    expect(askAs(User::factory()->role('Super Admin')->create(), 'how many proposals')['answers'][0]['title'])->toBe('3 proposals')
+        ->and(askAs(User::factory()->role('Team Member')->create(), 'how many proposals')['answers'][0]['title'])->toBe('2 proposals')
+        ->and(askAs(User::factory()->create(), 'how many proposals')['answers'][0]['title'])->toBe('0 proposals');
+});
+
+test('the old project words find the proposals, and no "new project" or center count is offered', function () {
+    $user = User::factory()->role('Super Admin')->create();
+    $items = fn (string $query): array => array_merge(...array_column(askAs($user, $query)['groups'], 'items'));
+
+    expect(array_column($items('projects'), 'href'))->toContain(route('proposals.index'))
+        ->and(array_column($items('new project'), 'label'))->not->toContain('New project')
+        ->and(askAs($user, '')['suggestions'])->not->toContain('How many projects?');
 });
 
 test('an empty box offers example questions', function () {
@@ -140,27 +153,27 @@ test('English typed on the Arabic keyboard layout finds what it meant, and says 
 });
 
 test('Arabic typed on the English keyboard layout finds what it meant', function () {
-    placeRowFrom(['name' => 'حلب'], null, Proposal::factory()->running()->create(['name' => 'حلب']));
+    Proposal::factory()->running()->create(['name' => 'حلب']);
 
     $results = askAs(User::factory()->role('Super Admin')->create(), 'pgf');
 
     expect($results['corrected'])->toBe('حلب')
-        ->and(askNames(collect($results['groups'])->firstWhere('name', __('common.projects'))['items']))->toBe(['حلب']);
+        ->and(askNames(collect($results['groups'])->firstWhere('name', __('common.proposals'))['items']))->toBe(['حلب']);
 });
 
 test('a query that already finds something is never swapped to the other layout', function () {
-    placeRowFrom(['name' => 'Aleppo Wells'], null, Proposal::factory()->running()->create(['name' => 'Aleppo Wells']));
+    Proposal::factory()->running()->create(['name' => 'Aleppo Wells']);
 
     expect(askAs(User::factory()->role('Super Admin')->create(), 'aleppo')['corrected'])->toBeNull();
 });
 
 test('mixed text typed partly on the wrong layout is read word by word', function () {
-    placeRowFrom(['name' => 'Aleppo Wells'], null, Proposal::factory()->running()->create(['name' => 'Aleppo Wells']));
+    Proposal::factory()->running()->create(['name' => 'Aleppo Wells']);
 
     $results = askAs(User::factory()->role('Super Admin')->create(), 'شمثححخ wells');
 
     expect($results['corrected'])->toBe('aleppo wells')
-        ->and(askNames(collect($results['groups'])->firstWhere('name', __('common.projects'))['items']))->toBe(['Aleppo Wells']);
+        ->and(askNames(collect($results['groups'])->firstWhere('name', __('common.proposals'))['items']))->toBe(['Aleppo Wells']);
 });
 
 test('the other layout wins when the typed text only finds weaker matches', function () {
@@ -170,31 +183,31 @@ test('the other layout wins when the typed text only finds weaker matches', func
 });
 
 test('Arabic names are found whatever form of alef, taa marbuta or yaa is typed', function (string $typed) {
-    placeRowFrom(['name' => 'مدرسة الإغاثة في مستشفى'], null, Proposal::factory()->running()->create(['name' => 'مدرسة الإغاثة في مستشفى']));
+    Proposal::factory()->running()->create(['name' => 'مدرسة الإغاثة في مستشفى']);
 
-    $labels = askNames(collect(askAs(User::factory()->role('Super Admin')->create(), $typed)['groups'])->firstWhere('name', __('common.projects'))['items'] ?? []);
+    $labels = askNames(collect(askAs(User::factory()->role('Super Admin')->create(), $typed)['groups'])->firstWhere('name', __('common.proposals'))['items'] ?? []);
 
     expect($labels)->toBe(['مدرسة الإغاثة في مستشفى']);
 })->with(['مدرسة', 'مدرسه', 'اغاثه', 'إغاثة', 'مستشفي']);
 
 test('a word one typo from a module name is also searched as a name', function () {
-    placeRowFrom(['name' => 'آبار حلب'], null, Proposal::factory()->running()->create(['name' => 'آبار حلب']));
+    Proposal::factory()->running()->create(['name' => 'آبار حلب']);
 
     $results = askAs(User::factory()->role('Super Admin')->create(), 'ابار');
 
-    expect(askNames(collect($results['groups'])->firstWhere('name', __('common.projects'))['items'] ?? []))->toBe(['آبار حلب']);
+    expect(askNames(collect($results['groups'])->firstWhere('name', __('common.proposals'))['items'] ?? []))->toBe(['آبار حلب']);
 });
 
 test('names stored with tashkeel are found without it', function () {
-    placeRowFrom(['name' => 'مَدْرَسَة الأمل'], null, Proposal::factory()->running()->create(['name' => 'مَدْرَسَة الأمل']));
+    Proposal::factory()->running()->create(['name' => 'مَدْرَسَة الأمل']);
 
     $results = askAs(User::factory()->role('Super Admin')->create(), 'مدرسة');
 
-    expect(askNames(collect($results['groups'])->firstWhere('name', __('common.projects'))['items'] ?? []))->toBe(['مَدْرَسَة الأمل']);
+    expect(askNames(collect($results['groups'])->firstWhere('name', __('common.proposals'))['items'] ?? []))->toBe(['مَدْرَسَة الأمل']);
 });
 
 test('a correct Arabic search that finds a record is never swapped for a page match', function () {
-    placeRowFrom(['name' => 'حلب'], null, Proposal::factory()->running()->create(['name' => 'حلب']));
+    Proposal::factory()->running()->create(['name' => 'حلب']);
 
     expect(askAs(User::factory()->role('Super Admin')->create(), 'حلب')['corrected'])->toBeNull();
 });

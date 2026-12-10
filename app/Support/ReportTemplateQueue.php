@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Support;
 
-use App\Enums\ProjectStatus;
+use App\Actions\ReportTemplates\ConfirmReportTemplate;
 use App\Enums\ProposalStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Enums\ReportTemplateStatus;
@@ -21,16 +21,17 @@ use App\Policies\ReportTemplatePolicy;
 use App\Support\Reporting\PlaceBridge;
 use App\Support\Reporting\ReportPlace;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Facades\DB;
 
 /**
  * MEAL's "Templates to confirm" queue (contracts.md §12.4, T33 slice 3): the
  * templates still pending, plus the confirmed ones that received pending
  * lines (D-41), at the places the user covers (MealCoverage::scopeCoveredBy());
- * every project for the MEAL Manager slot holder.
+ * every place for the MEAL Manager slot holder.
  *
  * A fixed number of queries whatever the row count: the templates with their
- * projects, one grouped count of pending lines, the proposals' names and the
+ * proposals, one grouped count of pending lines, the proposals' names and the
  * governorates' names (HR, by id, read-only). No money.
  */
 final class ReportTemplateQueue
@@ -72,7 +73,7 @@ final class ReportTemplateQueue
     }
 
     /**
-     * The queue rows for this user, pending templates first, then by project name.
+     * The queue rows for this user, pending templates first, then by program name.
      *
      * @return list<array{
      *     template: ReportTemplate,
@@ -111,11 +112,14 @@ final class ReportTemplateQueue
             ->get();
 
         $placeRows = app(PlaceBridge::class)->rowsFor($templates);
+        (new EloquentCollection(array_values(array_filter($placeRows))))->loadMissing(['proposal', 'ownerAssignment']);
 
+        // A template waits in the queue only once its center can report:
+        // funded, accepted by its responsible and not stopped.
         $templates = $templates->filter(function (ReportTemplate $template) use ($placeRows): bool {
             $row = $placeRows[$template->id] ?? null;
 
-            return $row === null || in_array($row->status, [ProjectStatus::Approved, ProjectStatus::Active], true);
+            return $row === null || ConfirmReportTemplate::acceptsCenter($row, $template->place());
         })->values();
 
         if ($templates->isEmpty()) {

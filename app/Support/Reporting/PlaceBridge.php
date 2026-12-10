@@ -8,6 +8,7 @@ use App\Models\PlanIndicator;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\ReportTemplate;
+use App\Support\Locations\LocationRedirects;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
@@ -21,8 +22,8 @@ final class PlaceBridge
 {
     /**
      * The location rows of the proposals being confirmed that sit at the
-     * template's place, locked in id order (Y-17): activation belongs to the
-     * row.
+     * template's place, locked in id order (Y-17): the template gate (spec
+     * 2026-12-09) belongs to the center.
      *
      * @param  list<int>  $proposalIds
      * @return \Illuminate\Database\Eloquent\Collection<int, ProposalLocation>
@@ -179,14 +180,13 @@ final class PlaceBridge
 
     /**
      * The place an old `?center=<project id>` or `?project=<project id>` link
-     * meant (Y-05), read through the frozen `project_redirects` (Y-18,
-     * contracts §7): the first place of the row that project became. Null
-     * when no redirect names it.
+     * meant (Y-05), read through `location_redirects` (spec 2026-12-09):
+     * the first place of the row that project became. Null when no
+     * redirect names it.
      */
     public function placeOfProject(int $projectId): ?ReportPlace
     {
-        $locationId = DB::table('project_redirects')->where('project_id', $projectId)->value('proposal_location_id');
-        $row = $locationId === null ? null : ProposalLocation::query()->find((int) $locationId);
+        $row = app(LocationRedirects::class)->rowFor($projectId);
 
         return $row === null ? null : ($this->placesOfRow($row)[0] ?? null);
     }

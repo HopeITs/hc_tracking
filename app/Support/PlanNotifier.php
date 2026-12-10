@@ -20,9 +20,9 @@ use Illuminate\Support\Facades\Cache;
 /**
  * In-app notifications of the annual plan workflow (Rami, 2026-11-11: in-app
  * only). Each event names who hears it: the program manager, the MEAL
- * manager(s), the centre's project manager, its MEAL officer. A centre is
+ * manager(s), the centre's responsible, its MEAL officer. A centre is
  * a location row of the plan's proposal (Y-15): its label names it and its
- * slug is in the link.
+ * id is in the link.
  * The actor never notifies themselves. Texts live under
  * notifications.events.annual_plan.{event}.{title,body}.
  */
@@ -53,7 +53,7 @@ final class PlanNotifier
             'centre' => $update->location->label(),
             'month' => $update->month->translatedFormat('F Y'),
             ...$params,
-        ], ['route' => 'plan-updates.show', 'parameters' => [$update->plan->slug, $update->location->slug, $update->month->format('Y-m')]], $actor, $critical);
+        ], ['route' => 'plan-updates.show', 'parameters' => [$update->plan->slug, $update->proposal_location_id, $update->month->format('Y-m')]], $actor, $critical);
     }
 
     /**
@@ -76,7 +76,7 @@ final class PlanNotifier
             'plan' => (string) $plan->proposal()->value('name'),
             'centre' => $location->label(),
             ...$params,
-        ], ['route' => 'plan-updates.show', 'parameters' => [$plan->slug, $location->slug, $month]], null, $event === 'annual_plan.update_late');
+        ], ['route' => 'plan-updates.show', 'parameters' => [$plan->slug, $location->id, $month]], null, $event === 'annual_plan.update_late');
 
         return count($users);
     }

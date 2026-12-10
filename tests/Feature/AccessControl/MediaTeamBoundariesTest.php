@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\ProposalStatus;
 use App\Enums\ReportStatus;
 use App\Enums\TaskStatus;
 use App\Models\Donor;
@@ -82,15 +83,18 @@ function seedMediaMoneyFixture(): array
     return compact('row', 'transfer', 'report');
 }
 
-test('Media Team sees no funding figures on the project page or its proposals tab (MD-02)', function () {
+test('Media Team sees no funding figures on a funded proposal it opens for its centers (MD-02)', function () {
+    // 2026-12-09: the project page is gone; Media Team opens the funded
+    // proposal itself (proposals.view-funded), where money stays hidden.
     ['row' => $row] = seedMediaMoneyFixture();
+    Proposal::query()->whereKey($row->proposal_id)->update(['status' => ProposalStatus::Approved->value]);
 
-    Livewire::actingAs(userWithRole('Media Team'))->test('pages::projects.show', ['project' => $row->slug])
+    Livewire::actingAs(userWithRole('Media Team'))->withQueryParams(['ptab' => 'funding'])
+        ->test('pages::proposals.show', ['proposal' => $row->proposal])
         ->assertOk()
         ->assertDontSee('864,209')
         ->assertDontSee('135,791')
-        ->assertDontSee('Funding envelope')
-        ->set('tab', 'proposals')
+        ->set('openSections', ['money', 'centers'])
         ->assertDontSee('864,209')
         ->assertDontSee('135,791');
 });
@@ -128,14 +132,17 @@ test('Media Team cannot edit or delete framework records (MD-03)', function (Clo
     'target' => [fn (): array => ['pages::targets.index', PlanIndicator::factory()->create()->id]],
 ]);
 
-test('Media Team cannot edit, archive or delete projects (MD-03)', function () {
+test('Media Team cannot edit or stop centers (MD-03)', function () {
+    // 2026-12-09: a center is edited and stopped from its proposal's Centers
+    // section; archiving became stopping.
     $row = placeRow();
-    $projects = fn () => Livewire::actingAs(userWithRole('Media Team'))->test('pages::projects.index');
+    $centers = fn () => Livewire::actingAs(userWithRole('Media Team'))->test('pages::proposals.show', ['proposal' => $row->proposal]);
 
-    $projects()->call('openEditModal', $row->id)->assertForbidden();
-    $projects()->call('confirmArchive', $row->id)->assertForbidden();
+    $centers()->call('openCenterEdit', $row->id)->assertForbidden();
+    $centers()->call('openCenterStop', $row->id, $row->centerIds()[0])->assertForbidden();
 
-    expect(ProposalLocation::query()->find($row->id))->not->toBeNull();
+    expect(ProposalLocation::query()->find($row->id))->not->toBeNull()
+        ->and($row->centers()->whereNotNull('stopped_on')->exists())->toBeFalse();
 });
 
 test('Media Team cannot acknowledge a report for MEAL or hold the reopen and aggregate rights (MD-03)', function () {

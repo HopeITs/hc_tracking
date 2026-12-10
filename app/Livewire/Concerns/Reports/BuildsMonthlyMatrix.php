@@ -19,12 +19,14 @@ use App\Models\Proposal;
 use App\Models\ReportTemplate;
 use App\Models\StrategicPillar;
 use App\Support\MealCoverage;
+use App\Support\MonthlyReportPeriods;
 use App\Support\Reporting\CombinedReportsScope;
 use App\Support\Reporting\ExtractionFilter;
 use App\Support\Reporting\PlaceBridge;
 use App\Support\Reporting\ReportExtraction;
 use App\Support\Reporting\ReportPlace;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -794,6 +796,10 @@ trait BuildsMonthlyMatrix
      * one month (two at one place, or a shared target's centers): the value
      * is Σ their validated figures (Σ the submitted ones while nothing is
      * validated), the state the lowest (NotSubmitted < Pending < Approved).
+     * A draft for a month outside its center's period (the center stopped
+     * before it, or joined after it; MonthlyReportPeriods::isInsidePeriod())
+     * is no report that month: its figures are left out and, with no other
+     * report there, the cell is outside the period.
      *
      * @param  list<array<string, mixed>>  $rows
      * @param  list<CarbonImmutable>  $months
@@ -803,10 +809,28 @@ trait BuildsMonthlyMatrix
     {
         $extraction = $this->extraction();
 
+        $reports = $extraction->reports()->get();
+        $periods = $this->periodsOfTemplates(array_values(array_unique($reports->pluck('report_template_id')->map(fn (mixed $id): int => (int) $id)->all())));
+
         /** @var array<string, array<string, true>> $reported place key => Y-m => a monthly report exists */
         $reported = [];
-        foreach ($extraction->reports()->get() as $report) {
-            $reported[ReportExtraction::placeKey((int) $report->place_city_id, (int) $report->place_program_id, $report->place_center_id === null ? null : (int) $report->place_center_id, (bool) $report->place_city_wide)][substr((string) $report->period, 0, 7)] = true;
+        /** @var array<string, array<string, true>> $outsideCenter place key => Y-m => only a draft outside its center's period */
+        $outsideCenter = [];
+        /** @var array<int, true> $skippedReportIds the drafts outside their center's period */
+        $skippedReportIds = [];
+        foreach ($reports as $report) {
+            $place = ReportExtraction::placeKey((int) $report->place_city_id, (int) $report->place_program_id, $report->place_center_id === null ? null : (int) $report->place_center_id, (bool) $report->place_city_wide);
+            $ym = substr((string) $report->period, 0, 7);
+
+            if ($report->status === MonthlyReportStatus::Draft->value
+                && ($periods[(int) $report->report_template_id] ?? null)?->isInsidePeriod(CarbonImmutable::parse((string) $report->period)) === false) {
+                $outsideCenter[$place][$ym] = true;
+                $skippedReportIds[(int) $report->id] = true;
+
+                continue;
+            }
+
+            $reported[$place][$ym] = true;
         }
 
         /** @var array<string, array<string, list<stdClass>>> $figures row key => Y-m => figures */
@@ -816,6 +840,10 @@ trait BuildsMonthlyMatrix
             $shares = $extraction->shares()->whereIn('s.plan_indicator_id', array_merge(...array_column($rows, 'target_ids')))->get();
 
             foreach ($shares as $share) {
+                if (isset($skippedReportIds[(int) $share->monthly_report_id])) {
+                    continue;
+                }
+
                 $figures['target-'.$share->plan_indicator_id][substr((string) $share->period, 0, 7)][] = (object) [
                     'status' => $share->status,
                     'value' => $share->report_value,
@@ -828,6 +856,10 @@ trait BuildsMonthlyMatrix
             $lines = $extraction->lines()->whereIn('l.library_indicator_id', array_values(array_unique(array_column($rows, 'library_id'))))->get();
 
             foreach ($lines as $line) {
+                if (isset($skippedReportIds[(int) $line->monthly_report_id])) {
+                    continue;
+                }
+
                 $key = 'row-'.ReportExtraction::placeKey((int) $line->place_city_id, (int) $line->place_program_id, $line->place_center_id === null ? null : (int) $line->place_center_id, (bool) $line->place_city_wide).'-'.$line->library_indicator_id;
                 $figures[$key][substr((string) $line->period, 0, 7)][] = $line;
             }
@@ -839,7 +871,8 @@ trait BuildsMonthlyMatrix
             foreach ($months as $month) {
                 $ym = $month->format('Y-m');
                 $hasReport = array_filter($row['place_keys'], fn (string $place): bool => isset($reported[$place][$ym])) !== [];
-                $rows[$index]['cells'][$ym] = $this->cellOf($figures[$row['key']][$ym] ?? [], $hasReport, $month, $today, $row['source_windows'], $row['measure']);
+                $onlyOutsideCenter = ! $hasReport && array_filter($row['place_keys'], fn (string $place): bool => isset($outsideCenter[$place][$ym])) !== [];
+                $rows[$index]['cells'][$ym] = $this->cellOf($figures[$row['key']][$ym] ?? [], $hasReport, $month, $today, $row['source_windows'], $row['measure'], $onlyOutsideCenter);
             }
         }
 
@@ -847,17 +880,40 @@ trait BuildsMonthlyMatrix
     }
 
     /**
+     * The period helper of each template, for isInsidePeriod(): its centers'
+     * joined and stopped dates read in a fixed number of queries
+     * (MonthlyReportPeriods::centerDatesOf()), whatever the number of templates.
+     *
+     * @param  list<int>  $templateIds
+     * @return array<int, MonthlyReportPeriods> template id => its period helper
+     */
+    private function periodsOfTemplates(array $templateIds): array
+    {
+        if ($templateIds === []) {
+            return [];
+        }
+
+        $templates = ReportTemplate::query()->whereKey($templateIds)->get();
+        $centerDates = MonthlyReportPeriods::centerDatesOf($templates);
+
+        return $templates->mapWithKeys(fn (ReportTemplate $template): array => [
+            $template->id => MonthlyReportPeriods::fromLoaded($template, new EloquentCollection, null, $centerDates[$template->id] ?? []),
+        ])->all();
+    }
+
+    /**
      * One month of one row.
      *
      * @param  list<stdClass>  $figures  with status, value, numerator, denominator, not_measured
      * @param  list<array{start: string|null, end: string|null}>  $sourceWindows  the row's target sources' periods
+     * @param  bool  $outsideCenter  the month's only reports are drafts outside their center's period
      * @return array{state: MatrixCellState, value: ?float, numerator: ?float, denominator: ?float, not_measured: bool}
      */
-    private function cellOf(array $figures, bool $hasReport, CarbonImmutable $month, CarbonImmutable $today, array $sourceWindows, IndicatorMeasure $measure): array
+    private function cellOf(array $figures, bool $hasReport, CarbonImmutable $month, CarbonImmutable $today, array $sourceWindows, IndicatorMeasure $measure, bool $outsideCenter = false): array
     {
         $monthStart = $month->toDateString();
         $monthEnd = $month->endOfMonth()->toDateString();
-        $outsidePeriod = array_filter($sourceWindows, fn (array $window): bool => ($window['start'] === null || $window['start'] <= $monthEnd)
+        $outsidePeriod = $outsideCenter || array_filter($sourceWindows, fn (array $window): bool => ($window['start'] === null || $window['start'] <= $monthEnd)
             && ($window['end'] === null || $window['end'] >= $monthStart)) === [];
         $statuses = array_column($figures, 'status');
 

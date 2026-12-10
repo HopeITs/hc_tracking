@@ -12,8 +12,8 @@
     $dayTransfers = $calendar['transfersByDay']->get($dateKey, new \Illuminate\Support\Collection);
     $dayDonorFollowUps = $calendar['donorFollowUpsByDay']->get($dateKey, new \Illuminate\Support\Collection);
     $dayDonorReports = $calendar['donorReportsByDay']->get($dateKey, new \Illuminate\Support\Collection);
-    $dayProjectStarts = $calendar['projectStartsByDay']->get($dateKey, new \Illuminate\Support\Collection);
-    $dayProjectEnds = $calendar['projectEndsByDay']->get($dateKey, new \Illuminate\Support\Collection);
+    $dayCenterStarts = $calendar['centerStartsByDay']->get($dateKey, new \Illuminate\Support\Collection);
+    $dayCenterEnds = $calendar['centerEndsByDay']->get($dateKey, new \Illuminate\Support\Collection);
     $canOpenAgreement = auth()->user()->can('funding-agreements.view');
 @endphp
 
@@ -152,35 +152,35 @@
     </a>
 @endforeach
 
-@foreach ($dayProjectStarts as $project)
+@foreach ($dayCenterStarts as $center)
     <a
-        href="{{ route('projects.show', $project) }}"
+        href="{{ $center->url() }}"
         wire:navigate
-        wire:key="calendar-project-start-{{ $project->id }}"
+        wire:key="calendar-center-start-{{ $center->id }}"
         x-on:click.stop
-        title="{{ __('calendar.project_starts') }}"
-        class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] {{ $projectTone }}"
-        data-test="calendar-project-start-{{ $project->id }}"
+        title="{{ __('calendar.center_starts') }}"
+        class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] {{ $centerTone }}"
+        data-test="calendar-center-start-{{ $center->id }}"
     >
-        <span class="size-1.5 shrink-0 rounded-full {{ $typeDotClasses['project'] }}"></span>
+        <span class="size-1.5 shrink-0 rounded-full {{ $typeDotClasses['center'] }}"></span>
         <flux:icon.rocket-launch variant="micro" class="size-3 shrink-0" />
-        <span class="min-w-0 flex-1 truncate text-start font-medium">{{ __('calendar.starts_name', ['name' => $project->headline()]) }}</span>
+        <span class="min-w-0 flex-1 truncate text-start font-medium">{{ __('calendar.starts_name', ['name' => $center->headline()]) }}</span>
     </a>
 @endforeach
 
-@foreach ($dayProjectEnds as $project)
+@foreach ($dayCenterEnds as $center)
     <a
-        href="{{ route('projects.show', $project) }}"
+        href="{{ $center->url() }}"
         wire:navigate
-        wire:key="calendar-project-end-{{ $project->id }}"
+        wire:key="calendar-center-end-{{ $center->id }}"
         x-on:click.stop
-        title="{{ __('calendar.project_ends') }}"
-        class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] {{ $projectEndTone($project) }}"
-        data-test="calendar-project-end-{{ $project->id }}"
+        title="{{ __('calendar.center_ends') }}"
+        class="flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] {{ $centerEndTone($center) }}"
+        data-test="calendar-center-end-{{ $center->id }}"
     >
-        <span class="size-1.5 shrink-0 rounded-full {{ $typeDotClasses['project'] }}"></span>
+        <span class="size-1.5 shrink-0 rounded-full {{ $typeDotClasses['center'] }}"></span>
         <flux:icon.flag variant="micro" class="size-3 shrink-0" />
-        <span class="min-w-0 flex-1 truncate text-start font-medium">{{ __('calendar.ends_name', ['name' => $project->headline()]) }}</span>
-        @if ($isLate($project))<span class="shrink-0 rounded border border-current px-1 text-[9px] font-semibold" data-test="calendar-late-project-end-{{ $project->id }}">{{ __('calendar.late') }}</span>@endif
+        <span class="min-w-0 flex-1 truncate text-start font-medium">{{ __('calendar.ends_name', ['name' => $center->headline()]) }}</span>
+        @if ($isLate($center))<span class="shrink-0 rounded border border-current px-1 text-[9px] font-semibold" data-test="calendar-late-center-end-{{ $center->id }}">{{ __('calendar.late') }}</span>@endif
     </a>
 @endforeach

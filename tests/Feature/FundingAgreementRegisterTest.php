@@ -529,7 +529,7 @@ test('the register and calendar show installments due in the selected year befor
     $page->set('figures', 'year')
         ->set('view', 'overview')
         ->assertSeeHtml('data-installment-payment="installment-'.$installment->id.'"')
-        ->assertSee(route('projects.show', $locations->last()), false);
+        ->assertSee($locations->last()->url(), false);
 
     expect($page->instance()->calendar['inflow']['USD']['months']['2027-09']['pending'])->toBe(600.0);
 });

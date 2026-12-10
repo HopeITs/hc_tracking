@@ -1,8 +1,8 @@
 <?php
 
 use App\Enums\AssignmentStatus;
+use App\Enums\LocationState;
 use App\Enums\MediaCollection;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Models\Media;
 use App\Models\Program;
@@ -107,7 +107,7 @@ test('a planned start in the past moves to the decision date and keeps the plann
         ->assertSet('approveEnd', '2027-10-13');
 });
 
-test('approving with a note funds the ready project, leaves the waiting one a dated draft and closes the dialog', function () {
+test('approving with a note funds the ready center, leaves the waiting one waiting for its responsible and closes the dialog', function () {
     ['proposal' => $proposal, 'ready' => $ready, 'waiting' => $waiting] = proposalReadyToApprove();
 
     approveModal('Public Relations Manager', $proposal)
@@ -119,9 +119,9 @@ test('approving with a note funds the ready project, leaves the waiting one a da
         ->assertSet('showApproveModal', false);
 
     expect($proposal->fresh()->status)->toBe(ProposalStatus::Approved)
-        ->and($ready->fresh()->status)->toBe(ProjectStatus::Approved)
-        ->and($waiting->fresh()->status)->toBe(ProjectStatus::Draft)
-        ->and($waiting->fresh()->start_date->toDateString())->toBe('2026-11-01');
+        ->and($ready->fresh()->state())->toBe(LocationState::WaitingForTemplate)
+        ->and($waiting->fresh()->state())->toBe(LocationState::WaitingForResponsible)
+        ->and($waiting->fresh()->periodStart()->toDateString())->toBe('2026-11-01');
 });
 
 test('a donor approval file is stored in its own category and counts as the evidence', function () {
@@ -185,30 +185,28 @@ test('a proposal that cannot be approved does not open the dialog', function () 
     approveModal('Public Relations Manager', $proposal)->assertSet('showApproveModal', false);
 });
 
-test('the preview names extended and skipped places too', function () {
+test('the preview names skipped places too: a stopped center and a declined one', function () {
     ['proposal' => $proposal] = proposalReadyToApprove();
 
-    $place = function (ProjectStatus $status) use ($proposal): ProposalLocation {
+    $place = function (array $center, bool $declined = false) use ($proposal): ProposalLocation {
         $cityId = insertHrCity('Place '.Str::random(5), 'مكان');
-        $row = ProposalLocation::factory()->complete()->create([
+        $factory = ProposalLocation::factory()->complete();
+        $row = ($declined ? $factory->ownerRejected() : $factory)->create([
             'proposal_id' => $proposal->id,
             'city_id' => $cityId,
-            'status' => $status,
-            'start_date' => '2026-11-01',
-            'end_date' => '2027-10-31',
         ]);
-        $row->centers()->create(['center_id' => insertHrCenter($cityId, 'C'.Str::random(6))]);
+        $row->centers()->create(['center_id' => insertHrCenter($cityId, 'C'.Str::random(6)), ...$center]);
 
         return $row->fresh();
     };
 
-    $active = $place(ProjectStatus::Active);
-    $archived = $place(ProjectStatus::Archived);
+    $stopped = $place(['stopped_on' => '2026-10-01', 'stopped_reason' => 'Closed by HR']);
+    $declined = $place([], declined: true);
 
     $outcomes = collect(approveModal('Public Relations Manager', $proposal)->instance()->approvalPreview)->pluck('outcome', 'name');
 
-    expect($outcomes[$active->label()])->toBe('extended')
-        ->and($outcomes[$archived->label()])->toBe('skipped');
+    expect($outcomes[$stopped->label()])->toBe('skipped')
+        ->and($outcomes[$declined->label()])->toBe('skipped');
 });
 
 test('the dialog counts the places approved, waiting for their responsible and waiting for a program', function () {

@@ -6,6 +6,7 @@ namespace App\Livewire\Concerns\Calendar;
 
 use App\Enums\ArStatus;
 use App\Enums\MonthlyReportStatus;
+use App\Enums\ProposalStatus;
 use App\Enums\ReportStatus;
 use App\Enums\TaskStatus;
 use App\Models\Donor;
@@ -32,8 +33,8 @@ trait PresentsCalendarItems
      * Whether a calendar item's date has passed with its work unfinished,
      * reusing each model's own definition so the calendar never disagrees
      * with the item's page: a task overdue or missed, a report still a draft
-     * after its date, a donor follow-up or donor report past due, a project still open after
-     * its end date. Anything else (transfers, proposals, review meetings)
+     * after its date, a donor follow-up or donor report past due, a center
+     * still delivering after its end date. Anything else (transfers, proposals, review meetings)
      * is never marked late here.
      */
     protected function isLate(object $item): bool
@@ -43,21 +44,34 @@ trait PresentsCalendarItems
             $item instanceof Report => $item->isOverdue(),
             $item instanceof Donor => $item->isFollowUpOverdue(),
             $item instanceof DonorReport => ! $item->isSubmitted() && $item->isOverdue(),
-            $item instanceof ProposalLocation => $item->end_date !== null
-                && $item->end_date->lt(CarbonImmutable::today())
-                && $item->status->isOpen(),
+            $item instanceof ProposalLocation => $this->isCenterLate($item),
             default => false,
         };
     }
 
     /**
-     * The tone of a place's end chip: late once an open place has passed its
-     * end date, the neutral tone otherwise (Y-16, D-93). Start chips always
-     * keep the neutral tone.
+     * Whether a center's period has ended while it was neither stopped nor
+     * moved on: its proposal is still approved or active past the last day
+     * (spec 2026-12-09 §6.2). Reads the loaded proposal and HR centers.
      */
-    protected function projectEndTone(ProposalLocation $project): string
+    private function isCenterLate(ProposalLocation $center): bool
     {
-        return $this->isLate($project)
+        $end = $center->periodEnd();
+
+        return $end !== null
+            && $end->lt(CarbonImmutable::today())
+            && ! $center->hasStopped()
+            && in_array($center->proposal?->status, [ProposalStatus::Approved, ProposalStatus::Active], true);
+    }
+
+    /**
+     * The tone of a center's end chip: late once it has passed its end
+     * still delivering, the neutral tone otherwise (Y-16, D-93). Start chips
+     * always keep the neutral tone.
+     */
+    protected function centerEndTone(ProposalLocation $center): string
+    {
+        return $this->isLate($center)
             ? self::LATE_TONE
             : 'bg-secondary-soft text-secondary-dark dark:bg-surface-2 dark:text-ink';
     }

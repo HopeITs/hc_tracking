@@ -28,7 +28,7 @@
                                     @case('donor')
                                         <flux:icon.phone variant="micro" class="size-3.5 {{ $typeTextClasses[$focusedType] }}" />
                                         @break
-                                    @case('project')
+                                    @case('center')
                                         <flux:icon.rocket-launch variant="micro" class="size-3.5 {{ $typeTextClasses[$focusedType] }}" />
                                         @break
                                 @endswitch

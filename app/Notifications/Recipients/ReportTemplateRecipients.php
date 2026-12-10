@@ -12,8 +12,8 @@ use App\Support\Reporting\TemplateDirectory;
 use App\Support\Slots;
 
 /**
- * Report templates (contracts §15.2, T33): found by place, never through a
- * project. For `report_template.confirmed` and `report_template.lines_added`
+ * Report templates (contracts §15.2, T33): found by place. For
+ * `report_template.confirmed` and `report_template.lines_added`
  * the direct recipients are the Q7 list (TemplateDirectory::notifiablesOf():
  * center manager, fillers, program manager, governorate MEAL officer, public
  * relations, MEAL Manager); MEAL + General Management still come through the

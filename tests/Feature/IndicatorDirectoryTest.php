@@ -487,8 +487,8 @@ test('the project page can open the form already scoped to a location row', func
 test('an old project deep link opens the form on the row that took the project over', function () {
     $user = User::factory()->role('General Manager')->create();
     $row = placeRow();
-    // The old project id is answered by `project_redirects` (contracts §7).
-    DB::table('project_redirects')->insert(['slug' => 'old-wells', 'project_id' => 4242, 'proposal_location_id' => $row->id, 'created_at' => now(), 'updated_at' => now()]);
+    // The old project id is answered by `location_redirects` (spec 2026-12-09).
+    DB::table('location_redirects')->insert(['slug' => 'old-wells', 'legacy_project_id' => 4242, 'proposal_location_id' => $row->id, 'created_at' => now(), 'updated_at' => now()]);
 
     Livewire::actingAs($user)
         ->withQueryParams(['create' => 1, 'project' => 4242])

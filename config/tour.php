@@ -62,7 +62,6 @@ return [
             ['id' => 'reviewers', 'targets' => ['[data-proposal-reviewers]']],
             ['id' => 'logframe', 'targets' => ['[data-tour="proposal-logframe"]']],
             ['id' => 'calendar', 'targets' => ['[data-tour="activity-calendar"]']],
-            ['id' => 'targets', 'targets' => ['[data-tour="proposal-targets-grid"]']],
             ['id' => 'plan', 'targets' => ['[data-tour="proposal-plan"]']],
         ],
         'funding-agreements.index' => [

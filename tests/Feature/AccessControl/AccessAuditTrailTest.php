@@ -19,7 +19,7 @@ beforeEach(function () {
 
 test('changing a role\'s permissions records what was added and removed', function () {
     $meal = Role::findByName('MEAL', 'web');
-    $added = Permission::findByName('projects.create', 'web');
+    $added = Permission::findByName('programs.create', 'web');
     $removed = Permission::findByName('reports.approve', 'web');
     $after = $meal->permissions->pluck('id')->reject(fn (int $id): bool => $id === $removed->id)->push($added->id)->values()->all();
 
@@ -34,10 +34,10 @@ test('changing a role\'s permissions records what was added and removed', functi
     expect($activity->subject_type)->toBe('role')
         ->and($activity->subject_id)->toBe($meal->id)
         ->and($activity->actor_id)->toBe($this->superAdmin->id)
-        ->and($activity->properties['added_permissions'])->toBe(['projects.create'])
+        ->and($activity->properties['added_permissions'])->toBe(['programs.create'])
         ->and($activity->properties['removed_permissions'])->toBe(['reports.approve'])
         ->and(app(ActivityPresenter::class)->sentence($activity, 'en'))
-        ->toContain('MEAL')->toContain('projects.create')->toContain('reports.approve');
+        ->toContain('MEAL')->toContain('programs.create')->toContain('reports.approve');
 });
 
 test('saving a role without changes records nothing', function () {
@@ -65,14 +65,14 @@ test('changing a user\'s direct permissions is recorded', function () {
     Livewire::actingAs($this->superAdmin)
         ->test('pages::admin.users')
         ->call('selectUser', $target->id)
-        ->set('userPermissionIds', [Permission::findByName('projects.create', 'web')->id])
+        ->set('userPermissionIds', [Permission::findByName('programs.create', 'web')->id])
         ->call('saveUserAccess')
         ->assertHasNoErrors();
 
     $activity = Activity::query()->where('event', 'user.permissions_changed')->sole();
 
     expect($activity->subject_id)->toBe($target->id)
-        ->and($activity->properties['added_permissions'])->toBe(['projects.create'])
+        ->and($activity->properties['added_permissions'])->toBe(['programs.create'])
         ->and($activity->properties['removed_permissions'])->toBe([]);
 });
 

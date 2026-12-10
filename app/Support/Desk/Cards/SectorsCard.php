@@ -9,7 +9,7 @@ use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
- * Sectors in card form: the active list and how many projects each tags.
+ * Sectors in card form: the active list and how many centers each tags.
  */
 final class SectorsCard extends PageCard
 {
@@ -24,26 +24,26 @@ final class SectorsCard extends PageCard
 
         return [
             $this->figure(__('desk-workspace.card.figure.offered'), $active, 'good'),
-            $this->figure(__('desk-workspace.card.figure.tagged_projects'), Sector::query()->has('locations')->count()),
+            $this->figure(__('desk-workspace.card.figure.tagged_centers'), Sector::query()->has('locations')->count()),
             $this->figure(__('desk-workspace.card.figure.inactive'), Sector::query()->count() - $active),
         ];
     }
 
     public function hero(User $user): ?array
     {
-        $sectors = Sector::query()->active()->withCount('locations as projects_count')->orderByDesc('projects_count')->limit(6)->get();
-        $most = max(1, (int) $sectors->max('projects_count'));
+        $sectors = Sector::query()->active()->withCount('locations as centers_count')->orderByDesc('centers_count')->limit(6)->get();
+        $most = max(1, (int) $sectors->max('centers_count'));
 
         return [
             'kind' => 'bubbles',
             'big' => $this->number(Sector::query()->has('locations')->count()),
-            'caption' => (string) __('desk-workspace.card.figure.tagged_projects'),
+            'caption' => (string) __('desk-workspace.card.figure.tagged_centers'),
             'tone' => 'good',
             'items' => $sectors->map(fn (Sector $sector): array => [
                 'label' => $sector->localizedName(),
-                'value' => $this->number((int) $sector->projects_count),
-                'share' => max(36.0, $this->share((int) $sector->projects_count, $most)),
-                'tone' => $sector->projects_count > 0 ? 'good' : 'neutral',
+                'value' => $this->number((int) $sector->centers_count),
+                'share' => max(36.0, $this->share((int) $sector->centers_count, $most)),
+                'tone' => $sector->centers_count > 0 ? 'good' : 'neutral',
             ])->all(),
         ];
     }
@@ -55,20 +55,20 @@ final class SectorsCard extends PageCard
 
     protected function records(User $user, string $search): Collection
     {
-        $sectors = Sector::query()->ordered()->withCount('locations as projects_count')->get();
-        $most = (int) $sectors->max('projects_count');
+        $sectors = Sector::query()->ordered()->withCount('locations as centers_count')->get();
+        $most = (int) $sectors->max('centers_count');
 
         return $sectors->map(fn (Sector $sector): array => $this->shaped(
             $this->row(
                 'sc-'.$sector->id,
                 $sector->localizedName(),
-                trans_choice('desk-workspace.card.projects', (int) $sector->projects_count, ['count' => (int) $sector->projects_count]),
+                trans_choice('desk-workspace.card.centers', (int) $sector->centers_count, ['count' => (int) $sector->centers_count]),
                 $sector->is_active ? null : $this->activeBadge(false),
                 route($this->route()),
                 $sector->name_en.' '.$sector->name_ar,
             ),
-            end: ['big' => $this->number((int) $sector->projects_count)],
-            bar: ['to' => $this->share((int) $sector->projects_count, $most), 'tone' => $sector->is_active ? 'good' : 'neutral'],
+            end: ['big' => $this->number((int) $sector->centers_count)],
+            bar: ['to' => $this->share((int) $sector->centers_count, $most), 'tone' => $sector->is_active ? 'good' : 'neutral'],
         ));
     }
 }

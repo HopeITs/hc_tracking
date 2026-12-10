@@ -20,7 +20,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | resources/views/components/navigation/sidebar.blade.php | .ai/rules/components-navigation.md |
 | {public/sw.js,public/manifest.webmanifest,resources/js/notifications.js,resources/views/components/notifications/toasts.blade.php} | .ai/rules/components-notifications.md |
 | app/Actions/Results/**,app/Livewire/Concerns/Proposals/ManagesFrameworkBoard.php,resources/views/components/proposals/_framework-picker.blade.php | .ai/rules/components-proposals.md |
-| resources/views/components/ui/**, resources/views/components/ui/{logframe-node.blade.php,logframe.blade.php,target-lineage.blade.php}, resources/views/components/ui/framework-node.blade.php, resources/views/components/ui/multi-select-popover.blade.php | .ai/rules/components-ui.md |
+| resources/views/components/ui/**, resources/views/components/ui/{logframe-node.blade.php,logframe.blade.php}, resources/views/components/ui/framework-node.blade.php, resources/views/components/ui/multi-select-popover.blade.php | .ai/rules/components-ui.md |
 | resources/views/components/app-logo.blade.php, resources/views/layouts/auth/simple.blade.php | .ai/rules/components.md |
 | {app/Models/User.php,app/Models/Program.php,app/Models/Hr*.php,app/Models/Concerns/RemembersHrLookup.php,database/factories/{UserFactory,ProgramFactory}.php} | .ai/rules/concerns-factories.md |
 | app/Concerns/HasTree.php | .ai/rules/concerns.md |
@@ -65,7 +65,7 @@ Before planning or editing, find the row whose globs match the file's path and r
 | resources/views/pages/** | .ai/rules/pages.md |
 | {config/access-control.php,app/Policies/UserPolicy.php} | .ai/rules/policies.md |
 | resources/views/pages/programs/** | .ai/rules/programs.md |
-| {app/Actions/Proposals/**,resources/views/pages/proposals/**,resources/views/pages/projects/**} | .ai/rules/projects.md |
+| {app/Actions/Proposals/**,app/Actions/Locations/**,app/Models/ProposalLocation.php,resources/views/pages/proposals/**} | .ai/rules/projects.md |
 | resources/views/pages/proposals/** | .ai/rules/proposals.md |
 | {app/Models/Proposal.php,app/Models/DonorProposal.php,resources/views/pages/{proposals,funding-agreements,transfers,donors}/**} | .ai/rules/proposalsfunding-agreementstransfersdonors.md |
 | app/Providers/** | .ai/rules/providers.md |

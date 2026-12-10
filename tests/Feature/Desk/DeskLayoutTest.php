@@ -13,10 +13,10 @@ function deskPanelIds(User $user): array
 }
 
 test('each role starts from its own layout, and a Super Admin from the General Manager one', function () {
-    expect(deskPanelIds(User::factory()->role('Team Member')->create()))->toBe(['needs', 'overdue', 'flow', 'tasks', 'coming', 'projects'])
+    expect(deskPanelIds(User::factory()->role('Team Member')->create()))->toBe(['needs', 'overdue', 'tasks', 'coming'])
         ->and(deskPanelIds(User::factory()->role('Super Admin')->create()))->toContain('glance', 'money', 'pipeline')
         /* A department manager, so the deliverables panel is still offered (W-14, D-65). */
-        ->and(deskPanelIds(User::factory()->role('Financial')->create(['employee_id' => insertHrDepartmentManager()])))->toBe(['needs', 'overdue', 'flow', 'money', 'transfers', 'deliverables', 'duties', 'projects']);
+        ->and(deskPanelIds(User::factory()->role('Financial')->create(['employee_id' => insertHrDepartmentManager()])))->toBe(['needs', 'overdue', 'money', 'transfers', 'deliverables', 'duties']);
 });
 
 test('a role without a layout falls back to the Team Member one, minus what it may not see', function () {
@@ -97,12 +97,10 @@ test('a drag or pulled edge saves the arrangement it showed, kept within the gri
 test('a card dropped into a full row is saved there, and the card it pushed opens the next row', function () {
     $user = User::factory()->role('Team Member')->create();
     $pushed = [
-        ['panel' => 'needs', 'cols' => 3, 'rows' => 4],
-        ['panel' => 'overdue', 'cols' => 3, 'rows' => 4],
-        ['panel' => 'tasks', 'cols' => 3, 'rows' => 4],
-        ['panel' => 'flow', 'cols' => 3, 'rows' => 4],
+        ['panel' => 'needs', 'cols' => 4, 'rows' => 4],
+        ['panel' => 'overdue', 'cols' => 4, 'rows' => 4],
+        ['panel' => 'tasks', 'cols' => 4, 'rows' => 4],
         ['panel' => 'coming', 'cols' => 12, 'rows' => 5],
-        ['panel' => 'projects', 'cols' => 12, 'rows' => 4],
     ];
 
     Livewire::actingAs($user)->test('pages::desk.index')->call('arrangePanels', $pushed);
@@ -116,10 +114,8 @@ test('a card grown past its neighbours is saved wider, with them wrapped to the 
     $grown = [
         ['panel' => 'needs', 'cols' => 4, 'rows' => 3],
         ['panel' => 'overdue', 'cols' => 8, 'rows' => 3],
-        ['panel' => 'flow', 'cols' => 4, 'rows' => 4],
-        ['panel' => 'tasks', 'cols' => 4, 'rows' => 4],
-        ['panel' => 'coming', 'cols' => 4, 'rows' => 4],
-        ['panel' => 'projects', 'cols' => 12, 'rows' => 4],
+        ['panel' => 'tasks', 'cols' => 6, 'rows' => 4],
+        ['panel' => 'coming', 'cols' => 6, 'rows' => 4],
     ];
 
     Livewire::actingAs($user)->test('pages::desk.index')->call('arrangePanels', $grown);
@@ -145,10 +141,10 @@ test('moving a card from its menu trades places, never shapes', function () {
     $shape = fn (array $layout): array => array_map(fn (array $entry): array => [$entry['cols'], $entry['rows']], $layout);
     $before = app(Panels::class)->layoutFor($user);
 
-    Livewire::actingAs($user)->test('pages::desk.index')->call('movePanel', 'projects', 0);
+    Livewire::actingAs($user)->test('pages::desk.index')->call('movePanel', 'coming', 0);
     $after = app(Panels::class)->layoutFor($user->fresh());
 
-    expect($after[0]['panel'])->toBe('projects')
+    expect($after[0]['panel'])->toBe('coming')
         ->and($shape($after))->toBe($shape($before));
 });
 
@@ -168,8 +164,8 @@ test('resizing, moving, removing, adding and resetting are saved on the user at 
     $desk->call('resizePanel', 'tasks', 'XL');
     expect(collect($user->fresh()->desk_layout)->firstWhere('panel', 'tasks'))->toMatchArray(['panel' => 'tasks', 'size' => 'XL', 'cols' => 12]);
 
-    $desk->call('movePanel', 'projects', 0);
-    expect($user->fresh()->desk_layout[0]['panel'])->toBe('projects');
+    $desk->call('movePanel', 'coming', 0);
+    expect($user->fresh()->desk_layout[0]['panel'])->toBe('coming');
 
     $desk->call('removePanel', 'coming');
     expect(array_column($user->fresh()->desk_layout, 'panel'))->not->toContain('coming');
@@ -300,4 +296,36 @@ test('the annual plans panel is gone, even from a layout saved before', function
 
     expect(app(Panels::class)->availableTo($user))->not->toHaveKey('plans')
         ->and(deskPanelIds($user))->toBe(['needs']);
+});
+
+/*
+| Project removal, 2026-12-09: the Every project and Project flow cards are
+| gone. A desk saved while they were on it must still open.
+*/
+
+test('a desk saved with the removed project cards opens without them, with no hole, and forgets their pins', function () {
+    $user = User::factory()->role('Team Member')->create([
+        'desk_layout' => [
+            ['panel' => 'needs', 'size' => 'M', 'cols' => 4, 'rows' => 4],
+            ['panel' => 'projects', 'size' => 'M', 'cols' => 4, 'rows' => 4],
+            ['panel' => 'flow', 'size' => 'M', 'cols' => 4, 'rows' => 4],
+            ['panel' => 'tasks', 'size' => 'L', 'cols' => 6, 'rows' => 5],
+            ['panel' => 'coming', 'size' => 'L', 'cols' => 6, 'rows' => 5],
+        ],
+        'desk_panel_flags' => ['pinned' => ['projects', 'tasks'], 'folded' => ['flow']],
+    ]);
+
+    expect(app(Panels::class)->availableTo($user))->not->toHaveKeys(['projects', 'flow'])
+        ->and(array_map(fn (array $entry): array => [$entry['panel'], $entry['cols'], $entry['rows']], app(Panels::class)->layoutFor($user)))->toBe([
+            ['needs', 5, 5],
+            ['tasks', 7, 5],
+            ['coming', 12, 5],
+        ]);
+
+    Livewire::actingAs($user)->test('pages::desk.index')
+        ->assertOk()
+        ->assertSeeHtml('id="dk-panel-needs"')
+        ->assertSeeHtml('id="dk-panel-tasks"')
+        ->assertDontSeeHtml('id="dk-panel-projects"')
+        ->assertDontSeeHtml('id="dk-panel-flow"');
 });

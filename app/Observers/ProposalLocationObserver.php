@@ -19,29 +19,37 @@ use App\Models\ProposalLocation;
  * detachProject), so from Y-11 this observer is what keeps them from
  * outliving their row.
  *
- * It also records a new row's birth (Y-17): a place is an entry on the
- * Projects screen, so it comes into being as `project.created` with the row
- * as subject. That notification is the one its responsible answers with
- * acknowledge or reject (`QuickActions`), and it is the event a hand-made
- * project used to record — nothing creates one now (§8 drops
- * `projects.create`), so the key is the row's alone and §8.5 keeps its name.
- * A deleted row is still history: nothing is recorded for it.
+ * It also tells a center's responsible they were put in charge, as
+ * `location.owner_changed` with the row as subject: when the row is born
+ * with a responsible, and whenever its responsible changes. That is the
+ * notification its responsible answers with acknowledge or reject
+ * (`QuickActions`). A center's birth is no event of its own any more
+ * (spec 2026-12-09). A deleted row is still history: nothing is recorded
+ * for it.
  */
 class ProposalLocationObserver
 {
+    /**
+     * A row born with a responsible appoints them: the same
+     * `location.owner_changed` a later change records, from nobody.
+     */
     public function created(ProposalLocation $row): void
     {
-        if (Activity::isRecording()) {
-            $row->recordActivity('project.created');
+        if (! Activity::isRecording() || $row->responsible_employee_id === null) {
+            return;
         }
+
+        $row->recordActivity('location.owner_changed', changes: [
+            'responsible_employee_id' => [null, $row->responsible_employee_id],
+        ]);
     }
 
     /**
-     * Putting someone new in charge of a place is `project.owner_changed`
+     * Putting someone new in charge of a place is `location.owner_changed`
      * with the row as subject (Y-17). `HasAssignments` has already raised
      * the appointment by now; this is the activity whose fan-out carries it
      * to them, with the acknowledge and reject actions attached
-     * (`QuickActions`). `ProjectRecipients` reads
+     * (`QuickActions`). The location recipients read
      * `responsible_employee_id` from the change for exactly this event.
      *
      * Nothing else a row's save touches is recorded: `SaveProposal` records
@@ -53,7 +61,7 @@ class ProposalLocationObserver
             return;
         }
 
-        $row->recordActivity('project.owner_changed', changes: [
+        $row->recordActivity('location.owner_changed', changes: [
             'responsible_employee_id' => [
                 $row->getOriginal('responsible_employee_id'),
                 $row->responsible_employee_id,

@@ -19,7 +19,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Livewire\Attributes\Computed;
 
 /**
- * What funding-agreements/show links out to: the projects the grant pays for,
+ * What funding-agreements/show links out to: the centers the grant pays for,
  * related agreements, the accounts the money lands in, the signed paperwork
  * and the reports owed to the donor.
  *
@@ -29,21 +29,20 @@ use Livewire\Attributes\Computed;
  * @property int $agreementId
  * @property-read DonorProposal $agreement  #[Computed] agreement()
  * @property-read Collection<int, TransfersTracking> $transfers  #[Computed] transfers()
- * @property-read Collection<int, ProposalLocation> $projects  #[Computed] projects()
+ * @property-read Collection<int, ProposalLocation> $centers  #[Computed] centers()
  */
 trait ReadsAgreementConnections
 {
     /**
-     * The places the funded proposal pays for, with how far each has got
-     * (Y-16, D-93).
+     * The centers the funded proposal pays for (Y-16, D-93).
      *
      * @return Collection<int, ProposalLocation>
      */
     #[Computed]
-    public function projects(): Collection
+    public function centers(): Collection
     {
         return $this->agreement->proposal->locations()
-            ->select(['proposal_locations.id', 'proposal_locations.proposal_id', 'proposal_locations.slug', 'proposal_locations.city_id', 'proposal_locations.city_wide', 'proposal_locations.program_id', 'proposal_locations.status', 'proposal_locations.start_date', 'proposal_locations.end_date'])
+            ->select(['proposal_locations.id', 'proposal_locations.proposal_id', 'proposal_locations.city_id', 'proposal_locations.city_wide', 'proposal_locations.program_id'])
             ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])
             ->get()
             ->sortBy(fn (ProposalLocation $row): string => $row->label())
@@ -106,14 +105,14 @@ trait ReadsAgreementConnections
 
     /**
      * The signed paperwork behind this money: agreements and MOUs filed on
-     * the proposal or on the places it funds.
+     * the proposal or on the centers it funds.
      *
      * @return Collection<int, Media>
      */
     #[Computed]
     public function paperwork(): Collection
     {
-        $projects = $this->projects->keyBy('id');
+        $centers = $this->centers->keyBy('id');
         $proposalId = $this->agreement->proposal_id;
 
         return Media::query()
@@ -121,13 +120,13 @@ trait ReadsAgreementConnections
             ->whereIn('collection', [MediaCollection::Agreement->value, MediaCollection::Mou->value])
             ->where(fn (Builder $query) => $query
                 ->where(fn (Builder $query) => $query->where('mediable_type', 'proposal')->where('mediable_id', $proposalId))
-                ->when($projects->isNotEmpty(), fn (Builder $query) => $query->orWhere(fn (Builder $query) => $query
+                ->when($centers->isNotEmpty(), fn (Builder $query) => $query->orWhere(fn (Builder $query) => $query
                     ->where('mediable_type', 'proposal_location')
-                    ->whereIn('mediable_id', $projects->keys()->all()))))
+                    ->whereIn('mediable_id', $centers->keys()->all()))))
             ->orderByDesc('uploaded_at')
             ->orderByDesc('id')
             ->get()
-            ->each(fn (Media $media) => $media->setRelation('mediable', $media->mediable_type === 'project' ? $projects->get($media->mediable_id) : null));
+            ->each(fn (Media $media) => $media->setRelation('mediable', $media->mediable_type === 'proposal_location' ? $centers->get($media->mediable_id) : null));
     }
 
     /**
@@ -157,10 +156,16 @@ trait ReadsAgreementConnections
         return DonorReportResponsibles::resolve(array_values($this->reports->pluck('responsible_employee_id')->filter()->map(fn ($id): int => (int) $id)->all()));
     }
 
+    /**
+     * A paper filed on a center is downloaded through its proposal, the
+     * center's only page (spec 2026-12-09 §6.3).
+     */
     protected function paperworkUrl(Media $media): string
     {
-        return $media->mediable_type === 'proposal'
-            ? route('proposals.files.download', [Proposal::query()->findOrFail($media->mediable_id), $media])
-            : route('projects.files.download', [ProposalLocation::query()->findOrFail($media->mediable_id), $media]);
+        $proposalId = $media->mediable_type === 'proposal'
+            ? $media->mediable_id
+            : ProposalLocation::query()->whereKey($media->mediable_id)->value('proposal_id');
+
+        return route('proposals.files.download', [Proposal::query()->findOrFail($proposalId), $media]);
     }
 }

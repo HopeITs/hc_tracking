@@ -10,6 +10,7 @@ return [
     'not_set' => 'غير محدد',
     'or_continue_with_email' => 'أو تابع باستخدام البريد الإلكتروني',
     'over_by' => 'زيادة بنسبة :percent%',
+    'funding_envelope' => 'التمويل المرتبط',
     'passkey_name' => 'اسم مفتاح المرور',
     'passkeys_are_not_supported_in_this_browser' => 'مفاتيح المرور غير مدعومة في هذا المتصفح.',
     'received' => 'المستلم',

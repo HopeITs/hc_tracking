@@ -17,8 +17,8 @@ use App\Models\User;
  *
  * Program framework and proposal logframe risks are typed (or copied from
  * the program) by whoever may build the framework: `manageFramework`
- * (results.update, the MEAL manager); a PR officer only reads them. The project-based abilities above serve the
- * legacy rows only.
+ * (results.update, the MEAL manager); a PR officer only reads them. The center-based abilities above serve the
+ * rows logged on a center only.
  */
 class RiskPolicy
 {

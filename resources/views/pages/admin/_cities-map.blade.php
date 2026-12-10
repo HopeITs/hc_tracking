@@ -3,9 +3,8 @@
     HrCity::MapOutlinePath), with every city plotted at its governorate's real
     geometric centroid, sized and coloured by delivery signal, and a
     click-to-select detail panel beside it. Every city's detail panel is
-    fully server-rendered — with a real "View projects" link — and Alpine
-    only ever toggles which one is visible, so the page carries real content
-    and working links even before JavaScript runs.
+    fully server-rendered and Alpine only ever toggles which one is visible,
+    so the page carries real content even before JavaScript runs.
 
     @var \Illuminate\Support\Collection $mappedCities
     @var \Illuminate\Support\Collection $unmappedCities
@@ -35,7 +34,7 @@
                 <svg viewBox="0 0 670.92236 590.26318" class="absolute inset-0 h-full w-full text-secondary-soft [&_path]:stroke-[var(--color-board-head)] dark:text-line-strong" aria-hidden="true" preserveAspectRatio="xMidYMid meet" fill="currentColor" stroke-width="1.3">
                     {!! $mapOutlinePath !!}
 
-                    {{-- Delivery lines fan out from HQ to every city currently running a project — the literal "connections" in the data. --}}
+                    {{-- Delivery lines fan out from HQ to every city currently running a center — the literal "connections" in the data. --}}
                     @if ($hqCity !== null)
                         @foreach ($mappedCities as $lineCity)
                             @continue($lineCity['isHq'] || $lineCity['total'] === 0)
@@ -122,8 +121,8 @@
     {{--
         One fully server-rendered detail panel per mapped city, stacked in the
         same slot — Alpine only shows the selected one. Every panel already
-        carries its own real "View projects" link and translated copy, so the
-        page works (and is testable) before any JavaScript runs; x-cloak keeps
+        carries its own translated copy, so the page works (and is
+        testable) before any JavaScript runs; x-cloak keeps
         the non-selected panels from flashing on load.
     --}}
     <div>
@@ -185,15 +184,6 @@
                         'targetId' => $city['id'],
                     ])
                 </div>
-
-                <a
-                    href="{{ $city['href'] }}"
-                    wire:navigate
-                    class="group mt-auto flex items-center justify-center gap-1.5 rounded-lg border border-secondary-light px-3 py-2 text-sm font-semibold text-secondary-dark transition-colors hover:bg-secondary-soft dark:border-line dark:text-ink dark:hover:bg-surface-2"
-                >
-                    {{ __('common.projects') }}
-                    <flux:icon.chevron-right variant="micro" class="size-3.5 transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
-                </a>
             </div>
         @endforeach
     </div>
@@ -203,29 +193,26 @@
     <div class="flex flex-wrap items-center gap-2" data-unmapped>
         <p class="type-label shrink-0 text-secondary-medium dark:text-ink-muted">{{ __('cities.not_shown_on_map') }}</p>
         @foreach ($unmappedCities as $city)
-            <a
-                href="{{ $city['href'] }}"
-                wire:navigate
+            <span
                 wire:key="unmapped-{{ $city['id'] }}"
-                class="inline-flex items-center gap-1.5 rounded-full border border-secondary-soft bg-white px-2.5 py-1 text-xs font-semibold text-secondary-dark transition-colors hover:bg-secondary-soft dark:border-line dark:bg-surface-1 dark:text-ink dark:hover:bg-surface-2"
+                class="inline-flex items-center gap-1.5 rounded-full border border-secondary-soft bg-white px-2.5 py-1 text-xs font-semibold text-secondary-dark dark:border-line dark:bg-surface-1 dark:text-ink"
             >
                 <flux:icon :name="$city['nationwide'] ? 'globe-alt' : 'map-pin'" variant="micro" class="size-3.5 text-secondary-medium dark:text-ink-muted" />
                 {{ $city['nationwide'] ? __('cities.nationwide') : $city['name'] }}
                 <span class="text-secondary-medium dark:text-ink-muted">· {{ $city['projectsLabel'] }}</span>
-            </a>
+            </span>
         @endforeach
-        {{-- Projects pointing at a city HR does not list: shown, not lost. --}}
+        {{-- Centers pointing at a city HR does not list: shown, not lost. --}}
         @foreach ($this->unknownCityProjects as $unknown)
-            <a
-                @if ($unknown['href'] !== null) href="{{ $unknown['href'] }}" wire:navigate @endif
+            <span
                 wire:key="unknown-city-{{ $unknown['cityId'] ?? 'none' }}"
                 data-unknown-city
-                class="inline-flex items-center gap-1.5 rounded-full border border-status-warn/40 bg-status-warn-soft px-2.5 py-1 text-xs font-semibold text-secondary-dark transition-colors dark:text-ink"
+                class="inline-flex items-center gap-1.5 rounded-full border border-status-warn/40 bg-status-warn-soft px-2.5 py-1 text-xs font-semibold text-secondary-dark dark:text-ink"
             >
                 <flux:icon.question-mark-circle variant="micro" class="size-3.5 text-status-warn" />
                 {{ __('cities.unknown_city') }}
-                <span class="text-secondary-medium dark:text-ink-muted">· {{ trans_choice('common.count_project', $unknown['total'], ['count' => $unknown['total']]) }}</span>
-            </a>
+                <span class="text-secondary-medium dark:text-ink-muted">· {{ trans_choice('common.count_center', $unknown['total'], ['count' => $unknown['total']]) }}</span>
+            </span>
         @endforeach
     </div>
 @endif

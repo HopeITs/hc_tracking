@@ -62,7 +62,7 @@ test('anyone linked to an HR employee may add the card, and an empty team says s
         ->assertSee(__('desk.panel.myteam.empty'));
 });
 
-test('the team adds project people and department colleagues, each once under the closest tie', function () {
+test('the team adds center people and department colleagues, each once under the closest tie', function () {
     $department = insertHrDepartment();
     $me = userWithRole('Managers', insertHrEmployee(firstNameEn: 'Rana'));
     insertHrContract($me->employee_id, insertHrPosition($department));
@@ -83,10 +83,10 @@ test('the team adds project people and department colleagues, each once under th
         $done->taskAssignees()->create(['employee_id' => $stranger]);
     });
 
-    expect(TeamScope::for($me))->toEqual([$report => 'report', $helper => 'project', $colleague => 'department']);
+    expect(TeamScope::for($me))->toEqual([$report => 'report', $helper => 'center', $colleague => 'department']);
 
     Livewire::actingAs($me)->test('desk.panels.myteam', ['size' => 'L'])
-        ->assertSee(['Omar', 'Fadi', 'Dina', __('desk.relation.project')])
+        ->assertSee(['Omar', 'Fadi', 'Dina', __('desk.relation.center')])
         ->assertDontSee('Nour')
         ->set('facets', ['relation' => __('desk.relation.department')])
         ->assertSee('Dina')
@@ -96,15 +96,15 @@ test('the team adds project people and department colleagues, each once under th
 test('people on tasks of a place I own are on my team', function () {
     $me = userWithRole('Managers', insertHrEmployee());
     $worker = insertHrEmployee(firstNameEn: 'Lina');
-    $project = placeRowFrom(['user_id' => $me->employee_id]);
+    $row = placeRowFrom(['user_id' => $me->employee_id]);
 
-    Activity::withoutRecording(function () use ($project, $worker): void {
-        $task = Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'status' => TaskStatus::InProgress]);
+    Activity::withoutRecording(function () use ($row, $worker): void {
+        $task = Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $row->id, 'status' => TaskStatus::InProgress]);
         $task->taskAssignees()->delete();
         $task->taskAssignees()->create(['employee_id' => $worker]);
     });
 
-    expect(TeamScope::for($me))->toBe([$worker => 'project']);
+    expect(TeamScope::for($me))->toBe([$worker => 'center']);
 });
 
 test('an administrator sees every linked employee but themselves', function () {

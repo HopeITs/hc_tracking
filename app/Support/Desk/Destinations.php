@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Desk;
 
 use App\Models\DonorReport;
+use App\Models\ProposalLocation;
 use App\Models\ProposalReviewer;
 use App\Models\RiskLibrary;
 use App\Models\Task;
@@ -27,7 +28,7 @@ final class Destinations
      *
      * @var list<string>
      */
-    public const array Groups = ['overview', 'strategy_planning', 'projects_delivery', 'monitoring_evaluation', 'funding_finance', 'workspace', 'administration', 'you'];
+    public const array Groups = ['overview', 'strategy_planning', 'monitoring_evaluation', 'funding_finance', 'workspace', 'administration', 'you'];
 
     /**
      * Pages reached from the top bar instead of the sidebar: the inbox,
@@ -80,7 +81,6 @@ final class Destinations
     private const array GroupLabels = [
         'overview' => 'navigation.group_overview',
         'strategy_planning' => 'navigation.group_strategy_planning',
-        'projects_delivery' => 'navigation.group_projects_delivery',
         'monitoring_evaluation' => 'navigation.group_monitoring_evaluation',
         'funding_finance' => 'navigation.group_funding_finance',
         'workspace' => 'navigation.group_workspace',
@@ -96,7 +96,6 @@ final class Destinations
     private const array GroupIcons = [
         'overview' => 'nav-layout-dashboard',
         'strategy_planning' => 'nav-target',
-        'projects_delivery' => 'nav-folder-kanban',
         'monitoring_evaluation' => 'nav-chart-line',
         'funding_finance' => 'nav-wallet',
         'workspace' => 'nav-list-checks',
@@ -252,7 +251,7 @@ final class Destinations
     /**
      * The sidebar link the given route lights up, with its group's heading.
      *
-     * A register's own sub-pages (projects.show…) light up their register's
+     * A register's own sub-pages (tasks.show…) light up their register's
      * link, unless the page has a link of its own.
      *
      * @return array{route: string, label: string, group: string, group_label: string}|null
@@ -315,8 +314,6 @@ final class Destinations
             $page('programs.index', 'common.programs', 'folder', 'nav-layers', 'strategy_planning', $can('programs.view'), 'programs'),
             $page('annual-plans.index', 'common.annual_plans', 'cal', 'nav-calendar-range', 'strategy_planning', $can('annual-plans.view'), 'annual-plans'),
 
-            $page('projects.index', 'common.projects', 'folder', 'nav-folder-open', 'projects_delivery', $can('projects.view'), 'projects'),
-
             $page('results.index', 'common.results_framework', 'chart', 'nav-network', 'monitoring_evaluation', $can('results.view'), 'results'),
             $page('indicator-library.index', 'navigation.indicator_library', 'chart', 'nav-library-big', 'monitoring_evaluation', $can('indicator-library.view'), 'indicator-library'),
             $page('active-reports.index', 'navigation.active_reports', 'file', 'nav-file-check', 'monitoring_evaluation', $can('reports.view'), 'reports'),
@@ -329,6 +326,8 @@ final class Destinations
 
             $page('donors.index', 'common.donors', 'users', 'nav-hand-heart', 'funding_finance', $can('donors.view'), 'donors'),
             $page('proposals.index', 'common.proposals', 'file', 'nav-file-pen', 'funding_finance', $can('proposals.view'), 'proposals'),
+            // Every physical center the user may see (spec 2026-12-09, revised 2026-12-10).
+            $page('centers.index', 'common.centers', 'pin', 'nav-map-pin', 'funding_finance', fn (User $user): bool => $user->can('viewAny', ProposalLocation::class)),
             $page('funding-agreements.index', 'common.funding_agreements', 'coins', 'nav-handshake', 'funding_finance', $can('funding-agreements.view'), 'funding-agreements'),
             $page('transfers.index', 'common.transfers', 'coins', 'nav-arrow-left-right', 'funding_finance', $can('transfers.view'), 'transfers'),
             $page('admin.accounts.index', 'common.accounts', 'coins', 'nav-landmark', 'funding_finance', $can('accounts.view'), 'accounts'),

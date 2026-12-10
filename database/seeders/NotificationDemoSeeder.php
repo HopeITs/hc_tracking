@@ -14,6 +14,7 @@ use App\Models\TransfersTracking;
 use App\Models\User;
 use App\Models\UserNotification;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Date;
@@ -30,8 +31,8 @@ use Illuminate\Support\Facades\Date;
  * a recipient. Another user performs real actions through the models, so the
  * normal pipeline records the activity and fans it out: an assignment, status
  * changes, a risk that happened, an approved and a rejected proposal, a failed
- * tranche, a new project owner and a burst of edits
- * that groups into one row. The actions are spread over the last two weeks;
+ * tranche, a new responsible for a center that is not running and a burst of
+ * edits that groups into one row. The actions are spread over the last two weeks;
  * everything older than two days is marked read. It changes the records it
  * acts on, and running it again adds another round.
  */
@@ -105,7 +106,14 @@ class NotificationDemoSeeder extends Seeder
         $tranche = TransfersTracking::query()->where('ar_status', ArStatus::Pending->value)->inRandomOrder()->first();
         $this->at($now->subDay(), fn () => $tranche?->update(['ar_status' => ArStatus::Failed]));
 
-        $place = ProposalLocation::query()->where('responsible_employee_id', '!=', $employeeId)->inRandomOrder()->first();
+        // A new responsible must accept the center again, so a running one
+        // is left with the responsible who accepted it: handing those over
+        // would leave the demo with no center running.
+        $place = ProposalLocation::query()
+            ->where('responsible_employee_id', '!=', $employeeId)
+            ->whereNot(fn (Builder $running) => $running->running())
+            ->inRandomOrder()
+            ->first();
         $this->at($now->subMinutes(40), fn () => $place?->update(['responsible_employee_id' => $employeeId]));
 
         UserNotification::query()

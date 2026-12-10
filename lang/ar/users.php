@@ -25,7 +25,6 @@ return [
     'no_matching_users' => 'لا يوجد مستخدمون مطابقون',
     'no_role' => 'بلا دور',
     'default_role_option' => ':role (افتراضي)',
-    'operational_access_for_assigned_projects_tasks_and_reports' => 'صلاحيات تشغيلية للمشاريع والمهام والتقارير المسندة.',
     'pending' => 'قيد الانتظار',
     'pending_verification' => 'بانتظار التحقق',
     'permanently_delete_name_this_action_cannot_be_undone' => 'حذف :name نهائيًا. لا يمكن التراجع عن هذا الإجراء.',

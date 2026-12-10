@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Actions\Proposals;
 
 use App\Enums\MediaCollection;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Events\ProposalStatusChanged;
 use App\Models\Activity;
@@ -27,12 +26,12 @@ use Illuminate\Validation\Validator as ValidatorInstance;
  *
  * One transaction: the proposal row is locked and compared with the status the
  * caller saw, its location rows must be complete (`locations_complete`,
- * W-34a), then the proposal, its one audit note and every row of it (locked
- * in ascending id) are written together. Y-17: no project is created,
- * linked or touched - a place IS a row (D-93), and
- * MaterialiseProposalLocations completes the rows. Approval is not
- * activation: a row becomes `active` only when MEAL confirms the report
- * template at its place.
+ * W-34a), then the proposal and its one audit note are written while every
+ * row of it is locked (ascending id). A center has no status of its own
+ * (spec 2026-12-09): it follows its proposal, so nothing is written on the
+ * rows - MaterialiseProposalLocations only checks and sorts them. Approval
+ * is not running: a center runs once its responsible has accepted it and
+ * MEAL has confirmed the report template at its place (LocationState).
  * ProposalStatusChanged fires after the commit. A payroll proposal (W-32)
  * is the exception: it has no place, so it goes on to `active` at once.
  */
@@ -77,22 +76,17 @@ final class ApproveProposal
             $validated = $this->validate($locked, $input);
             $hadAgreement = $locked->donorProposals()->exists();
 
-            // What each place is about to become, read before anything moves:
-            // once the rows are approved their own status no longer says
-            // whether this call funded them or extended them.
+            // What this approval means for each place, read before the
+            // proposal moves.
             $moved = $this->outcomesOf($rows);
 
-            // The grant's window has to be on the proposal before the rows
-            // take their dates from it (ApproveLocationFromProposal).
             $this->recordApproval($locked, $expectedFrom, $validated);
 
             // T07: the proposal's reviewers and owners hear of the approval
             // through its proposal.approved activity (ProposalRecipients).
 
             // MaterialiseProposalLocations is the one pass over the rows: it
-            // calls ApproveLocationFromProposal for each. Approving them a
-            // second time here would be idempotent but would make every
-            // place pay twice (quality-bar.md §2).
+            // checks that somebody answers for each, and writes nothing.
             $materialised = $this->materialiseLocations->handle($locked, (int) Auth::id());
 
             if (! $hadAgreement) {
@@ -196,26 +190,29 @@ final class ApproveProposal
     {
         $outcomes = [];
 
-        foreach ($proposal->locations()->with('ownerAssignment')->orderBy('proposal_locations.id')->get() as $row) {
+        foreach ($proposal->locations()->with(['ownerAssignment', 'centers'])->orderBy('proposal_locations.id')->get() as $row) {
             $outcomes[$row->id] = $this->outcomeFor($row);
         }
 
         return $outcomes;
     }
 
+    /**
+     * A center whose responsible declined, or that was stopped, is skipped;
+     * one whose responsible accepted is funded by this approval; the rest
+     * wait for their responsible's answer. A center follows its proposal,
+     * so nothing is ever "extended" any more (OutcomeExtended stays for
+     * the readers of older results).
+     */
     private function outcomeFor(ProposalLocation $row): string
     {
-        if ($row->isOwnerRejected()) {
+        if ($row->isOwnerRejected() || $row->hasStopped()) {
             return self::OutcomeSkipped;
         }
 
-        return match ($row->status) {
-            ProjectStatus::Draft => $row->isAssignmentAcknowledged('responsible_employee_id')
-                ? self::OutcomeFunded
-                : self::OutcomeWaiting,
-            ProjectStatus::Approved, ProjectStatus::Active => self::OutcomeExtended,
-            ProjectStatus::Submitted, ProjectStatus::Closed, ProjectStatus::Archived => self::OutcomeSkipped,
-        };
+        return $row->isAssignmentAcknowledged('responsible_employee_id')
+            ? self::OutcomeFunded
+            : self::OutcomeWaiting;
     }
 
     /**
@@ -253,13 +250,12 @@ final class ApproveProposal
             return [];
         }
 
-        return array_values(ProposalLocation::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->load('ownerAssignment')->all());
+        return array_values(ProposalLocation::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->load(['ownerAssignment', 'centers'])->all());
     }
 
     /**
-     * Sort the proposal's places into what this approval does to each,
-     * reading their state **before** anything moves. It writes nothing:
-     * MaterialiseProposalLocations does the approving.
+     * Sort the proposal's places into what this approval means for each,
+     * read before the proposal moves. It writes nothing.
      *
      * @param  list<ProposalLocation>  $rows
      * @return array{approved: list<int>, waiting: list<int>, skipped: list<int>}

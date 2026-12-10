@@ -3,8 +3,8 @@
 use App\Actions\Proposals\ApproveProposal;
 use App\Actions\Proposals\SetProposalOnHold;
 use App\Enums\AssignmentStatus;
+use App\Enums\LocationState;
 use App\Enums\MediaCollection;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Events\LocationPeriodChanged;
 use App\Events\ProposalStatusChanged;
@@ -40,25 +40,19 @@ function submittedProposal(ProposalStatus $status = ProposalStatus::Submitted): 
 /**
  * A complete place of a proposal — a location row with its program, its
  * responsible and a center — whose responsible has acknowledged being in
- * charge unless told otherwise (Y-17: a place IS a row, D-93, and approving
- * the proposal approves its rows).
+ * charge unless told otherwise (Y-17: a place IS a row, D-93; since
+ * 2026-12-09 it follows its proposal). `$center` attributes go on its HR
+ * center (joined_on, stopped_on).
  *
  * @param  array<string, mixed>  $attributes  passed to ProposalLocation::factory()
+ * @param  array<string, mixed>  $center
  */
-function linkedProject(Proposal $proposal, bool $ownerAcknowledged = true, array $attributes = [], ?ProjectStatus $state = null): ProposalLocation
+function linkedProject(Proposal $proposal, bool $ownerAcknowledged = true, array $attributes = [], array $center = []): ProposalLocation
 {
     $cityId = insertHrCity('Place '.Str::random(5), 'مكان');
     $employeeId = insertHrEmployee($cityId);
 
-    $factory = ProposalLocation::factory();
-    $factory = match ($state) {
-        ProjectStatus::Approved => $factory->approved(),
-        ProjectStatus::Active => $factory->active(),
-        ProjectStatus::Closed => $factory->closed(),
-        default => $factory,
-    };
-
-    $row = $factory->create([
+    $row = ProposalLocation::factory()->create([
         'proposal_id' => $proposal->id,
         'city_id' => $cityId,
         'program_id' => Program::factory()->create(['manager_id' => $employeeId])->id,
@@ -66,7 +60,7 @@ function linkedProject(Proposal $proposal, bool $ownerAcknowledged = true, array
         'target_beneficiaries' => 100,
         ...$attributes,
     ]);
-    $row->centers()->create(['center_id' => insertHrCenter($cityId, 'C'.Str::random(6))]);
+    $row->centers()->create(['center_id' => insertHrCenter($cityId, 'C'.Str::random(6)), ...$center]);
 
     if ($ownerAcknowledged) {
         $row->currentAssignment('responsible_employee_id')?->forceFill(['status' => AssignmentStatus::Acknowledged])->save();
@@ -132,9 +126,9 @@ test('approving fixes the grant dates, writes one note and funds an acknowledged
         ->and($proposal->statusNotes()->count())->toBe(1)
         ->and($proposal->statusNotes()->sole()->changed_by)->toBe($actor->id)
         ->and($proposal->statusNotes()->sole()->date->toDateString())->toBe('2026-10-13')
-        ->and($project->status)->toBe(ProjectStatus::Approved)
-        ->and($project->start_date->toDateString())->toBe('2026-11-01')
-        ->and($project->end_date->toDateString())->toBe('2027-10-31')
+        ->and($project->state())->toBe(LocationState::WaitingForTemplate)
+        ->and($project->periodStart()->toDateString())->toBe('2026-11-01')
+        ->and($project->periodEnd()->toDateString())->toBe('2027-10-31')
         ->and($result->approvedLocationIds)->toBe([$project->id])
         ->and($result->waitingLocationIds)->toBe([])
         ->and($result->skippedLocationIds)->toBe([])
@@ -153,7 +147,7 @@ test('an agreement on record removes the no-agreement warning', function () {
     expect(approve(userWithRole('Public Relations Manager'), $proposal)->warnings)->not->toContain('no_agreement');
 });
 
-test('a project whose owner has not acknowledged gets the dates and stays a draft until they do', function () {
+test('a center whose owner has not acknowledged follows the grant and waits for them', function () {
     $proposal = submittedProposal();
     $project = linkedProject($proposal, ownerAcknowledged: false);
 
@@ -161,8 +155,8 @@ test('a project whose owner has not acknowledged gets the dates and stays a draf
 
     $project->refresh();
 
-    expect($project->status)->toBe(ProjectStatus::Draft)
-        ->and($project->start_date->toDateString())->toBe('2026-11-01')
+    expect($project->state())->toBe(LocationState::WaitingForResponsible)
+        ->and($project->periodStart()->toDateString())->toBe('2026-11-01')
         ->and($result->waitingLocationIds)->toBe([$project->id])
         ->and($result->approvedLocationIds)->toBe([]);
 
@@ -170,10 +164,10 @@ test('a project whose owner has not acknowledged gets the dates and stays a draf
     $this->actingAs($owner);
     $project->currentAssignment('responsible_employee_id')->acknowledge($owner);
 
-    expect($project->fresh()->status)->toBe(ProjectStatus::Approved);
+    expect($project->fresh()->state())->toBe(LocationState::WaitingForTemplate);
 });
 
-test('acknowledging from the notification quick action approves the waiting project', function () {
+test('acknowledging from the notification quick action funds the waiting center', function () {
     $proposal = submittedProposal();
     $employee = insertHrEmployee();
     $owner = userWithRole('Managers', $employee);
@@ -185,10 +179,10 @@ test('acknowledging from the notification quick action approves the waiting proj
         ->first(fn (UserNotification $row): bool => in_array('assignment.acknowledge', array_column($row->data['actions'] ?? [], 'type'), true));
 
     expect(app(QuickActions::class)->run($owner, $notification, 'assignment.acknowledge')['ok'])->toBeTrue()
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Approved);
+        ->and($project->fresh()->state())->toBe(LocationState::WaitingForTemplate);
 });
 
-test('putting yourself in charge of a waiting project approves it', function () {
+test('putting yourself in charge of a waiting center funds it', function () {
     $proposal = submittedProposal();
     $project = linkedProject($proposal, ownerAcknowledged: false);
     approve(userWithRole('Public Relations Manager'), $proposal);
@@ -198,22 +192,22 @@ test('putting yourself in charge of a waiting project approves it', function () 
     $this->actingAs($self);
     $project->update(['responsible_employee_id' => $employee]);
 
-    expect($project->fresh()->status)->toBe(ProjectStatus::Approved);
+    expect($project->fresh()->state())->toBe(LocationState::WaitingForTemplate);
 });
 
-test('a rejected owner keeps the project a draft and the project is skipped', function () {
+test('a rejected owner keeps the center declined and it is skipped', function () {
     $proposal = submittedProposal();
     $project = linkedProject($proposal, ownerAcknowledged: false);
     $project->currentAssignment('responsible_employee_id')->forceFill(['status' => AssignmentStatus::Rejected])->save();
 
     $result = approve(userWithRole('Public Relations Manager'), $proposal);
 
-    expect($project->fresh()->status)->toBe(ProjectStatus::Draft)
-        ->and($project->fresh()->start_date)->toBeNull()
+    expect($project->fresh()->state())->toBe(LocationState::Declined)
+        ->and($project->fresh()->joined_on)->toBeNull()
         ->and($result->skippedLocationIds)->toBe([$project->id]);
 });
 
-test('an unblocked owner who acknowledges again approves the project', function () {
+test('an unblocked owner who acknowledges again funds the center', function () {
     $proposal = submittedProposal();
     $project = linkedProject($proposal, ownerAcknowledged: false);
     $project->currentAssignment('responsible_employee_id')->forceFill(['status' => AssignmentStatus::Rejected])->save();
@@ -228,50 +222,43 @@ test('an unblocked owner who acknowledges again approves the project', function 
     $this->actingAs($owner);
     $project->currentAssignment('responsible_employee_id')->acknowledge($owner);
 
-    expect($project->fresh()->status)->toBe(ProjectStatus::Approved);
+    expect($project->fresh()->state())->toBe(LocationState::WaitingForTemplate);
 });
 
-test('approved and active projects are extended, never shortened', function () {
+test('a center keeps its own joined date and otherwise follows the grant, with no write', function () {
     $proposal = submittedProposal();
-    $approved = linkedProject($proposal, attributes: ['start_date' => '2026-12-01', 'end_date' => '2027-06-30'], state: ProjectStatus::Approved);
-    $active = linkedProject($proposal, attributes: ['start_date' => '2026-01-01', 'end_date' => '2028-03-31'], state: ProjectStatus::Active);
+    $joinedLater = linkedProject($proposal, center: ['joined_on' => '2026-12-01']);
+    $plain = linkedProject($proposal);
+    $before = DB::table('proposal_locations')->whereIn('id', [$joinedLater->id, $plain->id])->orderBy('id')->get()->toArray();
     Event::fake([LocationPeriodChanged::class, ProposalStatusChanged::class]);
 
     approve(userWithRole('Public Relations Manager'), $proposal);
 
-    expect($approved->fresh()->status)->toBe(ProjectStatus::Approved)
-        ->and($approved->fresh()->start_date->toDateString())->toBe('2026-11-01')
-        ->and($approved->fresh()->end_date->toDateString())->toBe('2027-10-31')
-        ->and($active->fresh()->status)->toBe(ProjectStatus::Active)
-        ->and($active->fresh()->start_date->toDateString())->toBe('2026-01-01')
-        ->and($active->fresh()->end_date->toDateString())->toBe('2028-03-31');
-
-    Event::assertNotDispatched(LocationPeriodChanged::class, fn (LocationPeriodChanged $event): bool => $event->row->is($active));
-    Event::assertNotDispatched(LocationPeriodChanged::class, fn (LocationPeriodChanged $event): bool => $event->row->is($approved));
+    expect($joinedLater->fresh()->periodStart()->toDateString())->toBe('2026-12-01')
+        ->and($joinedLater->fresh()->periodEnd()->toDateString())->toBe('2027-10-31')
+        ->and($plain->fresh()->periodStart()->toDateString())->toBe('2026-11-01')
+        ->and(DB::table('proposal_locations')->whereIn('id', [$joinedLater->id, $plain->id])->orderBy('id')->get()->toArray())->toEqual($before);
 });
 
-test('an active project whose end moves raises LocationPeriodChanged once', function () {
+test('approving raises no LocationPeriodChanged: the centers follow the grant on their own', function () {
     $proposal = submittedProposal();
-    $active = linkedProject($proposal, attributes: ['start_date' => '2026-01-01', 'end_date' => '2027-03-31'], state: ProjectStatus::Active);
+    linkedProject($proposal);
     Event::fake([LocationPeriodChanged::class, ProposalStatusChanged::class]);
 
     approve(userWithRole('Public Relations Manager'), $proposal);
 
-    Event::assertDispatchedTimes(LocationPeriodChanged::class, 1);
-    Event::assertDispatched(LocationPeriodChanged::class, fn (LocationPeriodChanged $event): bool => $event->row->is($active)
-        && $event->oldEnd->toDateString() === '2027-03-31' && $event->newEnd->toDateString() === '2027-10-31'
-        && $event->oldStart->toDateString() === '2026-01-01' && $event->newStart->toDateString() === '2026-01-01');
+    Event::assertNotDispatched(LocationPeriodChanged::class);
 });
 
-test('archived and closed projects are skipped and named', function () {
+test('stopped centers are skipped and named', function () {
     $proposal = submittedProposal();
-    $archived = linkedProject($proposal, attributes: ['status' => ProjectStatus::Archived]);
-    $closed = linkedProject($proposal, state: ProjectStatus::Closed);
+    $stopped = linkedProject($proposal, center: ['stopped_on' => '2026-10-01', 'stopped_reason' => 'Closed by HR']);
+    $alsoStopped = linkedProject($proposal, center: ['stopped_on' => '2026-09-01', 'stopped_reason' => 'Moved']);
 
     $result = approve(userWithRole('Public Relations Manager'), $proposal);
 
-    expect($result->skippedLocationIds)->toEqualCanonicalizing([$archived->id, $closed->id])
-        ->and($archived->fresh()->status)->toBe(ProjectStatus::Archived);
+    expect($result->skippedLocationIds)->toEqualCanonicalizing([$stopped->id, $alsoStopped->id])
+        ->and($stopped->fresh()->state())->toBe(LocationState::Stopped);
 });
 
 test('approval is allowed while the proposal is on hold, and clears the hold', function () {
@@ -312,7 +299,7 @@ test('approval is refused with no write from the wrong status', function (Propos
     expect($errors)->toHaveKey('status')
         ->and($proposal->fresh()->status)->toBe($status)
         ->and($proposal->statusNotes()->count())->toBe($notes)
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Draft);
+        ->and($project->fresh()->state())->toBe(LocationState::NotFunded);
 
     Event::assertNotDispatched(ProposalStatusChanged::class);
 })->with([
@@ -368,7 +355,7 @@ test('a location row without a responsible refuses the approval with the incompl
     expect($errors['locations_complete'])->toBe([__('proposals.locations_incomplete')])
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Submitted)
         ->and($proposal->statusNotes()->count())->toBe(0)
-        ->and($project->fresh()->start_date)->toBeNull();
+        ->and($project->fresh()->state())->toBe(LocationState::NotFunded);
 
     Event::assertNotDispatched(ProposalStatusChanged::class);
 });
@@ -383,7 +370,7 @@ test('a location row with no program or center refuses the approval and writes n
 
     expect($errors['locations_complete'])->toBe([__('proposals.locations_incomplete')])
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Submitted)
-        ->and($project->fresh()->start_date)->toBeNull();
+        ->and($project->fresh()->state())->toBe(LocationState::NotFunded);
 
     Event::assertNotDispatched(ProposalStatusChanged::class);
 });
@@ -475,7 +462,7 @@ test('only the Public Relations Manager approves: every other role is forbidden 
     expect(fn () => approve(userWithRole($role), $proposal))->toThrow(AuthorizationException::class);
 
     expect($proposal->fresh()->status)->toBe(ProposalStatus::Submitted)
-        ->and($project->fresh()->start_date)->toBeNull();
+        ->and($project->fresh()->state())->toBe(LocationState::NotFunded);
 
     Event::assertNotDispatched(ProposalStatusChanged::class);
 })->with(['Team Member', 'Financial', 'General Manager', 'Managers', 'MEAL', 'Public Relations', 'Media Team']);
@@ -496,8 +483,7 @@ test('a failure inside approval rolls everything back and dispatches nothing', f
     }
 
     expect($proposal->fresh()->status)->toBe(ProposalStatus::Submitted)
-        ->and($project->fresh()->status)->toBe(ProjectStatus::Draft)
-        ->and($project->fresh()->start_date)->toBeNull();
+        ->and($project->fresh()->state())->toBe(LocationState::NotFunded);
 
     Event::assertNotDispatched(ProposalStatusChanged::class);
 });
@@ -516,31 +502,24 @@ test('the activity of the approval carries no amount', function () {
         ->and(json_encode($activity))->not->toContain('120000');
 });
 
-test('a place reached through the approval records project.approved with its via', function () {
+test('a place reached through the approval records nothing of its own: it has no status to move', function () {
     $proposal = submittedProposal();
     $project = linkedProject($proposal);
+    $before = DB::table('activities')->where('subject_type', 'proposal_location')->where('subject_id', $project->id)->count();
 
     approve(userWithRole('Public Relations Manager'), $proposal);
 
-    $activity = DB::table('activities')->where('subject_type', 'proposal_location')->where('subject_id', $project->id)->where('event', 'project.approved')->first();
-
-    expect($activity)->not->toBeNull();
-
-    $properties = json_decode($activity->properties, true);
-
-    expect($properties['via'])->toBe('proposal_approval')
-        ->and($properties['proposal_id'])->toBe($proposal->id);
+    expect(DB::table('activities')->where('subject_type', 'proposal_location')->where('subject_id', $project->id)->count())->toBe($before);
 });
 
-test('Assignment is unchanged for a project that is not waiting on a donor-approved proposal', function () {
+test('Assignment is unchanged for a center that is not waiting on a donor-approved proposal', function () {
     $project = linkedProject(submittedProposal(), ownerAcknowledged: false);
     $owner = userWithRole('Managers', (int) $project->responsible_employee_id);
     $this->actingAs($owner);
 
     $project->currentAssignment('responsible_employee_id')->acknowledge($owner);
 
-    expect($project->fresh()->status)->toBe(ProjectStatus::Draft)
-        ->and($project->fresh()->start_date)->toBeNull()
+    expect($project->fresh()->state())->toBe(LocationState::NotFunded)
         ->and(Assignment::query()->where('assignable_id', $project->id)->first()->status)->toBe(AssignmentStatus::Acknowledged);
 });
 
@@ -605,7 +584,7 @@ test('an approval with six places costs no more queries per place than one with 
     $six = $measure(6);
 
     // Measured at ~61 queries per extra place, and most of that is the
-    // activity fan-out: each place records one `project.approved` and
+    // activity fan-out: each place used to record one `project.approved` and
     // notifies its own people, exactly as each project did before Y-17. The
     // budget is a regression guard on the slope, not a claim that the slope
     // is small: it catches a second pass over the rows (ApproveProposal used

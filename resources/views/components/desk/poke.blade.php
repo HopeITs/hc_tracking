@@ -8,7 +8,7 @@
 
 {{--
     The Poke button and its note popover, shared by My team, Waiting on
-    others and the project story. $call is the Livewire call without its
+    others and the Needs you list. $call is the Livewire call without its
     last argument (e.g. "nudge(12" or "nudge('task-3'"); the note is appended
     as the last argument, or the call is closed when $call has no "(".
     The popover is teleported and fixed to the button, so a panel's

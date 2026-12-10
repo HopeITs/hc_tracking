@@ -11,9 +11,10 @@ use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
 
 /**
- * An active location row's dates grew (contracts.md §5, Y-17). Replaces
- * ProjectPeriodChanged; the notification key `project.period_changed` keeps
- * its name (wave4/AGENT.md §8.5).
+ * A running center's period grew (contracts.md §5, Y-17). A center follows
+ * its proposal (spec 2026-12-09), so ExtendProposal raises it for every
+ * center whose template is confirmed and that is not stopped; the listener
+ * generates the new months of its monthly reports.
  */
 final class LocationPeriodChanged implements ShouldDispatchAfterCommit
 {

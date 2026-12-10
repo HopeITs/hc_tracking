@@ -3,8 +3,10 @@
 declare(strict_types=1);
 
 use App\Enums\AssignmentStatus;
+use App\Enums\ProposalStatus;
 use App\Models\Assignment;
 use App\Models\Program;
+use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -12,8 +14,10 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Y-16 slice 2 (D-93): the abilities that gated a project now gate its
- * location row, rule for rule — the owner-rejected block, `projects.update`
- * or answering for the row, `report-templates.manage` to activate.
+ * location row, rule for rule — the owner-rejected block, and
+ * `proposals.manage-centers` (was `projects.update`) or answering for the
+ * row. Project removal (2026-12-09): a row is seen wherever its proposal is,
+ * and activating, reopening, archiving and restoring a row are gone.
  */
 beforeEach(function () {
     $this->seed(RolesAndPermissionsSeeder::class);
@@ -38,24 +42,32 @@ function rejectRowOwner(ProposalLocation $row): Assignment
     ]);
 }
 
-test('projects.view holders may see any row', function () {
+test('a row is seen wherever its proposal is: proposals.view-funded holders see the rows of a funded proposal, not of a draft', function () {
     $viewer = userWithRole('Team Member');
+    $fundedRow = ProposalLocation::factory()->create(['proposal_id' => Proposal::factory()->running()->create()->id]);
+    $draftRow = ProposalLocation::factory()->create([
+        'proposal_id' => Proposal::factory()->create(['status' => ProposalStatus::ProposalDraft])->id,
+    ]);
 
-    expect(Gate::forUser($viewer)->allows('viewAny', ProposalLocation::class))->toBe($viewer->can('projects.view'))
-        ->and(Gate::forUser($viewer)->allows('view', $this->row))->toBe($viewer->can('projects.view'));
+    expect($viewer->can('proposals.view'))->toBeFalse()
+        ->and($viewer->can('proposals.view-funded'))->toBeTrue()
+        ->and(Gate::forUser($viewer)->allows('viewAny', ProposalLocation::class))->toBeTrue()
+        ->and(Gate::forUser($viewer)->allows('view', $fundedRow))->toBeTrue()
+        ->and(Gate::forUser($viewer)->allows('view', $draftRow))->toBeFalse()
+        ->and(Gate::forUser(User::factory()->create())->allows('view', $fundedRow))->toBeFalse();
 });
 
-test('projects.update holders may update a row', function () {
+test('proposals.manage-centers holders may update a row', function () {
     $manager = userWithRole('General Manager');
 
-    expect($manager->can('projects.update'))->toBeTrue()
+    expect($manager->can('proposals.manage-centers'))->toBeTrue()
         ->and(Gate::forUser($manager)->allows('update', $this->row))->toBeTrue();
 });
 
-test('the responsible employee may update their own row without projects.update', function () {
+test('the responsible employee may update their own row without proposals.manage-centers', function () {
     $owner = User::factory()->create(['employee_id' => $this->row->responsible_employee_id]);
 
-    expect($owner->can('projects.update'))->toBeFalse()
+    expect($owner->can('proposals.manage-centers'))->toBeFalse()
         ->and(in_array($this->row->id, $owner->ownedLocationIds(), true))->toBeTrue()
         ->and(Gate::forUser($owner)->allows('update', $this->row))->toBeTrue();
 });
@@ -76,7 +88,7 @@ test('a rejected owner blocks update and reassign for everyone', function () {
         ->and(Gate::forUser($manager)->allows('reassign', $this->row))->toBeFalse();
 });
 
-test('reassign stays with projects.update, never the row owner', function () {
+test('reassign stays with proposals.manage-centers, never the row owner', function () {
     $owner = User::factory()->create(['employee_id' => $this->row->responsible_employee_id]);
     $manager = userWithRole('General Manager');
 
@@ -90,7 +102,7 @@ test('reopening a closed row as a draft follows proposals.update', function () {
 
     expect(Gate::forUser($pr)->allows('reopenAsDraft', $this->row))->toBe($pr->can('proposals.update'))
         ->and(Gate::forUser($teamMember)->allows('reopenAsDraft', $this->row))->toBe($teamMember->can('proposals.update'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): a center has no draft or closed state, so reopenAsDraft is gone');
 
 test('activating a row is MEAL confirming its template', function () {
     $meal = mealManager();
@@ -98,12 +110,20 @@ test('activating a row is MEAL confirming its template', function () {
 
     expect(Gate::forUser($meal)->allows('activate', $this->row))->toBe($meal->can('report-templates.manage'))
         ->and(Gate::forUser($manager)->allows('activate', $this->row))->toBe($manager->can('report-templates.manage'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): a center is no longer activated; the template gate is read from the confirmation (LocationState)');
 
-test('archiving a row follows projects.delete, and a row is never restored or force deleted', function () {
+test('stopping a row follows proposals.manage-centers and the program manager, never the responsible, and a row is never deleted or restored', function () {
+    // 2026-12-09: archiving (projects.delete) became stopping a center.
     $manager = userWithRole('General Manager');
+    $owner = User::factory()->create(['employee_id' => $this->row->responsible_employee_id]);
+    $programManagerEmployee = insertHrEmployee();
+    Program::query()->whereKey($this->program->id)->update(['manager_id' => $programManagerEmployee]);
+    $programManager = User::factory()->create(['employee_id' => $programManagerEmployee]);
 
-    expect(Gate::forUser($manager)->allows('delete', $this->row))->toBe($manager->can('projects.delete'))
+    expect(Gate::forUser($manager)->allows('stop', $this->row))->toBeTrue()
+        ->and(Gate::forUser($programManager)->allows('stop', $this->row))->toBeTrue()
+        ->and(Gate::forUser($owner)->allows('stop', $this->row))->toBeFalse()
+        ->and(Gate::forUser($manager)->allows('delete', $this->row))->toBeFalse()
         ->and(Gate::forUser($manager)->allows('restore', $this->row))->toBeFalse()
         ->and(Gate::forUser($manager)->allows('forceDelete', $this->row))->toBeFalse();
 });

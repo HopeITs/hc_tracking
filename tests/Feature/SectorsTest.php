@@ -254,20 +254,17 @@ describe('the actions', function () {
 });
 
 describe('active and inactive sectors', function () {
-    it('drops an inactive sector from what can be chosen but keeps it on the project that has it', function () {
+    it('drops an inactive sector from what can be chosen but keeps it on the center that has it', function () {
         $active = Sector::factory()->create(['name_en' => 'Still offered']);
         $inactive = sectorInUse(['name_en' => 'Withdrawn', 'is_active' => false]);
-        // Y-17 (D-93): the page shows the place's own sectors.
+        // Y-17 (D-93): the center keeps its own sectors (shown on its proposal's Centers section).
         $row = $inactive->locations()->sole();
 
         expect(Sector::query()->active()->pluck('id')->all())->toBe([$active->id])
             ->and(Sector::pickerOptions([])->pluck('id')->all())->toBe([$active->id])
             ->and(Sector::pickerOptions([$inactive->id])->pluck('id')->sort()->values()->all())->toBe(collect([$active->id, $inactive->id])->sort()->values()->all());
 
-        $this->actingAs(userWithRole('Team Member'))->get(route('projects.show', $row))
-            ->assertOk()
-            ->assertSee('Withdrawn')
-            ->assertSee(__('sectors.inactive'));
+        expect($row->sectors()->pluck('sectors.id')->all())->toBe([$inactive->id]);
     });
 });
 

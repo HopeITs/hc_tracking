@@ -19,7 +19,7 @@ use Livewire\Component;
 
 /**
  * My team: the viewer's team (TeamScope via the dashboard's myTeam():
- * reports, project teams, department) with their overdue tasks and late
+ * reports, center teams, department) with their overdue tasks and late
  * monthly reports. Anyone with a tracking account can be poked, with an
  * optional note; the poke is about their oldest overdue task, else their
  * oldest late monthly report, else nothing in particular. The subject is

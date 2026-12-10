@@ -10,6 +10,7 @@ use App\Models\Proposal;
 use App\Models\ProposalLocation;
 use App\Models\TransfersTracking;
 use Illuminate\Support\Facades\Storage;
+use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 
 /**
@@ -58,61 +59,52 @@ function seedProjectMoneyFixture(): array
     return compact('row', 'proposal', 'agreement', 'transfer', 'report');
 }
 
-test('a Managers user sees no funding amounts on the project page but keeps the proposal and donor names', function () {
-    ['row' => $row] = seedProjectMoneyFixture();
+/*
+| Project removal (2026-12-09): the project page is gone. A delivery role
+| (Managers) opens the funded proposal itself for its centers
+| (proposals.view-funded), and the money there stays behind its own
+| permissions. A center's files are listed read-only in the proposal's
+| documents and download through the proposal's file route.
+*/
 
-    $page = Livewire::actingAs(userWithRole('Managers'))
-        ->test('pages::projects.show', ['project' => $row->slug])
+/**
+ * The proposal page of the fixture, with the money, centers and documents
+ * sections open.
+ */
+function moneyProposalPage(string $role, Proposal $proposal): Testable
+{
+    return Livewire::actingAs(userWithRole($role))->withQueryParams(['ptab' => 'funding'])
+        ->test('pages::proposals.show', ['proposal' => $proposal])
+        ->set('openSections', ['money', 'centers', 'docs']);
+}
+
+test('a Managers user sees no funding amounts on the proposal of their center but keeps the proposal and donor names', function () {
+    ['proposal' => $proposal] = seedProjectMoneyFixture();
+
+    moneyProposalPage('Managers', $proposal)
         ->assertOk()
-        ->assertDontSee('731,942')
-        ->assertDontSee('123,457')
-        ->assertDontSee('45,678')
-        ->assertDontSee('Funding envelope');
-
-    $page->set('tab', 'proposals')
         ->assertSee('Harbour Clean Water')
         ->assertSee('Aurora Foundation')
         ->assertDontSee('731,942')
         ->assertDontSee('123,457')
-        ->assertDontSee('Donors funding')
-        ->assertDontSeeHtml(route('proposals.show', Proposal::query()->firstOrFail()));
-
-    $instance = $page->instance();
-    expect($instance->fundingByCurrency)->toBeEmpty()
-        ->and($instance->proposalsSummary)->toMatchArray(['donors' => 0, 'agreements' => 0])
-        ->and($instance->attachedProposals->first()->relationLoaded('donorProposals'))->toBeFalse();
+        ->assertDontSee('45,678');
 });
 
-test('Financial and General Manager see the funding envelope, the amounts and a link to the proposal', function (string $role) {
-    ['row' => $row, 'proposal' => $proposal] = seedProjectMoneyFixture();
+test('Financial and General Manager see the amounts on the proposal', function (string $role) {
+    ['proposal' => $proposal] = seedProjectMoneyFixture();
 
-    $page = Livewire::actingAs(userWithRole($role))
-        ->test('pages::projects.show', ['project' => $row->slug])
-        ->assertSee('Funding envelope')
-        ->assertSee('731,942')
-        ->assertSee('123,457');
-
-    $page->set('tab', 'proposals')
+    moneyProposalPage($role, $proposal)
         ->assertSee('Aurora Foundation')
         ->assertSee('731,942')
-        ->assertSeeHtml('href="'.route('projects.show', ['project' => $row, 'proposal' => $proposal->id]).'#proposal"');
-
-    expect($page->instance()->fundingByCurrency)->not->toBeEmpty();
+        ->assertSee('123,457');
 })->with(['Financial', 'General Manager']);
 
-test('Public Relations Manager opens the proposal from the project page, sees the agreement budget but not the transfers', function () {
-    ['row' => $row, 'proposal' => $proposal] = seedProjectMoneyFixture();
+test('Public Relations Manager sees the agreement on the proposal but not the transfers', function () {
+    ['proposal' => $proposal] = seedProjectMoneyFixture();
 
     // The role holds funding-agreements.view but not transfers.view, so the
     // agreement budget is theirs to see and the received amount is not.
-    // Before Y-16 this asserted both were hidden — only because the fixture's
-    // proposal was a draft and so never reached the funding list. D-84 makes
-    // the row's proposal approved, which is the state the screen really has.
-    Livewire::actingAs(userWithRole('Public Relations Manager'))
-        ->test('pages::projects.show', ['project' => $row->slug])
-        ->assertDontSee('Funding envelope')
-        ->set('tab', 'proposals')
-        ->assertSeeHtml('href="'.route('projects.show', ['project' => $row, 'proposal' => $proposal->id]).'#proposal"')
+    moneyProposalPage('Public Relations Manager', $proposal)
         ->assertSee('Aurora Foundation')
         ->assertDontSee('123,457');
 });
@@ -146,34 +138,26 @@ function seedProjectFilesFixture(): array
     ];
 }
 
-test('a Managers user is not shown funding paper on the project files tab and cannot filter to it', function () {
+test('a Managers user is not shown a center\'s funding paper in the proposal documents', function () {
     ['row' => $row] = seedProjectFilesFixture();
 
-    $page = Livewire::actingAs(userWithRole('Managers'))
-        ->test('pages::projects.show', ['project' => $row->slug])
-        ->set('tab', 'files')
+    $page = moneyProposalPage('Managers', $row->proposal)
         ->assertSee('site-visit.pdf')
         ->assertDontSee('signed-agreement.pdf')
-        ->assertDontSee('signed-mou.pdf')
-        ->set('fileCategoryFilter', MediaCollection::Agreement->value)
-        ->assertDontSee('signed-agreement.pdf');
+        ->assertDontSee('signed-mou.pdf');
 
-    $instance = $page->instance();
-    expect($instance->location->media_count)->toBe(1)
-        ->and(collect($instance->fileCategoryCounts)->pluck('value')->all())->not->toContain('agreement', 'mou');
+    expect($page->instance()->centerFiles->pluck('original_name')->all())->toBe(['site-visit.pdf']);
 });
 
-test('Financial sees the agreement and MOU files and counts them', function () {
+test('Financial sees a center\'s agreement and MOU files and counts them', function () {
     ['row' => $row] = seedProjectFilesFixture();
 
-    $page = Livewire::actingAs(userWithRole('Financial'))
-        ->test('pages::projects.show', ['project' => $row->slug])
-        ->set('tab', 'files')
+    $page = moneyProposalPage('Financial', $row->proposal)
         ->assertSee('signed-agreement.pdf')
         ->assertSee('signed-mou.pdf')
         ->assertSee('site-visit.pdf');
 
-    expect($page->instance()->location->media_count)->toBe(3);
+    expect($page->instance()->centerFiles)->toHaveCount(3);
 });
 
 test('the project directory card counts funding paper only for viewers of funding agreements', function () {
@@ -187,7 +171,7 @@ test('the project directory card counts funding paper only for viewers of fundin
 
     expect($fileCount('Managers'))->toBe(1)
         ->and($fileCount('Financial'))->toBe(3);
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory and its file counts are gone');
 
 test('a Managers user cannot edit, delete, or file a document into the funding paper categories', function () {
     ['row' => $row, 'agreement' => $agreement, 'photo' => $photo] = seedProjectFilesFixture();
@@ -218,7 +202,7 @@ test('a Managers user cannot edit, delete, or file a document into the funding p
         ->assertHasNoErrors();
 
     expect(Media::query()->where('original_name', 'allowed.pdf')->exists())->toBeTrue();
-});
+})->skip('Removed with the project page (spec 2026-12-09): a center\'s files can no longer be added, edited or deleted by anyone (decision 8)');
 
 test('General Manager may still edit and delete funding paper on a project', function () {
     ['row' => $row, 'agreement' => $agreement] = seedProjectFilesFixture();
@@ -231,17 +215,18 @@ test('General Manager may still edit and delete funding paper on a project', fun
         ->assertOk();
 
     expect(Media::query()->find($agreement->id))->toBeNull();
-});
+})->skip('Removed with the project page (spec 2026-12-09): a center\'s files can no longer be edited or deleted (decision 8)');
 
-test('the project file download refuses funding paper to a Managers user and serves it to Financial', function () {
+test('a center file download refuses funding paper to a Managers user and serves it to Financial', function () {
     ['row' => $row, 'agreement' => $agreement, 'mou' => $mou, 'photo' => $photo] = seedProjectFilesFixture();
     $manager = userWithRole('Managers');
+    $download = fn ($media): string => route('proposals.files.download', [$row->proposal, $media]);
 
-    $this->actingAs($manager)->get(route('projects.files.download', [$row, $agreement]))->assertForbidden();
-    $this->actingAs($manager)->get(route('projects.files.download', [$row, $mou]))->assertForbidden();
-    $this->actingAs($manager)->get(route('projects.files.download', [$row, $photo]))->assertOk();
+    $this->actingAs($manager)->get($download($agreement))->assertForbidden();
+    $this->actingAs($manager)->get($download($mou))->assertForbidden();
+    $this->actingAs($manager)->get($download($photo))->assertOk();
 
-    $this->actingAs(userWithRole('Financial'))->get(route('projects.files.download', [$row, $agreement]))->assertOk();
+    $this->actingAs(userWithRole('Financial'))->get($download($agreement))->assertOk();
 });
 
 test('the projects directory shows committed budgets in every view only to viewers of funding agreements, and keeps the donor and proposal names', function (string $view) {
@@ -271,7 +256,7 @@ test('the projects directory shows committed budgets in every view only to viewe
         ->assertSee('731,942');
 
     expect($financial->instance()->committedFunding)->toBe(['USD' => 731942.0]);
-})->with(['list', 'timeline']);
+})->with(['list', 'timeline'])->skip('Removed with the project page (spec 2026-12-09): the Projects directory and its committed funding figures are gone');
 
 test('the projects directory keeps the beneficiaries figure when the committed funding figure is hidden', function () {
     seedProjectMoneyFixture();
@@ -280,7 +265,7 @@ test('the projects directory keeps the beneficiaries figure when the committed f
         ->test('pages::projects.index')
         ->assertSee(__('projects.tile_beneficiaries'))
         ->assertDontSee(__('projects.tile_committed_funding'));
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Projects directory and its tiles are gone');
 
 test('the project page loads no budget pivot for a viewer without funding agreements', function () {
     ['row' => $row] = seedProjectMoneyFixture();
@@ -294,4 +279,4 @@ test('the project page loads no budget pivot for a viewer without funding agreem
     expect($proposal->relationLoaded('donors'))->toBeFalse()
         ->and($proposal->donorNames->pluck('name')->all())->toBe(['Aurora Foundation'])
         ->and($proposal->donorNames->first()->pivot->getAttributes())->not->toHaveKey('budget');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the center page and its attached proposals reading are gone; the proposal page\'s money is covered above');

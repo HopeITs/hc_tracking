@@ -40,7 +40,7 @@ use Livewire\Attributes\Computed;
  * @property bool $showTasks
  * @property bool $showReports
  * @property bool $showDonors
- * @property bool $showProjects
+ * @property bool $showCenters
  */
 trait BuildsCalendarGrid
 {
@@ -57,7 +57,7 @@ trait BuildsCalendarGrid
      * view, the plain list of visible days instead — `weeks` is null then
      * and `days` is populated, and vice versa in month view.
      *
-     * @return array{month: CarbonImmutable, weeks: ?array<int, array<int, CarbonImmutable>>, days: ?array<int, CarbonImmutable>, tasksByDay: \Illuminate\Support\Collection<string, Collection<int, Task>>, reportsByDay: \Illuminate\Support\Collection<string, Collection<int, Report>>, monthlyReportsByDay: \Illuminate\Support\Collection<string, Collection<int, MonthlyReport>>, proposalsByDay: \Illuminate\Support\Collection<string, Collection<int, Proposal>>, transfersByDay: \Illuminate\Support\Collection<string, Collection<int, TransfersTracking>>, donorFollowUpsByDay: \Illuminate\Support\Collection<string, Collection<int, Donor>>, donorReportsByDay: \Illuminate\Support\Collection<string, Collection<int, DonorReport>>, projectStartsByDay: \Illuminate\Support\Collection<string, Collection<int, ProposalLocation>>, projectEndsByDay: \Illuminate\Support\Collection<string, Collection<int, ProposalLocation>>, reviewMeetingsByDay: \Illuminate\Support\Collection<string, Collection<int, ProposalStatusNote>>, unscheduledTasks: Collection<int, Task>, nowOffsetPercent: float}
+     * @return array{month: CarbonImmutable, weeks: ?array<int, array<int, CarbonImmutable>>, days: ?array<int, CarbonImmutable>, tasksByDay: \Illuminate\Support\Collection<string, Collection<int, Task>>, reportsByDay: \Illuminate\Support\Collection<string, Collection<int, Report>>, monthlyReportsByDay: \Illuminate\Support\Collection<string, Collection<int, MonthlyReport>>, proposalsByDay: \Illuminate\Support\Collection<string, Collection<int, Proposal>>, transfersByDay: \Illuminate\Support\Collection<string, Collection<int, TransfersTracking>>, donorFollowUpsByDay: \Illuminate\Support\Collection<string, Collection<int, Donor>>, donorReportsByDay: \Illuminate\Support\Collection<string, Collection<int, DonorReport>>, centerStartsByDay: \Illuminate\Support\Collection<string, Collection<int, ProposalLocation>>, centerEndsByDay: \Illuminate\Support\Collection<string, Collection<int, ProposalLocation>>, reviewMeetingsByDay: \Illuminate\Support\Collection<string, Collection<int, ProposalStatusNote>>, unscheduledTasks: Collection<int, Task>, nowOffsetPercent: float}
      */
     #[Computed]
     public function calendar(): array
@@ -149,21 +149,11 @@ trait BuildsCalendarGrid
             ? []
             : ProposalLocation::query()->whereIn('responsible_employee_id', $employeeIds)->pluck('proposal_id')->filter()->unique()->values()->all();
 
-        $myRows = fn (string $column): Builder => ProposalLocation::query()
-            ->select(['id', 'proposal_id', 'slug', 'status', 'city_id', 'city_wide', 'program_id', $column])
-            ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])
-            ->whereIn('responsible_employee_id', $employeeIds)
-            ->whereNotNull($column)
-            ->whereBetween($column, [$gridStart->toDateString(), $gridEnd->toDateString()])
-            ->orderBy($column);
-
-        $projectStartsByDay = $employeeIds === [] || ! $this->showProjects
-            ? new Collection
-            : $myRows('start_date')->get()->groupBy(fn (ProposalLocation $row): string => $row->start_date->toDateString());
-
-        $projectEndsByDay = $employeeIds === [] || ! $this->showProjects
-            ? new Collection
-            : $myRows('end_date')->get()->groupBy(fn (ProposalLocation $row): string => $row->end_date->toDateString());
+        $myCenterDates = $employeeIds === [] || ! $this->showCenters
+            ? new \Illuminate\Support\Collection
+            : $this->centerDates($employeeIds)->filter(fn (array $entry): bool => $entry['date']->betweenIncluded($gridStart, $gridEnd));
+        $centerStartsByDay = $this->centersByDay($myCenterDates, starts: true);
+        $centerEndsByDay = $this->centersByDay($myCenterDates, starts: false);
 
         $proposalsByDay = $ownedProposalIds === [] || ! $this->isTypeShown('proposal')
             ? new Collection
@@ -245,8 +235,8 @@ trait BuildsCalendarGrid
             'transfersByDay' => $transfersByDay,
             'donorFollowUpsByDay' => $donorFollowUpsByDay,
             'donorReportsByDay' => $donorReportsByDay,
-            'projectStartsByDay' => $projectStartsByDay,
-            'projectEndsByDay' => $projectEndsByDay,
+            'centerStartsByDay' => $centerStartsByDay,
+            'centerEndsByDay' => $centerEndsByDay,
             'reviewMeetingsByDay' => $reviewMeetingsByDay,
             'unscheduledTasks' => $unscheduledTasks,
             'nowOffsetPercent' => ($now->hour * 60 + $now->minute) / (24 * 60) * 100,
@@ -279,6 +269,64 @@ trait BuildsCalendarGrid
             ->where(fn (Builder $query) => $query
                 ->whereIn('report_template_id', $templateIds === [] ? [0] : $templateIds)
                 ->orWhereIn('prepared_by', $preparerUserIds === [] ? [0] : $preparerUserIds));
+    }
+
+    /**
+     * The first and the last day of every center these people are
+     * responsible for, on a proposal the donor approved. A center runs over
+     * its own period (spec 2026-12-09 §6.2): its joined and stopped dates,
+     * else its proposal's, so the days are read in PHP from one read of the
+     * rows — a person holds few centers.
+     *
+     * @param  array<int, int>  $employeeIds
+     * @return \Illuminate\Support\Collection<int, array{center: ProposalLocation, starts: bool, date: CarbonImmutable}>
+     */
+    protected function centerDates(array $employeeIds): \Illuminate\Support\Collection
+    {
+        $centers = ProposalLocation::query()
+            ->select(['id', 'proposal_id', 'city_id', 'city_wide', 'program_id', 'joined_on', 'stopped_on'])
+            ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,slug,name,status,planned_date_begin,planned_date_end,actual_date_begin,actual_date_end,extended_date_end'])
+            ->whereIn('responsible_employee_id', $employeeIds)
+            ->whereHas('proposal', fn (Builder $proposal) => $proposal->whereIn('status', ProposalStatus::approvedByDonor()))
+            ->orderBy('id')
+            ->get();
+        $dates = [];
+
+        foreach ($centers as $center) {
+            $start = $center->periodStart();
+            $end = $center->periodEnd();
+
+            if ($start !== null) {
+                $dates[] = ['center' => $center, 'starts' => true, 'date' => $start];
+            }
+
+            if ($end !== null) {
+                $dates[] = ['center' => $center, 'starts' => false, 'date' => $end];
+            }
+        }
+
+        return collect($dates);
+    }
+
+    /**
+     * The centers starting (or ending) on each day, in date order.
+     *
+     * @param  \Illuminate\Support\Collection<int, array{center: ProposalLocation, starts: bool, date: CarbonImmutable}>  $dates
+     * @return \Illuminate\Support\Collection<string, Collection<int, ProposalLocation>>
+     */
+    private function centersByDay(\Illuminate\Support\Collection $dates, bool $starts): \Illuminate\Support\Collection
+    {
+        $byDay = [];
+
+        foreach ($dates as $entry) {
+            if ($entry['starts'] === $starts) {
+                $byDay[$entry['date']->toDateString()][] = $entry['center'];
+            }
+        }
+
+        ksort($byDay);
+
+        return collect($byDay)->map(fn (array $centers): Collection => new Collection($centers));
     }
 
     /**

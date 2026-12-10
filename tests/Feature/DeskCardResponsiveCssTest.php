@@ -81,7 +81,7 @@ test('on a touch screen the desk controls are at least 44px to tap', function ()
 
     expect($coarse[1] ?? '')
         ->toContain('.dk-panel .dk-seg button { height: auto; min-height: 44px;')
-        ->toContain('.dk-panel .dk-flow-step > a { min-height: 44px; }')
+        ->not->toContain('dk-flow-step')
         ->toContain('.dk-hint .dk-btn { min-height: 44px; }')
         ->toContain('.dk-panel .dk-load { grid-template-columns: repeat(14, 44px);');
 });

@@ -1,7 +1,9 @@
 {{--
     "Coming up": what is next, month by month (late items live in Needs
     attention). The first month shows open, later months fold. Reads the
-    page's deadlines() so it agrees with the attention bar.
+    page's deadlines() so it agrees with the attention bar. A center's stop
+    is on this same page: its link opens the Centers section with the card
+    in view (openCenter()) instead of navigating to a bare `#center-{id}`.
 --}}
 @php
     $comingItems = array_values(array_filter($this->deadlines, fn (array $item): bool => $item['days'] >= 0));
@@ -11,7 +13,7 @@
         'donor-report' => __('proposals.deadline_kind_donor_report'),
         'report' => __('proposals.deadline_kind_report'),
         'task' => __('proposals.deadline_kind_task'),
-        'project' => __('proposals.deadline_kind_project'),
+        'center' => __('centers.deadline.kind'),
         'grant' => __('proposals.deadline_kind_grant'),
     ];
 @endphp
@@ -32,7 +34,9 @@
                     @foreach ($items as $item)
                         <div class="pp-lrow" wire:key="coming-{{ $item['key'] }}" data-deadline="{{ $item['key'] }}">
                             <span class="pp-lrow-s">
-                                @if ($item['url'] !== null)
+                                @if ($item['kind'] === 'center')
+                                    <a href="{{ $item['url'] }}" wire:click.prevent="openCenter({{ (int) explode('-', $item['key'])[1] }})" dir="auto" data-center-link="{{ (int) explode('-', $item['key'])[1] }}"><b>{{ $item['title'] }}</b></a>
+                                @elseif ($item['url'] !== null)
                                     <a href="{{ $item['url'] }}" wire:navigate dir="auto"><b>{{ $item['title'] }}</b></a>
                                 @else
                                     <b dir="auto">{{ $item['title'] }}</b>

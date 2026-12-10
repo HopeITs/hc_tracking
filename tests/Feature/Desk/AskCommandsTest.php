@@ -33,10 +33,10 @@ test('each page carries what stands for it on the desk, and whether it is there'
 
 test('the index reads both languages, normalised as the server reads them', function () {
     $index = app(AskCommands::class)->for(User::factory()->role('Super Admin')->create());
-    $projects = collect($index['pages'])->firstWhere('route', 'projects.index');
+    $proposals = collect($index['pages'])->firstWhere('route', 'proposals.index');
     $newTask = collect($index['actions'])->firstWhere('key', 'task');
 
-    expect(explode(' ', $projects['words']))->toContain('projects', 'مشروع', 'مشاريع')
+    expect(explode(' ', $proposals['words']))->toContain('proposals', 'مقترح', 'مقترحات', 'projects', 'مشروع')
         ->and(explode(' ', $newTask['words']))->toContain('task', 'مهمه', 'new', 'جديد')
         ->and($index['verbs']['desk'])->toContain('desk', 'مكتب')
         ->and($index['verbs']['add'])->toContain('pin', 'اضف')

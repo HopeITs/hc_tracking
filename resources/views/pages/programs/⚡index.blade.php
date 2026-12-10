@@ -1,7 +1,7 @@
 <?php
 
 use App\Actions\Programs\SaveProgram;
-use App\Enums\ProjectStatus;
+use App\Enums\ProposalStatus;
 use App\Support\Like;
 use App\Models\HrEmployee;
 use App\Models\Program;
@@ -120,10 +120,11 @@ new #[Layout('layouts::desk'), Title('titles.programs')] class extends Component
     #[Computed]
     public function programs(): Collection
     {
-        // Y-16 (D-93): a program's work is counted in places.
+        // Y-16 (D-93): a program's work is counted in centers; an open one
+        // still has work ahead (spec 2026-12-09 §6.2).
         $counts = [
             'locations as projects_count',
-            'locations as open_projects_count' => fn (Builder $query) => $query->whereIn('proposal_locations.status', ProjectStatus::openValues()),
+            'locations as open_projects_count' => fn (Builder $query) => $query->open(),
         ];
 
         return $this->filteredProgramsQuery()
@@ -175,16 +176,20 @@ new #[Layout('layouts::desk'), Title('titles.programs')] class extends Component
             ->when($this->status === 'inactive', fn (Builder $query) => $query->where('is_active', false))
             ->when($this->gap === 'no_strategy', fn (Builder $query) => $query->whereNull('strategy_id'))
             ->when($this->gap === 'no_manager', fn (Builder $query) => $query->whereNull('manager_id'))
+            // Overdue: a center still delivering (not stopped) on a proposal
+            // that is approved or active although its period has ended.
             ->when($this->gap === 'overdue', fn (Builder $query) => $query->whereHas('locations', fn (Builder $places) => $places
-                ->where('proposal_locations.status', ProjectStatus::Active->value)
-                ->whereDate('end_date', '<', today())))
+                ->whereNot(fn (Builder $stopped) => $stopped->stopped())
+                ->whereHas('proposal', fn (Builder $proposal) => $proposal
+                    ->whereIn('status', [ProposalStatus::Approved->value, ProposalStatus::Active->value])
+                    ->whereRaw('coalesce(extended_date_end, actual_date_end, planned_date_end) < ?', [today()->toDateString()]))))
             ->when($this->gap === 'risk', fn (Builder $query) => $query->whereHas('locations', fn (Builder $places) => $places
-                ->whereIn('proposal_locations.status', ProjectStatus::openValues())
+                ->open()
                 ->whereHas('risks', fn (Builder $risks) => $risks->where('happened', true))))
             // Every place has a proposal (D-84, D-87), so "no proposal" is a
             // place whose proposal carries no agreement yet.
             ->when($this->gap === 'no_proposal' && $this->canSeeFunding(), fn (Builder $query) => $query->whereHas('locations', fn (Builder $places) => $places
-                ->whereIn('proposal_locations.status', ProjectStatus::openValues())
+                ->open()
                 ->whereDoesntHave('proposal.donorProposals')))
             ->when($this->gap === 'no_plan', fn (Builder $query) => $query->whereDoesntHave(
                 'annualPlans',
@@ -265,7 +270,7 @@ new #[Layout('layouts::desk'), Title('titles.programs')] class extends Component
             : $strategy->name.' ('.$strategy->start_year.'–'.$strategy->end_year.')';
     }
 
-    /** Whether the viewer may see funding signals (projects with no proposal yet). */
+    /** Whether the viewer may see funding signals (centers with no agreement yet). */
     public function canSeeFunding(): bool
     {
         return auth()->user()?->can('proposals.view') === true;

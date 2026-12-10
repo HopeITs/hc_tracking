@@ -198,7 +198,7 @@ new #[Layout('layouts::desk'), Title('titles.annual_plans')] class extends Compo
             $isProgramManager = PlanUpdatePolicy::isProgramManager($user, $execution->plan) && ! $user->hasRole('Super Admin');
 
             foreach ($execution->locations() as $centre) {
-                $isProjectManager = PlanUpdatePolicy::isProjectManager($user, $centre) && ! $user->hasRole('Super Admin');
+                $isCenterResponsible = PlanUpdatePolicy::isCenterResponsible($user, $centre) && ! $user->hasRole('Super Admin');
                 $isOfficer = $user->employee_id !== null && in_array((int) $user->employee_id, MealCoverage::responsibleForLocation($centre), true);
 
                 foreach ($execution->startedMonths($today) as $month) {
@@ -207,11 +207,11 @@ new #[Layout('layouts::desk'), Title('titles.annual_plans')] class extends Compo
                     $what = $centre->label().' · '.$month->translatedFormat('F Y');
                     $monthName = $month->translatedFormat('F');
                     $step = match (true) {
-                        $status === PlanUpdateStatus::Returned && $isProjectManager => [0, 'bad', __('annual_plans.next.fix_title', ['month' => $monthName]), __('annual_plans.next.fix_body', ['what' => $what, 'reason' => (string) $update->return_reason]), __('annual_plans.next.fix_button')],
+                        $status === PlanUpdateStatus::Returned && $isCenterResponsible => [0, 'bad', __('annual_plans.next.fix_title', ['month' => $monthName]), __('annual_plans.next.fix_body', ['what' => $what, 'reason' => (string) $update->return_reason]), __('annual_plans.next.fix_button')],
                         $status === PlanUpdateStatus::Sent && $isOfficer => [1, $update->returned_to === 'officer' ? 'bad' : 'warn', __('annual_plans.next.officer_title', ['month' => $monthName]), $what, __('annual_plans.wf.review_now')],
                         $status === PlanUpdateStatus::OfficerApproved && $isMeal => [1, 'warn', __('annual_plans.next.meal_title', ['month' => $monthName]), $what, __('annual_plans.wf.review_now')],
                         $isProgramManager && $status === PlanUpdateStatus::Reviewed => [2, 'warn', __('annual_plans.next.seen_title', ['month' => $monthName]), $what, __('annual_plans.next.open_update')],
-                        ($status === null || $status === PlanUpdateStatus::Draft) && $isProjectManager && $today->gte($month->addMonth()) && $execution->sendBlockers($centre, $month, $today) === [] => [3, $today->gt(PlanCalendar::dueDateOf($month)) ? 'bad' : 'warn', __('annual_plans.next.send_title', ['month' => $monthName]), __('annual_plans.next.send_body', ['what' => $what, 'date' => PlanCalendar::dueDateOf($month)->translatedFormat(__('formats.date'))]), __('annual_plans.next.fill_button')],
+                        ($status === null || $status === PlanUpdateStatus::Draft) && $isCenterResponsible && $today->gte($month->addMonth()) && $execution->sendBlockers($centre, $month, $today) === [] => [3, $today->gt(PlanCalendar::dueDateOf($month)) ? 'bad' : 'warn', __('annual_plans.next.send_title', ['month' => $monthName]), __('annual_plans.next.send_body', ['what' => $what, 'date' => PlanCalendar::dueDateOf($month)->translatedFormat(__('formats.date'))]), __('annual_plans.next.fill_button')],
                         default => null,
                     };
 

@@ -44,7 +44,7 @@ return [
     'ask_answers' => [
         'kicker' => 'The top',
         'title' => 'It answers and acts',
-        'body' => '“what is late?”, “due today”, “my tasks this week”, “waiting for my review”, “how many projects?” are answered from your data. “new proposal” opens the form straight away.',
+        'body' => '“what is late?”, “due today”, “my tasks this week”, “waiting for my review”, “how many proposals?” are answered from your data. “new proposal” opens the form straight away.',
     ],
     'panels' => [
         'kicker' => 'The top',

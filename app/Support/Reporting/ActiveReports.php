@@ -136,6 +136,7 @@ final class ActiveReports
             ->get()
             ->keyBy('id');
         $workingDays = MonthlyReportPeriods::workingDaysOf($templates);
+        $centerDates = MonthlyReportPeriods::centerDatesOf($templates);
         $names = $this->names->forTemplates($templates);
         $responsibles = $this->preparers->responsiblesByTemplate($templates);
         $people = DonorReportResponsibles::resolve(array_values(array_unique(array_merge([], ...array_values($responsibles)))));
@@ -150,14 +151,16 @@ final class ActiveReports
                 continue;
             }
 
-            $periods[$template->id] ??= MonthlyReportPeriods::fromLoaded($template, new EloquentCollection, $workingDays[$template->id] ?? null);
+            $periods[$template->id] ??= MonthlyReportPeriods::fromLoaded($template, new EloquentCollection, $workingDays[$template->id] ?? null, $centerDates[$template->id] ?? []);
+            $isDraft = $report->status === MonthlyReportStatus::Draft;
 
-            // A month that has not started is neither due nor open for entry.
-            if (! $periods[$template->id]->hasStarted($report->period)) {
+            // A month that has not started is neither due nor open for entry,
+            // and nor is a draft month outside its center's period (a
+            // center stopped in June owes no July).
+            if (! $periods[$template->id]->hasStarted($report->period) || ($isDraft && ! $periods[$template->id]->isInsidePeriod($report->period))) {
                 continue;
             }
 
-            $isDraft = $report->status === MonthlyReportStatus::Draft;
             $isSent = $report->status === MonthlyReportStatus::Submitted;
             $due = $periods[$template->id]->effectiveDueDate($report);
             $name = $names[$template->id];

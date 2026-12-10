@@ -188,12 +188,12 @@ new #[Layout('layouts::desk'), Title('titles.city_directory')] class extends Com
     }
 
     /**
-     * Delivery signal for every HR city that has at least one project, keyed
-     * by city id: how many projects, how many are still open vs closed, how
+     * Delivery signal for every HR city that has at least one center, keyed
+     * by city id: how many centers, how many are still open vs closed, how
      * many distinct programs are behind them, and the beneficiaries targeted.
      *
      * Scoped to the whole portfolio rather than just the visible page — the
-     * summary strip and the "most projects first" sort both need every city's
+     * summary strip and the "most centers first" sort both need every city's
      * figures, not only the 12 on screen.
      *
      * @return Collection<int, array{total: int, open: int, closed: int, programs: int, beneficiaries: int}>
@@ -201,21 +201,24 @@ new #[Layout('layouts::desk'), Title('titles.city_directory')] class extends Com
     #[Computed]
     public function projectStatsByCity(): Collection
     {
-        // Y-16 (D-93): the places in each city, which is what the projects
-        // register counts when it is filtered by that city.
+        // Y-16 (D-93): the centers in each city. Whether one is still open is
+        // read from facts by the open() scope (spec 2026-12-09 §6.2): one
+        // query for the ids, whatever the number of centers.
+        $openIds = array_flip(array_map(intval(...), ProposalLocation::query()->open()->pluck('proposal_locations.id')->all()));
+
         return ProposalLocation::query()
-            ->select(['city_id', 'program_id', 'status', 'target_beneficiaries'])
+            ->select(['id', 'city_id', 'program_id', 'target_beneficiaries'])
             ->get()
             ->groupBy('city_id')
-            ->map(function (Collection $projects): array {
-                $open = $projects->filter(fn (ProposalLocation $project): bool => $project->status->isOpen())->count();
+            ->map(function (Collection $centers) use ($openIds): array {
+                $open = $centers->filter(fn (ProposalLocation $center): bool => isset($openIds[$center->id]))->count();
 
                 return [
-                    'total' => $projects->count(),
+                    'total' => $centers->count(),
                     'open' => $open,
-                    'closed' => $projects->count() - $open,
-                    'programs' => $projects->pluck('program_id')->unique()->count(),
-                    'beneficiaries' => (int) $projects->sum('target_beneficiaries'),
+                    'closed' => $centers->count() - $open,
+                    'programs' => $centers->pluck('program_id')->unique()->count(),
+                    'beneficiaries' => (int) $centers->sum('target_beneficiaries'),
                 ];
             });
     }
@@ -234,7 +237,7 @@ new #[Layout('layouts::desk'), Title('titles.city_directory')] class extends Com
         return [
             'totalCities' => HrCity::count(),
             'activeCities' => HrCity::where('is_active', true)->count(),
-            // Only cities HR knows: a project pointing at a city HR does not have is shown apart (unknownCityProjects).
+            // Only cities HR knows: a center pointing at a city HR does not have is shown apart (unknownCityProjects).
             'coveredCities' => $stats->keys()->intersect($this->allCities->pluck('id'))->count(),
             'openProjects' => (int) $stats->sum('open'),
             'beneficiaries' => (int) $stats->sum('beneficiaries'),
@@ -242,11 +245,11 @@ new #[Layout('layouts::desk'), Title('titles.city_directory')] class extends Com
     }
 
     /**
-     * Projects whose city is missing or is not in the HR city list, grouped
-     * by that city id, so they still show (and link) instead of vanishing
-     * from the map (page review 6 Nov 2026: 3 of 34 projects appeared nowhere).
+     * Centers whose city is missing or is not in the HR city list, grouped
+     * by that city id, so they still show instead of vanishing from the map
+     * (page review 6 Nov 2026: 3 of 34 appeared nowhere).
      *
-     * @return list<array{cityId: int|null, total: int, href: string|null}>
+     * @return list<array{cityId: int|null, total: int}>
      */
     #[Computed]
     public function unknownCityProjects(): array
@@ -258,7 +261,6 @@ new #[Layout('layouts::desk'), Title('titles.city_directory')] class extends Com
             ->map(fn (array $stats, int|string $cityId): array => [
                 'cityId' => $cityId === '' ? null : (int) $cityId,
                 'total' => $stats['total'],
-                'href' => $cityId === '' ? null : route('projects.index', ['city' => (int) $cityId]),
             ])
             ->values()
             ->all();
@@ -325,7 +327,7 @@ new #[Layout('layouts::desk'), Title('titles.city_directory')] class extends Com
                     'open' => $cityStats['open'],
                     'closed' => $cityStats['closed'],
                     'openPct' => $cityStats['total'] > 0 ? (int) round(($cityStats['open'] / $cityStats['total']) * 100) : 0,
-                    'projectsLabel' => trans_choice('common.count_project', $cityStats['total'], ['count' => $cityStats['total']]),
+                    'projectsLabel' => trans_choice('common.count_center', $cityStats['total'], ['count' => $cityStats['total']]),
                     'programsLabel' => $cityStats['total'] > 0
                         ? trans_choice('cities.count_program', $cityStats['programs'], ['count' => $cityStats['programs']])
                         : null,
@@ -333,7 +335,6 @@ new #[Layout('layouts::desk'), Title('titles.city_directory')] class extends Com
                         ? Number::format($cityStats['beneficiaries']).' '.__('cities.beneficiaries_targeted')
                         : null,
                     'noProjectsLabel' => __('cities.no_projects_here_yet'),
-                    'href' => route('projects.index', ['city' => $city->id]),
                     'matches' => $matchesSearch && $matchesStatus,
                     'officer' => $this->cityOfficers[$city->id] ?? null,
                 ];
@@ -487,18 +488,13 @@ new #[Layout('layouts::desk'), Title('titles.city_directory')] class extends Com
                     $openPct = $cityStats['total'] > 0 ? ($cityStats['open'] / $cityStats['total']) * 100 : 0;
                     $avatarTone = $avatarTones[$city->id % count($avatarTones)];
                 @endphp
-                {{-- The card is a link to the city's projects; the MEAL officer line sits below it, outside the link, so its button never nests inside an anchor. --}}
+                {{-- The city's delivery card; the MEAL officer line sits below it. --}}
                 <div
                     wire:key="city-{{ $city->id }}"
                     class="logframe-reveal relative flex flex-col overflow-hidden rounded-xl border border-secondary-soft bg-white shadow-card transition-all hover:-translate-y-0.5 hover:border-secondary-light hover:shadow-card-hover dark:border-transparent dark:bg-surface-1 dark:shadow-raised dark:hover:shadow-raised"
                     style="--logframe-order: {{ min($index, 11) }}"
                 >
-                <a
-                    href="{{ route('projects.index', ['city' => $city->id]) }}"
-                    wire:navigate
-                    aria-label="{{ __('cities.view_projects_in_name', ['name' => $city->name]) }}"
-                    class="group flex flex-1 flex-col gap-4 p-4 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-secondary-medium"
-                >
+                <div class="flex flex-1 flex-col gap-4 p-4">
                     <span
                         aria-hidden="true"
                         class="{{ $city->is_active ? 'bg-status-good' : 'bg-secondary-light dark:bg-ink-faint' }} absolute inset-x-0 top-0 h-1"
@@ -528,7 +524,7 @@ new #[Layout('layouts::desk'), Title('titles.city_directory')] class extends Com
                         <div class="min-w-0">
                             <p class="type-figure text-secondary-dark dark:text-ink">{{ $cityStats['total'] }}</p>
                             <p class="type-meta text-secondary-medium dark:text-ink-muted">
-                                {{ trans_choice('common.count_project', $cityStats['total'], ['count' => $cityStats['total']]) }}
+                                {{ trans_choice('common.count_center', $cityStats['total'], ['count' => $cityStats['total']]) }}
                             </p>
                         </div>
 
@@ -560,12 +556,7 @@ new #[Layout('layouts::desk'), Title('titles.city_directory')] class extends Com
                     @else
                         <p class="type-meta text-secondary-light italic dark:text-ink-faint">{{ __('cities.no_projects_here_yet') }}</p>
                     @endif
-
-                    <span class="mt-auto flex items-center gap-1 text-xs font-semibold text-secondary-medium transition-colors group-hover:text-primary dark:text-ink-muted dark:group-hover:text-brand-text">
-                        {{ __('common.projects') }}
-                        <flux:icon.chevron-right variant="micro" class="size-3.5 shrink-0 transition-transform duration-200 group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
-                    </span>
-                </a>
+                </div>
 
                 <div class="border-t border-secondary-soft px-4 py-3 dark:border-line">
                     @include('pages.admin._cities-meal-officer', [
@@ -588,7 +579,7 @@ new #[Layout('layouts::desk'), Title('titles.city_directory')] class extends Com
     @endif
     @endif
 
-    @can('projects.view')
+    @can('viewAny', \App\Models\ProposalLocation::class)
         @include('pages.admin._cities-project-officers', [
             'placeOfficers' => $this->placeOfficers,
             'canManage' => $this->canManageMealCoverage,

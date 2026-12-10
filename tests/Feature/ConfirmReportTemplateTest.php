@@ -7,11 +7,10 @@ use App\Enums\AssignmentStatus;
 use App\Enums\CollectionFrequency;
 use App\Enums\IndicatorCollector;
 use App\Enums\LineSchedule;
-use App\Enums\ProjectStatus;
+use App\Enums\LocationState;
 use App\Enums\ProposalStatus;
 use App\Enums\ReportTemplateLineStatus;
 use App\Enums\ReportTemplateStatus;
-use App\Events\LocationActivated;
 use App\Models\Activity;
 use App\Models\EvidenceType;
 use App\Models\HrEmployee;
@@ -32,14 +31,13 @@ use App\Support\Reporting\ReportPlace;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Event;
 use Illuminate\Validation\ValidationException;
 
 /*
 | ConfirmReportTemplate, SaveReportTemplateLine and RetireReportTemplateLine
-| (contracts.md §12.4, T33). Confirmation activates the approved location
-| rows at the template's place only through ActivateLocation, in the same
-| transaction (Y-17); on an active row it records
+| (contracts.md §12.4, T33). Confirmation marks the template gate of the
+| funded, accepted centers at the template's place (spec 2026-12-09), in the
+| same transaction; on a center past that gate it records
 | report_template.lines_added for the responsible instead.
 */
 
@@ -47,18 +45,21 @@ beforeEach(fn () => $this->travelTo('2026-10-14 10:00:00'));
 
 /**
  * A pending template with one pending, library-linked monthly line on a
- * dated place with an acknowledged responsible and one proposal.
+ * center of a funded proposal with an acknowledged responsible.
  *
  * Y-17: the place is the proposal's **location row** at the template's place,
- * and that row is what confirmation activates (Y-18: no project behind it).
+ * and that row's template gate is what confirmation passes. `$state` is
+ * `approved` (waiting for its template), `active` (template already
+ * confirmed, proposal active) or `draft` (the test sets the responsible's
+ * answer itself).
  *
  * @return array{proposal: Proposal, row: ProposalLocation, template: ReportTemplate, line: ReportTemplateLine}
  */
-function rtFixture(ProjectStatus $status = ProjectStatus::Approved, CollectionFrequency $frequency = CollectionFrequency::Monthly): array
+function rtFixture(string $state = 'approved', CollectionFrequency $frequency = CollectionFrequency::Monthly): array
 {
     $proposal = Activity::withoutRecording(fn (): Proposal => Proposal::factory()->create([
         'name' => 'Winter WASH',
-        'status' => $status === ProjectStatus::Active ? ProposalStatus::Active : ProposalStatus::Approved,
+        'status' => $state === 'active' ? ProposalStatus::Active : ProposalStatus::Approved,
         'actual_date_begin' => '2026-11-01',
         'actual_date_end' => '2027-10-31',
     ]));
@@ -67,9 +68,7 @@ function rtFixture(ProjectStatus $status = ProjectStatus::Approved, CollectionFr
     // acknowledges comes from the row's own hooks (Y-17).
     $row = ProposalLocation::factory()->complete()->approved()->withCenters()->create([
         'proposal_id' => $proposal->id,
-        'status' => $status,
-        'start_date' => '2026-11-01',
-        'end_date' => '2027-10-31',
+        'template_confirmed_at' => $state === 'active' ? '2026-10-01 09:00:00' : null,
         'target_beneficiaries' => 100,
     ]);
     $row->currentAssignment('responsible_employee_id')?->forceFill(['status' => AssignmentStatus::Acknowledged])->save();
@@ -156,11 +155,10 @@ function rtCoverRow(ProposalLocation $row, int $employeeId): void
     Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forPlace($row->place())->create(['employee_id' => $employeeId]));
 }
 
-test('confirming a line on an approved project activates it through ActivateProject once, after the commit', function () {
+test('confirming a line on a center waiting for its template passes the gate once, activates the proposal and dispatches after the commit', function () {
     $actor = mealManager();
     ['row' => $row, 'proposal' => $proposal, 'template' => $template, 'line' => $line] = rtFixture();
     $owner = userWithRole('Team Member', $row->responsible_employee_id);
-    Event::fake([LocationActivated::class]);
 
     $confirmed = rtConfirm($actor, $template, [$line->id]);
 
@@ -170,20 +168,17 @@ test('confirming a line on an approved project activates it through ActivateProj
         ->and($line->fresh()->status)->toBe(ReportTemplateLineStatus::Confirmed)
         ->and($line->fresh()->confirmed_by)->toBe($actor->id)
         ->and($line->fresh()->confirmed_at)->not->toBeNull()
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Active)
+        ->and($row->fresh()->isWaitingForTemplate())->toBeFalse()
         ->and($proposal->fresh()->status)->toBe(ProposalStatus::Active)
         ->and(Activity::query()->where('event', 'report_template.confirmed')->count())->toBe(1)
         ->and(Activity::query()->where('event', 'report_template.lines_added')->exists())->toBeFalse()
         ->and(sentencesFor($owner))->toContain($actor->name.' confirmed the report template of “'.$template->fresh()->program->name.'”');
 
-    Event::assertDispatchedTimes(LocationActivated::class, 1);
-    Event::assertDispatched(LocationActivated::class, fn (LocationActivated $event): bool => $event->row->is($row));
 });
 
-test('a confirmation rolled back by its caller activates nothing and dispatches nothing', function () {
+test('a confirmation rolled back by its caller confirms no center and dispatches nothing', function () {
     $actor = mealManager();
     ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
-    Event::fake([LocationActivated::class]);
 
     expect(fn () => DB::transaction(function () use ($actor, $template, $line): void {
         rtConfirm($actor, $template, [$line->id]);
@@ -191,14 +186,13 @@ test('a confirmation rolled back by its caller activates nothing and dispatches 
         throw new RuntimeException('caller failed');
     }))->toThrow(RuntimeException::class);
 
-    expect($row->fresh()->status)->toBe(ProjectStatus::Approved)
+    expect($row->fresh()->isWaitingForTemplate())->toBeTrue()
         ->and($template->fresh()->status)->toBe(ReportTemplateStatus::Pending)
         ->and($line->fresh()->status)->toBe(ReportTemplateLineStatus::Pending);
 
-    Event::assertNotDispatched(LocationActivated::class);
 });
 
-test('a template at a place activates the approved project of its row through the bridge, and one with no project only confirms', function () {
+test('a template at a place confirms the center of its row through the bridge, and one with no center there only confirms', function () {
     $actor = mealManager();
     ['row' => $row, 'proposal' => $proposal] = rtFixture();
     $place = new ReportPlace((int) $row->city_id, (int) $row->program_id, $row->centers()->value('center_id'), false);
@@ -209,13 +203,13 @@ test('a template at a place activates the approved project of its row through th
         'effective_from' => '2026-11-01',
         'effective_to' => '2027-10-01',
     ]));
-    Event::fake([LocationActivated::class]);
 
     rtConfirm($actor, $template, [$line->id]);
 
+    $confirmedAt = $row->fresh()->template_confirmed_at;
+
     expect($template->fresh()->status)->toBe(ReportTemplateStatus::Confirmed)
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Active);
-    Event::assertDispatchedTimes(LocationActivated::class, 1);
+        ->and($confirmedAt)->not->toBeNull();
 
     $other = ReportTemplate::factory()->forPlace(new ReportPlace((int) $row->city_id, (int) $row->program_id, insertHrCenter((int) $row->city_id, 'No project '.Str::random(4)), false), $proposal)->create();
     $otherLine = Activity::withoutRecording(fn () => ReportTemplateLine::factory()->create([
@@ -227,23 +221,21 @@ test('a template at a place activates the approved project of its row through th
 
     rtConfirm($actor, $other, [$otherLine->id]);
 
-    expect($other->fresh()->status)->toBe(ReportTemplateStatus::Confirmed);
-    Event::assertDispatchedTimes(LocationActivated::class, 1);
+    expect($other->fresh()->status)->toBe(ReportTemplateStatus::Confirmed)
+        ->and($row->fresh()->template_confirmed_at)->toEqual($confirmedAt);
 });
 
 test('confirming no line is refused and writes nothing', function () {
     $actor = mealManager();
     ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
     $activities = Activity::query()->count();
-    Event::fake([LocationActivated::class]);
 
     expect(rtRefusal(fn () => rtConfirm($actor, $template, [])))->toBe(__('report_templates.confirm_at_least_one'))
         ->and($template->fresh()->status)->toBe(ReportTemplateStatus::Pending)
         ->and($line->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved)
+        ->and($row->fresh()->isWaitingForTemplate())->toBeTrue()
         ->and(Activity::query()->count())->toBe($activities);
 
-    Event::assertNotDispatched(LocationActivated::class);
 });
 
 test('a line whose library frequency has no automatic months is refused on library_default, with the whole batch', function (CollectionFrequency $frequency) {
@@ -254,7 +246,7 @@ test('a line whose library frequency has no automatic months is refused on libra
     expect(rtRefusal(fn () => rtConfirm($actor, $template, [$monthly->id, $seasonal->id])))->toBe(__('report_templates.choose_measurement_months'))
         ->and($monthly->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
         ->and($seasonal->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
+        ->and($row->fresh()->isWaitingForTemplate())->toBeTrue();
 })->with([
     'per season' => CollectionFrequency::PerSeason,
     'baseline-endline' => CollectionFrequency::BaselineEndline,
@@ -266,7 +258,6 @@ test('a per-season line with chosen months confirms', function () {
     ['template' => $template] = rtFixture();
     $proposal = Proposal::query()->firstOrFail();
     $seasonal = rtLine($template, $proposal, CollectionFrequency::PerSeason, attributes: ['schedule' => LineSchedule::SelectedMonths, 'schedule_months' => [3, 9]]);
-    Event::fake([LocationActivated::class]);
 
     rtConfirm($actor, $template, [$seasonal->id]);
 
@@ -280,12 +271,12 @@ test('a target with no library link cannot be confirmed', function () {
 
     expect(rtRefusal(fn () => rtConfirm($actor, $template, [$unlinked->id])))->toBe(__('report_templates.link_library_first'))
         ->and($unlinked->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
+        ->and($row->fresh()->isWaitingForTemplate())->toBeTrue();
 });
 
-test('new lines on an active project tell the owner the proposal and month range, with no activation', function () {
+test('new lines on a center past its template gate tell the owner the proposal and month range, with no activation', function () {
     $actor = mealManager();
-    ['row' => $row, 'template' => $template, 'line' => $first] = rtFixture(ProjectStatus::Active);
+    ['row' => $row, 'template' => $template, 'line' => $first] = rtFixture('active');
     Activity::withoutRecording(function () use ($template, $first): void {
         $template->forceFill(['status' => ReportTemplateStatus::Confirmed, 'confirmed_at' => '2026-10-01 09:00:00'])->save();
         $first->forceFill(['status' => ReportTemplateLineStatus::Confirmed, 'confirmed_at' => '2026-10-01 09:00:00'])->save();
@@ -293,7 +284,6 @@ test('new lines on an active project tell the owner the proposal and month range
     $spring = Activity::withoutRecording(fn () => Proposal::factory()->create(['name' => 'Spring Hygiene', 'status' => ProposalStatus::Approved]));
     $newLine = rtLine($template, $spring, attributes: ['effective_from' => '2027-01-01', 'effective_to' => '2027-06-01']);
     $owner = userWithRole('Team Member', $row->responsible_employee_id);
-    Event::fake([LocationActivated::class]);
 
     rtConfirm($actor, $template, [$newLine->id]);
 
@@ -301,13 +291,12 @@ test('new lines on an active project tell the owner the proposal and month range
 
     expect($newLine->fresh()->status)->toBe(ReportTemplateLineStatus::Confirmed)
         ->and($template->fresh()->confirmed_at->toDateTimeString())->toBe('2026-10-01 09:00:00')
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Active)
+        ->and($row->fresh()->isWaitingForTemplate())->toBeFalse()
         ->and($activity->properties['proposal_ids'])->toBe([$spring->id])
         ->and($activity->properties['from_month'])->toBe('2027-01')
         ->and($activity->properties['to_month'])->toBe('2027-06')
         ->and(sentencesFor($owner))->toContain($actor->name.' added indicators for “Spring Hygiene” to the report template of “'.$template->fresh()->program->name.'”, from January 2027 to June 2027');
 
-    Event::assertNotDispatched(LocationActivated::class);
 });
 
 test('a MEAL user who is not responsible for the project is refused', function () {
@@ -319,7 +308,7 @@ test('a MEAL user who is not responsible for the project is refused', function (
     expect(fn () => app(ConfirmReportTemplate::class)->handle($template, [$line->id]))->toThrow(AuthorizationException::class);
 
     expect($line->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
+        ->and($row->fresh()->isWaitingForTemplate())->toBeTrue();
 });
 
 test('the General Manager cannot confirm a report template', function () {
@@ -329,10 +318,10 @@ test('the General Manager cannot confirm a report template', function () {
     expect(fn () => app(ConfirmReportTemplate::class)->handle($template, [$line->id]))->toThrow(AuthorizationException::class);
 
     expect($line->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
+        ->and($row->fresh()->isWaitingForTemplate())->toBeTrue();
 });
 
-test('the officer assigned to the place is forbidden, the MEAL Manager is allowed and the row activates', function () {
+test('the officer assigned to the place is forbidden, the MEAL Manager is allowed and the center passes its template gate', function () {
     holdMealManagerSlot();
     $officer = userWithRole('MEAL', insertHrEmployee(insertHrCity('Homs', 'حمص'), 'Nour', 'Ali'));
     ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
@@ -352,38 +341,37 @@ test('the officer assigned to the place is forbidden, the MEAL Manager is allowe
         'city_wide' => true,
         'employee_id' => $officer->employee_id,
     ]);
-    Event::fake([LocationActivated::class]);
 
     $this->actingAs($officer);
     expect(fn () => app(ConfirmReportTemplate::class)->handle($template, [$line->id]))->toThrow(AuthorizationException::class)
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
+        ->and($row->fresh()->isWaitingForTemplate())->toBeTrue();
 
     rtConfirm(mealManager(), $template, [$line->id]);
 
-    expect($row->fresh()->status)->toBe(ProjectStatus::Active);
+    expect($row->fresh()->isWaitingForTemplate())->toBeFalse();
 });
 
 test('the MEAL Manager slot holder is allowed on a project another officer covers', function () {
     $manager = mealManager();
     ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
     rtCoverRow($row, insertHrEmployee(firstNameEn: 'Nour'));
-    Event::fake([LocationActivated::class]);
 
     rtConfirm($manager, $template, [$line->id]);
 
-    expect($row->fresh()->status)->toBe(ProjectStatus::Active);
+    expect($row->fresh()->isWaitingForTemplate())->toBeFalse();
 });
 
-test('confirming the same lines twice activates once; the second call is stale', function () {
+test('confirming the same lines twice passes the gate once; the second call is stale', function () {
     $actor = mealManager();
     ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
-    Event::fake([LocationActivated::class]);
 
     rtConfirm($actor, $template, [$line->id]);
 
-    expect(rtRefusal(fn () => rtConfirm($actor, $template, [$line->id])))->toBe(__('report_templates.stale'));
+    $confirmedAt = $row->fresh()->template_confirmed_at;
 
-    Event::assertDispatchedTimes(LocationActivated::class, 1);
+    expect(rtRefusal(fn () => rtConfirm($actor, $template, [$line->id])))->toBe(__('report_templates.stale'))
+        ->and($confirmedAt)->not->toBeNull()
+        ->and($row->fresh()->template_confirmed_at)->toEqual($confirmedAt);
 });
 
 test('a line id from another template rejects the whole batch', function () {
@@ -395,7 +383,7 @@ test('a line id from another template rejects the whole batch', function () {
 
     expect($line->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
         ->and($foreign->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
+        ->and($row->fresh()->isWaitingForTemplate())->toBeTrue();
 });
 
 test('saving a line stores its schedule, collector, evidence and denominator', function () {
@@ -530,8 +518,8 @@ test('retiring is refused to a non-responsible user and for another template\'s 
     expect($line->fresh()->status)->toBe(ReportTemplateLineStatus::Confirmed);
 });
 
-test('a draft place on an approved proposal says whose acceptance it waits for, or that it was declined', function () {
-    ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture(ProjectStatus::Draft);
+test('a center on an approved proposal says whose acceptance it waits for, or that it was declined', function () {
+    ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture('draft');
     $assignment = $row->currentAssignment('responsible_employee_id');
     $name = HrEmployee::query()->find($row->responsible_employee_id, HrEmployee::NameColumns)->name;
 
@@ -546,7 +534,7 @@ test('a draft place on an approved proposal says whose acceptance it waits for, 
 });
 
 test('the template page says which place holds the confirmation back before anyone clicks', function () {
-    ['row' => $row, 'template' => $template] = rtFixture(ProjectStatus::Draft);
+    ['row' => $row, 'template' => $template] = rtFixture('draft');
     $row->currentAssignment('responsible_employee_id')->forceFill(['status' => AssignmentStatus::Rejected])->save();
     $template->proposals()->syncWithoutDetaching([$row->proposal_id => ['joined_at' => now()]]);
     $manager = mealManager();
@@ -564,7 +552,7 @@ test('the template page says which place holds the confirmation back before anyo
 });
 
 test('the MEAL Manager reminds a responsible who has not accepted the place yet, once a day', function () {
-    ['row' => $row, 'template' => $template] = rtFixture(ProjectStatus::Draft);
+    ['row' => $row, 'template' => $template] = rtFixture('draft');
     $row->currentAssignment('responsible_employee_id')->forceFill(['status' => AssignmentStatus::Pending])->save();
     $template->proposals()->syncWithoutDetaching([$row->proposal_id => ['joined_at' => now()]]);
     $responsible = userWithRole('Team Member', $row->responsible_employee_id);
@@ -582,7 +570,7 @@ test('the MEAL Manager reminds a responsible who has not accepted the place yet,
 });
 
 test('the responsible accepts the place from the template and the proposal page, and the place no longer blocks the template', function () {
-    ['row' => $row, 'proposal' => $proposal, 'template' => $template] = rtFixture(ProjectStatus::Draft);
+    ['row' => $row, 'proposal' => $proposal, 'template' => $template] = rtFixture('draft');
     $row->currentAssignment('responsible_employee_id')->forceFill(['status' => AssignmentStatus::Pending])->save();
     $template->proposals()->syncWithoutDetaching([$row->proposal_id => ['joined_at' => now()]]);
     $responsible = userWithRole('Managers', $row->responsible_employee_id);
@@ -601,12 +589,12 @@ test('the responsible accepts the place from the template and the proposal page,
 
     $stillBlocking = collect(app(ConfirmReportTemplate::class)->blockingPlaces($template->fresh()))->map(fn (array $blocker): int => $blocker['row']->id);
 
-    expect($row->fresh()->status)->toBe(ProjectStatus::Approved)
+    expect($row->fresh()->state())->toBe(LocationState::WaitingForTemplate)
         ->and($stillBlocking)->not->toContain($row->id);
 });
 
 test('a place whose responsible has no request on record can still be accepted', function () {
-    ['row' => $row, 'template' => $template] = rtFixture(ProjectStatus::Draft);
+    ['row' => $row, 'template' => $template] = rtFixture('draft');
     $row->assignments()->delete();
     $template->proposals()->syncWithoutDetaching([$row->proposal_id => ['joined_at' => now()]]);
     $responsible = userWithRole('Managers', $row->responsible_employee_id);
@@ -618,7 +606,7 @@ test('a place whose responsible has no request on record can still be accepted',
         ->assertDontSeeHtml('data-test="accept-place-'.$row->id.'"');
 
     expect($row->fresh()->isAssignmentAcknowledged('responsible_employee_id'))->toBeTrue()
-        ->and($row->fresh()->status)->toBe(ProjectStatus::Approved);
+        ->and($row->fresh()->state())->toBe(LocationState::WaitingForTemplate);
 });
 
 test('changing the program of a place keeps the acceptance its responsible already gave', function () {
@@ -639,3 +627,44 @@ test('changing the program of a place keeps the acceptance its responsible alrea
     expect($rebuilt->id)->not->toBe($old->id)
         ->and($rebuilt->isAssignmentAcknowledged('responsible_employee_id'))->toBeTrue();
 });
+
+test('a stopped center refuses the confirmation and says so, while its row\'s other center would not', function () {
+    ['row' => $row, 'template' => $template, 'line' => $line] = rtFixture();
+    Activity::withoutRecording(fn () => $row->centers()->create(['center_id' => insertHrCenter((int) $row->city_id, 'Second '.Str::random(4))]));
+    $row->centers()->where('center_id', $template->center_id)->update(['stopped_on' => '2026-10-01', 'stopped_reason' => 'Closed by HR']);
+
+    expect($row->fresh()->hasStopped())->toBeFalse()
+        ->and(rtRefusal(fn () => rtConfirm(mealManager(), $template, [$line->id])))
+        ->toBe(__('report_templates.confirm_blocked.status', ['place' => $row->fresh()->label(), 'status' => LocationState::Stopped->label()]))
+        ->and($line->fresh()->status)->toBe(ReportTemplateLineStatus::Pending)
+        ->and($row->fresh()->isWaitingForTemplate())->toBeTrue();
+});
+
+test('a center whose proposal is not funded refuses the confirmation', function () {
+    ['row' => $row, 'proposal' => $proposal, 'template' => $template, 'line' => $line] = rtFixture();
+    Activity::withoutRecording(fn () => $proposal->forceFill(['status' => ProposalStatus::Submitted])->save());
+
+    expect(rtRefusal(fn () => rtConfirm(mealManager(), $template, [$line->id])))
+        ->toBe(__('report_templates.confirm_blocked.status', ['place' => $row->fresh()->label(), 'status' => LocationState::NotFunded->label()]))
+        ->and($row->fresh()->isWaitingForTemplate())->toBeTrue();
+});
+
+test('the proposal goes active only once every open center has its template, and a stopped center holds nothing back', function (bool $otherStopped, ProposalStatus $expected) {
+    ['row' => $row, 'proposal' => $proposal, 'template' => $template, 'line' => $line] = rtFixture();
+    $other = ProposalLocation::factory()->approved()->withCenters()->create(['proposal_id' => $proposal->id]);
+
+    if ($otherStopped) {
+        $other->centers()->update(['stopped_on' => '2026-10-01', 'stopped_reason' => 'Closed by HR']);
+    }
+
+    rtConfirm(mealManager(), $template, [$line->id]);
+
+    expect($row->fresh()->isWaitingForTemplate())->toBeFalse()
+        ->and($other->fresh()->isWaitingForTemplate())->toBeTrue()
+        ->and($proposal->fresh()->status)->toBe($expected)
+        ->and(DB::table('proposal_status_notes')->where('proposal_id', $proposal->id)->where('status', ProposalStatus::Active->value)->count())
+        ->toBe($expected === ProposalStatus::Active ? 1 : 0);
+})->with([
+    'another center still waits' => [false, ProposalStatus::Approved],
+    'the other center is stopped' => [true, ProposalStatus::Active],
+]);

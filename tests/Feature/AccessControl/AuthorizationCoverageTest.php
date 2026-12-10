@@ -53,6 +53,7 @@ function authorizationCoverageExemptions(): array
         'app/Livewire/Concerns/AnnualPlans/EditsActivityPlan.php:saveMilestone' => 'ManagePlanMilestones::save() refuses anyone who may not manage the plan.',
         'app/Livewire/Concerns/AnnualPlans/EditsActivityPlan.php:deleteMilestone' => 'ManagePlanMilestones::delete() refuses anyone who may not manage the plan.',
         'resources/views/components/proposals/⚡logframe.blade.php:deleteAssumption' => 'SaveAssumption::delete() authorizes results.update before it removes anything.',
+        'app/Livewire/Concerns/Proposals/ReadsProposalCenters.php:workingWeekLabel' => 'A pure static label helper: its CarbonImmutable::create() builds a date, it writes nothing.',
     ];
 }
 

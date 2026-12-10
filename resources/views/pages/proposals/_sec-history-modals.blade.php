@@ -1,8 +1,8 @@
 {{--
     The reviewer dialogs of proposals/show's own page (remove a reviewer, add
     the need assessment). Rendered outside the folded sections so a "Needs
-    attention" fix button can open them while History is folded. The
-    embedded view keeps them inside _show-reviewers. Included by _show-more.
+    attention" fix button can open them while History is folded. Included
+    by _show-more.
 --}}
 <x-ui.confirm-modal
     icon="user-minus"

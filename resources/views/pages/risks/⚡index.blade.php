@@ -29,7 +29,7 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
      * What a place's name needs (`ProposalLocation::placeLabels()`), so a page
      * of cards costs one HR query and none per row.
      */
-    private const PlaceRelations = ['location:id,slug,proposal_id,program_id,city_id', 'location.program:id'];
+    private const PlaceRelations = ['location:id,proposal_id,program_id,city_id', 'location.program:id'];
 
     #[Url(except: '')]
     public string $search = '';
@@ -525,8 +525,8 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
     <x-slot:filters>
             <x-desk.strategy-chip :strategy="$this->strategyFilter" />
 
-            <x-ui.header-filter-select :label="__('common.project')" wire:model.live="location" :value="$location">
-                <option value="">{{ __('common.all_projects') }}</option>
+            <x-ui.header-filter-select :label="__('common.center')" wire:model.live="location" :value="$location">
+                <option value="">{{ __('common.all_centers') }}</option>
                 @foreach ($this->locationOptions as $locationId => $locationLabel)
                     <option value="{{ $locationId }}">{{ $locationLabel }}</option>
                 @endforeach
@@ -692,10 +692,10 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
 
                         <div class="min-w-0">
                             <p class="type-heading truncate text-secondary-dark dark:text-ink">{{ $risk->name }}</p>
-                            {{-- Y-13 (D-93): the risk belongs to a place — one row of a
-                                 proposal — and the link opens that row's own page (Y-16). --}}
+                            {{-- Y-13 (D-93): the risk belongs to a center — one row of a
+                                 proposal — and the link opens its card on the proposal. --}}
                             @if (isset($places[$risk->proposal_location_id]))
-                                <a href="{{ route('projects.show', $risk->location) }}" wire:navigate class="text-xs text-secondary-medium hover:underline dark:text-ink-muted" dir="auto" data-test="risk-place-{{ $risk->id }}">
+                                <a href="{{ \App\Models\ProposalLocation::urlFor((int) $risk->location->proposal_id, (int) $risk->proposal_location_id) }}" wire:navigate class="text-xs text-secondary-medium hover:underline dark:text-ink-muted" dir="auto" data-test="risk-place-{{ $risk->id }}">
                                     {{ $places[$risk->proposal_location_id] }}
                                 </a>
                             @else
@@ -756,7 +756,7 @@ new #[Layout('layouts::desk'), Title('titles.risks')] class extends Component {
                 <div class="grid gap-x-4 gap-y-3 @2xl/modal:grid-cols-2">
                     <x-ui.form-input wire:model="name" :label="__('risks.risk_name')" maxlength="255" required autofocus class="@2xl/modal:col-span-2" />
 
-                    <x-ui.form-select wire:model="riskLocationId" :label="__('common.project')" :placeholder="__('common.select_a_project')" required>
+                    <x-ui.form-select wire:model="riskLocationId" :label="__('common.center')" :placeholder="__('common.select_a_center')" required>
                         @foreach ($this->locationOptions as $locationId => $locationLabel)
                             <option value="{{ $locationId }}">{{ $locationLabel }}</option>
                         @endforeach

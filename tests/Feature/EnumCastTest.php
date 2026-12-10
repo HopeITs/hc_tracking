@@ -26,6 +26,7 @@ use App\Models\DonorProposal;
 use App\Models\DonorReport;
 use App\Models\Indicator;
 use App\Models\LibraryIndicator;
+use App\Models\LocationActivityStatus;
 use App\Models\Media;
 use App\Models\MonthlyReport;
 use App\Models\MonthlyReportActivityEntry;
@@ -34,7 +35,6 @@ use App\Models\MonthlyReportLine;
 use App\Models\MonthlyReportLineBreakdown;
 use App\Models\MonthlyReportReopenRequest;
 use App\Models\PlanIndicator;
-use App\Models\ProjectActivityStatus;
 use App\Models\Proposal;
 use App\Models\ProposalStatusNote;
 use App\Models\Report;
@@ -379,9 +379,9 @@ function enumColumns(): array
             'default' => null,
             'badCasing' => 'Completed',
         ]],
-        'project_activity_statuses.status' => [[
-            'model' => ProjectActivityStatus::class,
-            'table' => 'project_activity_statuses',
+        'location_activity_statuses.status' => [[
+            'model' => LocationActivityStatus::class,
+            'table' => 'location_activity_statuses',
             'column' => 'status',
             'width' => 20,
             'assign' => ActivityStatus::Completed,

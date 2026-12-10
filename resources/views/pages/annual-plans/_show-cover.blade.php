@@ -64,7 +64,7 @@
 
         <div class="grid grid-cols-2 gap-3 border-t border-board-line bg-board-head p-4 @2xl/detail:grid-cols-4">
             <x-ui.stat-tile :label="__('common.targets')" :value="$summary['targets']" icon="flag" />
-            <x-ui.stat-tile :label="__('common.projects')" :value="$summary['projects']" icon="map-pin" />
+            <x-ui.stat-tile :label="__('common.centers')" :value="$summary['projects']" icon="map-pin" />
             <x-ui.stat-tile :label="__('common.organisation_wide')" :value="$summary['orgWide']" icon="building-office" />
             <x-ui.stat-tile :label="__('annual_plans.results_touched')" :value="$summary['results']" icon="squares-2x2" />
         </div>

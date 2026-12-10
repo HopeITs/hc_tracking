@@ -10,7 +10,7 @@ use App\Models\User;
 use Illuminate\Support\Collection;
 
 /**
- * Programs in card form: every program with its strategy and projects, and
+ * Programs in card form: every program with its strategy and centers, and
  * whether this year's plan is in.
  */
 final class ProgramsCard extends PageCard
@@ -58,21 +58,21 @@ final class ProgramsCard extends PageCard
     protected function records(User $user, string $search): Collection
     {
         $planned = AnnualPlan::query()->where('year', now()->year)->pluck('program_id')->flip();
-        $programs = Program::query()->with('strategy:id,name')->withCount('locations as projects_count')->orderByName()->limit(self::RowLimit)->get();
-        $most = (int) $programs->max('projects_count');
+        $programs = Program::query()->with('strategy:id,name')->withCount('locations as centers_count')->orderByName()->limit(self::RowLimit)->get();
+        $most = (int) $programs->max('centers_count');
 
         return $programs->map(fn (Program $program): array => $this->shaped(
             $this->row(
                 'pg-'.$program->id,
                 (string) $program->name,
-                collect([$program->strategy?->name, trans_choice('desk-workspace.card.projects', (int) $program->projects_count, ['count' => (int) $program->projects_count])])->filter()->implode(' · '),
+                collect([$program->strategy?->name, trans_choice('desk-workspace.card.centers', (int) $program->centers_count, ['count' => (int) $program->centers_count])])->filter()->implode(' · '),
                 $planned->has($program->id)
                     ? ['label' => (string) __('desk-workspace.card.planned', ['year' => now()->year]), 'tone' => 'good']
                     : ['label' => (string) __('desk-workspace.card.no_plan', ['year' => now()->year]), 'tone' => 'warn'],
                 route('programs.show', $program),
             ),
-            end: ['big' => $this->number((int) $program->projects_count)],
-            bar: ['to' => $this->share((int) $program->projects_count, $most), 'tone' => $planned->has($program->id) ? 'good' : 'warn'],
+            end: ['big' => $this->number((int) $program->centers_count)],
+            bar: ['to' => $this->share((int) $program->centers_count, $most), 'tone' => $planned->has($program->id) ? 'good' : 'warn'],
         ));
     }
 }

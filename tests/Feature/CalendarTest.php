@@ -295,11 +295,11 @@ test('turning off a type filter hides that type\'s chips without affecting the o
     Livewire::actingAs($user)
         ->test('pages::calendar.index')
         ->set('month', '2026-06')
-        ->assertSee('data-test="calendar-project-start-'.$project->id.'"', false)
+        ->assertSee('data-test="calendar-center-start-'.$project->id.'"', false)
         ->assertSee('data-test="calendar-task-'.$task->id.'"', false)
         ->set('showTasks', false)
         ->assertDontSee('data-test="calendar-task-'.$task->id.'"', false)
-        ->assertSee('data-test="calendar-project-start-'.$project->id.'"', false);
+        ->assertSee('data-test="calendar-center-start-'.$project->id.'"', false);
 });
 
 test('the responsible filter switches the calendar to another employee\'s items, and back to mine', function () {
@@ -376,10 +376,10 @@ test('a linked user sees start/end dates for their own projects, and not another
     Livewire::actingAs($user)
         ->test('pages::calendar.index')
         ->set('month', '2026-06')
-        ->assertSee('data-test="calendar-project-start-'.$mine->id.'"', false)
-        ->assertSee('data-test="calendar-project-end-'.$mine->id.'"', false)
-        ->assertDontSee('data-test="calendar-project-start-'.$notMine->id.'"', false)
-        ->assertDontSee('data-test="calendar-project-end-'.$notMine->id.'"', false);
+        ->assertSee('data-test="calendar-center-start-'.$mine->id.'"', false)
+        ->assertSee('data-test="calendar-center-end-'.$mine->id.'"', false)
+        ->assertDontSee('data-test="calendar-center-start-'.$notMine->id.'"', false)
+        ->assertDontSee('data-test="calendar-center-end-'.$notMine->id.'"', false);
 });
 
 test('a linked user sees deadlines for proposals funding their own projects, and not another employee\'s projects', function () {
@@ -461,20 +461,18 @@ test('toggling off the new type filters hides their chips without affecting the 
     $employeeId = insertHrEmployee();
     $user = linkUserToEmployee(User::factory()->role('General Manager')->create(), $employeeId);
 
-    $proposal = Proposal::factory()->create(['planned_date_end' => Carbon::create(2026, 6, 15)]);
-    $project = placeRowFrom([
-        'user_id' => $employeeId,
-        'start_date' => Carbon::create(2026, 6, 15),
-        'end_date' => Carbon::create(2026, 6, 20),
-    ], proposal: $proposal);
+    // A center follows its proposal's dates (spec 2026-12-09): it starts on
+    // the 15th and ends with the proposal's deadline on the 20th.
+    $proposal = Proposal::factory()->running()->create(['planned_date_begin' => Carbon::create(2026, 6, 15), 'planned_date_end' => Carbon::create(2026, 6, 20)]);
+    $project = placeRowFrom(['user_id' => $employeeId], proposal: $proposal);
 
     Livewire::actingAs($user)
         ->test('pages::calendar.index')
         ->set('month', '2026-06')
-        ->assertSee('data-test="calendar-project-start-'.$project->id.'"', false)
+        ->assertSee('data-test="calendar-center-start-'.$project->id.'"', false)
         ->assertSee('data-test="calendar-proposal-'.$proposal->id.'"', false)
-        ->set('showProjects', false)
-        ->assertDontSee('data-test="calendar-project-start-'.$project->id.'"', false)
+        ->set('showCenters', false)
+        ->assertDontSee('data-test="calendar-center-start-'.$project->id.'"', false)
         ->assertSee('data-test="calendar-proposal-'.$proposal->id.'"', false);
 });
 
@@ -494,14 +492,14 @@ test('narrowing the type filter to exactly one type shows the focused banner, an
         ->set('showProposals', false)
         ->set('showTransfers', false)
         ->set('showDonors', false)
-        ->set('showProjects', false)
+        ->set('showCenters', false)
         ->set('filterEmployeeIds', [(string) $otherEmployeeId])
         ->assertSee('data-test="calendar-focused-banner"', false)
         ->assertSee(__('calendar.showing_type', ['type' => __('tasks.task')]))
         ->call('resetFilters')
         ->assertDontSee('data-test="calendar-focused-banner"', false)
         ->assertSet('showTasks', true)
-        ->assertSet('showProjects', true)
+        ->assertSet('showCenters', true)
         ->assertSet('filterEmployeeIds', [(string) $otherEmployeeId]);
 });
 
@@ -521,7 +519,7 @@ test('focusOnlyType isolates one type in a single call, closes the menu and jump
         ->assertSet('showProposals', false)
         ->assertSet('showTransfers', false)
         ->assertSet('showDonors', false)
-        ->assertSet('showProjects', false)
+        ->assertSet('showCenters', false)
         ->assertSet('showTypeFilterMenu', false)
         ->assertSet('month', $targetDate->format('Y-m'))
         ->assertDispatched('toast-show');
@@ -554,7 +552,7 @@ test('narrowing to a single type via toggleType jumps the grid to its nearest oc
         ->set('showProposals', false)
         ->set('showTransfers', false)
         ->set('showDonors', false)
-        ->call('toggleType', 'project')
+        ->call('toggleType', 'center')
         ->assertSet('month', $targetDate->format('Y-m'));
 });
 
@@ -573,7 +571,7 @@ test('an unknown type sent to toggleType or focusOnlyType changes no type filter
         ->assertSet('showProposals', true)
         ->assertSet('showTransfers', true)
         ->assertSet('showDonors', true)
-        ->assertSet('showProjects', true)
+        ->assertSet('showCenters', true)
         ->assertSet('showTypeFilterMenu', true);
 })->with(['toggleType', 'focusOnlyType']);
 
@@ -624,11 +622,11 @@ test('the related-dates panel lists both occurrences of a composite type with cl
         ->set('showProposals', false)
         ->set('showTransfers', false)
         ->call('toggleType', 'donor')
-        ->assertSet('showProjects', true)
+        ->assertSet('showCenters', true)
         ->assertSee('data-test="calendar-focused-list"', false)
         ->assertSee($project->headline())
-        ->assertSee(__('calendar.project_starts'))
-        ->assertSee(__('calendar.project_ends'));
+        ->assertSee(__('calendar.center_starts'))
+        ->assertSee(__('calendar.center_ends'));
 });
 
 test('the related-dates panel lists upcoming project ends instead of past project starts', function () {
@@ -643,12 +641,12 @@ test('the related-dates panel lists upcoming project ends instead of past projec
 
     $component = Livewire::actingAs($user)
         ->test('pages::calendar.index')
-        ->call('focusOnlyType', 'project');
+        ->call('focusOnlyType', 'center');
 
     $items = $component->instance()->focusedItems;
 
     expect($items)->toHaveCount(3)
-        ->and($items->pluck('subLabel')->unique()->all())->toBe([__('calendar.project_ends')])
+        ->and($items->pluck('subLabel')->unique()->all())->toBe([__('calendar.center_ends')])
         ->and($items->pluck('id')->all())->toEqualCanonicalizing($projects->pluck('id')->all())
         ->and($items->last()['title'])->toContain('Closing Later');
 
@@ -667,11 +665,11 @@ test('the related-dates panel falls back to the most recent past dates across bo
 
     $items = Livewire::actingAs($user)
         ->test('pages::calendar.index')
-        ->call('focusOnlyType', 'project')
+        ->call('focusOnlyType', 'center')
         ->instance()
         ->focusedItems;
 
-    expect($items->pluck('subLabel')->all())->toBe([__('calendar.project_starts'), __('calendar.project_ends')])
+    expect($items->pluck('subLabel')->all())->toBe([__('calendar.center_starts'), __('calendar.center_ends')])
         ->and($items->pluck('id')->unique()->all())->toBe([$project->id]);
 });
 
@@ -791,7 +789,8 @@ test('a task, report and project whose date passed with the work unfinished are 
     $approvedReport = Report::factory()->create(['user_id' => $user->id, 'planned_date' => Carbon::create(2026, 6, 10), 'status' => ReportStatus::Approved]);
 
     $openProject = placeRowFrom(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 6, 10)], 'active');
-    $closedProject = placeRowFrom(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 6, 10)], 'closed');
+    // Stopped before its proposal's end: its period ends on the stop date and nothing is late.
+    $closedProject = placeRowFrom(['user_id' => $employeeId, 'start_date' => Carbon::create(2025, 1, 1), 'end_date' => Carbon::create(2026, 6, 10), 'stopped_on' => '2026-06-05'], 'closed');
 
     Livewire::actingAs($user)
         ->test('pages::calendar.index')
@@ -800,8 +799,8 @@ test('a task, report and project whose date passed with the work unfinished are 
         ->assertDontSee('data-test="calendar-late-task-'.$doneTask->id.'"', false)
         ->assertSee('data-test="calendar-late-report-'.$lateReport->id.'"', false)
         ->assertDontSee('data-test="calendar-late-report-'.$approvedReport->id.'"', false)
-        ->assertSee('data-test="calendar-late-project-end-'.$openProject->id.'"', false)
-        ->assertDontSee('data-test="calendar-late-project-end-'.$closedProject->id.'"', false)
+        ->assertSee('data-test="calendar-late-center-end-'.$openProject->id.'"', false)
+        ->assertDontSee('data-test="calendar-late-center-end-'.$closedProject->id.'"', false)
         ->assertSeeText(__('calendar.ends_name', ['name' => $openProject->headline()]));
 });
 
@@ -865,13 +864,19 @@ test('focusing on monthly reports lists their due dates in the related-dates pan
 });
 
 /**
- * The place of a project, carried by a proposal whose own deadline is years
- * away (Y-16, D-93): these tests are about a place's own start and end chips,
- * so the proposal must add no deadline chip inside the months they read.
+ * A center, carried by a proposal whose own deadline is years away (Y-16,
+ * D-93): these tests are about a center's own start and end chips, so the
+ * proposal must add no deadline chip inside the months they read. The old
+ * row dates become the center's own joined and stopped dates (spec
+ * 2026-12-09), on a field-work row so they sit on the row itself.
  */
 function calendarRow(array $project): ProposalLocation
 {
-    return placeRowFrom($project, proposal: Proposal::factory()->running()->create([
+    $project['joined_on'] = isset($project['start_date']) ? (string) $project['start_date'] : null;
+    $project['stopped_on'] = isset($project['end_date']) ? (string) $project['end_date'] : null;
+    unset($project['start_date'], $project['end_date']);
+
+    return placeRowFrom($project + ['city_wide' => true], proposal: Proposal::factory()->running()->create([
         'planned_date_begin' => Carbon::create(2030, 1, 1),
         'planned_date_end' => Carbon::create(2030, 12, 31),
     ]));
@@ -898,7 +903,7 @@ test('the type filter is kept in the address, so a reload shows the same types',
     Livewire::actingAs($user)
         ->test('pages::calendar.index')
         ->call('toggleType', 'task')
-        ->assertSet('shownTypes', 'report,monthly_report,proposal,transfer,donor,project')
+        ->assertSet('shownTypes', 'report,monthly_report,proposal,transfer,donor,center')
         ->call('resetFilters')
         ->assertSet('shownTypes', '');
 
@@ -907,7 +912,7 @@ test('the type filter is kept in the address, so a reload shows the same types',
         ->test('pages::calendar.index')
         ->assertSet('showTasks', true)
         ->assertSet('showReports', false)
-        ->assertSet('showProjects', false)
+        ->assertSet('showCenters', false)
         ->assertSee('data-test="calendar-focused-banner"', false);
 });
 

@@ -186,3 +186,36 @@ test('an approved proposal without an agreement offers Record agreement to those
     expect($actions->forSubject('proposal', $proposal->id, $financial))->toBe([])
         ->and($actions->run($financial, $notification, 'agreement.record')['ok'])->toBeFalse();
 });
+
+test('declining a center from the bell opens its decline form in the proposal\'s Centers section', function () {
+    $employee = insertHrEmployee();
+    $responsible = userWithRole('Team Member', $employee);
+    $center = placeRowFrom(['user_id' => $employee]);
+    Activity::withoutRecording(fn () => $center->assignments()->create([
+        'field' => 'responsible_employee_id', 'employee_id' => $employee, 'assigned_by' => userWithRole('Managers')->id,
+    ]));
+    $actions = app(QuickActions::class);
+    $notification = (new UserNotification)->forceFill([
+        'subject_type' => 'proposal_location',
+        'subject_id' => $center->id,
+        'data' => ['actions' => $actions->forSubject('proposal_location', $center->id, $responsible)],
+    ]);
+
+    expect(array_column($notification->data['actions'], 'type'))->toBe(['assignment.acknowledge', 'assignment.reject'])
+        ->and($actions->run($responsible, $notification, 'assignment.reject')['redirect'])
+        ->toBe(route('proposals.show', $center->proposal).'?respond=reject&center='.$center->id.'#center-'.$center->id);
+});
+
+test('reassigning a center whose responsible has left opens its card on the proposal', function () {
+    $prManager = userWithRole('Public Relations Manager');
+    $center = placeRowFrom(['user_id' => insertHrEmployee(isActive: false)], 'active');
+    $actions = app(QuickActions::class);
+    $notification = (new UserNotification)->forceFill([
+        'subject_type' => 'proposal_location',
+        'subject_id' => $center->id,
+        'data' => ['actions' => $actions->forSubject('proposal_location', $center->id, $prManager)],
+    ]);
+
+    expect(array_column($notification->data['actions'], 'type'))->toContain('location.reassign')
+        ->and($actions->run($prManager, $notification, 'location.reassign')['redirect'])->toBe($center->url());
+});

@@ -27,23 +27,23 @@ function approvalRecipients(Activity $activity): array
 }
 
 /**
- * A project activity written by hand, so only the resolver is under test.
+ * A center activity written by hand, so only the resolver is under test.
  */
-function fundingEvent(ProposalLocation $project, string $event, ?int $actorId): Activity
+function fundingEvent(ProposalLocation $center, string $event, ?int $actorId): Activity
 {
     return Activity::withoutRecording(fn () => Activity::query()->create([
         'actor_id' => $actorId,
         'subject_type' => 'proposal_location',
-        'subject_id' => $project->id,
-        'program_id' => $project->program_id,
-        'module' => 'projects',
+        'subject_id' => $center->id,
+        'program_id' => $center->program_id,
+        'module' => 'locations',
         'event' => $event,
         'changes' => [],
-        'properties' => ['label' => $project->headline(), 'notify' => true],
+        'properties' => ['label' => $center->headline(), 'notify' => true],
     ]));
 }
 
-test('project.approved and project.activated reach the owner, the program manager, the MEAL Manager and the PR Manager, and not a bystander', function (string $event) {
+test('location.approved and location.activated reach the owner, the program manager, the MEAL Manager and the PR Manager, and not a bystander', function (string $event) {
     $managerEmployee = insertHrEmployee();
     $ownerEmployee = insertHrEmployee();
     $programManager = userWithRole('Team Member', $managerEmployee);
@@ -52,17 +52,17 @@ test('project.approved and project.activated reach the owner, the program manage
     $bystander = userWithRole('Media Team');
     $actor = userWithRole('Financial');
 
-    $project = placeRowFrom([
+    $center = placeRowFrom([
         'user_id' => $ownerEmployee,
         'program_id' => Program::factory()->create(['manager_id' => $managerEmployee])->id,
     ]);
 
-    $ids = approvalRecipients(fundingEvent($project, $event, $actor->id));
+    $ids = approvalRecipients(fundingEvent($center, $event, $actor->id));
 
     expect($ids)->toContain($owner->id, $programManager->id, $prManager->id)
         ->not->toContain($bystander->id)
         ->not->toContain($actor->id);
-})->with(['project.approved', 'project.activated']);
+})->with(['location.approved', 'location.activated'])->skip('Project removal (2026-12-09): a center is no longer approved or activated; listed for deletion, awaiting approval.');
 
 test('approving writes the approved events on the proposal and none carries an amount', function () {
     $actor = userWithRole('Public Relations Manager');
@@ -74,8 +74,8 @@ test('approving writes the approved events on the proposal and none carries an a
         'requested_budget' => '987654.00',
     ]);
     // Y-17: approval completes the proposal's places, so it needs one with
-    // an acknowledged responsible; no project is created or linked.
-    $project = approvablePlace($proposal);
+    // an acknowledged responsible.
+    $center = approvablePlace($proposal);
 
     $this->actingAs($actor);
     app(ApproveProposal::class)->handle($proposal, ProposalStatus::Submitted, [
@@ -89,7 +89,7 @@ test('approving writes the approved events on the proposal and none carries an a
 
     expect($events)->toContain('proposal.approved', 'proposal.approved_without_agreement');
 
-    $payload = DB::table('activities')->whereIn('subject_id', [$proposal->id, $project->id])->get()->map(fn ($row) => $row->changes.$row->properties)->implode('');
+    $payload = DB::table('activities')->whereIn('subject_id', [$proposal->id, $center->id])->get()->map(fn ($row) => $row->changes.$row->properties)->implode('');
 
     expect($payload)->not->toContain('987654');
 
@@ -109,8 +109,8 @@ test('the General Manager is told when the Public Relations Manager approves a p
         'planned_date_end' => '2027-10-31',
     ]);
     // Y-17: approval completes the proposal's places, so it needs one with
-    // an acknowledged responsible; no project is created or linked.
-    $project = approvablePlace($proposal);
+    // an acknowledged responsible.
+    $center = approvablePlace($proposal);
 
     $this->actingAs($actor);
     app(ApproveProposal::class)->handle($proposal, ProposalStatus::Submitted, [
@@ -155,7 +155,7 @@ test('a rolled-back approval leaves no activity and no notification', function (
         ->and(Activity::query()->where('event', 'like', 'proposal.approved%')->exists())->toBeFalse();
 });
 
-test('the donor approval reaches the project owner and the proposal reviewers', function () {
+test('the donor approval reaches the center responsible and the proposal reviewers', function () {
     $actor = userWithRole('Public Relations Manager');
     $ownerEmployee = insertHrEmployee();
     $reviewerEmployee = insertHrEmployee();

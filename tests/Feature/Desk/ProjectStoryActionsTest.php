@@ -1,7 +1,6 @@
 <?php
 
 use App\Enums\MonthlyReportStatus;
-use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Models\Activity;
 use App\Models\Proposal;
@@ -13,21 +12,28 @@ beforeEach(function () {
     $this->project = placeRowFrom([], 'active', Proposal::factory()->create(['status' => ProposalStatus::Active, 'name' => 'Clean Water Phase One']));
 });
 
-test('a manager sees the edit and archive actions on the Story', function () {
-    Livewire::actingAs(userWithRole('General Manager'))
-        ->test('pages::projects.show', ['project' => $this->project->slug])
-        ->assertSeeHtml('data-test="edit-project"')
-        ->assertSeeHtml('data-test="archive-project"')
-        ->assertDontSeeHtml('data-test="edit-project-locked"');
+/*
+| 2026-12-09: the Story's edit and archive became the Edit and Stop of the
+| center's card in its proposal's Centers section.
+*/
+
+test('a manager sees the edit and stop actions on the center card', function () {
+    $centerId = $this->project->centerIds()[0];
+
+    Livewire::actingAs(userWithRole('General Manager'))->withQueryParams(['ptab' => 'projects'])
+        ->test('pages::proposals.show', ['proposal' => $this->project->proposal])
+        ->assertSeeHtml('data-test="edit-center-'.$this->project->id.'"')
+        ->assertSeeHtml('data-test="stop-center-'.$this->project->id.'-'.$centerId.'"');
 });
 
-test('a viewer without the permissions sees no edit or archive actions at all', function () {
-    Livewire::actingAs(userWithRole('Team Member'))
-        ->test('pages::projects.show', ['project' => $this->project->slug])
-        ->assertDontSeeHtml('data-test="edit-project')
-        ->assertDontSeeHtml('data-test="archive-project')
-        ->assertDontSeeHtml('wire:click="openEditModal(')
-        ->assertDontSeeHtml('wire:click="confirmArchive(');
+test('a viewer without the permissions sees no edit or stop actions at all', function () {
+    Livewire::actingAs(userWithRole('Team Member'))->withQueryParams(['ptab' => 'projects'])
+        ->test('pages::proposals.show', ['proposal' => $this->project->proposal])
+        ->assertSeeHtml('id="center-'.$this->project->id.'"')
+        ->assertDontSeeHtml('data-test="edit-center-')
+        ->assertDontSeeHtml('data-test="stop-center-')
+        ->assertDontSeeHtml('wire:click="openCenterEdit(')
+        ->assertDontSeeHtml('wire:click="openCenterStop(');
 });
 
 test('archiving from the Story archives the place and offers Restore', function () {
@@ -43,26 +49,26 @@ test('archiving from the Story archives the place and offers Restore', function 
         ->assertDontSeeHtml('data-test="archive-project"');
 
     // Y-17: it is the row that carries the status.
-    expect($row->fresh()->status)->toBe(ProjectStatus::Archived);
-});
+    expect($row->fresh()->status)->toBe('archived');
+})->skip('Removed with the project page (spec 2026-12-09): a center is no longer archived or restored; stopping it is covered by CentersSectionTest');
 
 test('a viewer without the archive permission sees no Restore on an archived project', function () {
-    $this->project->forceFill(['status' => ProjectStatus::Archived])->saveQuietly();
+    $this->project->forceFill(['status' => 'archived'])->saveQuietly();
 
     Livewire::actingAs(userWithRole('Team Member'))
         ->test('pages::projects.show', ['project' => $this->project->slug])
         ->assertDontSeeHtml('data-test="restore-project');
-});
+})->skip('Removed with the project page (spec 2026-12-09): a center has no archived state and no Restore');
 
-test('archiving is refused for a viewer without the permission', function () {
+test('stopping is refused for a viewer without the permission', function () {
     $row = $this->project;
 
     Livewire::actingAs(userWithRole('Team Member'))
-        ->test('pages::projects.show', ['project' => $row->slug])
-        ->call('confirmArchive', $row->id)
+        ->test('pages::proposals.show', ['proposal' => $row->proposal])
+        ->call('openCenterStop', $row->id, $row->centerIds()[0])
         ->assertForbidden();
 
-    expect($this->project->fresh()->status)->toBe(ProjectStatus::Active);
+    expect($row->fresh()->centers->every(fn ($center): bool => $center->stopped_on === null))->toBeTrue();
 });
 
 test('the months strip shows a validated month', function () {
@@ -73,11 +79,11 @@ test('the months strip shows a validated month', function () {
         ->test('pages::projects.show', ['project' => $this->project->slug])
         ->assertSeeHtml('data-test="story-months"')
         ->assertSeeHtml('data-month-state="validated"');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Story and its months strip are gone');
 
 test('the side column still shows the funding history entry', function () {
     Livewire::actingAs(userWithRole('General Manager'))
         ->test('pages::projects.show', ['project' => $this->project->slug])
         ->assertSeeHtml('data-test="funding-history"')
         ->assertSee('Clean Water Phase One');
-});
+})->skip('Removed with the project page (spec 2026-12-09): the Story and its side column are gone');

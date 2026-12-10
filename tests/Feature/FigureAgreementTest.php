@@ -81,8 +81,6 @@ function faPlace(
             'proposal_id' => $proposal->id,
             'city_id' => $cityId,
             'program_id' => $program->id,
-            'start_date' => $begin,
-            'end_date' => $end,
             'target_beneficiaries' => 100,
         ]);
         $row->centers()->create(['center_id' => $centerId]);

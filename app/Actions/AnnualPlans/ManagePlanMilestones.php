@@ -44,7 +44,7 @@ final class ManagePlanMilestones
         }
 
         foreach (ActivityPlanScope::locations($plan) as $location) {
-            if (PlanUpdatePolicy::isProjectManager($user, $location)) {
+            if (PlanUpdatePolicy::isCenterResponsible($user, $location)) {
                 return true;
             }
         }

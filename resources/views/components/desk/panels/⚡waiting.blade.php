@@ -21,7 +21,7 @@ use Livewire\Component;
  * else (user decision, .ai/rules/desk.md) — tasks they created for others
  * that are past due, monthly reports they submitted that MEAL has not
  * validated, reviewers who have not opened their proposals, and
- * deliverables their projects requested that are not delivered yet.
+ * deliverables their centers requested that are not delivered yet.
  */
 new class extends Component {
     use IsDeskPanel;
@@ -61,7 +61,7 @@ new class extends Component {
         $reports = $reports
             ->map(fn (MonthlyReport $report): array => [
                 'key' => 'monthly-report-'.$report->id,
-                'text' => __('desk.waiting_report', ['project' => $reportPlaces[$report->report_template_id] ?? '—', 'month' => $report->period->translatedFormat('F')]),
+                'text' => __('desk.waiting_report', ['center' => $reportPlaces[$report->report_template_id] ?? '—', 'month' => $report->period->translatedFormat('F')]),
                 'sub' => $report->submitted_at === null ? '' : __('desk.sent_on', ['date' => $report->submitted_at->translatedFormat($format)]),
                 'href' => route('monthly-reports.show', $report),
                 'date' => $report->submitted_at?->toImmutable(),

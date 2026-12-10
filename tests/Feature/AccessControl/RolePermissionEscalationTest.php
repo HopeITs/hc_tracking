@@ -64,10 +64,10 @@ test('a non-admin cannot give user-management permissions to an ordinary role', 
 
 test('a non-admin cannot change a role that carries user-management rights', function () {
     $auditors = Role::query()->create(['name' => 'Auditors', 'guard_name' => 'web']);
-    $auditors->givePermissionTo(['access-management.manage-users', 'projects.view']);
+    $auditors->givePermissionTo(['access-management.manage-users', 'programs.view']);
 
     ($this->rolesTab)($this->clerk, $auditors)
-        ->set('rolePermissionIds', [Permission::findByName('projects.view', 'web')->id])
+        ->set('rolePermissionIds', [Permission::findByName('programs.view', 'web')->id])
         ->call('saveRolePermissions')
         ->assertForbidden();
 
@@ -76,11 +76,11 @@ test('a non-admin cannot change a role that carries user-management rights', fun
 
 test('a non-admin can still change ordinary permissions of an ordinary role', function () {
     ($this->rolesTab)($this->clerk, $this->meal)
-        ->set('rolePermissionIds', [...permissionIdsOf($this->meal), Permission::findByName('projects.create', 'web')->id])
+        ->set('rolePermissionIds', [...permissionIdsOf($this->meal), Permission::findByName('programs.create', 'web')->id])
         ->call('saveRolePermissions')
         ->assertHasNoErrors();
 
-    expect($this->meal->fresh()->hasPermissionTo('projects.create'))->toBeTrue();
+    expect($this->meal->fresh()->hasPermissionTo('programs.create'))->toBeTrue();
 });
 
 test('select all leaves user-management permissions alone for a non-admin', function () {
@@ -89,7 +89,7 @@ test('select all leaves user-management permissions alone for a non-admin', func
         ->get('rolePermissionIds');
 
     expect($selected)->not->toContain($this->manageUsers->id)
-        ->and($selected)->toContain(Permission::findByName('projects.create', 'web')->id);
+        ->and($selected)->toContain(Permission::findByName('programs.create', 'web')->id);
 });
 
 test('a non-admin cannot rename or delete their own role', function (string $action) {

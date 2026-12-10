@@ -215,8 +215,8 @@
                                                 @if ($target->location === null)
                                                     <span>{{ __('common.organisation_wide') }}</span>
                                                 @else
-                                                    {{-- The row names the place and its page is projects.show (Y-16). --}}
-                                                    <a href="{{ route('projects.show', $target->location) }}" wire:navigate class="{{ $linkClass }}"><bdi>{{ $target->location->label() }}</bdi></a>
+                                                    {{-- The row names the center and links its card on the proposal. --}}
+                                                    <a href="{{ $target->location->url() }}" wire:navigate class="{{ $linkClass }}"><bdi>{{ $target->location->label() }}</bdi></a>
                                                     <span class="inline-flex items-center gap-1">
                                                         <flux:icon.map-pin variant="micro" class="size-3.5 text-secondary-light" aria-hidden="true" />
                                                         {{ $target->location->city?->name ?? __('common.unknown_city') }}
