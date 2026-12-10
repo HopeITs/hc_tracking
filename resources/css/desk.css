@@ -741,7 +741,7 @@ button.dk-step.dk-go:hover,button.dk-step.dk-go:focus-visible{ background:var(--
 .dk-fp-t .dk-pill{ max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
 @container pb (max-width: 719px){ .dk-panel .dk-pb .dk-fp>li{ grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n t" "b v" } }
 @container pb (max-width: 719px){ .dk-panel .dk-pb .dk-fp-bar{ min-width:60px } }
-/* Donor reporting: title + days on line 1, donor · project · type + state on line 2 */
+/* Donor reporting: title + days on line 1, donor · proposal · type · person + state on line 2 */
 .dk-dr>li{ display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"n t" "m s";align-items:center;gap:3px 12px;padding-block:9px;border-bottom:1px solid var(--line) }
 .dk-dr>li:last-child{ border-bottom:0 }
 .dk-dr-n{ grid-area:n;min-width:0;font-size:14px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
@@ -1319,7 +1319,7 @@ button.dk-step.dk-go:hover,button.dk-step.dk-go:focus-visible{ background:var(--
 /* Targets at S/M: the values take their own line so the name keeps the width */
 @container pb (max-width: 479px){ .dk-panel .dk-pb .dk-tg>li{ grid-template-areas:"n s" "b b" "v v" } }
 @container pb (max-width: 479px){ .dk-panel .dk-pb .dk-tg-v{ justify-self:start;max-width:100%;overflow:hidden;text-overflow:ellipsis } }
-/* A name with its type or project after it stays on one line */
+/* A name with its type or record after it stays on one line */
 .dk-panel :is(.dk-dn-n,.dk-fp-n,.dk-tg-n) .dk-is{ display:inline!important }
 .dk-pl-t:empty{ display:none }
 @container pb (min-width: 820px){ .dk-panel .dk-pb .dk-tg-b{ max-width:360px } }

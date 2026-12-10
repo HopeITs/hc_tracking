@@ -51,8 +51,8 @@ trait FiltersResultsChain
     }
 
     /**
-     * Turn a `?chain_center=<project id>` from a saved link into the location
-     * row that took that project over (Y-16, D-94).
+     * Turn an old `?chain_center=<retired project id>` from a saved link into
+     * the location row that took that project over (Y-16, D-94).
      *
      * Called from the host's mount(). A value that is already a row id is
      * left alone, and one that matches nothing falls through to the chain's

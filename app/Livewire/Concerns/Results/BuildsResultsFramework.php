@@ -150,9 +150,9 @@ trait BuildsResultsFramework
 
     /**
      * How a target reads on the page: where it was committed, by whom, against
-     * which project, and what has been reported against it.
+     * which center, and what has been reported against it.
      *
-     * @return array{target: PlanIndicator, sourceType: string, sourceLabel: string|null, donors: list<string>, project: string|null, reports: int, approved: int, percent: float|null, status: string}
+     * @return array{target: PlanIndicator, sourceType: string, sourceLabel: string|null, donors: list<string>, center: string|null, reports: int, approved: int, percent: float|null, status: string}
      */
     protected function describeTarget(PlanIndicator $target, Indicator $indicator): array
     {
@@ -174,7 +174,7 @@ trait BuildsResultsFramework
                 ? $source->donorNames->pluck('name')->values()->all()
                 : [],
             // A target names its place (Y-18: it named the legacy project).
-            'project' => PlanIndicator::placeLabels([$target])[$target->id] ?? null,
+            'center' => PlanIndicator::placeLabels([$target])[$target->id] ?? null,
             'reports' => $target->reports->count(),
             'approved' => $target->reports->where('status', ReportStatus::Approved)->count(),
             'percent' => $target->percentAchieved(),

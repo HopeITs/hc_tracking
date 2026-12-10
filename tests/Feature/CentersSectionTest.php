@@ -32,7 +32,7 @@ beforeEach(function () {
  *
  * @param  array<string, string>  $query
  */
-function centersSection(?User $user = null, array $query = ['ptab' => 'projects']): Testable
+function centersSection(?User $user = null, array $query = ['ptab' => 'centers']): Testable
 {
     return Livewire::actingAs($user ?? test()->manager)->withQueryParams($query)->test('pages::proposals.show', ['proposal' => test()->proposal]);
 }
@@ -158,16 +158,26 @@ test('the tasks fold keeps the task visibility rules', function () {
     centersSection()->assertSee('Hidden from a team member');
 });
 
-test('old links open the centers section with the card in view', function (array $query) {
+test('centers links and old projects links open the centers section with the card in view', function (array $query) {
     $row = sectionCenter('active', hrCenters: 1);
 
     centersSection(query: $query)
         ->assertSet('openSections', fn (array $open): bool => in_array('centers', $open, true))
         ->assertSeeHtml('id="center-'.$row->id.'"');
 })->with([
-    'tab' => [['tab' => 'projects']],
-    'ptab' => [['ptab' => 'projects']],
+    'ptab' => [['ptab' => 'centers']],
+    'tab' => [['tab' => 'centers']],
+    'old tab' => [['tab' => 'projects']],
+    'old ptab' => [['ptab' => 'projects']],
 ]);
+
+test('setting an old projects tab opens the centers section', function () {
+    centersSection(query: [])
+        ->call('closeAllSections')
+        ->set('tab', 'projects')
+        ->assertSet('tab', 'centers')
+        ->assertSet('openSections', ['centers']);
+});
 
 test('a center anchor opens the section and flashes that card, never another proposal\'s', function () {
     $row = sectionCenter('active', hrCenters: 1);

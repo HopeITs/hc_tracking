@@ -144,8 +144,8 @@ trait ReadsProposalFramework
     }
 
     /**
-     * The activity's schedule and its status read from the projects:
-     * Done once any project finished it, In progress once any started it,
+     * The activity's schedule and its status read from the centers:
+     * Done once any center finished it, In progress once any started it,
      * Late when its own end date passed before it was done.
      *
      * @param  list<array<string, mixed>>  $indicators

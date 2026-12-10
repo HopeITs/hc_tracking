@@ -131,7 +131,7 @@ test('a renewal is a concept note linked to the source with its donor, places, b
         // the figure carried over.
         ->and($renewal->locations()->pluck('target_beneficiaries', 'city_id')->all())->toBe([$row->city_id => 400])
         ->and(DB::table('proposal_status_notes')->where('proposal_id', $renewal->id)->count())->toBe(1)
-        ->and($result['skippedProjects'])->toBe([])
+        ->and($result['skippedCenters'])->toBe([])
         ->and($result['copied']['results'])->toBe(2);
 });
 
@@ -208,7 +208,7 @@ test('a place whose only center HR has closed is named and left out', function (
 
     $result = app(CloneProposalForRenewal::class)->handle($previous, renewalData(), renewalActor());
 
-    expect($result['skippedProjects'])->toBe([$closed->fresh()->label()])
+    expect($result['skippedCenters'])->toBe([$closed->fresh()->label()])
         ->and($result['proposal']->locations()->pluck('city_id')->all())->toBe([$row->city_id]);
 });
 
@@ -232,7 +232,7 @@ test('a renewal looks up, reopens or replaces no project', function () {
 
     $result = app(CloneProposalForRenewal::class)->handle($previous, renewalData(), renewalActor());
 
-    expect($result['replacedProjects'])->toBe([])
+    expect($result['replacedCenters'])->toBe([])
         ->and($result['proposal']->locations()->pluck('city_id')->all())->toBe([$row->city_id])
         ->and($sibling->fresh()->state())->toBe($siblingState)
         ->and($row->fresh()->stopped_on?->toDateString())->toBe('2026-06-30');

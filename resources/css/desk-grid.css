@@ -71,7 +71,7 @@
     /* A card's row of lenses is one line and never runs past the card. `.dk-seg` is `display: contents`
        (desk-shell.css), so its buttons are the row's own flex items: on a narrow card they get tighter, then
        the longest labels give way with an ellipsis (a 3-column card beside the open sidebar is ~220px, where
-       Every project's four lenses still fit whole). */
+       four lenses still fit whole). */
     .dk-panel > .dk-ptools { flex-wrap: nowrap; min-width: 0; }
     /* Needs you has two groups (which decisions, how to show them): the second keeps to the row's end, so they never read as one. */
     .dk-panel > .dk-ptools .dk-needs-view > button:first-child { margin-inline-start: auto; }

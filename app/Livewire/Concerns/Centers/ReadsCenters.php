@@ -9,6 +9,7 @@ use App\Enums\AssignmentStatus;
 use App\Enums\LocationState;
 use App\Enums\ProposalKind;
 use App\Enums\ProposalStatus;
+use App\Livewire\Concerns\FiltersByStrategy;
 use App\Models\ActivitySchedule;
 use App\Models\HrCenter;
 use App\Models\HrCity;
@@ -52,6 +53,10 @@ use Livewire\Attributes\Computed;
  * mirrors `ProposalLocation::state()` (`whereLocationState()`), built on the
  * P0 scopes `stopped()` and `waitingForTemplate()`.
  *
+ * `?strategy=<id>` (FiltersByStrategy, reached from a strategy's centers
+ * count) keeps the centers whose program belongs to that strategy, shown as
+ * a removable chip; it replaced the old Projects list's strategy filter.
+ *
  * Used by pages/centers/⚡index.
  *
  * @property string $search
@@ -69,6 +74,8 @@ use Livewire\Attributes\Computed;
  */
 trait ReadsCenters
 {
+    use FiltersByStrategy;
+
     /** How many cards are drawn at first, and added by "Show more". */
     public const int CenterPageSize = 30;
 
@@ -91,8 +98,22 @@ trait ReadsCenters
         $this->city = '';
         $this->proposal = '';
         $this->responsible = '';
+        $this->strategy = '';
         $this->mine = false;
         $this->shown = self::CenterPageSize;
+        unset($this->strategyFilter, $this->strategyProgramIds);
+    }
+
+    /**
+     * The strategy chip's ✕: this register shows cards a page at a time, so
+     * it starts from its first cards again (FiltersByStrategy's own version
+     * resets a paginator this page does not have).
+     */
+    public function clearStrategyFilter(): void
+    {
+        $this->strategy = '';
+        $this->shown = self::CenterPageSize;
+        unset($this->strategyFilter, $this->strategyProgramIds);
     }
 
     /**
@@ -100,7 +121,7 @@ trait ReadsCenters
      */
     public function updated(string $property): void
     {
-        if (in_array($property, ['search', 'state', 'program', 'city', 'proposal', 'responsible'], true)) {
+        if (in_array($property, ['search', 'state', 'program', 'city', 'proposal', 'responsible', 'strategy'], true)) {
             $this->shown = self::CenterPageSize;
         }
     }
@@ -108,7 +129,7 @@ trait ReadsCenters
     public function filtersAreActive(): bool
     {
         return trim($this->search) !== '' || $this->state !== '' || $this->program !== '' || $this->city !== ''
-            || $this->proposal !== '' || $this->responsible !== '' || $this->mine;
+            || $this->proposal !== '' || $this->responsible !== '' || $this->strategyFilter !== null || $this->mine;
     }
 
     /**
@@ -116,7 +137,7 @@ trait ReadsCenters
      * and filters, running first, everything still ahead next, stopped and
      * ended last; then by proposal.
      *
-     * @return list<array{id: int, row: ProposalLocation, name: string, proposal: string, state: LocationState, responsible: string|null, answer: string|null, beneficiaries: int|null, split: array{men: int, women: int, boys: int, girls: int}|null, joinedOn: CarbonImmutable|null, stoppedOn: CarbonImmutable|null, stopped: bool, url: string, canEdit: bool, canDelete: bool, canStop: bool}>
+     * @return list<array{id: int, row: ProposalLocation, name: string, proposal: string, state: LocationState, responsible: string|null, answer: string|null, beneficiaries: int|null, split: array{men: int, women: int, boys: int, girls: int}|null, joinedOn: CarbonImmutable|null, stoppedOn: CarbonImmutable|null, stopped: bool, restartable: bool, url: string, canEdit: bool, canDelete: bool, canStop: bool}>
      */
     #[Computed]
     public function centerCards(): array
@@ -166,6 +187,7 @@ trait ReadsCenters
                 'joinedOn' => $funded ? $row->periodStart() : null,
                 'stoppedOn' => $this->stopDateOf($row),
                 'stopped' => $row->hasStopped($today),
+                'restartable' => $this->carriesAStop($row),
                 'url' => $row->url(),
                 'canEdit' => $rightsByProposal[$row->proposal_id] ?? false,
                 'canDelete' => in_array($row->id, $deletable, true),
@@ -343,6 +365,7 @@ trait ReadsCenters
                 ->orWhereIn('proposal_locations.id', ProposalLocationCenter::query()->select('proposal_location_id')->whereIn('center_id', $words['centers'][$word] ?? []))
                 ->orWhereIn('proposal_locations.proposal_id', Proposal::query()->select('id')->where(Like::word('name', $word))))))
             ->when(ctype_digit($this->program), fn (Builder $query) => $query->where('proposal_locations.program_id', (int) $this->program))
+            ->when($this->strategyFilter !== null, fn (Builder $query) => $query->whereIn('proposal_locations.program_id', Program::query()->select('id')->where('strategy_id', $this->strategyFilter->id)))
             ->when(ctype_digit($this->city), fn (Builder $query) => $query->where('proposal_locations.city_id', (int) $this->city))
             ->when(ctype_digit($this->proposal), fn (Builder $query) => $query->where('proposal_locations.proposal_id', (int) $this->proposal))
             ->when(ctype_digit($this->responsible), fn (Builder $query) => $query->where('proposal_locations.responsible_employee_id', (int) $this->responsible))
@@ -638,6 +661,17 @@ trait ReadsCenters
         $stops = $row->centers->map(fn (ProposalLocationCenter $center): ?CarbonImmutable => $center->stopped_on);
 
         return $stops->contains(null) ? null : $stops->sort()->last();
+    }
+
+    /**
+     * Whether a stop date is set (passed or still ahead) on the row, or on
+     * one of its HR centers: what Run again can clear.
+     */
+    private function carriesAStop(ProposalLocation $row): bool
+    {
+        return $row->centers->isEmpty()
+            ? $row->stopped_on !== null
+            : $row->centers->contains(fn (ProposalLocationCenter $center): bool => $center->stopped_on !== null);
     }
 
     /**

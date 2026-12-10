@@ -276,7 +276,7 @@ function enumColumns(): array
             'width' => 20,
             'assign' => IndicatorCollector::Meal,
             'stored' => 'meal',
-            'default' => IndicatorCollector::ProjectTeam,
+            'default' => IndicatorCollector::CenterTeam,
             'badCasing' => 'MEAL',
         ]],
         'library_indicators.denominator_basis' => [[

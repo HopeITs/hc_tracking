@@ -198,8 +198,8 @@ new #[Layout('layouts::desk'), Title('titles.program')] class extends Component
      */
     protected function quickTaskTarget(): string
     {
-        if ($this->taskGroupBy === 'project' && str_starts_with($this->taskBucket, 'project-')) {
-            return 'location:'.(int) substr($this->taskBucket, strlen('project-'));
+        if ($this->taskGroupBy === 'center' && str_starts_with($this->taskBucket, 'center-')) {
+            return 'location:'.(int) substr($this->taskBucket, strlen('center-'));
         }
 
         return 'program';
@@ -333,9 +333,9 @@ new #[Layout('layouts::desk'), Title('titles.program')] class extends Component
     {{-- The stat cards: one card per figure, the number first; a card that leads somewhere is a button. --}}
     <div class="dk-prog-stats" role="group" aria-label="{{ __('programs.delivery_health') }}">
         <div class="dk-prog-stat">
-            <span class="dk-prog-stat-k"><x-desk.icon name="folder" />{{ __('programs.figure_active_projects') }}</span>
+            <span class="dk-prog-stat-k"><x-desk.icon name="folder" />{{ __('programs.figure_active_centers') }}</span>
             <span class="dk-prog-stat-n dk-num">{{ $figures['active'] }}</span>
-            <span class="dk-prog-stat-s">{{ trans_choice('programs.figure_of_projects', $figures['centers'], ['count' => $figures['centers']]) }}</span>
+            <span class="dk-prog-stat-s">{{ trans_choice('programs.figure_of_centers', $figures['centers'], ['count' => $figures['centers']]) }}</span>
         </div>
 
         <button type="button" @class(['dk-prog-stat', 'dk-bad' => $figures['pastDueTasks'] > 0]) wire:click="$set('tab', 'tasks')" data-program-past-due>
@@ -389,7 +389,7 @@ new #[Layout('layouts::desk'), Title('titles.program')] class extends Component
     </div>
 
     {{-- One bar of tabs; a red dot marks a tab holding something past due. --}}
-    <div class="dk-pjtabs" role="tablist" aria-label="{{ __('programs.connection_views') }}">
+    <div class="dk-pagetabs" role="tablist" aria-label="{{ __('programs.connection_views') }}">
         @foreach ($this->tabs as $tabOption)
             <button type="button" role="tab" id="program-tab-{{ $tabOption['key'] }}" aria-controls="program-panel" wire:key="program-tab-{{ $tabOption['key'] }}" wire:click="$set('tab', '{{ $tabOption['key'] }}')" aria-selected="{{ $tab === $tabOption['key'] ? 'true' : 'false' }}" data-test="program-tab-{{ $tabOption['key'] }}">
                 <span>{{ $tabOption['label'] }}</span>

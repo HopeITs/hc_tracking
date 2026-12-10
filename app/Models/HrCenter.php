@@ -13,12 +13,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\QueryException;
 
 /**
- * A center from the HR database (hchr_centers): a building in a city that
- * hosts one or more projects (D-30).
+ * A center from the HR database (hchr_centers): a building in a city where
+ * proposals place their work (D-30).
  *
- * Tracking keeps only `projects.center_id`; names and the city are read from
- * here through an in-memory lookup (see RemembersHrLookup), so a page listing
- * many projects costs one HR query.
+ * Tracking keeps only the center id (`proposal_location_centers.center_id`);
+ * names and the city are read from here through an in-memory lookup (see
+ * RemembersHrLookup), so a page listing many centers costs one HR query.
  *
  * @property int $id
  * @property string $name_en
@@ -61,7 +61,7 @@ class HrCenter extends HrModel
     /**
      * The ids of the centers HR has deactivated, from the same in-memory
      * lookup as the names: the one list a SQL filter needs to pause the
-     * projects standing on them (D-66), with no query across connections.
+     * location rows standing on them (D-66), with no query across connections.
      *
      * @return list<int>
      */

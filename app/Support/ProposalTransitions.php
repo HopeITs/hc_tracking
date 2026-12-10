@@ -12,7 +12,8 @@ use App\Enums\ProposalStatus;
  *
  * Only the moves TransitionProposal may make are listed with their
  * requirement keys. `→ approved` belongs to ApproveProposal, `approved →
- * active` to ActivateProject (or, for payroll, ApproveProposal itself) and
+ * active` to ConfirmReportTemplate, once no open center waits for its
+ * template (or, for payroll, ApproveProposal itself) and
  * every move out of a terminal status to CorrectProposalStatus, so none of
  * them appear in the maps.
  *

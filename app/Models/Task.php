@@ -234,7 +234,7 @@ class Task extends Model implements TracksActivity
     }
 
     /**
-     * The proposal, project, program or department this task is
+     * The proposal, center (location row), program or department this task is
      * raised against.
      *
      * There is no foreign key behind source_id, so a source can be deleted

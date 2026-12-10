@@ -461,4 +461,37 @@ describe('the default questions', function () {
         expect(DefaultNarrativeQuestions::ensure())->toBe(0)
             ->and(NarrativeQuestion::query()->count())->toBe(8);
     });
+
+    it('asks about the center, never the project', function () {
+        foreach (DefaultNarrativeQuestions::all() as $default) {
+            expect(mb_strtolower($default['text_en']))->not->toContain('project')
+                ->and($default['text_ar'])->not->toContain('مشروع');
+        }
+    });
+
+    it('moves stored questions still worded about the project to the center, and back on rollback', function () {
+        $oldEn = 'What were the project\'s main achievements this month?';
+        $oldAr = 'ما أبرز الإنجازات التي حققها المشروع هذا الشهر؟';
+        $untouched = NarrativeQuestion::factory()->create(['text_ar' => $oldAr, 'text_en' => $oldEn]);
+        $editedInEnglish = NarrativeQuestion::factory()->quarterEnd()->create([
+            'text_ar' => 'ما مدى التقدم نحو نتائج المشروع خلال هذا الربع، وما الدروس المستفادة؟',
+            'text_en' => 'How far did the project get this quarter?',
+        ]);
+        $templateCopy = ReportTemplateQuestion::factory()->create(['text_ar' => $oldAr, 'text_en' => $oldEn]);
+        $migration = require database_path('migrations/2026_12_10_100000_reword_project_narrative_questions.php');
+
+        $migration->up();
+        $migration->up();
+
+        expect($untouched->fresh()->only(['text_ar', 'text_en']))->toBe(['text_ar' => 'ما أبرز الإنجازات التي حققها المركز هذا الشهر؟', 'text_en' => 'What were the center\'s main achievements this month?'])
+            ->and($editedInEnglish->fresh()->only(['text_ar', 'text_en']))->toBe(['text_ar' => 'ما مدى التقدم نحو نتائج المركز خلال هذا الربع، وما الدروس المستفادة؟', 'text_en' => 'How far did the project get this quarter?'])
+            ->and($templateCopy->fresh()->text_en)->toBe('What were the center\'s main achievements this month?')
+            ->and(DefaultNarrativeQuestions::ensure())->toBe(6);
+
+        $migration->down();
+
+        expect($untouched->fresh()->only(['text_ar', 'text_en']))->toBe(['text_ar' => $oldAr, 'text_en' => $oldEn])
+            ->and($editedInEnglish->fresh()->text_ar)->toBe('ما مدى التقدم نحو نتائج المشروع خلال هذا الربع، وما الدروس المستفادة؟')
+            ->and($templateCopy->fresh()->only(['text_ar', 'text_en']))->toBe(['text_ar' => $oldAr, 'text_en' => $oldEn]);
+    });
 });

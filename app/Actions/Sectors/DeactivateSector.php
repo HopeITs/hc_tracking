@@ -10,8 +10,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Take a sector off new selection. It stays on every project that already
- * has it, shown with an "Inactive" badge.
+ * Take a sector off new selection. It stays on every location row that
+ * already has it, shown with an "Inactive" badge.
  */
 final class DeactivateSector
 {

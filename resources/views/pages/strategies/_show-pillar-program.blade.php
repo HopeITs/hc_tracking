@@ -1,6 +1,6 @@
 {{--
     One program row under a pillar on strategies/show: status dot, name
-    (to the program's page), its status in words, projects, manager, and
+    (to the program's page), its status in words, centers, manager, and
     for managers the button that places it under a pillar.
 
     program: Program from allPrograms(). folded: hidden until "Show N more".
@@ -23,7 +23,7 @@
         <span dir="auto">{{ $program->name }}</span>
     </a>
     <span class="dk-sprow-state {{ $stateTone }}" data-program-state="{{ $state ?? 'none' }}">{{ $stateText }}</span>
-    <span class="dk-sprow-count dk-num">{{ trans_choice('common.count_center', $program->projects_count, ['count' => $program->projects_count]) }}</span>
+    <span class="dk-sprow-count dk-num">{{ trans_choice('common.count_center', $program->centers_count, ['count' => $program->centers_count]) }}</span>
     <x-ui.employee-chip :employee="$program->manager" compact :empty="__('strategies.no_manager')" class="dk-sprow-who" />
     <span class="dk-sprow-act">
         @php $strategicPlanStatus = $this->strategicPlanStatuses[$program->id] ?? null; @endphp

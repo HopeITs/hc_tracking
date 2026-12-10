@@ -244,8 +244,8 @@ trait EditsActivityPlan
     }
 
     /**
-     * The centres the live plan shows: only their own to a centre's project
-     * manager or MEAL officer, every centre to everyone else. A centre is a
+     * The centres the live plan shows: only their own to a centre's
+     * responsible or MEAL officer, every centre to everyone else. A centre is a
      * location row of the plan's proposal (Y-15).
      *
      * @return list<ProposalLocation>

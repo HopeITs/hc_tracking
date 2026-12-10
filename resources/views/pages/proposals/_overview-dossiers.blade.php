@@ -168,11 +168,11 @@
                                     @else
                                         <ul class="relative mt-1 flex flex-col" role="list">
                                             <span class="absolute start-[0.1875rem] top-4 bottom-4 w-px bg-secondary-soft dark:bg-line-strong" aria-hidden="true"></span>
-                                            @foreach ($proposal->locations as $project)
-                                                <li class="relative flex min-h-9 items-center gap-x-2.5 gap-y-0.5 py-1 ps-5" wire:key="proposal-{{ $proposal->id }}-project-{{ $project->id }}">
+                                            @foreach ($proposal->locations as $center)
+                                                <li class="relative flex min-h-9 items-center gap-x-2.5 gap-y-0.5 py-1 ps-5" wire:key="proposal-{{ $proposal->id }}-center-{{ $center->id }}">
                                                     <span class="absolute start-0 size-2 rounded-full border-2 border-secondary-dark bg-white dark:border-ink-muted dark:bg-surface-1" aria-hidden="true"></span>
-                                                    <a href="{{ $project->url() }}" wire:navigate class="min-w-0 text-sm leading-snug font-semibold underline-offset-4 hover:underline {{ $inkText }}">{{ $project->label() }}</a>
-                                                    <span class="shrink-0 text-[11px] {{ $mutedText }}">{{ $project->state()->label() }}</span>
+                                                    <a href="{{ $center->url() }}" wire:navigate class="min-w-0 text-sm leading-snug font-semibold underline-offset-4 hover:underline {{ $inkText }}">{{ $center->label() }}</a>
+                                                    <span class="shrink-0 text-[11px] {{ $mutedText }}">{{ $center->state()->label() }}</span>
                                                 </li>
                                             @endforeach
                                         </ul>

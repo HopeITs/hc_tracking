@@ -16,7 +16,7 @@
     $children = $node['children'];
     $lineage = $node['lineage'];
 
-    /* The one ResultType identity used across programs, projects and this page: an activity is a hollow dot with no accent bar. */
+    /* The one ResultType identity used across programs, proposals and this page: an activity is a hollow dot with no accent bar. */
     $mark = match ($result->type) {
         ResultType::Impact => 'bg-secondary-dark ring-secondary-dark dark:bg-ink dark:ring-ink',
         ResultType::Outcome => 'bg-primary ring-primary',
@@ -387,8 +387,8 @@
                                                     {{-- Plain text, not the funding tint: #6fb0bd on the dark card surface only reaches 2.9:1. --}}
                                                     <span class="font-bold text-secondary-dark dark:text-ink">· {{ implode(', ', $targetRow['donors']) }}</span>
                                                 @endif
-                                                @if ($targetRow['project'] !== null)
-                                                    <span class="text-secondary-medium dark:text-ink-muted">· {{ $targetRow['project'] }}</span>
+                                                @if ($targetRow['center'] !== null)
+                                                    <span class="text-secondary-medium dark:text-ink-muted">· {{ $targetRow['center'] }}</span>
                                                 @endif
                                             </span>
                                         </div>

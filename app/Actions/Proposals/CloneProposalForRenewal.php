@@ -25,12 +25,11 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Start a renewal: a new `concept note` proposal on the same project(s)
+ * Start a renewal: a new `concept note` proposal on the same centers
  * as an earlier one (D-30), linked through `previous_proposal_id` (T10).
  *
- * A renewal never creates a project. It copies what is worth keeping: the
- * donor, the notes, the linked projects with their beneficiaries, the
- * location rows that still stand in HR (W-34a slice 3), the planned
+ * It copies what is worth keeping: the donor, the notes, the location rows
+ * that still stand in HR with their beneficiaries (W-34a slice 3), the planned
  * duration (as editable planned dates), the framework (through
  * CopyResultTree, the one tree-copy routine) and the plan (department
  * tasks with planned dates only). It never copies a status,
@@ -43,7 +42,7 @@ use Illuminate\Validation\ValidationException;
  * whole clone runs in one transaction. A double click returns the draft the
  * same user just made.
  *
- * @phpstan-type CloneResult array{proposal: Proposal, skippedProjects: list<string>, replacedProjects: list<string>, skippedIndicators: list<string>, skippedParts: list<string>, copied: array{results: int, indicators: int, tasks: int}}
+ * @phpstan-type CloneResult array{proposal: Proposal, skippedCenters: list<string>, replacedCenters: list<string>, skippedIndicators: list<string>, skippedParts: list<string>, copied: array{results: int, indicators: int, tasks: int}}
  */
 final class CloneProposalForRenewal
 {
@@ -203,7 +202,7 @@ final class CloneProposalForRenewal
 
     /**
      * A payroll renewal (W-32) stays payroll: it carries the narrative, the
-     * donor, the notes and the planned duration, and never a project, a
+     * donor, the notes and the planned duration, and never a center, a
      * framework or a plan. SaveProposal starts it in `proposal draft`.
      *
      * @param  array<string, mixed>  $data
@@ -409,21 +408,21 @@ final class CloneProposalForRenewal
     }
 
     /**
-     * @param  list<string>  $skippedProjects
-     * @param  list<string>  $replacedProjects
+     * @param  list<string>  $skippedCenters
+     * @param  list<string>  $replacedCenters
      * @param  list<string>  $skippedIndicators
      * @param  list<string>  $skippedParts
      * @param  array{tasks: int}|null  $plan
      * @return CloneResult
      */
-    private function result(Proposal $proposal, array $skippedProjects = [], array $replacedProjects = [], array $skippedIndicators = [], array $skippedParts = [], ?array $plan = null): array
+    private function result(Proposal $proposal, array $skippedCenters = [], array $replacedCenters = [], array $skippedIndicators = [], array $skippedParts = [], ?array $plan = null): array
     {
         $resultIds = Result::query()->where('proposal_id', $proposal->id)->pluck('id');
 
         return [
             'proposal' => $proposal,
-            'skippedProjects' => $skippedProjects,
-            'replacedProjects' => $replacedProjects,
+            'skippedCenters' => $skippedCenters,
+            'replacedCenters' => $replacedCenters,
             'skippedIndicators' => $skippedIndicators,
             'skippedParts' => $skippedParts,
             'copied' => [

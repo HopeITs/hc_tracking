@@ -48,7 +48,7 @@ return [
         'one_time' => 'One time',
     ],
     'indicator_collector' => [
-        'project_team' => 'Center team',
+        'center_team' => 'Center team',
         'meal' => 'MEAL',
     ],
     'narrative_question_frequency' => [
@@ -144,7 +144,7 @@ return [
         'finance_manager' => 'Finance Manager',
         'fundraising_manager' => 'Projects & Fundraising Manager',
         'ceo' => 'CEO',
-        'project_owner' => 'Center responsible',
+        'center_responsible' => 'Center responsible',
         'program_manager' => 'Program manager',
         'additional' => 'Additional reviewer',
     ],

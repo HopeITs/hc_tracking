@@ -18,7 +18,7 @@ use Illuminate\Validation\ValidationException;
  * reports refused every period (page review, 6 Nov 2026). This only fills
  * what is missing: an actual start that exists is kept, and a grant that
  * already has both dates is refused (a later end goes through ExtendProposal).
- * Linked projects and the plan are not touched.
+ * The location rows and the plan are not touched.
  *
  * - Who: `update` on the proposal.
  * - The end is on or after the start.

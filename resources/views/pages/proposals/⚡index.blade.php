@@ -15,7 +15,6 @@ use App\Livewire\Concerns\Proposals\ReadsProposalBoard;
 use App\Livewire\Concerns\Proposals\ReadsProposalChangeQueue;
 use App\Livewire\Concerns\Proposals\ReadsProposalRegister;
 use App\Models\Proposal;
-use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Number;
 use Livewire\Attributes\Layout;
 use Livewire\Attributes\Title;
@@ -24,7 +23,8 @@ use Livewire\Component;
 use Livewire\WithFileUploads;
 use Livewire\WithPagination;
 
-new #[Layout('layouts::desk'), Title('titles.proposals')] class extends Component {
+new #[Layout('layouts::desk'), Title('titles.proposals')] class extends Component
+{
     use ChartsProposalPipeline;
     use ChecksFinanceVisibility;
     use DeletesProposals;
@@ -35,6 +35,7 @@ new #[Layout('layouts::desk'), Title('titles.proposals')] class extends Componen
     use ReadsProposalBoard;
     use ReadsProposalChangeQueue;
     use ReadsProposalRegister;
+
     // The create form carries the concept-note document (W-24).
     use WithFileUploads;
     use WithPagination;
@@ -75,28 +76,12 @@ new #[Layout('layouts::desk'), Title('titles.proposals')] class extends Componen
     public string $proposalKind = '';
 
     /**
-     * A project id from New Concept Note on the project page: the create form
-     * opens with it chosen. Read once on mount, then cleared from the URL.
-     */
-    #[Url(as: 'for_project', except: '')]
-    public string $forProject = '';
-
-    /**
      * Everything here arrives from the URL. Normalise on the way in, so a
      * hand-typed value never leaves a filter applied with no control showing it.
      */
     public function mount(): void
     {
         $this->normaliseFilters();
-
-        if ($this->forProject !== '') {
-            $projectId = ctype_digit($this->forProject) ? (int) $this->forProject : null;
-            $this->forProject = '';
-
-            if (Gate::allows('create', Proposal::class)) {
-                $this->openCreateModal($projectId);
-            }
-        }
     }
 
     /**
@@ -361,7 +346,7 @@ new #[Layout('layouts::desk'), Title('titles.proposals')] class extends Componen
         wire:model="showDeleteModal"
         close="cancelDelete"
         :title="__('proposals.delete_this_proposal')"
-        :message="__('proposals.its_tasks_project_links_and_status_history_are_removed_with')"
+        :message="__('proposals.its_tasks_centers_and_status_history_are_removed_with')"
         :record="$this->deletingProposal?->name"
         :record-meta="$this->deletingProposal?->internal_project_number"
         :confirm-text="$this->deletingProposal?->internal_project_number"

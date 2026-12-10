@@ -41,14 +41,18 @@ class DonorReportExportController extends Controller
         $rows = function () use ($blocks, $special, $canSeeMoney): iterable {
             foreach ($blocks as $block) {
                 $lead = $special ? [(string) ($block['header']['proposal_name'] ?? '')] : [];
-                $centerNames = array_column(is_array($block['centers'] ?? null) ? $block['centers'] : [], 'name', 'project_id');
+                $centerNames = [];
+
+                foreach (is_array($block['centers'] ?? null) ? $block['centers'] : [] as $center) {
+                    $centerNames[self::locationOf($center)] = $center['name'];
+                }
 
                 foreach (['indicators', 'historical'] as $section) {
                     foreach ($block[$section] ?? [] as $row) {
                         yield [...$lead, ...$this->line(__('donor_reports.sections.'.$section), $row['code'], $row['name'], '', $row, $row['achievement'])];
 
                         foreach ($row['centers'] as $center) {
-                            yield [...$lead, ...$this->line(__('donor_reports.sections.'.$section), $row['code'], $row['name'], (string) ($centerNames[$center['project_id']] ?? $center['project_id']), $center, $center['achievement'])];
+                            yield [...$lead, ...$this->line(__('donor_reports.sections.'.$section), $row['code'], $row['name'], (string) ($centerNames[self::locationOf($center)] ?? self::locationOf($center)), $center, $center['achievement'])];
                         }
                     }
                 }
@@ -88,5 +92,16 @@ class DonorReportExportController extends Controller
             $figures['cumulative']['value'], $figures['cumulative']['numerator'], $figures['cumulative']['denominator'],
             $achievement === null ? null : round((float) $achievement, 1),
         ];
+    }
+
+    /**
+     * The location row a snapshot entry names: `location_id` since
+     * 2026-12-10, `project_id` in a snapshot frozen before then.
+     *
+     * @param  array<string, mixed>  $entry
+     */
+    private static function locationOf(array $entry): int
+    {
+        return (int) ($entry['location_id'] ?? $entry['project_id'] ?? 0);
     }
 }

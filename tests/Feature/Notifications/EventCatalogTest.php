@@ -4,6 +4,7 @@ use App\Enums\EventImportance;
 use App\Enums\OversightMode;
 use App\Notifications\Alerts\NotificationSettings;
 use App\Notifications\EventCatalog;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Lang;
 
 /**
@@ -19,7 +20,7 @@ function contractEventKeys(): array
         'proposal.created', 'proposal.status_changed', 'proposal.review_requested', 'proposal.reviewer_added', 'proposal.reviewer_removed',
         'proposal.reviewer_seen', 'proposal.need_assessment_added', 'proposal.approved', 'proposal.approved_without_agreement',
         'proposal.on_hold_reminder', 'proposal.ending_with_funds.due', 'proposal.responsible_inactive', 'proposal.final_report_accepted', 'proposal.beneficiaries_changed', 'proposal.change_requested', 'proposal.change_reviewed', 'proposal.change_approved', 'proposal.change_rejected', 'proposal.concept_note_updated', 'proposal.targets_saved',
-        'proposal.project_linked', 'proposal.project_unlinked', 'proposal.deleted', 'proposal.risk_attached', 'proposal.risk_detached', 'proposal.stage_tasks_created',
+        'proposal.deleted', 'proposal.risk_attached', 'proposal.risk_detached', 'proposal.stage_tasks_created',
         'agreement.recorded', 'transfer.generated', 'transfer.received', 'transfer.late',
         'monthly_reports.generated', 'monthly_report.due', 'monthly_report.overdue', 'monthly_report.submitted', 'monthly_report.validated',
         'monthly_report.returned', 'monthly_report.officer_approved', 'monthly_report.returned_to_officer', 'monthly_report.note_added', 'monthly_report.reopen_requested', 'monthly_report.reopen_decided', 'monthly_report.reopen_escalated',
@@ -33,7 +34,7 @@ function contractEventKeys(): array
         'proposal.extended',
         'department_task.created', 'department_task.due', 'department_task.overdue', 'department_task.delivered', 'department_task.returned',
         'library_indicator.created', 'library_indicator.updated', 'library_indicator.deactivated', 'library_indicator.reactivated',
-        'meal_coverage.assigned', 'meal_coverage.responsible_changed', 'meal_coverage.place_assigned', 'meal_coverage.project_assigned',
+        'meal_coverage.assigned', 'meal_coverage.responsible_changed', 'meal_coverage.place_assigned',
         'program.logframe_missing', 'annual_plan.missing', 'supervision.added', 'supervision.removed',
         // T07: a moved MEAL Manager slot tells both holders; registered by the owning task, not yet in §15.2 (Dev 3).
         'notification_settings.meal_manager_changed',
@@ -98,9 +99,9 @@ test('importance, oversight and critical follow the contract', function () {
         'donor_report.saved', 'donor_report.submitted',
         'library_indicator.created', 'library_indicator.deactivated', 'library_indicator.reactivated', 'library_indicator.updated',
         'location.sectors_changed',
-        'meal_coverage.assigned', 'meal_coverage.place_assigned', 'meal_coverage.project_assigned', 'meal_coverage.responsible_changed',
+        'meal_coverage.assigned', 'meal_coverage.place_assigned', 'meal_coverage.responsible_changed',
         'program.logframe_missing',
-        'proposal.concept_note_updated', 'proposal.created', 'proposal.deleted', 'proposal.grant_dates_set', 'proposal.locations_changed', 'proposal.need_assessment_added', 'proposal.negotiation_noted', 'proposal.project_linked', 'proposal.project_unlinked',
+        'proposal.concept_note_updated', 'proposal.created', 'proposal.deleted', 'proposal.grant_dates_set', 'proposal.locations_changed', 'proposal.need_assessment_added', 'proposal.negotiation_noted',
         'proposal.reviewer_removed', 'proposal.reviewer_seen', 'proposal.risk_attached', 'proposal.risk_detached', 'proposal.stage_tasks_created', 'proposal.targets_saved',
         'result.created', 'result.deleted', 'result.updated',
         'supervision.added', 'supervision.removed',
@@ -156,4 +157,31 @@ test('an activity event finds its catalog key', function () {
     expect(EventCatalog::keyForActivity('library_indicator.created'))->toBe('library_indicator.created')
         ->and(EventCatalog::keyForActivity('donor_proposal.created'))->toBe('agreement.recorded')
         ->and(EventCatalog::keyForActivity('task.created'))->toBeNull();
+});
+
+test('the retired project keys leave the catalog but keep their history labels', function (string $key) {
+    expect(EventCatalog::has($key))->toBeFalse()
+        ->and(EventCatalog::keyForActivity($key))->toBeNull();
+
+    foreach (['en', 'ar'] as $locale) {
+        expect(Lang::has("notifications.events.{$key}.title", $locale, false))->toBeTrue("{$key} ({$locale})");
+    }
+})->with(['proposal.project_linked', 'proposal.project_unlinked', 'meal_coverage.project_assigned']);
+
+test('the cleanup migration drops the retired keys from the stored overrides and keeps the rest', function () {
+    DB::table('notification_settings')->updateOrInsert(['key' => 'event_overrides'], [
+        'value' => json_encode([
+            'proposal.project_linked' => ['enabled' => false],
+            'meal_coverage.project_assigned' => ['importance' => 'immediate'],
+            'proposal.created' => ['importance' => 'immediate'],
+        ]),
+        'created_at' => now(), 'updated_at' => now(),
+    ]);
+    $migration = require database_path('migrations/2026_12_10_100100_retire_project_event_overrides.php');
+
+    $migration->up();
+    $migration->up();
+
+    expect(json_decode((string) DB::table('notification_settings')->where('key', 'event_overrides')->value('value'), true))
+        ->toBe(['proposal.created' => ['importance' => 'immediate']]);
 });

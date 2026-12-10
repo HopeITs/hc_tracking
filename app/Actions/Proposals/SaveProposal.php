@@ -45,8 +45,7 @@ use Illuminate\Validation\Validator as ValidatorInstance;
  * Once the donor has approved (`isApprovedByDonor()`, D-83) `locations` is a
  * fill only: a row with no center and not city-wide may gain centers or be
  * marked city-wide through ProposalLocationRows::fillEmpty, anything else is
- * refused as `proposals.location_locked_after_approval`; no project is
- * created or linked by it (D-74, Y-17).
+ * refused as `proposals.location_locked_after_approval` (D-74, Y-17).
  *
  * A payroll proposal (D-55b, W-32) is chosen on create only and never changes
  * kind. It needs a narrative, has no place and starts in `proposal
@@ -62,8 +61,8 @@ final class SaveProposal
      * `kind` is raw form input, validated as a ProposalKind value (default
      * `project`); `startingStage` is validated as `concept note` or
      * `proposal draft` and ignored for payroll, which always starts in draft.
-     * `beneficiaries` is keyed by project id; payroll ignores it and
-     * are ignored entirely for a user who may not see money. `locations`, when
+     * `beneficiaries` is keyed by location row id; payroll ignores it. The
+     * money fields are ignored entirely for a user who may not see money. `locations`, when
      * sent, replaces the rows (a fill only once approved); an edit that omits it leaves them alone.
      *
      * @param  array{kind?: ?string, name: string, donorId: int|string|null, mainPartnerId?: int|string|null, partnerIds?: list<int|string>, narrative?: ?string, locations?: list<array{city_id: int|string|null, program_id?: int|string|null, responsible_employee_id?: int|string|null, center_ids?: list<int|string>, is_new?: bool|int|string|null, city_wide?: bool|int|string|null}>, beneficiaries?: array<int|string, int|string|null>, beneficiariesReason?: ?string, requestedBudget?: string|int|float|null, requestedCurrency?: ?string, plannedDateBegin: ?string, plannedDateEnd: ?string, notes?: ?string, conceptNote?: ?string, startingStage?: string, skipReason?: ?string, previousProposalId?: int|null}  $data
@@ -159,7 +158,7 @@ final class SaveProposal
             if ($isApproved && $changes !== []) {
                 $locked->recordActivity('proposal.beneficiaries_changed', [], [
                     'reason' => (string) $input['beneficiariesReason'],
-                    'projects' => $changes,
+                    'centers' => $changes,
                 ]);
             }
 
@@ -235,7 +234,7 @@ final class SaveProposal
         if ($changes !== []) {
             $locked->recordActivity('proposal.beneficiaries_changed', [], [
                 'reason' => $reason,
-                'projects' => $changes,
+                'centers' => $changes,
             ]);
         }
 
@@ -328,8 +327,6 @@ final class SaveProposal
      *
      * @param  list<array{city_id: int|null, program_id: int|null, responsible_employee_id: int|null, center_ids: list<int>, is_new: bool, city_wide: bool}>  $rows
      * @return list<array{field: string, row: array{city_id: int, program_id: int|null}, from: array{responsible_employee_id: int|null, center_ids: list<int>, city_wide: bool, is_new: bool}|null, to: array{responsible_employee_id: int|null, center_ids: list<int>, city_wide: bool, is_new: bool}|null}>
-     *
-     * @throws ValidationException a dropped row that still carries a project
      */
     private function locationDifferences(Proposal $proposal, array $rows): array
     {
@@ -417,7 +414,7 @@ final class SaveProposal
 
     /**
      * Check the form before anything is written. On edit the proposal is the
-     * locked row and $linked its current projects.
+     * locked row and $linked its current location rows.
      *
      * @param  array<string, mixed>  $input
      * @param  Collection<int, ProposalLocation>|null  $linked
@@ -460,8 +457,8 @@ final class SaveProposal
         }
 
         if ($proposal === null && ! $isPayroll) {
-            // Y-17: the rows ARE the place, so a proposal links no project
-            // and `projectIds` is refused outright.
+            // Y-17: the rows ARE the place; the retired `projectIds` input
+            // (old project ids) is refused outright.
             $rules['projectIds'] = ['prohibited'];
             $rules['locations'] = ['bail', 'required', 'array'];
             $rules['startingStage'] = ['required', Rule::in([ProposalStatus::ConceptNote->value, ProposalStatus::ProposalDraft->value])];
@@ -941,8 +938,7 @@ final class SaveProposal
      *
      * Y-17: the figure lives on `proposal_locations.target_beneficiaries`,
      * which Y-11 moved onto the row, not on the `project_proposal` pivot.
-     * The payload shape is unchanged apart from `location_id` standing in
-     * for `project_id`.
+     * Each change is keyed by `location_id`, the row id.
      *
      * @param  Collection<int, ProposalLocation>  $rows
      * @param  array<string, mixed>  $input

@@ -1,12 +1,12 @@
 <?php
 
 return [
-    'active_projects' => 'المراكز النشطة',
+    'active_centers' => 'المراكز النشطة',
     'add_donor' => 'إضافة مانح',
     'add_the_first_donor' => 'أضف أول مانح.',
     'agreements_signed_by_this_donor_will_appear_here' => 'ستظهر هنا الاتفاقيات التي وقّعها هذا المانح.',
     'budgets_are_shown_per_currency_and_never_added_together' => 'تُعرض الميزانيات حسب كل عملة ولا تُجمع معًا أبدًا.',
-    'closed_projects' => 'المراكز المغلقة',
+    'closed_centers' => 'المراكز المغلقة',
     'contact_person' => 'جهة الاتصال',
     'count_matching_donor' => '{0} لا يوجد مانحون مطابقون|{1} مانح واحد مطابق|{2} مانحان مطابقان|[3,10] :count مانحين مطابقين|[11,*] :count مانحًا مطابقًا',
     'country' => 'البلد',
@@ -90,7 +90,7 @@ return [
     'overdue_heading' => '{1} حوالة واحدة متأخرة|{2} حوالتان متأخرتان|[3,10] :count حوالات متأخرة|[11,*] :count حوالة متأخرة',
     'overdue_line' => 'لـ :proposal، كانت مستحقة في :date',
     'days_late' => '{1} متأخرة يوماً واحداً|{2} متأخرة يومين|[3,10] متأخرة :count أيام|[11,*] متأخرة :count يوماً',
-    'projects_funded' => 'المراكز الممولة',
+    'centers_funded' => 'المراكز الممولة',
     'count_active_count_closed' => ':active نشط · :closed مغلق',
     'against_targets_these_grants_committed' => 'مقابل المستهدفات التي التزمت بها هذه المنح',
     'next_money_in' => 'الدفعة القادمة',
@@ -104,7 +104,7 @@ return [
     'view_agreement' => 'عرض الاتفاقية',
     'due_lower' => 'مستحق',
     'overdue_lower' => 'متأخر',
-    'no_projects_linked' => 'لا يوجد مركز مرتبط بهذا المقترح بعد.',
+    'no_centers_linked' => 'لا يوجد مركز مرتبط بهذا المقترح بعد.',
     'count_reports_against_targets' => '{0} لا توجد تقارير بعد مقابل مستهدفاته|{1} تقرير واحد مقابل مستهدفاته|{2} تقريران مقابل مستهدفاته|[3,10] :count تقارير مقابل مستهدفاته|[11,*] :count تقريراً مقابل مستهدفاته',
     'follow_up' => 'المتابعة',
     'last_contacted_on' => 'تاريخ آخر تواصل',

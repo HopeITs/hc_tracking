@@ -13,10 +13,10 @@
             @php
                 $formIndicator = $this->formIndicator;
                 $formIsPercentage = $formIndicator?->measure === IndicatorMeasure::Percentage;
-                $indicatorHelp = $formIndicator === null ? null : $formIndicator->measure->label().($formIndicator->location !== null ? ' · '.__('targets.scoped_to_project', ['center' => $formIndicator->location->label()]) : '');
+                $indicatorHelp = $formIndicator === null ? null : $formIndicator->measure->label().($formIndicator->location !== null ? ' · '.__('targets.scoped_to_center', ['center' => $formIndicator->location->label()]) : '');
             @endphp
 
-            {{-- The indicator comes first: it decides which plans and projects fit. --}}
+            {{-- The indicator comes first: it decides which plans and centers fit. --}}
             <x-ui.form-section :title="__('common.section_details')" :fields="['targetIndicatorId', 'targetSourceType', 'targetSourceId']">
                 <div class="grid gap-x-4 gap-y-3 @2xl/modal:grid-cols-2">
                     <x-ui.form-select wire:model.live="targetIndicatorId" :label="__('targets.indicator')" :placeholder="__('targets.select_an_indicator')" :help="$indicatorHelp" required autofocus class="@2xl/modal:col-span-2">
@@ -61,9 +61,9 @@
                         wire:model="targetLocationId"
                         :label="__('targets.location')"
                         :disabled="$formIndicator?->proposal_location_id !== null"
-                        :locked-reason="$formIndicator?->location !== null ? __('targets.scoped_to_project', ['center' => $formIndicator->location->label()]) : null"
+                        :locked-reason="$formIndicator?->location !== null ? __('targets.scoped_to_center', ['center' => $formIndicator->location->label()]) : null"
                         :required="$targetSourceType === 'proposal'"
-                        :help="$targetSourceId === '' ? null : ($this->formLocationOptions === [] ? __('targets.no_locations') : ($targetSourceType === 'proposal' ? __('targets.location_help') : __('targets.only_projects_in_the_plan_program_are_offered')))"
+                        :help="$targetSourceId === '' ? null : ($this->formLocationOptions === [] ? __('targets.no_locations') : ($targetSourceType === 'proposal' ? __('targets.location_help') : __('targets.only_centers_in_the_plan_program_are_offered')))"
                         class="@2xl/modal:col-span-2"
                         data-test="target-location-select"
                     >

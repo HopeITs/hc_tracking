@@ -30,7 +30,7 @@ use Illuminate\Support\Collection;
 
 /**
  * Reads a monthly report template (D-75: the template of a place) for the
- * "Report template" tab on projects/show (contracts.md §12.4, T33 slice 3): its lines grouped by the
+ * report template pages (contracts.md §12.4, T33 slice 3): its lines grouped by the
  * proposal (or annual plan) their target comes from, the proposal targets that
  * still need a library link, and the template's questions.
  *

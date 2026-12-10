@@ -76,8 +76,8 @@ final class ResultsChain
     private array $statusesByActivity = [];
 
     /**
-     * Under a center filter, the location row of each proposal carrying that
-     * center's project (Y-15); null until first needed.
+     * Under a center filter, the location row of each proposal at that
+     * center (Y-15); null until first needed.
      *
      * @var array<int, int>|null
      */
@@ -453,7 +453,7 @@ final class ResultsChain
     /**
      * The months an activity is planned in: the proposal calendar, or under
      * a center filter the calendar of the activity's proposal's location row
-     * carrying that center's project when it has its own
+     * at that center when it has its own
      * (ActivitySchedule::effectiveOf() on the eager-loaded rows, Y-15).
      *
      * @return array<string, list<int>|null>

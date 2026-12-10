@@ -127,7 +127,7 @@ test('one block per proposal, on the program centers only', function () {
     expect($snapshot['schema_version'])->toBe(2)
         ->and($snapshot['program']['id'])->toBe($this->program->id)
         ->and(collect($snapshot['proposals'])->pluck('header.proposal_id')->all())->toBe([$a['proposal']->id, $b['proposal']->id])
-        ->and(collect($snapshot['proposals'][0]['centers'])->pluck('project_id')->all())->toBe([$a['center']->id])
+        ->and(collect($snapshot['proposals'][0]['centers'])->pluck('location_id')->all())->toBe([$a['center']->id])
         ->and($snapshot['proposals'][0]['indicators'][0]['period']['value'])->toEqual(10.0)
         ->and($snapshot['proposals'][0]['available']['indicators'])->toBe(1);
 });
@@ -158,7 +158,7 @@ test('hidden indicators and centers are left out', function () {
     $block = $snapshot['proposals'][0];
 
     expect($block['indicators'])->toBe([])
-        ->and(collect($block['centers'])->pluck('project_id')->all())->toBe([$a['center']->id])
+        ->and(collect($block['centers'])->pluck('location_id')->all())->toBe([$a['center']->id])
         ->and($block)->not->toHaveKey('files')
         ->and($snapshot['settings']['hidden_centers'])->toBe([$id => [$second->id]]);
 });

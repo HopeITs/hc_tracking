@@ -6,7 +6,7 @@ import { exportCsv, printChart } from './export';
 
 /**
  * The Gantt engine: an Alpine component that takes the plain payload the
- * server builds (App\Livewire\Concerns\BuildsProjectGantt and friends) and
+ * server builds (App\Livewire\Concerns\BuildsProposalPlanGantt and friends) and
  * draws an MS-Project-style split grid + timeline.
  *
  * Read-only: WBS tree, five zoom levels, outline levels, working-week shading,
@@ -16,7 +16,9 @@ import { exportCsv, printChart } from './export';
  * plan in one strip with a draggable window), route tracing (select a row and
  * everything that drives it, depends on it, contains it or pays for it lights
  * up) and an inspector that lists those connections.
- * Editable (project page): drag/resize/progress, inline cells, indent/outdent,
+ * Editable (only where a page passes `editable` and provides the gantt*
+ * actions; none does since the project page went on 2026-12-09):
+ * drag/resize/progress, inline cells, indent/outdent,
  * dependency links drawn bar-to-bar, working week, baselines, and an undo
  * stack that reverts every server-side ripple (auto-scheduled successors too).
  *
@@ -24,8 +26,8 @@ import { exportCsv, printChart } from './export';
  * server answers with, so the chart always ends on what the database holds.
  *
  * Viewer preferences (zoom, grid width, columns, density, folded rows,
- * display toggles) stay in this browser; the working week is the project's
- * and lives on the server.
+ * display toggles) stay in this browser; the working week comes with the
+ * server's payload.
  */
 
 const ROW_HEIGHTS = { comfortable: 38, compact: 30 };
@@ -724,8 +726,8 @@ document.addEventListener('alpine:init', () => {
             const today = this.todayDay;
             const work = this.rows.filter((row) => row.kind !== 'group');
             const dated = work.filter((row) => row.startDay !== null);
-            const projects = work.filter((row) => row.kind === 'center' && !String(row.id).startsWith('funded-'));
-            const records = (projects.length > 0 ? projects : work.filter((row) => row.kind === 'proposal')).filter((row) => row.startDay !== null);
+            const centers = work.filter((row) => row.kind === 'center' && !String(row.id).startsWith('funded-'));
+            const records = (centers.length > 0 ? centers : work.filter((row) => row.kind === 'proposal')).filter((row) => row.startDay !== null);
             const open = (row) => row.progress < 100 && row.endDay !== null;
 
             let weight = 0;
@@ -1143,7 +1145,7 @@ document.addEventListener('alpine:init', () => {
         },
 
         /**
-         * Funding routes: a proposal's line into each project it funds, and
+         * Funding routes: a proposal's line into each center it funds, and
          * each transfer or donor report dropped onto its proposal at its date.
          * Drawn for the traced row, or for every relation when asked to.
          */

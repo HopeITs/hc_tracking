@@ -8,6 +8,7 @@ use App\Models\DonorReport;
 use App\Models\Program;
 use App\Models\User;
 use App\Support\Reporting\ActiveReports;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 
 /*
@@ -77,6 +78,22 @@ test('the CSV has a proposal column with rows for both proposals and no money fo
         ->and($csv)->toContain('Child protection')
         ->and($csv)->toContain('Safe spaces')
         ->and($csv)->not->toContain(__('donor_reports.received'));
+});
+
+test('a special report frozen before 2026-12-10 names its centers under project_id and still reads', function () {
+    $frozen = json_decode(str_replace('"location_id":', '"project_id":', (string) json_encode($this->report->snapshot)), true);
+    DB::table('donor_reports')->where('id', $this->report->id)->update(['snapshot' => json_encode($frozen)]);
+
+    $centerName = (string) collect($frozen['proposals'][0]['centers'])->sole()['name'];
+
+    expect(json_encode($frozen))->not->toContain('location_id')
+        ->and($frozen['proposals'][0]['indicators'][0]['centers'][0]['project_id'])->toBe($this->a['center']->id);
+
+    Livewire::actingAs($this->meal)->test('pages::donor-reports.show', ['donorReport' => $this->report->fresh()])
+        ->assertSeeHtml('data-special-block="'.$this->a['proposal']->id.'"');
+
+    expect($this->actingAs($this->meal)->get(route('donor-reports.export', $this->report))->assertOk()->streamedContent())
+        ->toContain($centerName);
 });
 
 test('regular reports no longer offer the builder, on the report page or the agreement page', function () {

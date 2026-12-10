@@ -163,6 +163,8 @@ return [
             'which' => 'المركز الذي يتوقف',
             'which_placeholder' => 'اختر مركزاً',
             'which_required' => 'اختر المركز الذي يتوقف.',
+            'which_restart' => 'المركز الذي يعود إلى العمل',
+            'which_restart_required' => 'اختر المركز الذي يعود إلى العمل.',
         ],
     ],
 ];

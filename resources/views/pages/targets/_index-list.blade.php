@@ -176,7 +176,7 @@
 
                                     @if ($isExpanded)
                                         <div id="target-details-{{ $target->id }}" class="mb-3 me-2 ms-6 mt-1 flex flex-col gap-4" data-test="target-details-{{ $target->id }}">
-                                            {{-- Where it was committed: the plan or proposal, its program or donors, the project. --}}
+                                            {{-- Where it was committed: the plan or proposal, its program or donors, the center. --}}
                                             <p class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-secondary-medium dark:text-ink-muted">
                                                 <span class="font-semibold text-secondary-dark dark:text-ink">{{ __('targets.where_committed') }}:</span>
                                                 @if ($sourceLabel !== null)

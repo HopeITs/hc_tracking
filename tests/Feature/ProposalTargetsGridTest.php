@@ -128,7 +128,7 @@ test('a cell that names a project is refused (Y-10)', function () {
         ['indicator_id' => $this->indicator->id, 'project_id' => $this->rowB->id, 'value' => '5', 'period' => 'annual', 'version' => null],
     ]));
 
-    expect($errors)->toHaveKey('cells.1', [__('targets.cell_project_not_accepted')]);
+    expect($errors)->toHaveKey('cells.1', [__('targets.cell_center_not_accepted')]);
     expect(proposalTargets($this->proposal))->toBe(0);
 });
 

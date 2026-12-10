@@ -160,7 +160,7 @@ trait ReadsProposalHealth
                     __('centers.deadline.stops', ['name' => $name]),
                     $place->program?->name ?? '',
                     $place->url(),
-                    'projects',
+                    'centers',
                 );
             }
         }

@@ -13,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 
 /**
  * Delete every target of one location row of a proposal (Y-10), so the row
- * can be removed or its project unlinked: a row that carries targets is never
+ * can be removed: a row that carries targets is never
  * removed on its own (ProposalLocationRows).
  *
  * - Who: `targets.delete` (MEAL Manager slot, General Manager, Super Admin).

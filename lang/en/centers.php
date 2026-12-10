@@ -163,6 +163,8 @@ return [
             'which' => 'Center that stops',
             'which_placeholder' => 'Select a center',
             'which_required' => 'Choose which center stops.',
+            'which_restart' => 'Center that runs again',
+            'which_restart_required' => 'Choose which center runs again.',
         ],
     ],
 ];

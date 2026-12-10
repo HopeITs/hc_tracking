@@ -63,13 +63,13 @@ new #[Layout('layouts::desk'), Title('titles.task')] class extends Component
     public bool $evidenceRequired = false;
 
     /**
-     * The projects whose center HR has deactivated, read once so the
+     * The centers (proposal rows) whose HR center is deactivated, read once so the
      * «Paused» chip costs no query per row (D-66, W-02).
      *
      * @return list<int>
      */
     #[Computed]
-    public function pausedProjectIds(): array
+    public function pausedCenterIds(): array
     {
         return ProposalLocation::pausedIds();
     }
@@ -486,7 +486,7 @@ new #[Layout('layouts::desk'), Title('titles.task')] class extends Component
                     {{ __('tasks.subtask_of_title', ['title' => $this->task->parentTask->title]) }}
                 </a>
             @endif
-            <x-tasks.paused-chip :task="$this->task" :paused-ids="$this->pausedProjectIds" :full="true" />
+            <x-tasks.paused-chip :task="$this->task" :paused-ids="$this->pausedCenterIds" :full="true" />
             @if ($this->task->isReportTask())
                 <x-ui.enum-badge :case="$this->task->kind" data-test="report-task-chip" />
                 @if ($this->task->reportUrl() !== null)

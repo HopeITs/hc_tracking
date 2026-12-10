@@ -42,7 +42,7 @@ test('the record seeder fills templates, every active row months, report, donor 
         $cityId = insertHrCity();
         $proposal = Proposal::factory()->create(['status' => ProposalStatus::Approved, 'actual_date_begin' => '2026-01-01', 'actual_date_end' => '2026-12-31', 'planned_date_begin' => '2026-01-01', 'planned_date_end' => '2026-12-31']);
         $row = ProposalLocation::factory()->active()->create(['proposal_id' => $proposal->id, 'city_id' => $cityId, 'program_id' => $program->id]);
-        $library = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'project_team', 'measure' => 'numeric', 'denominator_basis' => null]);
+        $library = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'center_team', 'measure' => 'numeric', 'denominator_basis' => null]);
         $indicator = Indicator::factory()->create(['result_id' => Result::factory()->type(ResultType::Output)->create(['proposal_id' => $proposal->id, 'program_id' => null])->id, 'library_indicator_id' => $library->id, 'measure' => $library->measure]);
         PlanIndicator::factory()->forProposal($proposal)->create(['indicator_id' => $indicator->id, 'proposal_location_id' => $row->id, 'target' => '120']);
 

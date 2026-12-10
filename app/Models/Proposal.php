@@ -605,7 +605,7 @@ class Proposal extends Model implements TracksActivity
 
     /**
      * Whether this is a payroll proposal (D-55b, W-32): a center's salaries
-     * and equipment, with no projects, logframe, targets or monthly reports.
+     * and equipment, with no location rows, logframe, targets or monthly reports.
      */
     public function isPayroll(): bool
     {

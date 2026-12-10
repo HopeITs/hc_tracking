@@ -28,7 +28,7 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 
 /**
- * The monthly update page (2026-11-11 workflow): the project manager's four
+ * The monthly update page (2026-11-11 workflow): the center responsible's four
  * steps in two parts (activity tracking: weeks, numbers and files; monthly
  * report: narrative and beneficiaries; then check and send), and the review
  * chain for the MEAL officer, the MEAL manager and the program manager.
@@ -69,7 +69,7 @@ trait EditsPlanUpdate
 
     public string $question = '';
 
-    public string $returnTo = 'project_manager';
+    public string $returnTo = 'center_responsible';
 
     public string $pmNote = '';
 
@@ -163,7 +163,7 @@ trait EditsPlanUpdate
         $this->pmNote = (string) ($this->record?->program_manager_note ?? '');
     }
 
-    // ---- project manager --------------------------------------------------------
+    // ---- center responsible -----------------------------------------------------
 
     public function goToStep(int $step): void
     {
@@ -284,7 +284,7 @@ trait EditsPlanUpdate
 
     public function mealReturn(): void
     {
-        $this->decide(fn () => app(ReviewPlanUpdate::class)->mealReturn($this->user(), $this->record, $this->reason, $this->returnTo === 'officer' ? 'officer' : 'project_manager'), __('annual_plans.up.returned_toast'));
+        $this->decide(fn () => app(ReviewPlanUpdate::class)->mealReturn($this->user(), $this->record, $this->reason, $this->returnTo === 'officer' ? 'officer' : 'center_responsible'), __('annual_plans.up.returned_toast'));
     }
 
     public function askQuestion(): void

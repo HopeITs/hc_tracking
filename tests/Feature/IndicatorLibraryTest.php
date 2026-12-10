@@ -244,6 +244,18 @@ describe('search and filters', function () {
         'missing English' => ['english', 'missing', 'مؤشر بلا اسم إنجليزي'],
     ]);
 
+    it('reads an old ?collector=project_team link as the center team', function () {
+        LibraryIndicator::factory()->create(['name_en' => 'Center count', 'collected_by' => 'center_team']);
+        LibraryIndicator::factory()->create(['name_en' => 'MEAL count', 'collected_by' => 'meal']);
+
+        $component = Livewire::withQueryParams(['collector' => 'project_team'])
+            ->actingAs(userWithRole('Team Member'))
+            ->test('pages::indicator-library.index')
+            ->assertSet('collector', 'center_team');
+
+        expect($component->get('filteredEntries')->map->localizedName()->values()->all())->toBe(['Center count']);
+    });
+
     it('caps a long search term instead of matching against all of it', function () {
         LibraryIndicator::factory()->create(['name_en' => 'Households reached']);
 

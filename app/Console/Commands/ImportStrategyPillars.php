@@ -35,7 +35,7 @@ class ImportStrategyPillars extends Command
      * @var string
      */
     protected $signature = 'strategy:import-pillars
-        {file : The strategy JSON file, absolute or relative to the project}
+        {file : The strategy JSON file, absolute or relative to the repository}
         {--strategy= : The strategy id or slug (defaults to the file\'s strategy_slug)}
         {--dry-run : Print what would change without changing anything}';
 

@@ -18,8 +18,14 @@ enum IndicatorCollector: string
 {
     use HasTranslatedLabel;
 
-    case ProjectTeam = 'project_team';
+    case CenterTeam = 'center_team';
     case Meal = 'meal';
+
+    /**
+     * The value `center_team` had until 2026-12-10. Stored rows were
+     * migrated; older framework files and saved links may still carry it.
+     */
+    public const LegacyCenterTeam = 'project_team';
 
     /**
      * All collector values, for validation rules and console prompts.
@@ -32,14 +38,34 @@ enum IndicatorCollector: string
     }
 
     /**
+     * Every value accepted on input: the current ones plus the legacy
+     * `project_team`, which {@see self::tryFromAccepted()} maps to `center_team`.
+     *
+     * @return array<int, string>
+     */
+    public static function acceptedValues(): array
+    {
+        return [...self::values(), self::LegacyCenterTeam];
+    }
+
+    /**
+     * The case for a value from a file or a link, reading the legacy
+     * `project_team` as the center team.
+     */
+    public static function tryFromAccepted(string $value): ?self
+    {
+        return self::tryFrom($value === self::LegacyCenterTeam ? self::CenterTeam->value : $value);
+    }
+
+    /**
      * The denominator a percentage collected this way uses unless MEAL
-     * overrides it: a project team counts against the fixed target
+     * overrides it: a center team counts against the fixed target
      * beneficiaries, MEAL enters numerator and denominator (D-25).
      */
     public function defaultDenominatorBasis(): DenominatorBasis
     {
         return match ($this) {
-            self::ProjectTeam => DenominatorBasis::Fixed,
+            self::CenterTeam => DenominatorBasis::Fixed,
             self::Meal => DenominatorBasis::Entered,
         };
     }

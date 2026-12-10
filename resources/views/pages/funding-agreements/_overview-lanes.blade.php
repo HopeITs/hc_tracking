@@ -96,7 +96,7 @@
                                                     {{ trans_choice('common.count_tranche', $agreement->transfers->count(), ['count' => $agreement->transfers->count()]) }}
                                                     @if ($centers->isNotEmpty())
                                                         <span class="{{ $mutedText }}" aria-hidden="true">·</span>
-                                                        <span class="truncate">{{ trans_choice('funding_agreements.funds_count_projects', $centers->count(), ['count' => $centers->count()]) }}</span>
+                                                        <span class="truncate">{{ trans_choice('funding_agreements.funds_count_centers', $centers->count(), ['count' => $centers->count()]) }}</span>
                                                     @endif
                                                 </button>
                                             </div>
@@ -232,14 +232,14 @@
                                                         </div>
                                                     </div>
                                                     <div>
-                                                        <dt class="font-semibold {{ $mutedText }}">{{ __('funding_agreements.projects_funded') }}</dt>
+                                                        <dt class="font-semibold {{ $mutedText }}">{{ __('funding_agreements.centers_funded') }}</dt>
                                                         <dd class="mt-1 flex flex-wrap gap-x-3 gap-y-1">
                                                             @forelse ($centers as $center)
                                                                 <a href="{{ \App\Models\ProposalLocation::urlFor($agreement->proposal_id, $center->id) }}" wire:navigate class="inline-flex items-center gap-1.5 font-bold underline-offset-4 hover:underline {{ $inkText }}" wire:key="agreement-{{ $agreement->id }}-center-{{ $center->id }}">
                                                                     <span class="size-1.5 shrink-0 rounded-full border border-secondary-dark dark:border-ink-muted" aria-hidden="true"></span>{{ $agreement->proposal->name }}
                                                                 </a>
                                                             @empty
-                                                                <span class="{{ $mutedText }}">{{ __('funding_agreements.no_projects_linked_yet') }}</span>
+                                                                <span class="{{ $mutedText }}">{{ __('funding_agreements.no_centers_linked_yet') }}</span>
                                                             @endforelse
                                                         </dd>
                                                     </div>

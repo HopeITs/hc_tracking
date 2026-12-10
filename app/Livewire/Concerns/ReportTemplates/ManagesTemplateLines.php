@@ -40,7 +40,7 @@ use Livewire\Attributes\Locked;
  * each line through the template (BOLA); this trait only gates the dialogs and
  * turns refusals into translated toasts or field errors. The template is the
  * one the page was opened on (`$reportTemplateId`, locked), never found
- * through a project.
+ * through a center.
  *
  * It also holds what the questions trait shares: the template itself, who may
  * manage it, the tab's items, and `notifyTemplateChanged()` (Task 1.4:

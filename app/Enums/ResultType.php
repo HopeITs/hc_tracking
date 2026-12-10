@@ -11,7 +11,7 @@ use App\Enums\Concerns\HasTranslatedLabel;
  *
  * The value is what lands in `results.type` (VARCHAR(50)). Results nest
  * through `parent_id`, and the type records which rung of the chain a
- * statement occupies: an output is what the project delivers, an outcome the
+ * statement occupies: an output is what the proposal delivers, an outcome the
  * change that delivery produces, an impact the long-term change it contributes
  * to. An activity is a step that delivers an output; a cross-cutting result
  * stands beside the chain as a root of its own.

@@ -3,7 +3,8 @@
     word with its icon (never colour alone), the responsible and their
     answer, its dates and beneficiaries. The eye opens its card on its
     proposal (a center has no page of its own). Stopped and ended centers
-    are greyed. Reads a card of ReadsCenters::centerCards().
+    are greyed; a center with a stop date offers Run again. Reads a card of
+    ReadsCenters::centerCards().
 --}}
 @use('App\Enums\LocationState')
 @php
@@ -31,6 +32,9 @@
             @endif
             @if ($card['canStop'] && ! $card['stopped'])
                 <x-ui.button tone="ghost" size="sm" icon="stop-circle" class="size-11! touch-manipulation @sm/directory:size-9!" wire:click="openStopCenter({{ $card['id'] }})" :aria-label="__('centers.stop.button_name', ['name' => $card['name']])" data-test="center-stop-{{ $card['id'] }}" />
+            @endif
+            @if ($card['canStop'] && $card['restartable'])
+                <x-ui.button tone="ghost" size="sm" icon="arrow-path" class="size-11! touch-manipulation @sm/directory:size-9!" wire:click="openRestartCenter({{ $card['id'] }})" :aria-label="__('centers.stop.restart_name', ['name' => $card['name']])" data-test="center-restart-{{ $card['id'] }}" />
             @endif
             @if ($card['canDelete'])
                 <x-ui.button tone="ghost" size="sm" icon="trash" class="size-11! touch-manipulation @sm/directory:size-9!" wire:click="confirmDeleteCenter({{ $card['id'] }})" :aria-label="__('common.delete_name', ['name' => $card['name']])" data-test="center-delete-{{ $card['id'] }}" />

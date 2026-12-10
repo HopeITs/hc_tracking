@@ -269,7 +269,7 @@ trait ExportsMonthlyMatrix
         }
 
         if ($filter->mine) {
-            $lines[] = [__('reports.matrix.my_projects'), __('reports.matrix.export.mine_on')];
+            $lines[] = [__('reports.matrix.my_centers'), __('reports.matrix.export.mine_on')];
         }
 
         // The search and the summary card narrow the matrix tab only, never the Activities board.

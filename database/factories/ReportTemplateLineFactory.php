@@ -34,7 +34,7 @@ class ReportTemplateLineFactory extends Factory
         return [
             'report_template_id' => ReportTemplate::factory(),
             'plan_indicator_id' => PlanIndicator::factory(),
-            'entered_by' => IndicatorCollector::ProjectTeam,
+            'entered_by' => IndicatorCollector::CenterTeam,
             'effective_from' => '2026-01-01',
             'effective_to' => '2026-12-31',
         ];

@@ -46,6 +46,25 @@ use Livewire\Attributes\Computed;
 trait ReadsProposalRegister
 {
     /**
+     * Sort keys old links and bookmarks still carry => the key that answers
+     * for them now.
+     */
+    private const LEGACY_REGISTER_SORTS = ['projects' => 'centers'];
+
+    /**
+     * Read an old `?sortBy=` from the link itself: FiltersFinanceRegister
+     * drops an unknown key on mount, whichever hook runs first.
+     */
+    public function mountReadsProposalRegister(): void
+    {
+        $asked = request()->query('sortBy');
+
+        if (is_string($asked) && isset(self::LEGACY_REGISTER_SORTS[$asked])) {
+            $this->sortBy = self::LEGACY_REGISTER_SORTS[$asked];
+        }
+    }
+
+    /**
      * The donors that hold an agreement, for the donor picker. Empty for a
      * viewer who may not see agreements: a donor's name next to a proposal is
      * what that permission protects.
@@ -119,7 +138,7 @@ trait ReadsProposalRegister
             ->when($this->currency !== '' && $canAgreements, fn (Builder $query) => $query->whereHas('donorProposals', fn (Builder $query) => $query->where('currency', $this->currency)))
             // A hold is a flag, not a status (W-06, D-58), so it filters here and not in the status picker. Not money: no permission gate.
             ->when($this->flag === 'on_hold', fn (Builder $query) => $query->whereNotNull('proposals.on_hold_since'))
-            // Missing a center (Y-01 slice 3): a live project proposal with a row that has no center and is not field work. Not money: no permission gate.
+            // Missing a center (Y-01 slice 3): a live proposal of the project kind with a row that has no center and is not field work. Not money: no permission gate.
             ->when($this->flag === 'no_center', fn (Builder $query) => $query->withoutCenter())
             // Funded through a Main Partner (PR's list): the donor stays the back donor, so this narrows nothing else.
             ->when($this->flag === 'via_partner', fn (Builder $query) => $query->whereNotNull('proposals.main_partner_id'))
@@ -274,7 +293,7 @@ trait ReadsProposalRegister
             'status' => ['dir' => 'asc', 'order' => ['proposals.status {dir}', 'proposals.name asc', ...$tail]],
             'planned_start' => $date('planned_date_begin', 'desc'),
             'planned_end' => $date('planned_date_end', 'desc'),
-            'projects' => ['dir' => 'desc', 'order' => ['projects_count {dir}', 'proposals.name asc', ...$tail]],
+            'centers' => ['dir' => 'desc', 'order' => ['centers_count {dir}', 'proposals.name asc', ...$tail]],
         ];
 
         if (! $canAgreements) {
@@ -319,7 +338,7 @@ trait ReadsProposalRegister
     {
         $query
             ->select(['proposals.id', 'proposals.slug', 'proposals.name', 'proposals.internal_project_number', 'proposals.donor_id', 'proposals.main_partner_id', 'proposals.planned_date_begin', 'proposals.planned_date_end', 'proposals.status', 'proposals.kind', 'proposals.on_hold_since'])
-            ->withCount(['locations as projects_count', 'donorProposals']);
+            ->withCount(['locations as centers_count', 'donorProposals']);
 
         // The Main Partner is a donor-library name, not money: anyone who may view donors sees it.
         if (auth()->user()?->can('donors.view')) {
@@ -376,7 +395,7 @@ trait ReadsProposalRegister
 
     /**
      * How many proposals the "Via a Main Partner" flag lists, and so how many
-     * Main Partners-routed projects management is tracking. Like the other flag
+     * Main Partners-routed proposals management is tracking. Like the other flag
      * counts it ignores the other filters.
      */
     #[Computed]
@@ -387,7 +406,7 @@ trait ReadsProposalRegister
 
     /**
      * How many different organisations act as Main Partner across all
-     * proposals: the number management asked to see beside the routed projects.
+     * proposals: the number management asked to see beside the routed proposals.
      */
     #[Computed]
     public function mainPartnerCount(): int

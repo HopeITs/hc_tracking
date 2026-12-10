@@ -236,7 +236,7 @@ class Indicator extends Model implements TracksActivity
      * How this indicator is tracking, given how much of a window has elapsed.
      *
      * The window is passed in rather than stored, because the same indicator is
-     * rated against a fiscal year on one page and against a project period on
+     * rated against a fiscal year on one page and against a center's grant period on
      * another. Returns null when achievement cannot be computed.
      */
     public function ragStatus(DateTimeInterface $windowStart, DateTimeInterface $windowEnd, ?DateTimeInterface $asOf = null): ?RagStatus

@@ -118,9 +118,9 @@ test('ticking an indicator or a question marks the program template unapplied', 
 
     $template->forceFill(['has_unapplied_changes' => false])->save();
 
-    $page->call('setEnteredBy', $indicator->id, 'project_team');
+    $page->call('setEnteredBy', $indicator->id, 'center_team');
     expect($template->fresh()->has_unapplied_changes)->toBeTrue()
-        ->and($template->fresh()->indicators->first()->pivot->entered_by)->toBe('project_team');
+        ->and($template->fresh()->indicators->first()->pivot->entered_by)->toBe('center_team');
 
     $template->forceFill(['has_unapplied_changes' => false])->save();
 
@@ -359,7 +359,7 @@ test('a reader of the library cannot change a program template through any page 
     $template = libraryTemplate();
     libraryTemplate(['program_id' => $template->program_id]);
     $library = LibraryIndicator::factory()->create(['program_id' => null, 'is_active' => true]);
-    $template->indicators()->attach($library->id, ['entered_by' => 'project_team']);
+    $template->indicators()->attach($library->id, ['entered_by' => 'center_team']);
     $field = Activity::withoutRecording(fn () => ProgramTemplateField::factory()->create(['program_template_id' => $template->id]));
     $type = EvidenceType::query()->first() ?? EvidenceType::factory()->create();
     $before = ProgramTemplate::query()->count();

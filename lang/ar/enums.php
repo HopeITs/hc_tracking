@@ -48,7 +48,7 @@ return [
         'one_time' => 'مرة واحدة',
     ],
     'indicator_collector' => [
-        'project_team' => 'فريق المركز',
+        'center_team' => 'فريق المركز',
         'meal' => 'المتابعة والتقييم',
     ],
     'narrative_question_frequency' => [
@@ -144,7 +144,7 @@ return [
         'finance_manager' => 'المدير المالي',
         'fundraising_manager' => 'مدير المشاريع وجمع التمويل',
         'ceo' => 'المدير التنفيذي',
-        'project_owner' => 'مسؤول المركز',
+        'center_responsible' => 'مسؤول المركز',
         'program_manager' => 'مدير البرنامج',
         'additional' => 'مراجع إضافي',
     ],

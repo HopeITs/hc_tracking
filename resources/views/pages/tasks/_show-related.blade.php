@@ -11,7 +11,7 @@
     $relatedUrl = $relatedUrl !== null && auth()->user()->can('view', $relatedSource) ? $relatedUrl : null;
     $relatedType = match (true) {
         $relatedSource instanceof \App\Models\Proposal => __('tasks.related.proposal'),
-        $relatedSource instanceof \App\Models\ProposalLocation => __('tasks.related.project'),
+        $relatedSource instanceof \App\Models\ProposalLocation => __('tasks.related.center'),
         $relatedSource instanceof \App\Models\Program => __('tasks.related.program'),
         default => null,
     };
@@ -33,7 +33,7 @@
         }
 
         if ($relatedSource->locations->isNotEmpty()) {
-            $relatedRows[] = [__('tasks.related.projects'), $relatedSource->locations->map(fn ($place): string => $place->label())->join(', ')];
+            $relatedRows[] = [__('tasks.related.centers'), $relatedSource->locations->map(fn ($place): string => $place->label())->join(', ')];
         }
     } elseif ($relatedSource instanceof \App\Models\ProposalLocation) {
         $relatedRows = [
@@ -60,7 +60,7 @@
         $relatedRows = [
             [__('tasks.related.manager'), $relatedSource->manager?->name ?? '—'],
             [__('tasks.related.strategy'), $relatedSource->strategy?->name ?? '—'],
-            [__('tasks.related.projects_count'), (string) $relatedSource->locations_count],
+            [__('tasks.related.centers_count'), (string) $relatedSource->locations_count],
         ];
     }
 

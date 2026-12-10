@@ -572,6 +572,7 @@ return [
                 'body' => ':actor made :employee the MEAL officer for the place “:subject”',
             ],
             'place_assigned_you' => ':actor made you the MEAL officer for the place “:subject”',
+            // History only: retired, Y-14 made it place_assigned.
             'project_assigned' => [
                 'title' => 'Center MEAL officer assigned',
                 'body' => ':actor made :employee the MEAL officer for the center “:subject”',
@@ -710,6 +711,7 @@ return [
                 'title' => 'Change request rejected',
                 'body' => ':actor rejected the change request on “:subject”',
             ],
+            // History only (project_linked, project_unlinked): retired with the projects.
             'project_linked' => [
                 'title' => 'Center linked',
                 'body' => ':actor linked a center to “:subject”',

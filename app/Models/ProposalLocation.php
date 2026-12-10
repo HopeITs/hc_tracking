@@ -313,7 +313,7 @@ class ProposalLocation extends Model implements TracksActivity
     }
 
     /**
-     * Files attached to this row, the twin of `Project::media()`.
+     * Files attached to this row.
      * MediaOwnerObserver removes them with the row: `media.mediable_id`
      * carries no foreign key.
      *
@@ -325,8 +325,8 @@ class ProposalLocation extends Model implements TracksActivity
     }
 
     /**
-     * The owner assignment that stands right now, loadable for a whole list.
-     * The twin of `Project::ownerAssignment()`, on the row's own field.
+     * The owner assignment that stands right now, loadable for a whole list,
+     * on the row's own field.
      *
      * @return MorphOne<Assignment, $this>
      */
@@ -351,7 +351,6 @@ class ProposalLocation extends Model implements TracksActivity
     /**
      * Where the row is, for every list and card: the program, the city and
      * the centers it runs from, or "Field work" for a city-wide row (D-88).
-     * The twin of `Project::locationLabel()` and the project's name.
      *
      * Reads only loaded relations and the in-memory HR lookup, so a list of
      * rows costs no query per row. Load `city`, `program` and `centers`.
@@ -662,8 +661,7 @@ class ProposalLocation extends Model implements TracksActivity
      * How this row is named wherever a record is listed by name — the
      * sidebar's recently used records, for one (Y-16).
      *
-     * Its proposal's name, which is what the Projects screen and the row's
-     * own page call it (`headline()`).
+     * Its proposal's name (`headline()`).
      */
     public function activityLabel(): string
     {
@@ -699,9 +697,8 @@ class ProposalLocation extends Model implements TracksActivity
 
     /**
      * Whether the employee responsible for this row has rejected the
-     * appointment, which blocks every change to it (Y-16, D-93).
-     *
-     * The twin of `Project::isOwnerRejected()`, on the row's own assignment.
+     * appointment, which blocks every change to it (Y-16, D-93), read from
+     * the row's own assignment.
      */
     public function isOwnerRejected(): bool
     {
@@ -726,8 +723,7 @@ class ProposalLocation extends Model implements TracksActivity
 
     /**
      * The ids of every paused place: a row whose own centre HR has
-     * deactivated (D-66). Read once per render, the twin of
-     * `Project::pausedIds()`.
+     * deactivated (D-66). Read once per render.
      *
      * @return list<int>
      */
@@ -756,8 +752,7 @@ class ProposalLocation extends Model implements TracksActivity
     }
 
     /**
-     * The program a row belongs to, without loading the row. The twin of
-     * `Project::programIdFor()`.
+     * The program a row belongs to, without loading the row.
      */
     public static function programIdFor(mixed $locationId): ?int
     {
@@ -767,8 +762,7 @@ class ProposalLocation extends Model implements TracksActivity
     }
 
     /**
-     * The HR employee who owns a row, without loading it. The twin of
-     * `Project::ownerEmployeeIdFor()`.
+     * The HR employee responsible for a row, without loading it.
      */
     public static function ownerEmployeeIdFor(mixed $locationId): ?int
     {

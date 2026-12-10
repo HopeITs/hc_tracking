@@ -709,7 +709,7 @@ class PlanIndicator extends Model implements TracksActivity
         $resultProgramId = $indicator->relationLoaded('result') ? $indicator->result?->program_id : null;
 
         if ($indicator->proposal_location_id !== null && $row?->id !== $indicator->proposal_location_id) {
-            $issues[] = 'targets.issue_project_differs_from_indicator';
+            $issues[] = 'targets.issue_center_differs_from_indicator';
         }
 
         if ($source instanceof AnnualPlan) {
@@ -722,12 +722,12 @@ class PlanIndicator extends Model implements TracksActivity
             }
 
             if ($row !== null && $row->program_id !== $source->program_id) {
-                $issues[] = 'targets.issue_project_outside_plan_program';
+                $issues[] = 'targets.issue_center_outside_plan_program';
             }
         }
 
         if ($source instanceof Proposal && $row !== null && $row->proposal_id !== $source->id) {
-            $issues[] = 'targets.issue_project_not_on_proposal';
+            $issues[] = 'targets.issue_center_not_on_proposal';
         }
 
         return $issues;

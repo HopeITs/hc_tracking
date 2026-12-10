@@ -3,7 +3,7 @@
 return [
     'future_month' => 'You cannot open a report for a future month.',
     'outside_period' => 'The month is outside the center\'s period.',
-    'project_has_no_period' => 'This report\'s template has no proposal yet, so it has no month to fill.',
+    'template_has_no_period' => 'This report\'s template has no proposal yet, so it has no month to fill.',
     'submit_previous_first' => 'Submit the :month report first.',
     'submit_too_early' => 'You can submit this report from the last working day of its month.',
     'value_required' => 'Enter a value for every indicator (zero is allowed).',
@@ -64,7 +64,7 @@ return [
     'needs_you' => 'Needs you',
     'figures_label' => 'At a glance',
     'validated_months' => '{1} 1 validated month|[2,*] :count validated months',
-    'project_no_indicators' => 'No indicators are due in any month yet.',
+    'template_no_indicators' => 'No indicators are due in any month yet.',
     'month_strip_label' => 'Months: :months',
     'nothing_this_month' => 'Nothing to report this month',
     'nothing_this_month_body' => 'No indicators are due, no activities are planned and no questions are set.',

@@ -78,7 +78,7 @@ trait AddsQuickTask
      * Every place in the page record's program, or null when it is not in one
      * (then the task simply goes to the page's record and the field is hidden).
      *
-     * @return array{program: array{id: int, name: string}, projects: list<array{id: int, name: string}>}|null
+     * @return array{program: array{id: int, name: string}, centers: list<array{id: int, name: string}>}|null
      */
     #[Computed]
     public function quickTaskPlaces(): ?array

@@ -387,7 +387,7 @@ trait ManagesLibraryEntryForm
      */
     public function defaultBasisLabel(): string
     {
-        return (IndicatorCollector::tryFrom((string) ($this->entry['collected_by'] ?? '')) ?? IndicatorCollector::ProjectTeam)
+        return (IndicatorCollector::tryFrom((string) ($this->entry['collected_by'] ?? '')) ?? IndicatorCollector::CenterTeam)
             ->defaultDenominatorBasis()
             ->label();
     }
@@ -452,7 +452,7 @@ trait ManagesLibraryEntryForm
             'denominator_label' => '',
             'denominator_basis' => '',
             'is_disaggregated' => false,
-            'collected_by' => IndicatorCollector::ProjectTeam->value,
+            'collected_by' => IndicatorCollector::CenterTeam->value,
             'is_cumulative' => false,
             'frequency' => '',
             'frequency_note' => '',

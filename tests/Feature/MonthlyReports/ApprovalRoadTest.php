@@ -67,7 +67,7 @@ function aepSetup(bool $fieldWork): array
 
     return [
         'report' => $report,
-        'managerLine' => aepLine($report, IndicatorCollector::ProjectTeam),
+        'managerLine' => aepLine($report, IndicatorCollector::CenterTeam),
         'mealLine' => aepLine($report, IndicatorCollector::Meal),
         'question' => $question,
     ];

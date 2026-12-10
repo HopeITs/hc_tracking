@@ -92,11 +92,11 @@ test('each group card opens its own targets in a modal', function () {
         ->test('pages::programs.show', ['program' => $program])
         ->set('tab', 'plans')
         ->assertSee('Show 3 targets')
-        ->assertSee("\$flux.modal('plan-targets-project-".planTargetGroup($late)['key']."').show()", false)
+        ->assertSee("\$flux.modal('plan-targets-center-".planTargetGroup($late)['key']."').show()", false)
         ->html();
 
     // Each target sits only in its own card's modal.
-    $modal = fn (string $key): string => str($html)->after('data-plan-targets-modal="project-'.$key.'"')->before('</ul>')->toString();
+    $modal = fn (string $key): string => str($html)->after('data-plan-targets-modal="center-'.$key.'"')->before('</ul>')->toString();
 
     expect($modal(planTargetGroup($late)['key']))->toContain('data-plan-target="'.$late->id.'"')->not->toContain('data-plan-target="'.$elsewhere->id.'"')
         ->and($modal(planTargetGroup($elsewhere)['key']))->toContain('data-plan-target="'.$elsewhere->id.'"');
@@ -150,6 +150,19 @@ test('grouping by reporting puts each target under its most urgent report state'
         'review' => ['Committees trained'],
         'approved' => ['Wells repaired'],
     ]);
+});
+
+test('an old link grouping the plans by project groups them by center', function () {
+    ['program' => $program, 'late' => $late] = programWithPlanTargets();
+
+    $component = Livewire::withQueryParams(['by' => 'project'])
+        ->actingAs(User::factory()->role('General Manager')->create())
+        ->test('pages::programs.show', ['program' => $program])
+        ->set('tab', 'plans')
+        ->assertSet('planGroupBy', 'center')
+        ->assertSeeHtml('aria-pressed="true" data-plan-grouping="center"');
+
+    expect($component->instance()->planBoard['groups'][0]['key'])->toBe('center-'.planTargetGroup($late)['key']);
 });
 
 test('a target trailing the share of the year gone counts as behind pace', function () {

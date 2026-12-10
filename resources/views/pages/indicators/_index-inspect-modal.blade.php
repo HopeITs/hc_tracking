@@ -164,7 +164,7 @@
 
                                         <p class="mt-0.5 type-meta text-secondary-medium dark:text-ink-muted">
                                             {{ $target['target']->period->label() }}
-                                            · {{ $target['project'] ?? __('common.organisation_wide') }}
+                                            · {{ $target['center'] ?? __('common.organisation_wide') }}
                                         </p>
 
                                         @if ($target['donors'] !== [])

@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * MEAL stops a confirmed line of a project's report template (contracts.md
+ * MEAL stops a confirmed line of a place's report template (contracts.md
  * §12.4): the line becomes `retired` and `effective_to` the current month,
  * so it is still due this month and stops from the next. Only a `confirmed`
  * line can be retired; the row is never deleted, so past reports keep it.

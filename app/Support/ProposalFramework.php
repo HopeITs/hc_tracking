@@ -20,7 +20,7 @@ final class ProposalFramework
      *
      * The same answer `ActivityPlanScope::programIdsOf()` gives, which is the
      * point: one proposal, one list of programs, read from the rows that are
-     * its places rather than from the projects they carry.
+     * its places (centers).
      *
      * @return list<int>
      */
@@ -30,7 +30,7 @@ final class ProposalFramework
     }
 
     /**
-     * The program a proposal root takes: the one program all its projects
+     * The program a proposal root takes: the one program all its centers
      * share, else null ("Multi-program", D-24).
      *
      * @param  list<int>|null  $programIds  pass programIds() when already read

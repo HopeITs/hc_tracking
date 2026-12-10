@@ -15,9 +15,9 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 /**
- * A sector a project covers (contracts.md §12.5, D-47), managed by MEAL and
- * the General Manager (`sectors.manage`). A sector some project uses is
- * deactivated, never deleted: it stays on those projects with an "Inactive"
+ * A sector a center covers (contracts.md §12.5, D-47), managed by MEAL and
+ * the General Manager (`sectors.manage`). A sector some center uses is
+ * deactivated, never deleted: it stays on those centers with an "Inactive"
  * badge and is no longer offered for new selection.
  *
  * `is_active` and `sort_order` are never mass assigned: they move only
@@ -83,7 +83,7 @@ class Sector extends Model
 
     /**
      * The order the managers set, with the id breaking ties. Qualified,
-     * because the `project_sector` pivot has an `id` of its own.
+     * because the `proposal_location_sector` pivot has an `id` of its own.
      *
      * @param  Builder<self>  $query
      */
@@ -95,7 +95,7 @@ class Sector extends Model
 
     /**
      * What a sector picker offers: every active sector, plus the inactive
-     * ones already chosen, so editing a project never drops them silently.
+     * ones already chosen, so editing a center never drops them silently.
      *
      * @param  list<int>  $chosenIds
      * @return Collection<int, self>

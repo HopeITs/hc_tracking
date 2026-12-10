@@ -82,7 +82,7 @@
                             @endforeach
                         </x-ui.form-select>
                     @elseif ($this->placesProposalRoot())
-                        {{-- A proposal's program follows its projects (D-24), so the root offers the program-framework link instead. --}}
+                        {{-- A proposal's program follows its centers (D-24), so the root offers the program-framework link instead. --}}
                         <x-ui.form-select
                             wire:model="contributesToId"
                             :label="__('results_framework.contributes_to_program_label')"

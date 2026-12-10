@@ -61,7 +61,7 @@ trait ManagesProposalStatus
     public bool $statusStale = false;
 
     /**
-     * Beneficiary counts typed in the modal, by linked project id.
+     * Beneficiary counts typed in the modal, by center (location row) id.
      *
      * @var array<int|string, string>
      */
@@ -158,7 +158,7 @@ trait ManagesProposalStatus
     }
 
     /**
-     * The linked projects still missing a beneficiary count, when the chosen
+     * The centers still missing a beneficiary count, when the chosen
      * target needs one. The modal asks for them in place so the move is never
      * a dead end.
      *

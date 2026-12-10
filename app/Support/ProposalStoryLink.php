@@ -10,7 +10,7 @@ use App\Models\User;
 /**
  * Where a reviewer's link opens a proposal: its own page (user decision
  * 2026-11-19, which replaced the Tracking Desk stage 4 redirect to the
- * project Story), on the Status tab, at their own review row or at the
+ * Story page), on the Status tab, at their own review row or at the
  * Reviewers list.
  */
 final class ProposalStoryLink

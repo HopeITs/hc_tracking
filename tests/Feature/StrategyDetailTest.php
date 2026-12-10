@@ -251,7 +251,7 @@ test('every program is listed and every figure counts the whole strategy, past 1
         ->toContain('data-test="strategy-program-'.$programs[0]->id.'"')
         ->toContain('data-test="strategy-program-'.$programs[16]->id.'"')
         ->toContain('data-test="strategy-programs-link">17</a>')
-        ->toContain('data-test="strategy-centers-count">2</dd>')
+        ->toContain('data-test="strategy-centers-link">2</a></dd>')
         ->toContain('data-test="strategy-plans-link"><bdi>0/17</bdi></a>');
 });
 
@@ -278,17 +278,17 @@ test('the programs and centers figures add up every program of the strategy', fu
     $this->actingAs(User::factory()->role('General Manager')->create())
         ->get(route('strategies.show', $strategy))
         ->assertSee('data-test="strategy-programs-link">2</a>', false)
-        ->assertSee('data-test="strategy-centers-count">3</dd>', false);
+        ->assertSee('data-test="strategy-centers-link">3</a></dd>', false);
 });
 
-test('the programs figure links to its register narrowed to the strategy; centers have no register', function () {
+test('the programs and centers figures link to their registers narrowed to the strategy', function () {
     $strategy = Strategy::factory()->create();
     Program::factory()->create(['strategy_id' => $strategy->id]);
 
     $this->actingAs(User::factory()->role('General Manager')->create())
         ->get(route('strategies.show', $strategy))
         ->assertSee('href="'.e(route('programs.index', ['strategy' => $strategy->id])).'" wire:navigate.hover data-test="strategy-programs-link"', false)
-        ->assertSee('data-test="strategy-centers-count"', false)
+        ->assertSee('href="'.e(route('centers.index', ['strategy' => $strategy->id])).'" wire:navigate.hover data-test="strategy-centers-link"', false)
         ->assertDontSee('data-test="strategy-projects-link"', false);
 });
 

@@ -479,7 +479,7 @@ class RecordReportShowcaseSeeder extends Seeder
                 [
                     'status' => ReportTemplateLineStatus::Confirmed,
                     'schedule' => LineSchedule::Monthly,
-                    'entered_by' => IndicatorCollector::ProjectTeam,
+                    'entered_by' => IndicatorCollector::CenterTeam,
                     'effective_from' => $window[0] ?? null,
                     'effective_to' => $window[1] ?? null,
                     'confirmed_at' => now(),

@@ -9,6 +9,7 @@ use App\Enums\ProposalPhase;
 use App\Enums\ProposalStatus;
 use App\Models\DonorProposal;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\TransfersTracking;
 use App\Support\AgreementMoney;
 use Carbon\CarbonImmutable;
@@ -18,7 +19,7 @@ use Livewire\Attributes\Computed;
 
 /**
  * The Overview view's figures: funding position per currency, the pipeline
- * rail, the donor to proposal to project flow, and one agreement's money
+ * rail, the donor to proposal to center flow, and one agreement's money
  * split. Every figure is computed over the proposals the filters match.
  *
  * Used by proposals/index only. The page uses ChecksFinanceVisibility;
@@ -154,14 +155,14 @@ trait ChartsProposalPipeline
     }
 
     /**
-     * The donor → proposal → project graph behind the funding flow.
+     * The donor → proposal → center graph behind the funding flow.
      *
      * One graph per currency, because ribbon widths are budgets and budgets in
-     * different currencies cannot share a scale. Proposal → project links carry
-     * no money (the system does not split a budget across projects), so they
+     * different currencies cannot share a scale. Proposal → center links carry
+     * no money (the system does not split a budget across centers), so they
      * are drawn as threads, not ribbons.
      *
-     * @return array{currencies: array<int, array{currency: string, total: float, donors: array<int, array{key: string, id: int, name: string, total: float, agreements: int}>, proposals: array<int, array{key: string, id: int, name: string, total: float, status: ProposalStatus}>, projects: array<int, array{key: string, id: int, name: string}>, graph: array{order: array<int, string>, money: array<int, array{from: string, to: string, amount: float}>, links: array<int, array{from: string, to: string}>}}>, unfunded: array<int, array{id: int, name: string}>}
+     * @return array{currencies: array<int, array{currency: string, total: float, donors: array<int, array{key: string, id: int, name: string, total: float, agreements: int}>, proposals: array<int, array{key: string, id: int, name: string, total: float, status: ProposalStatus}>, centers: array<int, array{key: string, id: int, url: string, name: string}>, graph: array{order: array<int, string>, money: array<int, array{from: string, to: string, amount: float}>, links: array<int, array{from: string, to: string}>}}>, unfunded: array<int, array{id: int, name: string}>}
      */
     #[Computed]
     public function flow(): array
@@ -215,7 +216,7 @@ trait ChartsProposalPipeline
                     'name' => $proposal->name,
                     'status' => $proposal->status,
                     'total' => (float) $proposal->donorProposals->filter(fn (DonorProposal $agreement): bool => $agreement->currency->value === $currency)->sum('budget'),
-                    'projects' => $proposal->locations,
+                    'centers' => $proposal->locations,
                 ])
                 ->filter(fn (array $proposal): bool => $proposal['total'] > 0)
                 // Order proposals by their largest donor so ribbons cross as little as possible.
@@ -227,18 +228,18 @@ trait ChartsProposalPipeline
                 ->values();
 
             // Each place sits at the average row of the proposals it is linked to, so threads cross as little as possible.
-            $projects = $funded
-                ->flatMap(fn (array $proposal, int $row) => $proposal['projects']->map(fn ($project): array => ['project' => $project, 'row' => $row]))
-                ->groupBy(fn (array $link): int => $link['project']->id)
+            $centers = $funded
+                ->flatMap(fn (array $proposal, int $row) => $proposal['centers']->map(fn (ProposalLocation $center): array => ['center' => $center, 'row' => $row]))
+                ->groupBy(fn (array $link): int => $link['center']->id)
                 ->map(fn (Collection $links): array => [
-                    'key' => 'j'.$links->first()['project']->id,
-                    'id' => $links->first()['project']->id,
-                    'url' => $links->first()['project']->url(),
-                    'name' => $links->first()['project']->label(),
+                    'key' => 'j'.$links->first()['center']->id,
+                    'id' => $links->first()['center']->id,
+                    'url' => $links->first()['center']->url(),
+                    'name' => $links->first()['center']->label(),
                     'row' => $links->avg('row'),
                 ])
                 ->sortBy([['row', 'asc'], ['name', 'asc']])
-                ->map(fn (array $project): array => collect($project)->except('row')->all())
+                ->map(fn (array $center): array => collect($center)->except('row')->all())
                 ->values();
 
             $money = $agreements
@@ -251,19 +252,19 @@ trait ChartsProposalPipeline
                 ])
                 ->values();
 
-            $links = $funded->flatMap(fn (array $proposal) => $proposal['projects']->map(fn ($project): array => [
+            $links = $funded->flatMap(fn (array $proposal) => $proposal['centers']->map(fn (ProposalLocation $center): array => [
                 'from' => 'p'.$proposal['id'],
-                'to' => 'j'.$project->id,
+                'to' => 'j'.$center->id,
             ]))->values();
 
             return [
                 'currency' => $currency,
                 'total' => (float) $agreements->sum('budget'),
                 'donors' => $donors->all(),
-                'proposals' => $funded->map(fn (array $proposal): array => collect($proposal)->except('projects')->all())->all(),
-                'projects' => $projects->all(),
+                'proposals' => $funded->map(fn (array $proposal): array => collect($proposal)->except('centers')->all())->all(),
+                'centers' => $centers->all(),
                 'graph' => [
-                    'order' => $donors->pluck('key')->concat($funded->pluck('key'))->concat($projects->pluck('key'))->all(),
+                    'order' => $donors->pluck('key')->concat($funded->pluck('key'))->concat($centers->pluck('key'))->all(),
                     'money' => $money->all(),
                     'links' => $links->all(),
                 ],

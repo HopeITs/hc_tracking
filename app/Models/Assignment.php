@@ -289,9 +289,10 @@ class Assignment extends Model
      * Tell the record its assignment was answered, whichever way.
      *
      * The twin of `assignmentAcknowledged()`, which only fires on an accept:
-     * a record that has to follow a **reject** as well (a project keeping its
-     * location rows in step, Y-11) implements this instead of the generic
-     * model learning about it.
+     * a record that has to follow a **reject** as well implements
+     * `assignmentResponded()` instead of the generic model learning about it
+     * (until the project removal of 2026-12-09, a project kept its location
+     * rows in step this way, Y-11).
      */
     private function notifyAssignableOfResponse(): void
     {

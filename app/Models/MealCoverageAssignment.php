@@ -110,7 +110,7 @@ class MealCoverageAssignment extends Model implements TracksActivity
     }
 
     /**
-     * A new officer on a project is always "project_assigned" (D-12a).
+     * A new officer on a place is always "place_assigned" (D-12a, Y-14).
      */
     protected function activityEventForChange(string $field, mixed $old, mixed $new): ?string
     {

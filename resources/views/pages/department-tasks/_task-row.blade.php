@@ -18,7 +18,7 @@
     <div class="min-w-0 flex-1">
         <p class="flex min-w-0 flex-wrap items-center gap-2">
             <span @class(['truncate text-sm font-semibold', $mutedText.' line-through decoration-secondary-light dark:decoration-line-strong' => $isDone, $inkText => ! $isDone])><bdi>{{ $task->title }}</bdi></span>
-            <x-tasks.paused-chip :task="$task" :paused-ids="$this->pausedProjectIds" />
+            <x-tasks.paused-chip :task="$task" :paused-ids="$this->pausedCenterIds" />
             @if ($state !== null)
                 <x-ui.enum-badge :case="$state" />
             @endif

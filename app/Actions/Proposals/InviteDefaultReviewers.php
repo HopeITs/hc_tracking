@@ -20,8 +20,8 @@ use Illuminate\Support\Facades\Gate;
  * transaction, right after the note that opens the stage (contracts.md §6).
  *
  * First entry adds the four default slots (resolved now; a vacant slot adds
- * no row) and each linked project's owner and program manager. Re-entry after
- * a send-back adds only people of projects linked since, never removes or
+ * no row) and each location row's responsible and program manager. Re-entry
+ * after a send-back adds only people of rows added since, never removes or
  * re-slots a row, and asks again only those who have not seen it. Settings
  * and holder changes are never retroactive. One person keeps one row, under
  * the highest-priority slot they fit.
@@ -104,7 +104,7 @@ final class InviteDefaultReviewers
         $managers = Program::query()->whereKey($rows->pluck('program_id')->filter()->unique()->all())->pluck('manager_id', 'id');
 
         foreach ($rows as $row) {
-            $add($row->responsible_employee_id, ReviewerSlot::ProjectOwner);
+            $add($row->responsible_employee_id, ReviewerSlot::CenterResponsible);
 
             $managerId = $managers->get($row->program_id);
             $add($managerId === null ? null : (int) $managerId, ReviewerSlot::ProgramManager);

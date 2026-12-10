@@ -38,7 +38,6 @@ return [
     'search_strategies' => 'البحث في الاستراتيجيات',
     'sort_by_annual_plans' => 'الترتيب حسب الخطط السنوية',
     'sort_by_name' => 'الترتيب حسب الاسم',
-    'sort_by_projects' => 'الترتيب حسب المراكز',
     'strategic_period_start_to_end' => 'الفترة الاستراتيجية من :start إلى :end',
     'strategic_periods' => 'الفترات الاستراتيجية',
     'strategic_planning_cycles' => 'دورات التخطيط الاستراتيجي',

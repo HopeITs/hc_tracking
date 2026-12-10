@@ -13,6 +13,7 @@ use App\Models\DonorReport;
 use App\Models\HrDepartment;
 use App\Models\MonthlyReport;
 use App\Models\Proposal;
+use App\Models\ProposalLocation;
 use App\Models\Report;
 use App\Models\ReportTemplate;
 use App\Models\Task;
@@ -37,11 +38,7 @@ use Illuminate\Support\Collection;
 /**
  * Every open item that carries a date the deadline scanners watch. Closed
  * states follow the app's own definitions (Report::isOverdue(),
- * TransfersTracking::state()).
- *
- * A center has no end date of its own to chase (spec 2026-12-09): it runs
- * until its proposal ends, which `proposals()` already watches, or until it
- * is stopped, which is a decision, not a deadline.
+ * TransfersTracking::state(), ProposalLocation::running()).
  */
 final class DeadlineCatalog
 {
@@ -76,6 +73,7 @@ final class DeadlineCatalog
             ...$this->proposals($limit, $saidByExtension),
             ...$endingWithFunds,
             ...$this->transfers($limit),
+            ...$this->centers($limit),
         ]);
     }
 
@@ -277,6 +275,103 @@ final class DeadlineCatalog
 
         try {
             return app(MonthlyReportNames::class)->forTemplates($templates);
+        } finally {
+            app()->setLocale($locale);
+        }
+    }
+
+    /**
+     * The end of every running center (Y-16, D-93; spec 2026-12-09): held by
+     * its responsible, named "<proposal> · <place>" in English like every
+     * stored label, and leading to the center's card (SubjectLinks).
+     *
+     * The date is the earliest end among the windows running today: the row's
+     * own, or, with HR centers, each center's (`periodForCenter()`), so a
+     * center stopped already is left out and one planned to stop soon is
+     * told first; once that day passes, the next window's end re-arms the
+     * chase. A stopped, ended, paused or not-funded center is not running
+     * and raises nothing, so a center is never overdue: past its end it has
+     * ended, and its proposal's own deadline goes on. A fixed number of
+     * queries.
+     *
+     * @return list<DeadlineItem>
+     */
+    private function centers(string $limit): array
+    {
+        $today = CarbonImmutable::today();
+
+        $rows = ProposalLocation::query()
+            ->running($today)
+            ->whereNotNull('responsible_employee_id')
+            // Only a stop date or the proposal's end can close a window.
+            ->where(fn (Builder $ending) => $ending
+                ->whereExists(fn ($proposal) => $proposal->selectRaw('1')
+                    ->from('proposals as end_p')
+                    ->whereColumn('end_p.id', 'proposal_locations.proposal_id')
+                    ->whereRaw('coalesce(end_p.extended_date_end, end_p.actual_date_end, end_p.planned_date_end) <= ?', [$limit]))
+                ->orWhere('proposal_locations.stopped_on', '<=', $limit)
+                ->orWhereHas('centers', fn (Builder $center) => $center->where('stopped_on', '<=', $limit)))
+            ->with(['centers', 'city:id,name_en,name_ar', 'program:id', 'proposal:id,name,status,planned_date_begin,actual_date_begin,planned_date_end,actual_date_end,extended_date_end'])
+            ->get(['id', 'proposal_id', 'city_id', 'city_wide', 'program_id', 'joined_on', 'stopped_on', 'responsible_employee_id']);
+
+        if ($rows->isEmpty()) {
+            return [];
+        }
+
+        $users = $this->employees->usersFor(array_values($rows->pluck('responsible_employee_id')->map(fn ($id): int => (int) $id)->unique()->all()));
+        $items = [];
+
+        $this->inEnglish(function () use ($rows, $users, $today, $limit, &$items): void {
+            foreach ($rows as $row) {
+                $end = $this->runningEnd($row, $today);
+
+                if ($end === null || $end->toDateString() > $limit) {
+                    continue;
+                }
+
+                $items[] = new DeadlineItem(
+                    'proposal_location', $row->id, 'locations', $row->headline().' · '.$row->label(), $end,
+                    $this->unique([$users[(int) $row->responsible_employee_id] ?? null]),
+                );
+            }
+        });
+
+        return $items;
+    }
+
+    /**
+     * The earliest end among a center's windows that hold today: the row's
+     * own when it has no HR center, else each HR center's. Null when none of
+     * them has an end.
+     */
+    private function runningEnd(ProposalLocation $row, CarbonImmutable $today): ?CarbonImmutable
+    {
+        $centerIds = $row->centers->isEmpty() ? [null] : $row->centerIds();
+        $ends = [];
+
+        foreach ($centerIds as $centerId) {
+            [$start, $end] = $row->periodForCenter($centerId);
+
+            if ($end !== null && $end->gte($today) && ($start === null || $start->lte($today))) {
+                $ends[] = $end;
+            }
+        }
+
+        return collect($ends)->sort()->first();
+    }
+
+    /**
+     * Runs a callback with the English locale, like every stored label.
+     *
+     * @param  callable(): void  $callback
+     */
+    private function inEnglish(callable $callback): void
+    {
+        $locale = app()->getLocale();
+        app()->setLocale('en');
+
+        try {
+            $callback();
         } finally {
             app()->setLocale($locale);
         }

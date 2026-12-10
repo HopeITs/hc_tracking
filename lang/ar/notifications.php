@@ -572,6 +572,7 @@ return [
                 'body' => 'جعل :actor :employee مسؤول المتابعة والتقييم للموقع «:subject»',
             ],
             'place_assigned_you' => 'جعلك :actor مسؤول المتابعة والتقييم للموقع «:subject»',
+            // History only: retired, Y-14 made it place_assigned.
             'project_assigned' => [
                 'title' => 'تعيين مسؤول متابعة وتقييم لمركز',
                 'body' => 'جعل :actor :employee مسؤول المتابعة والتقييم للمركز «:subject»',
@@ -710,6 +711,7 @@ return [
                 'title' => 'رُفض طلب التغيير',
                 'body' => 'رفض :actor طلب التغيير على «:subject»',
             ],
+            // History only (project_linked, project_unlinked): retired with the projects.
             'project_linked' => [
                 'title' => 'ربط مركز',
                 'body' => 'ربط :actor مركزًا بـ«:subject»',

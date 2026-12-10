@@ -65,7 +65,7 @@ final class OpenMonthlyReport
         $window = app(MonthlyReportGenerator::class)->windowOf($template);
 
         if ($window === null) {
-            return __('monthly_reports.project_has_no_period');
+            return __('monthly_reports.template_has_no_period');
         }
 
         if ($month->lessThan($window[0]->startOfMonth()) || $month->greaterThan($window[1]->startOfMonth())) {

@@ -34,7 +34,7 @@ use Illuminate\Validation\ValidationException;
  * - Levels: activity → output → outcome → impact, nothing under an activity;
  *   cross-cutting has no parent and no children.
  * - Program: a child takes its parent's; a proposal root takes the program
- *   its projects share (else NULL, multi-program); a program-framework root
+ *   its location rows share (else NULL, multi-program); a program-framework root
  *   takes the one chosen. A changed program cascades to the subtree unless it
  *   would strand an indicator or an annual-plan target.
  * - Contributes-to: proposal roots only, to a program-framework result of one

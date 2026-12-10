@@ -12,7 +12,7 @@ use Illuminate\Support\Facades\Gate;
 
 /**
  * Move a task, with its subtasks, somewhere else inside its own program: the
- * program itself ("program") or one of its location rows ("location:ID";
+ * program itself ("program") or one of its centers ("location:ID";
  * Y-18 retired "project:ID" with the table). A subtask always follows its parent, so
  * it never moves on its own, and a task raised outside a program (a proposal,
  * a report…) has nowhere to move to.
@@ -25,7 +25,7 @@ class MoveTask
     /**
      * Where the task may go, or null when it cannot be moved at all.
      *
-     * @return array{program: array{id: int, name: string}, projects: list<array{id: int, name: string}>}|null
+     * @return array{program: array{id: int, name: string}, centers: list<array{id: int, name: string}>}|null
      */
     public function destinations(Task $task): ?array
     {
@@ -39,9 +39,9 @@ class MoveTask
     }
 
     /**
-     * Every place inside a program a task can belong to, or null when the program is gone.
+     * The program and every center inside it a task can belong to, or null when the program is gone.
      *
-     * @return array{program: array{id: int, name: string}, projects: list<array{id: int, name: string}>}|null
+     * @return array{program: array{id: int, name: string}, centers: list<array{id: int, name: string}>}|null
      */
     public function placesInProgram(int $programId): ?array
     {
@@ -51,9 +51,9 @@ class MoveTask
             return null;
         }
 
-        // Y-16 (D-93): the places of the program, named by their proposal and
+        // Y-16 (D-93): the centers of the program, named by their proposal and
         // their place, in the `location:ID` form Y-12 established.
-        $projects = ProposalLocation::query()
+        $centers = ProposalLocation::query()
             ->select(['id', 'proposal_id', 'city_id', 'city_wide', 'program_id'])
             ->where('program_id', $program->id)
             ->with(['city:id,name_en,name_ar', 'program:id', 'centers', 'proposal:id,name'])
@@ -64,7 +64,7 @@ class MoveTask
 
         return [
             'program' => ['id' => $program->id, 'name' => $program->name],
-            'projects' => array_values($projects->all()),
+            'centers' => array_values($centers->all()),
         ];
     }
 
@@ -128,7 +128,7 @@ class MoveTask
     }
 
     /**
-     * The program a task source lives in: itself, or a location row's.
+     * The program a task source lives in: itself, or a center's.
      */
     public function programIdOfSource(string $type, int $id): ?int
     {

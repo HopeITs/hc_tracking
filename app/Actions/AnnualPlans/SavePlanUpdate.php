@@ -17,7 +17,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Save the project manager's draft of a monthly update (any time, also
+ * Save the center responsible's draft of a monthly update (any time, also
  * mid-month; user decision 2026-11-11). Writes what was entered and keeps it:
  * week statuses (only for the month's Mondays and the batches it covers),
  * the numbers done, the narrative and the beneficiaries row. Nothing is

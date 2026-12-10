@@ -251,7 +251,7 @@ class MonthlyMatrixDemoSeeder extends Seeder
                 [
                     'status' => ReportTemplateLineStatus::Confirmed,
                     'schedule' => LineSchedule::Monthly,
-                    'entered_by' => IndicatorCollector::ProjectTeam,
+                    'entered_by' => IndicatorCollector::CenterTeam,
                     'effective_from' => '2025-11-01',
                     'effective_to' => '2027-03-31',
                     'confirmed_at' => '2025-12-15 09:00:00',

@@ -29,7 +29,7 @@ use Illuminate\Support\Str;
  * period) index backs the check. A report belongs to its template alone
  * (`monthly_reports.project_id` was dropped by Y-18). The months are written
  * in one bulk insert, so the query count does not grow with the period; no
- * activity is recorded per month. This class never reads `projects`.
+ * activity is recorded per month.
  */
 final class MonthlyReportGenerator
 {

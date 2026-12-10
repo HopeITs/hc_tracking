@@ -25,10 +25,10 @@ use Livewire\Attributes\Computed;
  * Indicators & targets was dropped (PR feedback 2026-11-23): the logical
  * framework shows them, so its old links scroll there instead.
  *
- * Centers came back on 2026-12-09 (spec §6.3): the project page is gone, so
- * this is where a proposal's centers are seen and managed. Old
- * `?tab=projects` / `?ptab=projects` links open it; a `#center-{id}` link
- * opens it with that card in view (openCenter()).
+ * Centers came back on 2026-12-09 (spec §6.3): this is where a proposal's
+ * centers are seen and managed. `?ptab=centers` opens it, and so do the
+ * old `?tab=projects` / `?ptab=projects` links (LEGACY_TABS); a
+ * `#center-{id}` link opens it with that card in view (openCenter()).
  *
  * @property-read Proposal $proposal  #[Computed] proposal()
  * @property-read Collection<int, ProposalLocation> $places  #[Computed] places()
@@ -41,11 +41,20 @@ trait FoldsProposalSections
     public const SECTION_TABS = [
         'money' => 'funding',
         'coming' => 'deadlines',
-        'centers' => 'projects',
+        'centers' => 'centers',
         'plan' => 'plan',
         'reports' => 'reports',
         'docs' => 'documents',
         'history' => 'status',
+    ];
+
+    /**
+     * Tab names old links and bookmarks still carry => the tab that answers
+     * for them now (`projects` is the retired Projects tab).
+     */
+    public const LEGACY_TABS = [
+        'projects' => 'centers',
+        'tasks' => 'plan',
     ];
 
     /** The users.page_prefs key of the open sections. */
@@ -62,7 +71,7 @@ trait FoldsProposalSections
         $asked = request()->query('ptab', request()->query('tab'));
 
         // The page's own mount() may already have opened one (a deep link).
-        if (is_string($asked) && $asked !== '' && ($key = array_search($asked === 'tasks' ? 'plan' : $asked, self::SECTION_TABS, true)) !== false) {
+        if (is_string($asked) && $asked !== '' && ($key = array_search(self::LEGACY_TABS[$asked] ?? $asked, self::SECTION_TABS, true)) !== false) {
             $this->openSections = array_values(array_unique([...$this->openSections, $key]));
 
             return;

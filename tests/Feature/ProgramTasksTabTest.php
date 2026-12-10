@@ -7,7 +7,6 @@ use App\Enums\TaskPriority;
 use App\Enums\TaskStatus;
 use App\Models\DonorReport;
 use App\Models\Program;
-use App\Models\Project;
 use App\Models\ProposalLocation;
 use App\Models\Task;
 use App\Models\User;
@@ -16,36 +15,36 @@ use App\Notifications\NotificationPayload;
 use Livewire\Livewire;
 
 /**
- * A program with one project, and a manager who may do everything on its
+ * A program with one center, and a manager who may do everything on its
  * tasks.
  *
- * @return array{program: Program, project: ProposalLocation, manager: User, employeeId: int}
+ * @return array{program: Program, center: ProposalLocation, manager: User, employeeId: int}
  */
 function programTaskSetup(): array
 {
     $employeeId = insertHrEmployee();
     $program = Program::factory()->create();
     // Y-16 (D-93): a task hangs off a place of the program.
-    $project = placeRowFrom(['program_id' => $program->id, 'name' => 'Wells Project']);
+    $center = placeRowFrom(['program_id' => $program->id, 'name' => 'Wells Project']);
 
     return [
         'program' => $program,
-        'project' => $project,
+        'center' => $center,
         'manager' => userWithRole('General Manager', $employeeId),
         'employeeId' => $employeeId,
     ];
 }
 
-function projectTask(ProposalLocation $project, array $attributes = []): Task
+function centerTask(ProposalLocation $center, array $attributes = []): Task
 {
-    return Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, ...$attributes]);
+    return Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $center->id, ...$attributes]);
 }
 
 test('the stat cards count and filter the tasks, and search reaches every task', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    projectTask($project, ['title' => 'Late pump order', 'due_date' => now()->subDays(3)]);
-    projectTask($project, ['title' => 'Future survey', 'due_date' => now()->addMonth()]);
-    projectTask($project, ['title' => 'Finished report', 'status' => TaskStatus::Done]);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    centerTask($center, ['title' => 'Late pump order', 'due_date' => now()->subDays(3)]);
+    centerTask($center, ['title' => 'Future survey', 'due_date' => now()->addMonth()]);
+    centerTask($center, ['title' => 'Finished report', 'status' => TaskStatus::Done]);
 
     $page = Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -67,9 +66,9 @@ test('the stat cards count and filter the tasks, and search reaches every task',
 });
 
 test('the tasks can be grouped by due date and by assignee', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    projectTask($project, ['due_date' => now()->subDay()]);
-    projectTask($project, ['due_date' => null]);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    centerTask($center, ['due_date' => now()->subDay()]);
+    centerTask($center, ['due_date' => null]);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -79,13 +78,27 @@ test('the tasks can be grouped by due date and by assignee', function () {
         ->set('taskGroupBy', 'assignee')
         ->assertSeeHtml('data-task-bucket="employee-')
         ->set('taskGroupBy', 'nonsense')
-        ->assertSet('taskGroupBy', 'project');
+        ->assertSet('taskGroupBy', 'center');
+});
+
+test('an old link to a project bucket opens that center bucket', function () {
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    centerTask($center, ['title' => 'Bookmarked task']);
+
+    Livewire::withQueryParams(['group' => 'project', 'in' => 'project-'.$center->id])
+        ->actingAs($manager)
+        ->test('pages::programs.show', ['program' => $program])
+        ->set('tab', 'tasks')
+        ->assertSet('taskGroupBy', 'center')
+        ->assertSet('taskBucket', 'center-'.$center->id)
+        ->assertSeeHtml('data-task-pane="center-'.$center->id.'"')
+        ->assertSee('Bookmarked task');
 });
 
 test('a task is re-prioritised, moved to another status and completed from the row', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $task = projectTask($project);
-    $other = projectTask($project);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    $task = centerTask($center);
+    $other = centerTask($center);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -99,9 +112,9 @@ test('a task is re-prioritised, moved to another status and completed from the r
 });
 
 test('only the task creator moves its due date', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $own = projectTask($project, ['created_by' => $manager->id]);
-    $someoneElses = projectTask($project);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    $own = centerTask($center, ['created_by' => $manager->id]);
+    $someoneElses = centerTask($center);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -113,8 +126,8 @@ test('only the task creator moves its due date', function () {
 });
 
 test('assignees are added and removed, down to none', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager, 'employeeId' => $employeeId] = programTaskSetup();
-    $task = projectTask($project);
+    ['program' => $program, 'center' => $center, 'manager' => $manager, 'employeeId' => $employeeId] = programTaskSetup();
+    $task = centerTask($center);
     $firstAssignee = $task->taskAssignees()->value('employee_id');
 
     $page = Livewire::actingAs($manager)
@@ -133,21 +146,21 @@ test('assignees are added and removed, down to none', function () {
 });
 
 test('a group adds a task unassigned when its author has no HR employee', function () {
-    ['program' => $program, 'project' => $project] = programTaskSetup();
+    ['program' => $program, 'center' => $center] = programTaskSetup();
     $author = userWithRole('General Manager', null);
 
     Livewire::actingAs($author)
         ->test('pages::programs.show', ['program' => $program])
-        ->call('addProgramTask', 'Find a volunteer', 'location:'.$project->id);
+        ->call('addProgramTask', 'Find a volunteer', 'location:'.$center->id);
 
     expect(Task::query()->where('title', 'Find a volunteer')->sole()->taskAssignees()->count())->toBe(0);
 });
 
 test('a task is deleted from the row unless it still has subtasks', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $parent = projectTask($project);
-    projectTask($project, ['parent_task_id' => $parent->id]);
-    $lone = projectTask($project);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    $parent = centerTask($center);
+    centerTask($center, ['parent_task_id' => $parent->id]);
+    $lone = centerTask($center);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -159,18 +172,18 @@ test('a task is deleted from the row unless it still has subtasks', function () 
 });
 
 test('a group adds a task assigned to its author and a row adds a subtask', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager, 'employeeId' => $employeeId] = programTaskSetup();
-    $parent = projectTask($project);
+    ['program' => $program, 'center' => $center, 'manager' => $manager, 'employeeId' => $employeeId] = programTaskSetup();
+    $parent = centerTask($center);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
-        ->call('addProgramTask', 'Buy spare parts', 'location:'.$project->id)
+        ->call('addProgramTask', 'Buy spare parts', 'location:'.$center->id)
         ->call('addProgramSubtask', $parent->id, 'Call the supplier');
 
     $added = Task::query()->where('title', 'Buy spare parts')->firstOrFail();
     $subtask = Task::query()->where('title', 'Call the supplier')->firstOrFail();
 
-    expect($added->only(['source_type', 'source_id']))->toBe(['source_type' => 'proposal_location', 'source_id' => $project->id])
+    expect($added->only(['source_type', 'source_id']))->toBe(['source_type' => 'proposal_location', 'source_id' => $center->id])
         ->and($added->taskAssignees()->pluck('employee_id')->all())->toBe([$employeeId])
         ->and($subtask->parent_task_id)->toBe($parent->id)
         ->and($subtask->taskAssignees()->pluck('employee_id')->all())->toBe($parent->taskAssignees()->pluck('employee_id')->all());
@@ -178,7 +191,7 @@ test('a group adds a task assigned to its author and a row adds a subtask', func
 
 test('a task of another program is never touched from this page', function () {
     ['program' => $program, 'manager' => $manager] = programTaskSetup();
-    $elsewhere = projectTask(placeRowFrom());
+    $elsewhere = centerTask(placeRowFrom());
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -190,8 +203,8 @@ test('a task of another program is never touched from this page', function () {
 });
 
 test('a user without task rights cannot change a task and sees no edit controls', function () {
-    ['program' => $program, 'project' => $project] = programTaskSetup();
-    $task = projectTask($project);
+    ['program' => $program, 'center' => $center] = programTaskSetup();
+    $task = centerTask($center);
     $viewer = userWithRole('Team Member');
 
     Livewire::actingAs($viewer)
@@ -207,8 +220,8 @@ test('a user without task rights cannot change a task and sees no edit controls'
 });
 
 test('a read-only viewer sees the tasks but no add button or add line', function () {
-    ['program' => $program, 'project' => $project] = programTaskSetup();
-    projectTask($project, ['title' => 'Order the pumps']);
+    ['program' => $program, 'center' => $center] = programTaskSetup();
+    centerTask($center, ['title' => 'Order the pumps']);
     $reader = User::factory()->create();
     $reader->givePermissionTo('programs.view');
     expect($reader->can('create', Task::class))->toBeFalse();
@@ -222,9 +235,9 @@ test('a read-only viewer sees the tasks but no add button or add line', function
 });
 
 test('the task list shows seven tasks a page', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
     foreach (range(1, 12) as $day) {
-        projectTask($project, ['title' => sprintf('Paged task %02d', $day), 'due_date' => now()->addDays($day)]);
+        centerTask($center, ['title' => sprintf('Paged task %02d', $day), 'due_date' => now()->addDays($day)]);
     }
 
     Livewire::actingAs($manager)
@@ -240,11 +253,11 @@ test('the task list shows seven tasks a page', function () {
 });
 
 test('each line of the side list shows one task count, flagged when some are past due', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
     $calm = placeRowFrom(['program_id' => $program->id]);
-    projectTask($project, ['due_date' => now()->subDay()]);
-    projectTask($project, ['due_date' => now()->addWeek()]);
-    projectTask($calm, ['due_date' => now()->addWeek()]);
+    centerTask($center, ['due_date' => now()->subDay()]);
+    centerTask($center, ['due_date' => now()->addWeek()]);
+    centerTask($calm, ['due_date' => now()->addWeek()]);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -255,9 +268,9 @@ test('each line of the side list shows one task count, flagged when some are pas
 });
 
 test('a subtask shows a remove button and is removed from its parent', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $parent = projectTask($project);
-    $subtask = projectTask($project, ['parent_task_id' => $parent->id, 'created_by' => $manager->id]);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    $parent = centerTask($center);
+    $subtask = centerTask($center, ['parent_task_id' => $parent->id, 'created_by' => $manager->id]);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -270,8 +283,8 @@ test('a subtask shows a remove button and is removed from its parent', function 
 });
 
 test('a task row shows no progress percentage', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    projectTask($project, ['title' => 'Half-typed task', 'progress_percentage' => 47]);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    centerTask($center, ['title' => 'Half-typed task', 'progress_percentage' => 47]);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -282,8 +295,8 @@ test('a task row shows no progress percentage', function () {
 });
 
 test('an empty subtask field closes on blur, on a click elsewhere and on Esc', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $parent = projectTask($project);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    $parent = centerTask($center);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -294,8 +307,8 @@ test('an empty subtask field closes on blur, on a click elsewhere and on Esc', f
 });
 
 test('the grouping pills carry no visible "Group by" label', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    projectTask($project);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    centerTask($center);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -305,11 +318,11 @@ test('the grouping pills carry no visible "Group by" label', function () {
 });
 
 test('a task row shows one assignee by photo and name, several by up to three photos and a count', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $solo = projectTask($project, ['title' => 'Solo task']);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    $solo = centerTask($center, ['title' => 'Solo task']);
     $solo->taskAssignees()->delete();
     $solo->taskAssignees()->create(['employee_id' => insertHrEmployee(firstNameEn: 'Lina', lastNameEn: 'Solo')]);
-    $crowd = projectTask($project, ['title' => 'Crowd task']);
+    $crowd = centerTask($center, ['title' => 'Crowd task']);
     $crowd->taskAssignees()->delete();
     foreach (['Ali', 'Bea', 'Cem', 'Dina'] as $firstName) {
         $crowd->taskAssignees()->create(['employee_id' => insertHrEmployee(firstNameEn: $firstName, lastNameEn: 'Crowd')]);
@@ -330,8 +343,8 @@ test('a task row shows one assignee by photo and name, several by up to three ph
 });
 
 test('the × on an assignee photo takes that person off the task', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $task = projectTask($project);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    $task = centerTask($center);
     $assignee = $task->taskAssignees()->value('employee_id');
 
     Livewire::actingAs($manager)
@@ -346,8 +359,8 @@ test('the × on an assignee photo takes that person off the task', function () {
 });
 
 test('a single page of a person\'s tasks has no footer line under it', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager, 'employeeId' => $employeeId] = programTaskSetup();
-    $task = projectTask($project);
+    ['program' => $program, 'center' => $center, 'manager' => $manager, 'employeeId' => $employeeId] = programTaskSetup();
+    $task = centerTask($center);
     $task->taskAssignees()->delete();
     $task->taskAssignees()->create(['employee_id' => $employeeId]);
 
@@ -361,9 +374,9 @@ test('a single page of a person\'s tasks has no footer line under it', function 
 });
 
 test('a report task row carries the Report badge and opens its report, as on the Tasks page', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
     $report = DonorReport::factory()->create();
-    $task = projectTask($project, ['kind' => TaskKind::Report, 'reportable_type' => 'donor_report', 'reportable_id' => $report->id]);
+    $task = centerTask($center, ['kind' => TaskKind::Report, 'reportable_type' => 'donor_report', 'reportable_id' => $report->id]);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -373,9 +386,9 @@ test('a report task row carries the Report badge and opens its report, as on the
 });
 
 test('a task row carries the unread dot only while the task has unread notifications', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $flagged = projectTask($project);
-    $quiet = projectTask($project);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    $flagged = centerTask($center);
+    $quiet = centerTask($center);
     $manager->notify(new AppNotification(new NotificationPayload(
         kind: NotificationKind::Action, module: 'tasks', priority: NotificationPriority::Info,
         key: 'notifications.events.task.created', params: ['actor' => 'Sami', 'subject' => 'x'],
@@ -390,8 +403,8 @@ test('a task row carries the unread dot only while the task has unread notificat
 });
 
 test('the task menu carries the Desk scope so its icons keep their line style', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    projectTask($project);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    centerTask($center);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -401,9 +414,9 @@ test('the task menu carries the Desk scope so its icons keep their line style', 
 });
 
 test('a task starts a subtask from the + beside its title, not from the ⋯ menu', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $parent = projectTask($project);
-    $subtask = projectTask($project, ['parent_task_id' => $parent->id]);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    $parent = centerTask($center);
+    $subtask = centerTask($center, ['parent_task_id' => $parent->id]);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -414,10 +427,10 @@ test('a task starts a subtask from the + beside its title, not from the ⋯ menu
 });
 
 test('a task title line shows its subtask count and the hover buttons the viewer may use', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $parent = projectTask($project);
-    projectTask($project, ['parent_task_id' => $parent->id]);
-    projectTask($project, ['parent_task_id' => $parent->id]);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    $parent = centerTask($center);
+    centerTask($center, ['parent_task_id' => $parent->id]);
+    centerTask($center, ['parent_task_id' => $parent->id]);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -428,8 +441,8 @@ test('a task title line shows its subtask count and the hover buttons the viewer
 });
 
 test('a task is renamed in place, and a blank name is ignored', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $task = projectTask($project, ['title' => 'Old name']);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    $task = centerTask($center, ['title' => 'Old name']);
 
     $page = Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -443,8 +456,8 @@ test('a task is renamed in place, and a blank name is ignored', function () {
 });
 
 test('someone who cannot edit a task cannot rename it', function () {
-    ['program' => $program, 'project' => $project] = programTaskSetup();
-    $task = projectTask($project, ['title' => 'Kept name']);
+    ['program' => $program, 'center' => $center] = programTaskSetup();
+    $task = centerTask($center, ['title' => 'Kept name']);
 
     Livewire::actingAs(User::factory()->create())
         ->test('pages::programs.show', ['program' => $program])
@@ -454,8 +467,8 @@ test('someone who cannot edit a task cannot rename it', function () {
 });
 
 test('the task menu no longer offers to move a task', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    projectTask($project);
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    centerTask($center);
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
@@ -464,43 +477,43 @@ test('the task menu no longer offers to move a task', function () {
         ->assertDontSeeHtml('data-move-target=');
 });
 
-test('the Add task dialog shows where the task goes, starting on the project being viewed', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
+test('the Add task dialog shows where the task goes, starting on the center being viewed', function () {
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
 
     Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
         ->set('tab', 'tasks')
-        ->call('pickTaskBucket', 'project-'.$project->id)
+        ->call('pickTaskBucket', 'center-'.$center->id)
         ->call('openAddTaskModal')
-        ->assertSet('newTaskTarget', 'location:'.$project->id)
+        ->assertSet('newTaskTarget', 'location:'.$center->id)
         ->assertSeeHtml('data-test="new-program-task-goes-to"')
         ->set('newTaskTitle', 'Order spare pumps')
         ->call('addTask')
         ->assertHasNoErrors();
 
     expect(Task::query()->where('title', 'Order spare pumps')->sole()->only(['source_type', 'source_id']))
-        ->toBe(['source_type' => 'proposal_location', 'source_id' => $project->id]);
+        ->toBe(['source_type' => 'proposal_location', 'source_id' => $center->id]);
 });
 
-test('the Add task dialog sends the task to the picked project, and never outside the program', function () {
-    ['program' => $program, 'project' => $project, 'manager' => $manager] = programTaskSetup();
-    $foreignProject = placeRowFrom();
+test('the Add task dialog sends the task to the picked center, and never outside the program', function () {
+    ['program' => $program, 'center' => $center, 'manager' => $manager] = programTaskSetup();
+    $foreignCenter = placeRowFrom();
 
     $page = Livewire::actingAs($manager)
         ->test('pages::programs.show', ['program' => $program])
         ->call('openAddTaskModal')
         ->assertSet('newTaskTarget', 'program')
         ->set('newTaskTitle', 'Test the pumps')
-        ->set('newTaskTarget', 'location:'.$foreignProject->id)
+        ->set('newTaskTarget', 'location:'.$foreignCenter->id)
         ->call('addTask')
         ->assertHasErrors(['newTaskTarget']);
 
     expect(Task::query()->where('title', 'Test the pumps')->exists())->toBeFalse();
 
-    $page->set('newTaskTarget', 'location:'.$project->id)
+    $page->set('newTaskTarget', 'location:'.$center->id)
         ->call('addTask')
         ->assertHasNoErrors();
 
     expect(Task::query()->where('title', 'Test the pumps')->sole()->only(['source_type', 'source_id']))
-        ->toBe(['source_type' => 'proposal_location', 'source_id' => $project->id]);
+        ->toBe(['source_type' => 'proposal_location', 'source_id' => $center->id]);
 });

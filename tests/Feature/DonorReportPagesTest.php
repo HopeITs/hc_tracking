@@ -85,6 +85,25 @@ test('months not yet validated raise the completeness warning at the top', funct
         ->assertSeeText(__('donor_reports.states.not_validated'));
 });
 
+test('a snapshot frozen before 2026-12-10 names its centers under project_id and still reads on the page and in the CSV', function () {
+    donorReportFigures($this->center, '2026-02', $this->library, [$this->target->id => ['value' => 5]], MonthlyReportStatus::Submitted);
+    $report = drpSaved($this->moneyHolder);
+    $frozen = json_decode(str_replace('"location_id":', '"project_id":', (string) json_encode($report->snapshot)), true);
+    DB::table('donor_reports')->where('id', $report->id)->update(['snapshot' => json_encode($frozen)]);
+    $centerName = (string) collect($frozen['centers'])->sole()['name'];
+
+    expect(json_encode($frozen))->not->toContain('location_id')
+        ->and($frozen['indicators'][0]['centers'][0]['project_id'])->toBe($this->center->id);
+
+    drpPage($this->moneyHolder, $report->fresh())
+        ->assertSeeHtml('data-missing-month="'.$this->center->id.'-2026-02"')
+        ->assertSeeHtml('data-center-row="'.$this->center->id.'"')
+        ->assertSeeText($centerName);
+
+    expect($this->actingAs($this->moneyHolder)->get(route('donor-reports.export', $report))->assertOk()->streamedContent())
+        ->toContain($centerName);
+});
+
 test('a period without validated data says so and can still be saved', function () {
     $report = drpSaved($this->aggregatorOnly, '2026-07');
 

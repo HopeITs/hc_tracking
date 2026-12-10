@@ -9,6 +9,7 @@ use App\Models\Proposal;
 use App\Models\ProposalChangeRequest;
 use App\Models\ProposalLocation;
 use App\Models\Risk;
+use App\Models\Strategy;
 use App\Models\User;
 use App\Support\Desk\Destinations;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -356,6 +357,67 @@ test('a center of an approved proposal is stopped one HR center at a time, with 
     expect($center->stopped_on?->toDateString())->toBe('2026-06-10')
         ->and($center->stopped_reason)->toBe('Closed by HR')
         ->and($this->fundedRow->fresh()->state())->toBe(LocationState::Stopped);
+});
+
+test('a stopped center runs again from its card, one HR center at a time, like on its proposal', function () {
+    $this->fundedRow->centers()->where('center_id', $this->hrCenter)->update(['stopped_on' => '2026-06-10', 'stopped_reason' => 'Closed by HR']);
+    $generalManager = userWithRole('General Manager');
+
+    centersPage($generalManager)
+        ->assertSeeHtml('data-test="center-restart-'.$this->fundedRow->id.'"')
+        ->assertDontSeeHtml('data-test="center-stop-'.$this->fundedRow->id.'"')
+        ->call('openRestartCenter', $this->fundedRow->id)
+        ->assertSet('showCenterStop', true)
+        ->assertSet('stopMode', 'restart')
+        ->assertSet('stopHrCenterId', (string) $this->hrCenter)
+        ->assertSee(__('centers.stop.restart_title', ['name' => $this->fundedRow->label()]))
+        ->assertDontSeeHtml('data-test="center-stop-reason"')
+        ->call('saveStopCenter')
+        ->assertHasNoErrors()
+        ->assertSet('showCenterStop', false)
+        ->assertDispatched('toast-show', fn (string $name, array $params): bool => data_get($params, 'slots.text') === __('centers.stop.restarted'));
+
+    $center = $this->fundedRow->centers()->sole();
+
+    expect($center->stopped_on)->toBeNull()
+        ->and($center->stopped_reason)->toBeNull()
+        ->and($this->fundedRow->fresh()->state())->toBe(LocationState::Running)
+        ->and(Activity::query()->where('event', 'location.restarted')->where('subject_id', $this->fundedRow->id)->exists())->toBeTrue();
+});
+
+test('Run again is offered only on a center with a stop date, to someone who may stop it', function () {
+    centersPage(userWithRole('General Manager'))
+        ->assertSeeHtml('data-test="center-stop-'.$this->fundedRow->id.'"')
+        ->assertDontSeeHtml('data-test="center-restart-'.$this->fundedRow->id.'"');
+
+    $this->fundedRow->centers()->where('center_id', $this->hrCenter)->update(['stopped_on' => '2026-06-10', 'stopped_reason' => 'Closed by HR']);
+    $teamMember = userWithRole('Team Member');
+
+    centersPage($teamMember)->assertDontSeeHtml('data-test="center-restart-'.$this->fundedRow->id.'"');
+    centersPage($teamMember)->call('openRestartCenter', $this->fundedRow->id)->assertForbidden();
+
+    expect($this->fundedRow->centers()->sole()->stopped_on?->toDateString())->toBe('2026-06-10');
+});
+
+test('?strategy= keeps the centers of that strategy\'s programs, as a removable chip', function () {
+    $strategy = Strategy::factory()->create(['name' => 'Water first']);
+    $this->program->update(['strategy_id' => $strategy->id]);
+    $this->otherProgram->update(['strategy_id' => Strategy::factory()->create()->id]);
+    $financial = userWithRole('Financial');
+
+    $page = centersPage($financial, ['strategy' => (string) $strategy->id])
+        ->assertSeeHtml('data-strategy-filter-chip')
+        ->assertSee(__('strategies.strategy_filter', ['name' => 'Water first']));
+
+    expect(array_column($page->instance()->centerCards, 'id'))->toBe([$this->fundedRow->id])
+        ->and($page->instance()->filtersAreActive())->toBeTrue();
+
+    $page->call('clearStrategyFilter')
+        ->assertSet('strategy', '')
+        ->assertDontSeeHtml('data-strategy-filter-chip');
+
+    expect(array_column($page->instance()->centerCards, 'id'))->toEqualCanonicalizing([$this->fundedRow->id, $this->draftRow->id])
+        ->and(array_column(centersPage($financial, ['strategy' => '999999'])->instance()->centerCards, 'id'))->toEqualCanonicalizing([$this->fundedRow->id, $this->draftRow->id]);
 });
 
 test('the query count stays flat as centers grow', function () {

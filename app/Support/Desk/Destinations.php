@@ -326,8 +326,9 @@ final class Destinations
 
             $page('donors.index', 'common.donors', 'users', 'nav-hand-heart', 'funding_finance', $can('donors.view'), 'donors'),
             $page('proposals.index', 'common.proposals', 'file', 'nav-file-pen', 'funding_finance', $can('proposals.view'), 'proposals'),
-            // Every physical center the user may see (spec 2026-12-09, revised 2026-12-10).
-            $page('centers.index', 'common.centers', 'pin', 'nav-map-pin', 'funding_finance', fn (User $user): bool => $user->can('viewAny', ProposalLocation::class)),
+            // Every physical center the user may see (spec 2026-12-09, revised 2026-12-10);
+            // its module lets a center's notifications and ending deadline mark the link.
+            $page('centers.index', 'common.centers', 'pin', 'nav-map-pin', 'funding_finance', fn (User $user): bool => $user->can('viewAny', ProposalLocation::class), 'locations'),
             $page('funding-agreements.index', 'common.funding_agreements', 'coins', 'nav-handshake', 'funding_finance', $can('funding-agreements.view'), 'funding-agreements'),
             $page('transfers.index', 'common.transfers', 'coins', 'nav-arrow-left-right', 'funding_finance', $can('transfers.view'), 'transfers'),
             $page('admin.accounts.index', 'common.accounts', 'coins', 'nav-landmark', 'funding_finance', $can('accounts.view'), 'accounts'),

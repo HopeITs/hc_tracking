@@ -94,10 +94,10 @@ new #[Layout('layouts::desk'), Title('titles.proposal')] class extends Component
     /**
      * The tabs the page once had, which old links still name. On this page
      * a tab is a folded section now (FoldsProposalSections): naming one
-     * opens it; logframe and targets scroll to the framework. `?tab=tasks`
-     * lands on the plan.
+     * opens it; logframe and targets scroll to the framework. An old name
+     * (`?tab=tasks`, `?tab=projects`) reads as its new one (LEGACY_TABS).
      */
-    private const TABS = ['status', 'deadlines', 'funding', 'projects', 'logframe', 'targets', 'plan', 'reports', 'documents'];
+    private const TABS = ['status', 'deadlines', 'funding', 'centers', 'logframe', 'targets', 'plan', 'reports', 'documents'];
 
     /**
      * The tabs a payroll proposal offered (W-32): it has no centers, logframe,
@@ -184,7 +184,7 @@ new #[Layout('layouts::desk'), Title('titles.proposal')] class extends Component
     public function updatingTab(mixed $value = null): void
     {
         if (is_string($value)) {
-            $key = array_search($value === 'tasks' ? 'plan' : $value, self::SECTION_TABS, true);
+            $key = array_search(self::LEGACY_TABS[$value] ?? $value, self::SECTION_TABS, true);
 
             if ($key !== false) {
                 $this->openSection($key);
@@ -194,9 +194,7 @@ new #[Layout('layouts::desk'), Title('titles.proposal')] class extends Component
 
     public function updatedTab(): void
     {
-        if ($this->tab === 'tasks') {
-            $this->tab = 'plan';
-        }
+        $this->tab = self::LEGACY_TABS[$this->tab] ?? $this->tab;
 
         if (in_array($this->tab, ['logframe', 'targets'], true)) {
             // The framework lives in the proposal card now, and indicators & targets

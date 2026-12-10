@@ -4,7 +4,7 @@
     a card with its target, schedule, who enters it, its months and status,
     edit and retire for the MEAL Manager only; then the read-only activity
     calendar, compact enough to fit (a dot per scheduled month, the year above
-    its months, the current month shaded). Ported from the project tab (no project lookups). Expects
+    its months, the current month shaded). Expects
     $template, $templateItems and $canManageTemplate; the confirm bar follows
     the fold so it stays in reach while the manager picks lines.
 --}}

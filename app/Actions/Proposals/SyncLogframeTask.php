@@ -28,7 +28,8 @@ use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\ValidationException;
 
 /**
- * The one "fill the logical framework" task of a project proposal, held by
+ * The one "fill the logical framework" task of a project-kind proposal
+ * (`ProposalKind::Project`), held by
  * the MEAL Manager slot holder.
  *
  * `ensure()` opens it when the proposal reaches Proposal draft

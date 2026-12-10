@@ -13,10 +13,10 @@ use App\Models\ProposalLocation;
  *
  * `assignments.assignable_id` carries no foreign key — a polymorphic column
  * cannot — so nothing at the database level removes these rows, exactly as
- * with `media` (see MediaOwnerObserver). It did not matter while only
- * projects held assignments, because a project is archived and never deleted;
- * a location row **is** deleted (ProposalLocationRows::replace and
- * detachProject), so from Y-11 this observer is what keeps them from
+ * with `media` (see MediaOwnerObserver). It did not matter while only the
+ * retired projects held assignments, because a project was archived and never
+ * deleted; a location row **is** deleted (ProposalLocationRows::replace), so
+ * from Y-11 this observer is what keeps them from
  * outliving their row.
  *
  * It also tells a center's responsible they were put in charge, as

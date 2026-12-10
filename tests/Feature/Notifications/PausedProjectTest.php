@@ -100,7 +100,7 @@ test('a center HR reactivates brings the center back', function () {
     expect($this->paused->fresh()->isPaused())->toBeFalse();
 });
 
-test('the deadline catalog drops the tasks of a paused center but keeps its reports', function () {
+test('the deadline catalog drops the tasks and end of a paused center but keeps its reports', function () {
     Activity::withoutRecording(function (): void {
         foreach (['paused' => $this->paused, 'live' => $this->live, 'hosted' => $this->hosted] as $name => $center) {
             Task::factory()->create(['title' => "Task {$name}", 'due_date' => '2026-11-18', 'source_type' => 'proposal_location', 'source_id' => $center->id]);
@@ -118,11 +118,12 @@ test('the deadline catalog drops the tasks of a paused center but keeps its repo
     $items = pausedCatalogItems();
     $labels = $items->pluck('label')->all();
 
-    // A center has no end date of its own to chase (spec 2026-12-09): its
-    // proposal's deadline covers it.
+    // A running center's end is its responsible's deadline; a paused one is
+    // not running, so it raises none.
     expect($labels)->toContain('Task live', 'Task hosted')
         ->not->toContain('Task paused')
-        ->and($items->where('subjectType', 'proposal_location')->all())->toBe([])
+        ->and($items->where('subjectType', 'proposal_location')->pluck('subjectId')->all())->toContain($this->live->id, $this->hosted->id)
+        ->not->toContain($this->paused->id)
         ->and($items->where('subjectType', 'report')->count())->toBe(1)
         ->and($items->where('subjectType', 'monthly_report')->pluck('locationId')->all())->toContain($this->paused->id)
         ->and($labels)->toContain('Interim donor report');

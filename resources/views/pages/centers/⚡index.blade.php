@@ -78,6 +78,8 @@ new #[Layout('layouts::desk'), Title('titles.centers')] class extends Component
     </x-slot:search>
 
     <x-slot:filters>
+        <x-desk.strategy-chip :strategy="$this->strategyFilter" />
+
         <x-ui.header-filter-select :label="__('common.state')" wire:model.live="state" :value="$state">
             <option value="">{{ __('centers.page.all_states') }}</option>
             @foreach (\App\Enums\LocationState::cases() as $locationState)

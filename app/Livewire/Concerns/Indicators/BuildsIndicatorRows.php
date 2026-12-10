@@ -146,7 +146,7 @@ trait BuildsIndicatorRows
 
     /**
      * How a target reads on the page: where it was committed, by whom, against
-     * which project, what has actually been reported against it, and whether
+     * which center, what has actually been reported against it, and whether
      * any of that reporting is late.
      *
      * `achieved` is PlanIndicator::achievedValue() — approved reports only, the
@@ -154,7 +154,7 @@ trait BuildsIndicatorRows
      * yet approved, drawn as a lighter band beside it. Every page reads a target
      * by that one rule.
      *
-     * @return array{target: PlanIndicator, sourceType: string, sourceLabel: string|null, donors: list<string>, project: string|null, reports: int, approved: int, committed: float, achieved: float, pending: float, percent: float|null, status: string, overdue: int, issues: list<string>, reportRows: Collection<int, Report>}
+     * @return array{target: PlanIndicator, sourceType: string, sourceLabel: string|null, donors: list<string>, center: string|null, reports: int, approved: int, committed: float, achieved: float, pending: float, percent: float|null, status: string, overdue: int, issues: list<string>, reportRows: Collection<int, Report>}
      */
     protected function describeTarget(PlanIndicator $target, Indicator $indicator): array
     {
@@ -177,7 +177,7 @@ trait BuildsIndicatorRows
                 ? $source->donorNames->pluck('name')->values()->all()
                 : [],
             // A target names its place (Y-18: it named the legacy project).
-            'project' => $this->targetPlaces[$target->id] ?? null,
+            'center' => $this->targetPlaces[$target->id] ?? null,
             'reports' => $reports->count(),
             'approved' => $reports->where('status', ReportStatus::Approved)->count(),
             'committed' => (float) $target->target,

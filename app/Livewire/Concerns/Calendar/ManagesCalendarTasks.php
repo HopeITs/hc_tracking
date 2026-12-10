@@ -92,7 +92,7 @@ trait ManagesCalendarTasks
     {
         return [
             'proposal' => __('tasks.source_type_proposal'),
-            'proposal_location' => __('tasks.source_type_project'),
+            'proposal_location' => __('tasks.source_type_proposal_location'),
             'program' => __('tasks.source_type_program'),
             'department' => __('tasks.source_type_department'),
         ];

@@ -54,7 +54,5 @@ abstract class ProposalsIndexPageHost extends Component
 
     public string $proposalKind = '';
 
-    public string $forProject = '';
-
     private function forgetReadings(): void {}
 }

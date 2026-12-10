@@ -87,12 +87,11 @@ final class DonorReportAggregator
         $agreement = $proposal->donorProposals->first();
         $templatesByRow = $this->templateIdsByRow($centers);
         // A report reaches its centre through its template's place (Y-18:
-        // `monthly_reports.project_id` is gone). The snapshot keys stay frozen
-        // (contracts §14): from Y-18 the `project_id` key of a new snapshot
-        // holds the location row's id. Ids only pair inside one snapshot (a
-        // centre with its months, narratives and files), so a stored snapshot
-        // keeps its project ids and still reads. Renaming the key to
-        // `location_id` waits for Dev 1 (Y-18 ruling 3).
+        // `monthly_reports.project_id` is gone). A new snapshot names each
+        // centre by its location row under `location_id` (2026-12-10). A
+        // snapshot frozen before then names the same row under `project_id`,
+        // so readers take `location_id ?? project_id`. Ids only pair inside
+        // one snapshot (a centre with its months, narratives and files).
         $rowByTemplate = [];
 
         foreach ($templatesByRow as $rowId => $templateIds) {
@@ -127,10 +126,9 @@ final class DonorReportAggregator
             ],
             'header' => $this->header($proposal, $agreement),
             // A centre is a place now (Y-16, contracts §14): the row supplies
-            // the name, the centre and the beneficiaries. The keys are frozen,
-            // so `project_id` stays and carries the row's id (Y-18).
+            // the name, the centre and the beneficiaries.
             'centers' => array_values($centers->map(fn (ProposalLocation $row): array => [
-                'project_id' => $row->id,
+                'location_id' => $row->id,
                 'name' => $row->label(),
                 'center_id' => $row->centerIds()[0] ?? null,
                 'beneficiaries' => $this->beneficiaries($row),
@@ -144,7 +142,7 @@ final class DonorReportAggregator
                 'missing' => array_values($reports
                     ->reject(fn (MonthlyReport $report): bool => $report->status === MonthlyReportStatus::Validated)
                     ->map(fn (MonthlyReport $report): array => [
-                        'project_id' => ($rowByTemplate[$report->report_template_id] ?? null)?->id,
+                        'location_id' => ($rowByTemplate[$report->report_template_id] ?? null)?->id,
                         'month' => $report->period->format('Y-m'),
                         'state' => $report->status === MonthlyReportStatus::Draft ? 'not_submitted' : 'not_validated',
                     ])->all()),
@@ -274,7 +272,7 @@ final class DonorReportAggregator
      *
      * @param  Collection<int, PlanIndicator>  $targets
      * @param  array<string, mixed>  $context
-     * @return array{rows: list<array<string, mixed>>, missing_denominator: list<array{plan_indicator_id: int, project_id: int}>}
+     * @return array{rows: list<array<string, mixed>>, missing_denominator: list<array{plan_indicator_id: int, location_id: int}>}
      */
     private function indicatorRows(Collection $targets, array $context): array
     {
@@ -294,14 +292,12 @@ final class DonorReportAggregator
                 $toDate = $this->figure($target, $isRatio, $cumulative, $context['grantStart'], $context['end']);
 
                 if ($period['excluded'] > 0) {
-                    // The frozen key (contracts §14) carries the row's project
-                    // until Dev 1 signs `location_id` (Y-18 ruling 3).
-                    $missing[] = ['plan_indicator_id' => $target->id, 'project_id' => (int) ($context['centers']->get($target->proposal_location_id)?->id)];
+                    $missing[] = ['plan_indicator_id' => $target->id, 'location_id' => (int) ($context['centers']->get($target->proposal_location_id)?->id)];
                 }
 
                 $centers[] = [
                     'plan_indicator_id' => $target->id,
-                    'project_id' => (int) ($context['centers']->get($target->proposal_location_id)?->id),
+                    'location_id' => (int) ($context['centers']->get($target->proposal_location_id)?->id),
                     'target' => (float) $target->target,
                     'beneficiaries' => $this->beneficiaries($context['centers']->get($target->proposal_location_id)),
                     'period' => $period['figure'],
@@ -496,7 +492,7 @@ final class DonorReportAggregator
                 }
             }
 
-            $centers[] = ['project_id' => (int) ($context['centers']->get($target->proposal_location_id)?->id), ...$this->categories($sums, $kind, $multiplier)];
+            $centers[] = ['location_id' => (int) ($context['centers']->get($target->proposal_location_id)?->id), ...$this->categories($sums, $kind, $multiplier)];
         }
 
         return $centers === [] ? null : ['centers' => $centers, 'total' => $this->categories($total, $kind, $multiplier)];
@@ -558,7 +554,7 @@ final class DonorReportAggregator
      *
      * The entries are reached through the templates at the proposal's rows'
      * places (Y-16), not through `monthly_reports.project_id`; the output key
-     * stays `project_id` because the shape is frozen, and holds the row id.
+     * `location_id` holds the row id.
      *
      * @param  array<int, list<int>>  $templatesByRow
      * @param  array<int, ProposalLocation|null>  $rowByTemplate
@@ -592,11 +588,11 @@ final class DonorReportAggregator
         return array_values($activities->map(function (Result $activity) use ($entries, $start, $rowByTemplate): array {
             $rows = [];
 
-            foreach ($entries->where('result_id', $activity->id)->groupBy(fn (MonthlyReportActivityEntry $entry): int => (int) ($rowByTemplate[(int) $entry->getAttribute('report_template_id')] ?? null)?->id) as $projectId => $projectEntries) {
+            foreach ($entries->where('result_id', $activity->id)->groupBy(fn (MonthlyReportActivityEntry $entry): int => (int) ($rowByTemplate[(int) $entry->getAttribute('report_template_id')] ?? null)?->id) as $locationId => $locationEntries) {
                 $rows[] = [
-                    'project_id' => (int) $projectId,
-                    'status' => $projectEntries->last()->status->value,
-                    'execution_months' => array_values($projectEntries
+                    'location_id' => (int) $locationId,
+                    'status' => $locationEntries->last()->status->value,
+                    'execution_months' => array_values($locationEntries
                         ->filter(fn (MonthlyReportActivityEntry $entry): bool => CarbonImmutable::parse($entry->getAttribute('period'))->gte($start->startOfMonth())
                             && in_array($entry->status, self::ExecutionStatuses, true))
                         ->map(fn (MonthlyReportActivityEntry $entry): string => CarbonImmutable::parse($entry->getAttribute('period'))->format('Y-m'))
@@ -616,7 +612,7 @@ final class DonorReportAggregator
      * @param  list<int>  $validatedIds
      * @param  Collection<int, MonthlyReport>  $reports
      * @param  array<int, ProposalLocation|null>  $rowByTemplate
-     * @return list<array{project_id: int|null, month: string, question: string, answer: string}>
+     * @return list<array{location_id: int|null, month: string, question: string, answer: string}>
      */
     private function narratives(array $validatedIds, Collection $reports, array $rowByTemplate): array
     {
@@ -632,7 +628,7 @@ final class DonorReportAggregator
             ->orderBy('monthly_report_id')->orderBy('id')
             ->get(['id', 'monthly_report_id', 'question_text', 'answer'])
             ->map(fn (MonthlyReportAnswer $answer): array => [
-                'project_id' => ($rowByTemplate[$byId[$answer->monthly_report_id]->report_template_id] ?? null)?->id,
+                'location_id' => ($rowByTemplate[$byId[$answer->monthly_report_id]->report_template_id] ?? null)?->id,
                 'month' => $byId[$answer->monthly_report_id]->period->format('Y-m'),
                 'question' => $answer->question_text,
                 'answer' => (string) $answer->answer,
@@ -663,7 +659,7 @@ final class DonorReportAggregator
             ->map(fn (MonthlyReportFile $file): array => [
                 'id' => $file->id,
                 'monthly_report_id' => $file->monthly_report_id,
-                'project_id' => ($rowByTemplate[$byId[$file->monthly_report_id]->report_template_id] ?? null)?->id,
+                'location_id' => ($rowByTemplate[$byId[$file->monthly_report_id]->report_template_id] ?? null)?->id,
                 'month' => $byId[$file->monthly_report_id]->period->format('Y-m'),
                 'name' => $file->original_name,
                 'evidence_type_id' => $file->evidence_type_id,

@@ -21,12 +21,12 @@ use Livewire\Attributes\Locked;
 /**
  * The location rows of the proposal form (W-34a slice 3): where a proposal
  * runs, as city, program (or a new program request), responsible and one or
- * more centers. They replace the project picker and go to SaveProposal as
- * `locations`, which validates and writes them.
+ * more centers. They go to SaveProposal as `locations`, which validates and
+ * writes them.
  *
- * A row that already stands for a linked project shows its city and program
- * locked (the link owns them, ProposalLocationRows matches rows by both and
- * never deletes a linked row); only its responsible and centers change here,
+ * A row the proposal already delivers at shows its city and program locked
+ * (ProposalLocationRows matches rows by both and never deletes a delivered
+ * row); only its responsible and centers change here,
  * also on an approved proposal, which is how centers are given to the
  * proposals entered before the rows existed.
  *
@@ -40,8 +40,7 @@ trait EditsProposalLocations
 {
     /**
      * The rows as the form edits them. `key` only keeps wire:key stable and
-     * `project` names the linked project of a row that has one; neither is
-     * sent.
+     * is not sent; `locked` marks a row the proposal already delivers at.
      *
      * @var list<array{key: string, city_id: string, program_id: string, responsible_employee_id: string, center_ids: list<string>, city_wide: bool, is_new: bool, locked: bool, location_id: int|null}>
      */
@@ -398,9 +397,9 @@ trait EditsProposalLocations
     }
 
     /**
-     * Start the form with one row taken from a project (New Concept Note on
-     * the project page): its city, program, responsible and center. The
-     * project is not linked; the row is a place like any other.
+     * Start the form with one row taken from a center (New Concept Note):
+     * its city, program, responsible and centers. Nothing is linked; the
+     * row is a place like any other.
      */
     protected function seedLocationRowFromPlace(ProposalLocation $place): void
     {

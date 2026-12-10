@@ -220,7 +220,7 @@ test('targets of one library indicator share one line, with one share per target
 
     expect($built)->toBe(['lines' => 2, 'shares' => 3])
         ->and($line->fixed_denominator)->toBe($lineDenominator)
-        ->and($line->entered_by)->toBe(IndicatorCollector::ProjectTeam)
+        ->and($line->entered_by)->toBe(IndicatorCollector::CenterTeam)
         ->and($shares->pluck('plan_indicator_id')->all())->toBe([$first->plan_indicator_id, $second->plan_indicator_id])
         ->and($shares->pluck('fixed_denominator')->all())->toBe([100, 60]);
 })->with([
@@ -231,14 +231,14 @@ test('targets of one library indicator share one line, with one share per target
 test('a line is entered by MEAL when any of its template lines is', function () {
     ['row' => $row, 'proposal' => $proposal, 'template' => $template] = mrlFixture();
     $mixed = LibraryIndicator::factory()->create(['frequency' => CollectionFrequency::Monthly]);
-    mrlLine($template, $proposal, $mixed, ['entered_by' => IndicatorCollector::ProjectTeam]);
+    mrlLine($template, $proposal, $mixed, ['entered_by' => IndicatorCollector::CenterTeam]);
     mrlLine($template, mrlProposal($row), $mixed, ['entered_by' => IndicatorCollector::Meal]);
-    $team = mrlLine($template, $proposal, attributes: ['entered_by' => IndicatorCollector::ProjectTeam]);
+    $team = mrlLine($template, $proposal, attributes: ['entered_by' => IndicatorCollector::CenterTeam]);
 
     mrlBuild($report = mrlReport($row, '2026-12-01'));
 
     expect($report->lines()->where('library_indicator_id', $mixed->id)->sole()->entered_by)->toBe(IndicatorCollector::Meal)
-        ->and($report->lines()->where('library_indicator_id', $team->planIndicator->indicator->library_indicator_id)->sole()->entered_by)->toBe(IndicatorCollector::ProjectTeam);
+        ->and($report->lines()->where('library_indicator_id', $team->planIndicator->indicator->library_indicator_id)->sole()->entered_by)->toBe(IndicatorCollector::CenterTeam);
 });
 
 test('building again adds nothing', function () {
@@ -556,7 +556,7 @@ test('a fixed-ratio figure is recomputed on the new denominator a refresh brings
 test('a template line edit reaches the drafts already built: who enters it and its fixed denominator, never a submitted report', function () {
     ['row' => $row, 'proposal' => $proposal, 'template' => $template] = mrlFixture();
     $library = LibraryIndicator::factory()->percentage()->create(['frequency' => CollectionFrequency::Monthly]);
-    $templateLine = mrlLine($template, $proposal, $library, ['fixed_denominator' => 100, 'entered_by' => IndicatorCollector::ProjectTeam]);
+    $templateLine = mrlLine($template, $proposal, $library, ['fixed_denominator' => 100, 'entered_by' => IndicatorCollector::CenterTeam]);
     mrlBuild($submitted = mrlReport($row, '2026-11-01'));
     mrlBuild($draft = mrlReport($row, '2026-12-01'));
     Activity::withoutRecording(fn () => $submitted->forceFill(['status' => MonthlyReportStatus::Submitted, 'submitted_at' => now()])->save());
@@ -580,7 +580,7 @@ test('a template line edit reaches the drafts already built: who enters it and i
         ->and($draftLine->shares->sole()->fixed_denominator)->toBe(250)
         ->and((float) $draftLine->value)->toBe(10.0)
         ->and((float) $draftLine->shares->sole()->value)->toBe(10.0)
-        ->and($submittedLine->entered_by)->toBe(IndicatorCollector::ProjectTeam)
+        ->and($submittedLine->entered_by)->toBe(IndicatorCollector::CenterTeam)
         ->and($submittedLine->fixed_denominator)->toBe(100)
         ->and($submittedLine->shares->sole()->fixed_denominator)->toBe(100);
 });
@@ -597,7 +597,7 @@ test('a fixed denominator lowered below the count a draft holds clears that coun
     $this->actingAs(mealManager());
     app(SaveReportTemplateLine::class)->handle($template, $templateLine->id, [
         'schedule' => 'library_default',
-        'entered_by' => IndicatorCollector::ProjectTeam->value,
+        'entered_by' => IndicatorCollector::CenterTeam->value,
         'fixed_denominator' => 40,
         'expected_updated_at' => $templateLine->fresh()->updated_at->toJSON(),
     ]);

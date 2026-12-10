@@ -325,7 +325,7 @@ class AlWadiShowcaseSeeder extends Seeder
                 [
                     'status' => ReportTemplateLineStatus::Confirmed,
                     'schedule' => LineSchedule::Monthly,
-                    'entered_by' => IndicatorCollector::ProjectTeam,
+                    'entered_by' => IndicatorCollector::CenterTeam,
                     'effective_from' => $this->today->subMonths(7)->startOfMonth()->toDateString(),
                     'effective_to' => $this->today->addMonths(5)->endOfMonth()->toDateString(),
                     'confirmed_at' => $this->today->subMonths(6),

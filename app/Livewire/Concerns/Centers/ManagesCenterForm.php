@@ -25,10 +25,13 @@ use Livewire\Attributes\Computed;
 use Livewire\Attributes\Locked;
 
 /**
- * Add, change, delete and stop a center from the Centers register. The
+ * Add, change, delete, stop and run again a center from the Centers
+ * register. The
  * writes go through the proposal form's own path (`SaveCenter`,
  * `DeleteCenter`), so on a proposal the donor approved a change becomes a
  * change request and a center is stopped (`StopLocation`), never deleted.
+ * Run again clears a stop date the way the proposal page's Centers section
+ * does (`StopLocation` with no date), one HR center at a time.
  *
  * Every row is read through `visibleCenters()`, so an id the viewer may not
  * see is a 404 (BOLA). The joined date, sectors and working week stay on the
@@ -85,7 +88,11 @@ trait ManagesCenterForm
     #[Locked]
     public ?int $stoppingCenterId = null;
 
-    /** The HR center being stopped, for a center that runs from HR centers. */
+    /** 'stop' asks for a date and a reason; 'restart' clears them. */
+    #[Locked]
+    public string $stopMode = 'stop';
+
+    /** The HR center being stopped or run again, for a center that runs from HR centers. */
     public string $stopHrCenterId = '';
 
     public string $stopOn = '';
@@ -212,8 +219,29 @@ trait ManagesCenterForm
 
         $this->resetValidation();
         $this->stoppingCenterId = $row->id;
+        $this->stopMode = 'stop';
         $this->stopHrCenterId = (string) ($this->stoppableHrCenters($row)[0]['id'] ?? '');
         $this->stopOn = CarbonImmutable::today()->toDateString();
+        $this->stopReason = '';
+        $this->showCenterStop = true;
+    }
+
+    /**
+     * Run a stopped center again: its stop date and reason are cleared, for
+     * one HR center at a time when it runs from them. Same rules as Stop.
+     * The dialog shows no date, so every error lands on the center choice.
+     */
+    public function openRestartCenter(int $rowId): void
+    {
+        $row = $this->visibleCenter($rowId);
+        Gate::authorize('stop', $row);
+        abort_unless($row->proposal?->status->isApprovedByDonor() === true, 403);
+
+        $this->resetValidation();
+        $this->stoppingCenterId = $row->id;
+        $this->stopMode = 'restart';
+        $this->stopHrCenterId = (string) ($this->restartableHrCenters($row)[0]['id'] ?? '');
+        $this->stopOn = '';
         $this->stopReason = '';
         $this->showCenterStop = true;
     }
@@ -222,6 +250,7 @@ trait ManagesCenterForm
     {
         $this->showCenterStop = false;
         $this->stoppingCenterId = null;
+        $this->stopMode = 'stop';
         $this->stopHrCenterId = '';
         $this->stopOn = '';
         $this->stopReason = '';
@@ -234,13 +263,16 @@ trait ManagesCenterForm
 
         $row = $this->visibleCenter($this->stoppingCenterId);
         $runsFromCenters = $row->centers->isNotEmpty();
+        $restart = $this->stopMode === 'restart';
 
-        $this->validate([
+        $this->validate($restart ? [
+            'stopHrCenterId' => $runsFromCenters ? ['required', 'integer'] : ['nullable'],
+        ] : [
             'stopHrCenterId' => $runsFromCenters ? ['required', 'integer'] : ['nullable'],
             'stopOn' => ['required', 'date_format:Y-m-d'],
             'stopReason' => ['required', 'string', 'max:500'],
         ], [
-            'stopHrCenterId.required' => __('centers.page.stop.which_required'),
+            'stopHrCenterId.required' => __($restart ? 'centers.page.stop.which_restart_required' : 'centers.page.stop.which_required'),
             'stopReason.required' => __('centers.stop.reason_required'),
         ]);
 
@@ -248,17 +280,19 @@ trait ManagesCenterForm
             app(StopLocation::class)->handle(
                 $row,
                 $runsFromCenters ? (int) $this->stopHrCenterId : null,
-                CarbonImmutable::parse($this->stopOn)->startOfDay(),
-                $this->stopReason,
+                $restart ? null : CarbonImmutable::parse($this->stopOn)->startOfDay(),
+                $restart ? null : $this->stopReason,
             );
         } catch (ValidationException $exception) {
-            throw self::onTheForm($exception, '', 'stopReason', ['stopCenterId' => 'stopHrCenterId']);
+            throw $restart
+                ? self::onTheForm($exception, '', 'stopHrCenterId', ['stopCenterId' => 'stopHrCenterId', 'stopOn' => 'stopHrCenterId'])
+                : self::onTheForm($exception, '', 'stopReason', ['stopCenterId' => 'stopHrCenterId']);
         }
 
         $this->closeStopCenter();
         $this->forgetCenterReadings();
 
-        Flux::toast(variant: 'success', text: __('centers.stop.saved'));
+        Flux::toast(variant: 'success', text: __($restart ? 'centers.stop.restarted' : 'centers.stop.saved'));
     }
 
     /**
@@ -349,7 +383,7 @@ trait ManagesCenterForm
 
         $row = $this->visibleCenter($this->stoppingCenterId);
 
-        return ['row' => $row, 'centers' => $this->stoppableHrCenters($row)];
+        return ['row' => $row, 'centers' => $this->stopMode === 'restart' ? $this->restartableHrCenters($row) : $this->stoppableHrCenters($row)];
     }
 
     /**
@@ -485,6 +519,23 @@ trait ManagesCenterForm
 
         return array_values($row->centers
             ->reject(fn (ProposalLocationCenter $center): bool => $center->hasStopped($today))
+            ->map(fn (ProposalLocationCenter $center): array => [
+                'id' => (int) $center->center_id,
+                'name' => HrCenter::remembered((int) $center->center_id)->name ?? '#'.$center->center_id,
+            ])
+            ->all());
+    }
+
+    /**
+     * The HR centers of a row that carry a stop date (passed or still
+     * ahead), by name: the ones Run again can clear.
+     *
+     * @return list<array{id: int, name: string}>
+     */
+    private function restartableHrCenters(ProposalLocation $row): array
+    {
+        return array_values($row->centers
+            ->filter(fn (ProposalLocationCenter $center): bool => $center->stopped_on !== null)
             ->map(fn (ProposalLocationCenter $center): array => [
                 'id' => (int) $center->center_id,
                 'name' => HrCenter::remembered((int) $center->center_id)->name ?? '#'.$center->center_id,

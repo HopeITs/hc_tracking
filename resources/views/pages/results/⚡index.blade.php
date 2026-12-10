@@ -161,9 +161,9 @@ new #[Layout('layouts::desk'), Title('titles.results_framework')] class extends 
      * section's own filters narrow it in memory (proposalFrameworks); the
      * top bar's search and program filter never touch it (user, 2026-12-07).
      * Each card opens the proposal page on its logframe (user, 2026-12-04:
-     * never the project). Only proposals the user may open are listed
-     * (ProposalPolicy::view: proposals.view, its reviewer or a project
-     * owner), so a card never leads nowhere.
+     * never a center). Only proposals the user may open are listed
+     * (ProposalPolicy::view: proposals.view, its reviewer or a center's
+     * responsible), so a card never leads nowhere.
      *
      * @return Collection<int, array{id: int, name: string, href: string, program_ids: list<int>, donor_ids: list<int>, donors: array<int, string>}>
      */

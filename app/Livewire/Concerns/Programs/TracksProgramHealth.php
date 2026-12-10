@@ -293,7 +293,7 @@ trait TracksProgramHealth
      * Every agreement signed against a proposal funding one of these places,
      * carrying the row ids it covers, net money received and its late
      * tranches. A row is of exactly one proposal (D-93), so the link is the
-     * row's own `proposal_id` and no `project_proposal` read is needed.
+     * row's own `proposal_id` and no join table is read.
      *
      * @param  SupportCollection<int, ProposalLocation>  $rows
      * @return list<array{id: int, currency: string, committed: float, received: float, lateTranches: int, centerIds: list<int>}>
@@ -429,13 +429,13 @@ trait TracksProgramHealth
             $isMine = auth()->user()?->employee_id !== null && (int) $center->responsible_employee_id === (int) auth()->user()->employee_id;
 
             if ($row['pace'] === 'past_end') {
-                $items[] = ['key' => 'past_end', 'tone' => 'critical', 'mine' => $isMine, 'href' => $centerHref, 'label' => __('programs.attention_open_project'),
+                $items[] = ['key' => 'past_end', 'tone' => 'critical', 'mine' => $isMine, 'href' => $centerHref, 'label' => __('programs.attention_open_center'),
                     'text' => __('programs.attention_past_end', ['center' => $center->headline()])];
             } elseif ($row['pace'] === 'behind') {
-                $items[] = ['key' => 'behind', 'tone' => 'critical', 'mine' => $isMine, 'href' => $centerHref, 'label' => __('programs.attention_open_project'),
+                $items[] = ['key' => 'behind', 'tone' => 'critical', 'mine' => $isMine, 'href' => $centerHref, 'label' => __('programs.attention_open_center'),
                     'text' => __('programs.attention_behind', ['center' => $center->headline(), 'progress' => $row['progress'], 'expected' => (int) round((float) $row['elapsed'])])];
             } elseif ($row['pace'] === 'slipping') {
-                $items[] = ['key' => 'slipping', 'tone' => 'warn', 'mine' => $isMine, 'href' => $centerHref, 'label' => __('programs.attention_open_project'),
+                $items[] = ['key' => 'slipping', 'tone' => 'warn', 'mine' => $isMine, 'href' => $centerHref, 'label' => __('programs.attention_open_center'),
                     'text' => __('programs.attention_slipping', ['center' => $center->headline()])];
             }
 

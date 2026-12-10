@@ -95,7 +95,7 @@ function templateOf(ProposalLocation $row): ?ReportTemplate
 
 test('approving a two-center proposal pre-fills a pending template per center with one pending line per library target', function () {
     $fixedA = prefillTarget($this->proposal, $this->output, $this->rowA, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null, 'collected_by' => IndicatorCollector::Meal]);
-    $countA = prefillTarget($this->proposal, $this->output, $this->rowA, ['collected_by' => IndicatorCollector::ProjectTeam]);
+    $countA = prefillTarget($this->proposal, $this->output, $this->rowA, ['collected_by' => IndicatorCollector::CenterTeam]);
     $fixedB = prefillTarget($this->proposal, $this->output, $this->rowB, ['denominator_basis' => 'fixed', 'measure' => 'percentage', 'unit' => null]);
 
     approveForPrefill($this->proposal);
@@ -117,7 +117,7 @@ test('approving a two-center proposal pre-fills a pending template per center wi
         ->and($line->effective_to->toDateString())->toBe('2027-10-01')
         ->and($line->evidenceTypes()->count())->toBe(0);
 
-    expect($lines[$countA->id]->entered_by)->toBe(IndicatorCollector::ProjectTeam)
+    expect($lines[$countA->id]->entered_by)->toBe(IndicatorCollector::CenterTeam)
         ->and($lines[$countA->id]->fixed_denominator)->toBeNull()
         ->and($lines[$fixedB->id]->report_template_id)->toBe(templateOf($this->rowB)->id)
         ->and($lines[$fixedB->id]->fixed_denominator)->toBeNull();

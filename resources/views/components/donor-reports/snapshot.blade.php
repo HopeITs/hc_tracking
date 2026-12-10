@@ -31,12 +31,14 @@
         return number_format($value, fmod($value, 1.0) === 0.0 ? 0 : 1);
     };
     $percent = fn (?float $value): string => $value === null ? '—' : number_format($value, 1).'%';
-    $centers = collect($snapshot['centers'] ?? [])->keyBy('project_id');
-    $centerName = function (int $projectId) use ($centers): string {
-        $center = $centers->get($projectId);
+    // A snapshot frozen before 2026-12-10 names a centre's row under `project_id`.
+    $locationOf = fn (array $item): int => (int) ($item['location_id'] ?? $item['project_id'] ?? 0);
+    $centers = collect($snapshot['centers'] ?? [])->keyBy($locationOf);
+    $centerName = function (int $locationId) use ($centers): string {
+        $center = $centers->get($locationId);
 
         if ($center === null) {
-            return '#'.$projectId;
+            return '#'.$locationId;
         }
 
         $hrCenter = $center['center_id'] === null ? null : \App\Models\HrCenter::remembered((int) $center['center_id']);
@@ -81,8 +83,8 @@
             @if ($completeness['missing'] !== [])
                 <ul class="mt-3 grid gap-1 sm:grid-cols-2">
                     @foreach ($completeness['missing'] as $gap)
-                        <li class="flex flex-wrap items-baseline gap-x-2" data-missing-month="{{ $gap['project_id'] }}-{{ $gap['month'] }}">
-                            <span class="font-medium" dir="auto">{{ $centerName((int) $gap['project_id']) }}</span>
+                        <li class="flex flex-wrap items-baseline gap-x-2" data-missing-month="{{ $locationOf($gap) }}-{{ $gap['month'] }}">
+                            <span class="font-medium" dir="auto">{{ $centerName($locationOf($gap)) }}</span>
                             <span dir="ltr" class="tabular-nums {{ $muted }}">{{ $gap['month'] }}</span>
                             <span class="text-xs font-semibold">{{ __('donor_reports.states.'.$gap['state']) }}</span>
                         </li>
@@ -135,7 +137,7 @@
                     <dd class="flex flex-wrap gap-2 {{ $ink }}">
                         @foreach ($centers as $center)
                             <span class="rounded-full border px-2.5 py-0.5 text-xs {{ $hairline }}" dir="auto">
-                                {{ $centerName((int) $center['project_id']) }}
+                                {{ $centerName($locationOf($center)) }}
                                 @if ($center['beneficiaries'] !== null)
                                     <span class="tabular-nums {{ $muted }}">· {{ trans_choice('donor_reports.beneficiaries_count', $center['beneficiaries'], ['count' => number_format($center['beneficiaries'])]) }}</span>
                                 @endif
@@ -217,9 +219,9 @@
                                     <td class="{{ $td }} text-end font-semibold tabular-nums" dir="ltr">{{ $row['is_tracking_only'] ? '—' : $percent($row['achievement']) }}</td>
                                 </tr>
                                 @foreach ($row['centers'] as $center)
-                                    <tr class="bg-secondary-soft/30 text-xs dark:bg-surface-2/50" @unless ($print) x-show="open" x-cloak @endunless data-center-row="{{ $center['project_id'] }}">
+                                    <tr class="bg-secondary-soft/30 text-xs dark:bg-surface-2/50" @unless ($print) x-show="open" x-cloak @endunless data-center-row="{{ $locationOf($center) }}">
                                         <th scope="row" class="{{ $td }} sticky start-0 z-10 max-sm:w-44 max-sm:max-w-44 bg-secondary-soft/30 ps-9 text-start font-normal dark:bg-surface-2/50" dir="auto">
-                                            {{ $centerName((int) $center['project_id']) }}
+                                            {{ $centerName($locationOf($center)) }}
                                             @if ($center['beneficiaries'] !== null && $row['basis'] === 'fixed')
                                                 <span class="{{ $muted }}">· {{ trans_choice('donor_reports.beneficiaries_count', $center['beneficiaries'], ['count' => number_format($center['beneficiaries'])]) }}</span>
                                             @endif
@@ -257,7 +259,7 @@
                     </thead>
                     <tbody>
                         @foreach ($disaggregated as $row)
-                            @foreach ([['label' => $row['name'], 'figures' => $row['disaggregation']['total'], 'strong' => true], ...array_map(fn (array $center): array => ['label' => $centerName((int) $center['project_id']), 'figures' => $center, 'strong' => false], $row['disaggregation']['centers'])] as $line)
+                            @foreach ([['label' => $row['name'], 'figures' => $row['disaggregation']['total'], 'strong' => true], ...array_map(fn (array $center): array => ['label' => $centerName($locationOf($center)), 'figures' => $center, 'strong' => false], $row['disaggregation']['centers'])] as $line)
                                 <tr class="border-b last:border-b-0 {{ $hairline }} {{ $line['strong'] ? '' : 'text-xs' }}">
                                     <th scope="row" class="{{ $td }} sticky start-0 z-10 max-sm:w-44 max-sm:max-w-44 bg-white text-start dark:bg-surface-1 {{ $line['strong'] ? 'font-medium' : 'ps-6 font-normal' }}" dir="auto">{{ $line['label'] }}</th>
                                     @foreach (['male', 'male_disabled', 'female', 'female_disabled', 'total'] as $category)
@@ -294,7 +296,7 @@
                         <ul class="mt-1 grid gap-1">
                             @foreach ($activity['centers'] as $center)
                                 <li class="flex flex-wrap items-baseline gap-x-2 text-xs">
-                                    <span dir="auto">{{ $centerName((int) $center['project_id']) }}</span>
+                                    <span dir="auto">{{ $centerName($locationOf($center)) }}</span>
                                     <span class="font-semibold">{{ $center['status'] === null ? __('donor_reports.no_status') : \App\Enums\ActivityStatus::from($center['status'])->label() }}</span>
                                     @if ($center['execution_months'] !== [])
                                         <span class="tabular-nums {{ $muted }}" dir="ltr">{{ implode(', ', $center['execution_months']) }}</span>
@@ -312,10 +314,10 @@
     @if (($snapshot['narratives'] ?? []) !== [])
         <section class="{{ $panel }}" aria-labelledby="{{ $idPrefix }}-narratives" data-snapshot-narratives>
             <h2 id="{{ $idPrefix }}-narratives" class="text-base font-bold {{ $ink }}">{{ __('donor_reports.sections.narratives') }}</h2>
-            @foreach (collect($snapshot['narratives'])->groupBy(fn (array $narrative): string => $narrative['project_id'].'|'.$narrative['month']) as $group)
+            @foreach (collect($snapshot['narratives'])->groupBy(fn (array $narrative): string => $locationOf($narrative).'|'.$narrative['month']) as $group)
                 <div class="mt-4 break-inside-avoid-page">
                     <h3 class="text-sm font-semibold {{ $ink }}">
-                        <span dir="auto">{{ $centerName((int) $group->first()['project_id']) }}</span>
+                        <span dir="auto">{{ $centerName($locationOf($group->first())) }}</span>
                         <span class="ms-1 tabular-nums {{ $muted }}" dir="ltr">{{ $group->first()['month'] }}</span>
                     </h3>
                     <dl class="mt-2 grid gap-2 text-sm">
@@ -347,7 +349,7 @@
                             <span class="font-medium" dir="auto">{{ $file['name'] }}</span>
                         @endif
                         <span class="text-xs {{ $muted }}" dir="auto">{{ (app()->getLocale() === 'ar' ? $file['evidence_type_ar'] : ($file['evidence_type_en'] ?? $file['evidence_type_ar'])) }}</span>
-                        <span class="text-xs {{ $muted }}" dir="auto">{{ $centerName((int) $file['project_id']) }} · <span dir="ltr" class="tabular-nums">{{ $file['month'] }}</span></span>
+                        <span class="text-xs {{ $muted }}" dir="auto">{{ $centerName($locationOf($file)) }} · <span dir="ltr" class="tabular-nums">{{ $file['month'] }}</span></span>
                     </li>
                 @endforeach
             </ul>

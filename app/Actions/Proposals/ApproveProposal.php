@@ -142,7 +142,7 @@ final class ApproveProposal
     /**
      * A payroll proposal (W-32) has nothing to wait for: it is approved and
      * activated in the caller's transaction, one note and one event per move.
-     * The grant dates default to the planned ones; no project is touched.
+     * The grant dates default to the planned ones; no location row is touched.
      *
      * @param  array<string, mixed>  $input
      */

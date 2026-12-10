@@ -60,7 +60,7 @@ final class ReportTemplateQueue
             ->filter(fn (ReportTemplatePlacement $placement): bool => in_array($placement->place()->key(), $placeKeys[$placement->proposal_id] ?? [], true))
             ->map(function (ReportTemplatePlacement $placement): array {
                 return [
-                    'placement' => $placement, 'category' => 'placement', 'template' => null, 'project' => null,
+                    'placement' => $placement, 'category' => 'placement', 'template' => null,
                     'name' => $placement->proposal->name,
                     'status' => ReportTemplateStatus::Pending, 'pendingLineCount' => 0, 'annualPlanLineCount' => 0,
                     'templateProposals' => [], 'proposals' => [['id' => $placement->proposal_id, 'name' => $placement->proposal->name, 'number' => $placement->proposal->internal_project_number]],

@@ -55,7 +55,7 @@ test('a row outside the result program is refused', function () {
     $elsewhere = ProposalLocation::factory()->create(['program_id' => Program::factory()->create()->id]);
 
     expect(fn () => app(ScopeIndicatorToLocation::class)->handle($elsewhere, $this->indicator->id))
-        ->toThrow(ValidationException::class, __('indicators.this_project_does_not_deliver_the_result_program'))
+        ->toThrow(ValidationException::class, __('indicators.this_center_does_not_deliver_the_result_program'))
         ->and(DB::table('indicators')->where('id', $this->indicator->id)->value('proposal_location_id'))->toBeNull();
 })->skip('Removed with the project page (spec 2026-12-09): scoping a program indicator to a center is dropped (decision 8) and ScopeIndicatorToLocation is deleted; indicators already scoped keep their place');
 
@@ -63,7 +63,7 @@ test('a row still waiting for its program is refused', function () {
     $waiting = ProposalLocation::factory()->create(['program_id' => null]);
 
     expect(fn () => app(ScopeIndicatorToLocation::class)->handle($waiting, $this->indicator->id))
-        ->toThrow(ValidationException::class, __('indicators.this_project_does_not_deliver_the_result_program'));
+        ->toThrow(ValidationException::class, __('indicators.this_center_does_not_deliver_the_result_program'));
 })->skip('Removed with the project page (spec 2026-12-09): scoping a program indicator to a center is dropped (decision 8) and ScopeIndicatorToLocation is deleted; indicators already scoped keep their place');
 
 test('an indicator of a proposal framework is not found (BOLA)', function () {

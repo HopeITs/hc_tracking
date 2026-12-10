@@ -1,12 +1,12 @@
 <?php
 
 return [
-    'active_projects' => 'Active centers',
+    'active_centers' => 'Active centers',
     'add_donor' => 'Add donor',
     'add_the_first_donor' => 'Add the first donor.',
     'agreements_signed_by_this_donor_will_appear_here' => 'Agreements signed by this donor will appear here.',
     'budgets_are_shown_per_currency_and_never_added_together' => 'Budgets are shown per currency and never added together.',
-    'closed_projects' => 'Closed centers',
+    'closed_centers' => 'Closed centers',
     'contact_person' => 'Contact person',
     'count_matching_donor' => '{1} :count matching donor|[2,*] :count matching donors',
     'country' => 'Country',
@@ -90,7 +90,7 @@ return [
     'overdue_heading' => '{1} :count transfer is overdue|[2,*] :count transfers are overdue',
     'overdue_line' => 'for :proposal, due :date',
     'days_late' => '{1} :count day late|[2,*] :count days late',
-    'projects_funded' => 'Centers funded',
+    'centers_funded' => 'Centers funded',
     'count_active_count_closed' => ':active active · :closed closed',
     'against_targets_these_grants_committed' => 'Against targets these grants committed',
     'next_money_in' => 'Next money in',
@@ -104,7 +104,7 @@ return [
     'view_agreement' => 'View agreement',
     'due_lower' => 'due',
     'overdue_lower' => 'overdue',
-    'no_projects_linked' => 'No center is linked to this proposal yet.',
+    'no_centers_linked' => 'No center is linked to this proposal yet.',
     'count_reports_against_targets' => '{0} No reports yet against its targets|{1} :count report against its targets|[2,*] :count reports against its targets',
     'follow_up' => 'Follow-up',
     'last_contacted_on' => 'Last contacted on',

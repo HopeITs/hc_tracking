@@ -1,7 +1,7 @@
 {{--
-    Project officers (D-12a): a project may have its own MEAL officer, who
+    Center officers (D-12a): a center may have its own MEAL officer, who
     may come from another governorate; otherwise it inherits its
-    governorate's. Lists the projects matching the search.
+    governorate's. Lists the centers matching the search.
 
     @var \Illuminate\Support\Collection $placeOfficers
     @var bool $canManage
@@ -16,7 +16,7 @@
                 icon="magnifying-glass"
                 :label="__('cities.meal_search_places')"
                 :placeholder="__('cities.meal_search_places')"
-                wire:model.live.debounce.300ms="projectSearch"
+                wire:model.live.debounce.300ms="centerSearch"
                 clearable
             />
         </div>
@@ -45,7 +45,7 @@
     @else
         <ul class="divide-y divide-secondary-soft dark:divide-line">
             @foreach ($placeOfficers as $row)
-                <li wire:key="project-officer-{{ $row['id'] }}" class="grid gap-3 px-4 py-3 @xl/directory:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @xl/directory:items-center">
+                <li wire:key="center-officer-{{ $row['id'] }}" class="grid gap-3 px-4 py-3 @xl/directory:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] @xl/directory:items-center">
                     <div class="min-w-0">
                         <p class="truncate text-sm font-bold text-secondary-dark dark:text-ink">{{ $row['name'] }}</p>
                         <p class="type-meta flex items-center gap-1 truncate text-secondary-medium dark:text-ink-muted">

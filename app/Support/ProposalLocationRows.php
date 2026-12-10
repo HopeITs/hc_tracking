@@ -121,7 +121,7 @@ final class ProposalLocationRows
      * Fill the rows of an approved proposal (D-83, D-88): a row with no
      * center and not city-wide gains the sent centers or is marked
      * city-wide; every other row is left exactly as it is, and no row is
-     * added, removed or linked to a project (D-74). SaveProposal has already
+     * added or removed (D-74). SaveProposal has already
      * refused any other difference. `changed` counts the rows filled.
      *
      * @param  list<array{city_id: int|null, program_id: int|null, center_ids: list<int>, city_wide?: bool}>  $rows

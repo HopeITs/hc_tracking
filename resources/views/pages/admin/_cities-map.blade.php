@@ -3,8 +3,9 @@
     HrCity::MapOutlinePath), with every city plotted at its governorate's real
     geometric centroid, sized and coloured by delivery signal, and a
     click-to-select detail panel beside it. Every city's detail panel is
-    fully server-rendered and Alpine only ever toggles which one is visible,
-    so the page carries real content even before JavaScript runs.
+    fully server-rendered — with a real link to the city's centers — and
+    Alpine only ever toggles which one is visible, so the page carries real
+    content and working links even before JavaScript runs.
 
     @var \Illuminate\Support\Collection $mappedCities
     @var \Illuminate\Support\Collection $unmappedCities
@@ -78,7 +79,7 @@
                             <span class="rounded-lg bg-secondary-dark px-3 py-1.5 text-start whitespace-nowrap shadow-lg dark:bg-surface-3 dark:shadow-raised">
                                 <span class="block text-xs font-bold text-white dark:text-ink">{{ $city['name'] }}</span>
                                 <span class="block text-[11px] text-secondary-soft dark:text-ink-muted" dir="auto">{{ $city['secondaryName'] }}</span>
-                                <span class="block text-[11px] text-secondary-soft dark:text-ink-muted">{{ $city['statusLabel'] }} · {{ $city['projectsLabel'] }}</span>
+                                <span class="block text-[11px] text-secondary-soft dark:text-ink-muted">{{ $city['statusLabel'] }} · {{ $city['centersLabel'] }}</span>
                             </span>
                             <span class="-mt-1 size-2 rotate-45 bg-secondary-dark dark:bg-surface-3"></span>
                         </span>
@@ -121,8 +122,8 @@
     {{--
         One fully server-rendered detail panel per mapped city, stacked in the
         same slot — Alpine only shows the selected one. Every panel already
-        carries its own translated copy, so the page works (and is
-        testable) before any JavaScript runs; x-cloak keeps
+        carries its own real Centers link and translated copy, so the page
+        works (and is testable) before any JavaScript runs; x-cloak keeps
         the non-selected panels from flashing on load.
     --}}
     <div>
@@ -148,7 +149,7 @@
                 <div class="flex items-end justify-between gap-3">
                     <div class="min-w-0">
                         <p class="type-figure text-secondary-dark dark:text-ink">{{ $city['total'] }}</p>
-                        <p class="type-meta text-secondary-medium dark:text-ink-muted">{{ $city['projectsLabel'] }}</p>
+                        <p class="type-meta text-secondary-medium dark:text-ink-muted">{{ $city['centersLabel'] }}</p>
                     </div>
                     @if ($city['total'] > 0)
                         <div class="min-w-0 text-end">
@@ -172,7 +173,7 @@
                         </div>
                     </div>
                 @else
-                    <p class="type-meta text-secondary-light italic dark:text-ink-faint">{{ $city['noProjectsLabel'] }}</p>
+                    <p class="type-meta text-secondary-light italic dark:text-ink-faint">{{ $city['noCentersLabel'] }}</p>
                 @endif
 
                 <div class="border-t border-secondary-soft pt-3 dark:border-line">
@@ -184,35 +185,48 @@
                         'targetId' => $city['id'],
                     ])
                 </div>
+
+                <a
+                    href="{{ $city['href'] }}"
+                    wire:navigate
+                    data-test="map-city-centers-link"
+                    class="group mt-auto flex items-center justify-center gap-1.5 rounded-lg border border-secondary-light px-3 py-2 text-sm font-semibold text-secondary-dark transition-colors hover:bg-secondary-soft dark:border-line dark:text-ink dark:hover:bg-surface-2"
+                >
+                    {{ __('common.centers') }}
+                    <flux:icon.chevron-right variant="micro" class="size-3.5 transition-transform group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5" />
+                </a>
             </div>
         @endforeach
     </div>
 </div>
 
-@if ($unmappedCities->isNotEmpty() || $this->unknownCityProjects !== [])
+@if ($unmappedCities->isNotEmpty() || $this->unknownCityCenters !== [])
     <div class="flex flex-wrap items-center gap-2" data-unmapped>
         <p class="type-label shrink-0 text-secondary-medium dark:text-ink-muted">{{ __('cities.not_shown_on_map') }}</p>
         @foreach ($unmappedCities as $city)
-            <span
+            <a
+                href="{{ $city['href'] }}"
+                wire:navigate
                 wire:key="unmapped-{{ $city['id'] }}"
-                class="inline-flex items-center gap-1.5 rounded-full border border-secondary-soft bg-white px-2.5 py-1 text-xs font-semibold text-secondary-dark dark:border-line dark:bg-surface-1 dark:text-ink"
+                class="inline-flex items-center gap-1.5 rounded-full border border-secondary-soft bg-white px-2.5 py-1 text-xs font-semibold text-secondary-dark transition-colors hover:bg-secondary-soft dark:border-line dark:bg-surface-1 dark:text-ink dark:hover:bg-surface-2"
             >
                 <flux:icon :name="$city['nationwide'] ? 'globe-alt' : 'map-pin'" variant="micro" class="size-3.5 text-secondary-medium dark:text-ink-muted" />
                 {{ $city['nationwide'] ? __('cities.nationwide') : $city['name'] }}
-                <span class="text-secondary-medium dark:text-ink-muted">· {{ $city['projectsLabel'] }}</span>
-            </span>
+                <span class="text-secondary-medium dark:text-ink-muted">· {{ $city['centersLabel'] }}</span>
+            </a>
         @endforeach
         {{-- Centers pointing at a city HR does not list: shown, not lost. --}}
-        @foreach ($this->unknownCityProjects as $unknown)
-            <span
+        @foreach ($this->unknownCityCenters as $unknown)
+            <a
+                @if ($unknown['href'] !== null) href="{{ $unknown['href'] }}" wire:navigate @endif
                 wire:key="unknown-city-{{ $unknown['cityId'] ?? 'none' }}"
                 data-unknown-city
-                class="inline-flex items-center gap-1.5 rounded-full border border-status-warn/40 bg-status-warn-soft px-2.5 py-1 text-xs font-semibold text-secondary-dark dark:text-ink"
+                class="inline-flex items-center gap-1.5 rounded-full border border-status-warn/40 bg-status-warn-soft px-2.5 py-1 text-xs font-semibold text-secondary-dark transition-colors dark:text-ink"
             >
                 <flux:icon.question-mark-circle variant="micro" class="size-3.5 text-status-warn" />
                 {{ __('cities.unknown_city') }}
                 <span class="text-secondary-medium dark:text-ink-muted">· {{ trans_choice('common.count_center', $unknown['total'], ['count' => $unknown['total']]) }}</span>
-            </span>
+            </a>
         @endforeach
     </div>
 @endif

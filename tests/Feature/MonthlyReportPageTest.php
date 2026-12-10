@@ -111,7 +111,7 @@ function mrsReport(ProposalLocation $row, string $month = '2026-10-01', MonthlyR
  * @param  list<int|null>  $shareDenominators
  * @param  list<string>  $donorNames
  */
-function mrsLine(MonthlyReport $report, array $library = [], array $shareDenominators = [null], ?int $lineDenominator = null, IndicatorCollector $enteredBy = IndicatorCollector::ProjectTeam, array $donorNames = []): MonthlyReportLine
+function mrsLine(MonthlyReport $report, array $library = [], array $shareDenominators = [null], ?int $lineDenominator = null, IndicatorCollector $enteredBy = IndicatorCollector::CenterTeam, array $donorNames = []): MonthlyReportLine
 {
     return Activity::withoutRecording(function () use ($report, $library, $shareDenominators, $lineDenominator, $enteredBy, $donorNames): MonthlyReportLine {
         $libraryIndicator = LibraryIndicator::factory()->create($library);

@@ -67,7 +67,7 @@ class Program extends Model implements TracksActivity
      * (HrProgram::namesById() and friends), so the shape of the call sites did
      * not have to change when the data came home. `is_active` is deliberately
      * not part of it: an inactive program still has to render its name
-     * wherever a project or plan points at it.
+     * wherever a center or plan points at it.
      *
      * @var array<int, array{name_en: string, name_ar: ?string, code: string, slug: string}>|null
      */
@@ -336,7 +336,7 @@ class Program extends Model implements TracksActivity
 
     /**
      * Only the programs still in use; an inactive one keeps rendering wherever
-     * a project or plan already points at it.
+     * a center or plan already points at it.
      *
      * @param  Builder<self>  $query
      */

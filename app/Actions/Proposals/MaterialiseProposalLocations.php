@@ -133,7 +133,7 @@ final class MaterialiseProposalLocations
     /**
      * Somebody must be able to answer for the row: its responsible, or the
      * manager of its program. With neither, the approval is refused before
-     * anything is written — the same gate the project's owner check was.
+     * anything is written — the same gate the retired owner check was.
      *
      * @throws ValidationException under `locations_complete`
      */

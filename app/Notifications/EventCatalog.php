@@ -162,7 +162,10 @@ final class EventCatalog
                 'location.restarted' => self::entry('locations', $now, 'module_map', $all, activity: 'location.restarted'),
                 'location.sectors_changed' => self::entry('locations', $digest, 'module_map', $all, activity: 'location.sectors_changed'),
             ],
-            // proposals
+            // proposals. `proposal.project_linked` / `.project_unlinked` are
+            // retired (nothing raises them since a center is a place inside
+            // its proposal); their lang lines stay, for the history that
+            // shows them.
             [
                 'proposal.created' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.created'),
                 'proposal.status_changed' => self::entry('proposals', $now, 'module_map', $all, critical: true, activity: 'proposal.status_changed', event: ProposalStatusChanged::class),
@@ -190,8 +193,6 @@ final class EventCatalog
                 // W-24: the concept note changed. A movement worth recording, not worth interrupting anyone for.
                 'proposal.concept_note_updated' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.concept_note_updated'),
                 'proposal.targets_saved' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.targets_saved'),
-                'proposal.project_linked' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.project_linked'),
-                'proposal.project_unlinked' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.project_unlinked'),
                 // The department work a stage opened by itself (D-63, W-12).
                 'proposal.stage_tasks_created' => self::entry('proposals', $digest, 'module_map', $all),
                 'proposal.deleted' => self::entry('proposals', $digest, 'module_map', $all, activity: 'proposal.deleted'),
@@ -278,12 +279,13 @@ final class EventCatalog
                 'library_indicator.deactivated' => self::entry('indicator-library', $digest, 'module_map', $all, activity: 'library_indicator.deactivated'),
                 'library_indicator.reactivated' => self::entry('indicator-library', $digest, 'module_map', $all, activity: 'library_indicator.reactivated'),
             ],
-            // cities (MEAL coverage)
+            // cities (MEAL coverage). `meal_coverage.project_assigned` is
+            // retired (Y-14 made it `place_assigned`); its lang lines stay,
+            // for the history that shows it.
             [
                 'meal_coverage.assigned' => self::entry('cities', $digest, 'module_map', $all, activity: 'meal_coverage.assigned'),
                 'meal_coverage.responsible_changed' => self::entry('cities', $digest, 'module_map', $all, activity: 'meal_coverage.responsible_changed'),
                 'meal_coverage.place_assigned' => self::entry('cities', $digest, 'module_map', $all, activity: 'meal_coverage.place_assigned'),
-                'meal_coverage.project_assigned' => self::entry('cities', $digest, 'module_map', $all, activity: 'meal_coverage.project_assigned'),
             ],
             // results
             [

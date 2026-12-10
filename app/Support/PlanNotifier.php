@@ -29,7 +29,7 @@ use Illuminate\Support\Facades\Cache;
 final class PlanNotifier
 {
     /**
-     * @param  list<string>  $to  program_manager | meal | project_manager | officer
+     * @param  list<string>  $to  program_manager | meal | center_responsible | officer
      * @param  array<string, string>  $params
      */
     public static function plan(ActivityPlan $plan, string $event, array $to, array $params = [], ?User $actor = null, bool $critical = false): void
@@ -102,7 +102,7 @@ final class PlanNotifier
         $centres = $location !== null ? [$location] : ActivityPlanScope::locations($plan);
 
         foreach ($centres as $centre) {
-            if (in_array('project_manager', $to, true)) {
+            if (in_array('center_responsible', $to, true)) {
                 $employeeIds[] = $centre->responsible_employee_id;
             }
 

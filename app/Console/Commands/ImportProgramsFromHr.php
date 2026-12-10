@@ -79,7 +79,7 @@ class ImportProgramsFromHr extends Command
         $this->components->twoColumnDetail('<fg=gray>Tracking programs HR no longer has</>', (string) $plan['orphans']->count());
 
         foreach ($plan['orphans'] as $program) {
-            $this->line(sprintf('  ! %d %s (kept; projects and plans hang off it)', $program->id, $program->name_en));
+            $this->line(sprintf('  ! %d %s (kept; location rows and plans hang off it)', $program->id, $program->name_en));
         }
 
         if ($plan['kept']->isNotEmpty()) {

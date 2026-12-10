@@ -37,9 +37,9 @@ use Livewire\Features\SupportFileUploads\TemporaryUploadedFile;
  * EditsProposalLocations), or edit the details, donor, budget, rows and
  * beneficiaries. Every save goes through SaveProposal, so the form writes no
  * status and no links of its own: a new proposal starts at the concept note
- * (or skips it with a reason), and an edit leaves links to the proposal
- * page's Projects tab. A create opened from a project (New Concept Note)
- * starts with a row taken from that project's place; no project is linked.
+ * (or skips it with a reason), and an edit leaves the centers to the
+ * proposal page's Centers section. A create opened from a place starts with
+ * a row taken from that place; nothing is linked.
  *
  * The property names are SaveProposal's `$data` keys, so a refusal from the
  * action lands under the field that caused it.
@@ -216,13 +216,13 @@ trait ManagesProposalForm
     }
 
     /**
-     * The projects already linked to the proposal being edited, each with its
-     * beneficiaries input. Links themselves change on the proposal page.
+     * The centers of the proposal being edited, each with its beneficiaries
+     * input. The centers themselves change on the proposal page.
      *
      * @return list<array{id: int, name: string, place: string, hosted: ?string, centerInactive: bool}>
      */
     #[Computed]
-    public function proposalLinkedProjects(): array
+    public function proposalLinkedCenters(): array
     {
         if (! $this->showProposalModal || $this->editingProposalId === null) {
             return [];
@@ -235,7 +235,7 @@ trait ManagesProposalForm
             ->orderBy('id')
             ->get();
 
-        return $this->projectRows($rows);
+        return $this->centerRows($rows);
     }
 
     /**
@@ -286,10 +286,10 @@ trait ManagesProposalForm
 
     /**
      * What choosing the previous proposal will and will not copy (T10): its
-     * projects and the counts of framework nodes and tasks, plus
+     * centers and the counts of framework nodes and tasks, plus
      * the number of a renewal draft that already exists. Counts only.
      *
-     * @return array{projects: list<array{id: int, name: string, place: string, hosted: ?string, centerInactive: bool}>, results: int, tasks: int, existingDraft: ?string}|null
+     * @return array{centers: list<array{id: int, name: string, place: string, hosted: ?string, centerInactive: bool}>, results: int, tasks: int, existingDraft: ?string}|null
      */
     #[Computed]
     public function renewalPreview(): ?array
@@ -307,7 +307,7 @@ trait ManagesProposalForm
             ->get();
 
         return [
-            'projects' => $this->projectRows($rows),
+            'centers' => $this->centerRows($rows),
             'results' => Result::query()->where('proposal_id', $previous->id)->count(),
             'tasks' => Task::query()->withoutGlobalScopes()->where('source_type', 'proposal')->where('source_id', $previous->id)->count(),
             'existingDraft' => CloneProposalForRenewal::existingDraftFor($previous)?->internal_project_number,
@@ -360,8 +360,8 @@ trait ManagesProposalForm
     }
 
     /**
-     * Open an empty create form. A place id (New Concept Note on the Projects
-     * screen) seeds the first location row with that place, so the new
+     * Open an empty create form. A place id (New Concept Note from a center)
+     * seeds the first location row with that place, so the new
      * proposal starts where the last one delivered (Y-17: a place is a
      * location row, and the new proposal gets a row of its own, D-93 — it
      * does not link anything).
@@ -438,9 +438,9 @@ trait ManagesProposalForm
     }
 
     /**
-     * Choosing payroll on create drops the projects, rows, beneficiaries,
-     * renewal and skip choices a project proposal had: payroll takes none of
-     * them. Choosing project again starts with one empty row.
+     * Choosing payroll on create drops the centers, rows, beneficiaries,
+     * renewal and skip choices a "project" kind proposal had: payroll takes
+     * none of them. Choosing the project kind again starts with one empty row.
      * An edit never changes the kind, so the stored one is put back.
      */
     public function updatedKind(): void
@@ -569,7 +569,7 @@ trait ManagesProposalForm
     }
 
     /**
-     * Save a renewal through CloneProposalForRenewal (T10): the projects, donor
+     * Save a renewal through CloneProposalForRenewal (T10): the centers, donor
      * and framework come from the previous proposal, never from the form.
      */
     private function renewProposal(): void
@@ -601,8 +601,8 @@ trait ManagesProposalForm
         }
 
         $notes = array_values(array_filter([
-            $result['skippedProjects'] === [] ? null : __('proposals.renewal_skipped_projects', ['names' => implode('، ', $result['skippedProjects'])]),
-            $result['replacedProjects'] === [] ? null : __('proposals.renewal_replaced_projects', ['names' => implode('، ', $result['replacedProjects'])]),
+            $result['skippedCenters'] === [] ? null : __('proposals.renewal_skipped_centers', ['names' => implode('، ', $result['skippedCenters'])]),
+            $result['replacedCenters'] === [] ? null : __('proposals.renewal_replaced_centers', ['names' => implode('، ', $result['replacedCenters'])]),
             $result['skippedIndicators'] === [] ? null : __('proposals.renewal_skipped_indicators', ['names' => implode('، ', $result['skippedIndicators'])]),
             $result['skippedParts'] === [] ? null : __('proposals.renewal_created_partial', ['parts' => implode('، ', array_map(fn (string $part): string => $part === 'framework' ? __('proposals.renewal_part_framework') : __('proposals.renewal_part_plan'), $result['skippedParts']))]),
         ]));
@@ -714,7 +714,7 @@ trait ManagesProposalForm
     }
 
     /**
-     * Each project as a picker row: its name and where it runs, the HR
+     * Each center as a form row: its name and where it runs, the HR
      * center, the program and the city. A center or program HR cannot answer
      * for shows its id.
      *
@@ -726,7 +726,7 @@ trait ManagesProposalForm
      * @param  iterable<ProposalLocation>  $locationRows
      * @return list<array{id: int, name: string, place: string, hosted: ?string, centerInactive: bool}>
      */
-    private function projectRows(iterable $locationRows): array
+    private function centerRows(iterable $locationRows): array
     {
         $rows = [];
 

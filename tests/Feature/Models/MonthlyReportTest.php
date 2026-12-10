@@ -123,7 +123,7 @@ test('lines, shares and breakdowns belong to their report and cascade with it', 
 
     expect($loaded->lines->sole()->is($line))->toBeTrue()
         ->and($loaded->lines->sole()->libraryIndicator)->toBeInstanceOf(LibraryIndicator::class)
-        ->and($loaded->lines->sole()->entered_by)->toBe(IndicatorCollector::ProjectTeam)
+        ->and($loaded->lines->sole()->entered_by)->toBe(IndicatorCollector::CenterTeam)
         ->and($loaded->lines->sole()->shares->sole()->is($share))->toBeTrue()
         ->and($loaded->lines->sole()->shares->sole()->planIndicator)->toBeInstanceOf(PlanIndicator::class)
         ->and($loaded->lines->sole()->shares->sole()->breakdowns->sole()->is($breakdown))->toBeTrue()
@@ -152,7 +152,7 @@ test('a report has one line per library indicator and a line one share per targe
     ['line' => $line, 'share' => $share] = monthlyReportWithLine();
 
     expect(fn () => DB::table('monthly_report_lines')->insert([
-        'monthly_report_id' => $line->monthly_report_id, 'library_indicator_id' => $line->library_indicator_id, 'entered_by' => 'project_team',
+        'monthly_report_id' => $line->monthly_report_id, 'library_indicator_id' => $line->library_indicator_id, 'entered_by' => 'center_team',
     ]))->toThrow(UniqueConstraintViolationException::class)
         ->and(fn () => DB::table('monthly_report_line_shares')->insert([
             'monthly_report_line_id' => $line->id, 'plan_indicator_id' => $share->plan_indicator_id,

@@ -20,7 +20,7 @@ use Livewire\Attributes\Computed;
  * vocabulary.
  *
  * Used by donors/show only. The page provides the locked $donorId; the
- * calendar() and projects() computeds on the page read agreements() from
+ * calendar() and centers() computeds on the page read agreements() from
  * here, and calendar() also calls transferState().
  *
  * @property-read int $donorId  #[Locked] public property of the page
@@ -36,7 +36,7 @@ trait ReadsDonorMoney
 {
     /**
      * Every agreement this donor holds, with the proposal behind it, the
-     * projects that proposal funds and every tranche paid against it.
+     * centers that proposal funds and every tranche paid against it.
      *
      * Empty for a viewer without funding-agreements.view, and every money
      * reading below is derived from it, so none of them is ever computed.

@@ -9,9 +9,9 @@ use App\Enums\Concerns\HasTranslatedLabel;
 /**
  * What a proposal funds (contracts.md §7, D-55b).
  *
- * A project proposal funds centers' projects through the full lifecycle. A
+ * A project proposal funds work at its centers through the full lifecycle. A
  * payroll proposal funds a center's volunteer salaries and equipment: it has
- * a narrative, a budget and a final report only, no projects, logframe,
+ * a narrative, a budget and a final report only, no location rows, logframe,
  * targets or monthly reports, and MEAL aggregations skip it.
  *
  * The value lands in `proposals.kind` (VARCHAR(10), NOT NULL, default

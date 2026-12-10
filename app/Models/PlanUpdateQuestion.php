@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A question a reviewer asked on a monthly update, or the project manager's
+ * A question a reviewer asked on a monthly update, or the center responsible's
  * answer: one thread, oldest first.
  *
  * @property int $id

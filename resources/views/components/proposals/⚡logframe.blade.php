@@ -136,7 +136,7 @@ new class extends Component {
     }
 
     /**
-     * Whether the proposal's projects span programs, so its roots carry no
+     * Whether the proposal's centers span programs, so its roots carry no
      * program ("Multi-program", D-24).
      */
     #[Computed]

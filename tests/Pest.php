@@ -1054,7 +1054,7 @@ function libraryIndicatorInput(array $overrides = []): array
         'denominator_label' => null,
         'denominator_basis' => null,
         'is_disaggregated' => false,
-        'collected_by' => 'project_team',
+        'collected_by' => 'center_team',
         'is_cumulative' => false,
         'frequency' => 'monthly',
         'frequency_note' => null,
@@ -1496,7 +1496,7 @@ function donorReportFigures(ProposalLocation $center, string $month, LibraryIndi
         $report = donorReportMonth($center, $month, $status);
         $line = MonthlyReportLine::query()->firstOrCreate(
             ['monthly_report_id' => $report->id, 'library_indicator_id' => $library->id],
-            ['entered_by' => 'project_team'],
+            ['entered_by' => 'center_team'],
         );
         $shares = [];
 
@@ -1545,7 +1545,7 @@ function placementFixture(bool $cityWide = false): array
     $proposals = [];
     $rows = [];
     $targets = [];
-    $library = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'project_team', 'measure' => 'numeric', 'denominator_basis' => null]);
+    $library = LibraryIndicator::factory()->create(['frequency' => 'monthly', 'collected_by' => 'center_team', 'measure' => 'numeric', 'denominator_basis' => null]);
 
     foreach (['First grant', 'Second grant'] as $name) {
         $proposal = Proposal::factory()->create([

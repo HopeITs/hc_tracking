@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\IndicatorCollector;
 use App\Livewire\Concerns\IndicatorLibrary\ListsLibraryEntries;
 use App\Livewire\Concerns\IndicatorLibrary\ManagesLibraryEntryForm;
 use App\Models\LibraryIndicator;
@@ -43,12 +44,14 @@ new #[Layout('layouts::desk'), Title('titles.indicator_library')] class extends 
     /**
      * `?entry=<id>` (a notification link) opens that entry on its page. Read
      * once here rather than bound with #[Url], so closing it and refreshing
-     * does not reopen it.
+     * does not reopen it. An old `?collector=project_team` link reads as the
+     * center team.
      */
     public function mount(): void
     {
         Gate::authorize('viewAny', LibraryIndicator::class);
 
+        $this->collector = IndicatorCollector::tryFromAccepted($this->collector)->value ?? $this->collector;
         $this->resetEntryForm();
 
         $linked = request()->integer('entry');
@@ -87,7 +90,6 @@ new #[Layout('layouts::desk'), Title('titles.indicator_library')] class extends 
 ?>
 
 @php
-    use App\Enums\IndicatorCollector;
     use App\Enums\IndicatorMeasure;
 
     $filtersAreActive = collect([$search, $program, $level, $measure, $collector, $focus, $english])->contains(fn (string $value): bool => $value !== '');

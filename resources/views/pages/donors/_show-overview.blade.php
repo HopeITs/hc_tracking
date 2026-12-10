@@ -71,7 +71,7 @@
         {{-- Three readings of what the money reaches. --}}
         <dl class="mt-10 grid gap-x-8 gap-y-6 border-y py-6 @2xl/detail:grid-cols-3 {{ $hairline }}" data-readings>
             <div class="min-w-0">
-                <dt class="type-label {{ $mutedText }}">{{ __('donors.projects_funded') }}</dt>
+                <dt class="type-label {{ $mutedText }}">{{ __('donors.centers_funded') }}</dt>
                 <dd class="mt-2 text-4xl leading-none font-extrabold tracking-tight tabular-nums {{ $inkText }}" data-centers-funded>{{ $this->centers->count() }}</dd>
                 <dd class="mt-2 text-xs tabular-nums {{ $mutedText }}">{{ __('donors.count_active_count_closed', ['active' => $this->centerCounts['open'], 'closed' => $this->centerCounts['closed']]) }}</dd>
             </div>
@@ -234,7 +234,7 @@
                         <div class="min-w-0">
                             <h3 class="type-label {{ $mutedText }}">{{ __('donors.funds') }}</h3>
                             @if ($agreement->proposal->locations->isEmpty())
-                                <p class="mt-3 text-sm {{ $mutedText }}">{{ __('donors.no_projects_linked') }}</p>
+                                <p class="mt-3 text-sm {{ $mutedText }}">{{ __('donors.no_centers_linked') }}</p>
                             @else
                                 <ol class="mt-3 flex flex-col">
                                     @foreach ($agreement->proposal->locations as $center)

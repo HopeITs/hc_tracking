@@ -79,7 +79,7 @@ trait ExportsProposalRegister
                     $proposal->phase->label(),
                     $proposal->planned_date_begin,
                     $proposal->planned_date_end,
-                    (int) $proposal->projects_count,
+                    (int) $proposal->centers_count,
                     ...($canAgreements ? [
                         $proposal->getAttribute('donor_names'),
                         (int) $proposal->money_agreements,

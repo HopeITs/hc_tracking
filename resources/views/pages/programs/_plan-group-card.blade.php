@@ -1,6 +1,6 @@
 {{--
     One group card on the program's Annual plans tab, built like the Overview's
-    project card: name, pace and bar, three facts, then a button that opens the
+    center card: name, pace and bar, three facts, then a button that opens the
     group's targets in a modal. Expects $group, $cardKey and $cardIndex; the
     page's Alpine `limit` decides how many cards show (row by row).
 --}}
@@ -20,7 +20,7 @@
     x-show="{{ $cardIndex }} < limit" @if ($cardIndex >= 1 && ! $board['searching']) x-cloak @endif
     class="dk-prog-card dk-ppl-gc" data-plan-group="{{ $group['key'] }}">
 
-    {{-- 1. Name, and the city (projects) or how many projects it spans. --}}
+    {{-- 1. Name, and the city (centers) or how many centers it spans. --}}
     <div class="dk-prog-card-h">
         <h3 class="dk-prog-card-t" title="{{ $group['label'] }}">
             @if ($group['href'] !== null)
@@ -35,10 +35,10 @@
             @elseif ($this->planGroupBy === 'status')
                 <span class="dk-ppl-dot {{ $statusTones[$group['key']] }}" aria-hidden="true"></span>
             @endif
-            @if ($this->planGroupBy === 'project')
+            @if ($this->planGroupBy === 'center')
                 <x-desk.icon name="pin" />{{ $group['city'] ?? '—' }}
             @else
-                <x-desk.icon name="folder" />{{ trans_choice('programs.plans_project_count', $group['projects'], ['count' => $group['projects']]) }}
+                <x-desk.icon name="folder" />{{ trans_choice('programs.plans_center_count', $group['centers'], ['count' => $group['centers']]) }}
             @endif
         </p>
     </div>
@@ -111,8 +111,8 @@
                         <div class="dk-ppl-title">
                             <a href="{{ $targetUrl }}" wire:navigate title="{{ $row['name'] }}">{{ $row['name'] }}</a>
                             <p class="dk-ptk-meta">
-                                @if ($this->planGroupBy !== 'project')
-                                    <span><x-desk.icon name="folder" />{{ $row['project'] ?? __('programs.plans_program_wide') }}</span>
+                                @if ($this->planGroupBy !== 'center')
+                                    <span><x-desk.icon name="folder" />{{ $row['center'] ?? __('programs.plans_program_wide') }}</span>
                                 @endif
                                 @if ($row['result'] !== null && $this->planGroupBy !== 'level')
                                     <span class="dk-ppl-result" title="{{ $row['result'] }}">{{ $row['result'] }}</span>

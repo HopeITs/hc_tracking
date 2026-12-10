@@ -78,10 +78,10 @@ test('an old matrix link to a project opens the place of its row', function () {
     $row = placeRow();
     redirectTo($row, 'raqqa-clinic', 11);
 
-    $place = app(PlaceBridge::class)->placeOfProject(11);
+    $place = app(PlaceBridge::class)->placeOfLegacyProject(11);
 
     expect($place?->cityId)->toBe($row->city_id)
         ->and($place?->programId)->toBe((int) $row->program_id)
         ->and($place?->centerId)->toBe($row->centerIds()[0] ?? null)
-        ->and(app(PlaceBridge::class)->placeOfProject(12))->toBeNull();
+        ->and(app(PlaceBridge::class)->placeOfLegacyProject(12))->toBeNull();
 });

@@ -71,12 +71,9 @@ final class ProposalRecipients extends WatcherRecipients
 
     /**
      * The proposal's owners are its centers' responsibles (2026-11-12): a status
-     * change or a newly linked center tells them, since the next step on
-     * the proposal page is theirs.
+     * change tells them, since the next step on the proposal page is theirs.
      */
     private const StatusChanged = 'proposal.status_changed';
-
-    private const ProjectLinked = 'proposal.project_linked';
 
     /**
      * The donor's approval tells the owners and every reviewer of the
@@ -136,7 +133,6 @@ final class ProposalRecipients extends WatcherRecipients
             // A move into a step that waits on the owners already sends them
             // "waiting on you" (ProposalOwnerNotifier); one message, not two.
             self::StatusChanged => array_key_exists((string) $this->changedTo($activity, 'status'), ProposalOwnerNotifier::Steps) ? [] : $this->centerResponsibleIds($activity),
-            self::ProjectLinked => $this->centerResponsibleIds($activity),
             self::Approved => $this->uniqueIds([
                 ...$this->centerResponsibleIds($activity),
                 ...ProposalReviewer::query()->where('proposal_id', $activity->subject_id)->pluck('employee_id')->all(),
@@ -193,7 +189,7 @@ final class ProposalRecipients extends WatcherRecipients
             return $this->uniqueIds(array_values(app(EmployeeRecipients::class)->usersFor($this->centerResponsibleIds($activity))));
         }
 
-        if (in_array($activity->event, [self::StatusChanged, self::ProjectLinked, self::Approved], true)) {
+        if (in_array($activity->event, [self::StatusChanged, self::Approved], true)) {
             return $this->uniqueIds(array_values(app(EmployeeRecipients::class)->usersFor($this->directEmployeeIds($activity))));
         }
 
@@ -238,13 +234,15 @@ final class ProposalRecipients extends WatcherRecipients
 
     /**
      * The MEAL officer responsible for each location row the change names
-     * (SaveProposal records `location_id` per changed row since Y-17).
+     * (SaveProposal records `location_id` per changed row since Y-17). The
+     * rows are under `centers`; an activity recorded before 2026-12-10 that
+     * the data migration did not reach still has them under `projects`.
      *
      * @return list<int>
      */
     private function mealOfficerIds(Activity $activity): array
     {
-        $changes = $activity->properties['projects'] ?? [];
+        $changes = $activity->properties['centers'] ?? $activity->properties['projects'] ?? [];
         $locationIds = is_array($changes)
             ? array_map(fn (mixed $change): int => is_array($change) ? (int) ($change['location_id'] ?? 0) : 0, $changes)
             : [];

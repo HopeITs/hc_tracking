@@ -88,7 +88,7 @@ trait ProvidesTaskOptions
         return [
             ['value' => 'proposal', 'label' => __('tasks.source_type_proposal')],
             // Y-16 (D-93): a delivery task's source is a center.
-            ['value' => 'proposal_location', 'label' => __('tasks.source_type_project')],
+            ['value' => 'proposal_location', 'label' => __('tasks.source_type_proposal_location')],
             ['value' => 'program', 'label' => __('tasks.source_type_program')],
             ['value' => 'department', 'label' => __('tasks.source_type_department')],
         ];

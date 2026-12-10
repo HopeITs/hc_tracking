@@ -74,7 +74,7 @@
     html:not(.dk-nav-open) .dk-side-badge { position: absolute; top: 7px; inset-inline-end: 9px; min-width: 6px; width: 6px; height: 6px; padding: 0; font-size: 0; background: var(--brand); box-shadow: 0 0 0 2px var(--paper); }
     html:not(.dk-nav-open) .dk-side-a.dk-on .dk-side-badge { background: var(--on-brand); box-shadow: 0 0 0 2px var(--brand); }
 
-    /* ---------- Sidebar v3: zones, folding groups, fly-outs, pins, project context ---------- */
+    /* ---------- Sidebar v3: zones, folding groups, fly-outs, pins ---------- */
     /* One rhythm: 2px between rows, a rule-separated 8px gap between zones. */
     .dk-side-all { display: flex; flex-direction: column; gap: 2px; min-height: 100%; }
     .dk-side-all > .dk-side-g + .dk-side-g { margin-top: 0; }
@@ -517,17 +517,6 @@
         .dk-pal, .dk-answer > i { animation: none; }
         .dk-pal-busy::after { animation: none; width: 100%; opacity: .6; }
     }
-}
-
-/*
- * ---------- Inner pages on a card grid ----------
- * The program page's facts line sits in one bordered card. The project page
- * has its own flat layout (desk-story.css).
- */
-@layer components {
-    .dk-story .dk-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border: 1px solid var(--line); border-radius: 14px; background: var(--paper); margin-bottom: 14px; overflow: hidden; }
-    .dk-story .dk-facts > div, [dir="rtl"] .dk-story .dk-facts > div { padding: 14px 18px; margin: 0; border: 0; border-inline-end: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-
 }
 
 /* ---------- Top bar: Ask and Panels icons ---------- */

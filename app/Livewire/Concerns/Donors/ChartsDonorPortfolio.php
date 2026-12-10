@@ -39,7 +39,7 @@ trait ChartsDonorPortfolio
     /**
      * The one-line reading of the portfolio: who funds, what, and what is due.
      *
-     * @return array{donors: int, funding: int, proposals: int, projects: int, overdue: int, followUps: int}
+     * @return array{donors: int, funding: int, proposals: int, centers: int, overdue: int, followUps: int}
      */
     #[Computed]
     public function pulse(): array
@@ -56,7 +56,7 @@ trait ChartsDonorPortfolio
             'funding' => (clone $agreements)->distinct()->count('donor_id'),
             'proposals' => (clone $agreements)->distinct()->count('proposal_id'),
             // The places funded: the location rows of those proposals (D-93).
-            'projects' => DB::table('proposal_locations')
+            'centers' => DB::table('proposal_locations')
                 ->whereIn('proposal_id', (clone $agreements)->select('proposal_id'))
                 ->count(),
             // Sent money is in transit, not overdue, however late it is.
@@ -223,14 +223,14 @@ trait ChartsDonorPortfolio
     /**
      * One donor's money per currency, and the transfer rhythm behind it.
      *
-     * @return array{lines: array<string, array{committed: float, received: float, pending: float, share: int}>, next: ?array{amount: float, currency: string, date: CarbonImmutable, overdue: bool}, overdue: int, lastReceived: ?CarbonImmutable, projects: int}
+     * @return array{lines: array<string, array{committed: float, received: float, pending: float, share: int}>, next: ?array{amount: float, currency: string, date: CarbonImmutable, overdue: bool}, overdue: int, lastReceived: ?CarbonImmutable, centers: int}
      */
     protected function donorMoney(Donor $donor): array
     {
-        $projects = $donor->donorProposals->flatMap(fn (DonorProposal $agreement) => $agreement->proposal?->locations->pluck('id') ?? [])->unique()->count();
+        $centers = $donor->donorProposals->flatMap(fn (DonorProposal $agreement) => $agreement->proposal?->locations->pluck('id') ?? [])->unique()->count();
 
         if (! $this->canViewAgreements()) {
-            return ['lines' => [], 'next' => null, 'overdue' => 0, 'lastReceived' => null, 'projects' => $projects];
+            return ['lines' => [], 'next' => null, 'overdue' => 0, 'lastReceived' => null, 'centers' => $centers];
         }
 
         $lines = [];
@@ -279,7 +279,7 @@ trait ChartsDonorPortfolio
             ],
             'overdue' => $pendingTransfers->filter(fn (TransfersTracking $transfer): bool => $transfer->state() === 'late')->count(),
             'lastReceived' => $receivedDates->sortDesc()->first(),
-            'projects' => $projects,
+            'centers' => $centers,
         ];
     }
 

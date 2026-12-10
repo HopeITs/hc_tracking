@@ -9,11 +9,13 @@ use App\Enums\ProposalChangeRequestStatus;
 use App\Enums\ProposalStatus;
 use App\Events\ProposalChangeDecided;
 use App\Models\Activity;
+use App\Models\MealCoverageAssignment;
 use App\Models\Project;
 use App\Models\Proposal;
 use App\Models\ProposalChangeRequest;
 use App\Models\User;
 use App\Notifications\Alerts\NotificationSettings;
+use App\Notifications\Recipients\ProposalRecipients;
 use App\Support\EmployeeProfile;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Support\Facades\DB;
@@ -285,10 +287,23 @@ test('approving a beneficiaries change records proposal.beneficiaries_changed wi
 
     expect($place->fresh()->target_beneficiaries)->toBe(650)
         ->and($activity->properties['reason'])->toBe('The donor widened the target group.')
-        ->and($activity->properties['projects'])->toEqual([
+        ->and($activity->properties['centers'])->toEqual([
             ['location_id' => $place->id, 'name' => $place->label(), 'from' => 400, 'to' => 650],
         ]);
 });
+
+test('a beneficiaries change tells each changed center\'s MEAL officer, also from an activity that lists them under the old projects key', function (string $key) {
+    $place = decisionLinkedProposal()->locations()->sole();
+    $officer = insertHrEmployee();
+    userWithRole('MEAL', $officer);
+    Activity::withoutRecording(fn () => MealCoverageAssignment::factory()->forCity((int) $place->city_id)->create(['employee_id' => $officer]));
+    $activity = new Activity(['event' => 'proposal.beneficiaries_changed', 'properties' => [
+        'reason' => 'The donor widened the target group.',
+        $key => [['location_id' => $place->id, 'name' => $place->label(), 'from' => 400, 'to' => 650]],
+    ]]);
+
+    expect(app(ProposalRecipients::class)->directEmployeeIds($activity))->toBe([$officer]);
+})->with(['centers', 'projects']);
 
 test('approve and reject each dispatch ProposalChangeDecided', function () {
     Event::fake([ProposalChangeDecided::class]);

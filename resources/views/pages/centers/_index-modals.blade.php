@@ -1,6 +1,7 @@
 {{--
     The dialogs of the Centers register (ManagesCenterForm): Add / Edit a
-    center, Delete it (before the donor's approval) and Stop it (after). On a
+    center, Delete it (before the donor's approval), Stop it or Run it again
+    (after). On a
     proposal the donor approved, a change is sent as a change request with its
     reason. Small action forms; a center never gets a page of its own. Each
     body renders only while its dialog is open. Included by ⚡index.blade.php.
@@ -144,31 +145,41 @@
     confirm-test="confirm-delete-center"
 />
 
+@php
+    $restarting = $stopMode === 'restart';
+    $stoppingName = $showCenterStop ? ($this->stoppingCenter['row']?->label() ?? '') : '';
+@endphp
 <x-ui.modal
     wire:model="showCenterStop"
     size="md"
-    :title="__('centers.stop.title', ['name' => $showCenterStop ? ($this->stoppingCenter['row']?->label() ?? '') : ''])"
-    :description="__('centers.stop.help')"
+    :title="__($restarting ? 'centers.stop.restart_title' : 'centers.stop.title', ['name' => $stoppingName])"
+    :description="__($restarting ? 'centers.stop.restart_help' : 'centers.stop.help')"
     submit="saveStopCenter"
     close="closeStopCenter"
-    required-note
+    :required-note="! $restarting || ($showCenterStop && $this->stoppingCenter !== null && $this->stoppingCenter['row']->centers->isNotEmpty())"
     data-test="center-stop-modal"
 >
     @if ($showCenterStop && $this->stoppingCenter !== null)
         <div class="grid gap-y-4">
             @if ($this->stoppingCenter['row']->centers->isNotEmpty())
-                <x-ui.form-select wire:model="stopHrCenterId" :label="__('centers.page.stop.which')" :placeholder="__('centers.page.stop.which_placeholder')" required data-test="center-stop-which">
+                <x-ui.form-select wire:model="stopHrCenterId" :label="__($restarting ? 'centers.page.stop.which_restart' : 'centers.page.stop.which')" :placeholder="__('centers.page.stop.which_placeholder')" required data-test="center-stop-which">
                     @foreach ($this->stoppingCenter['centers'] as $stoppable)
                         <option value="{{ $stoppable['id'] }}">{{ $stoppable['name'] }}</option>
                     @endforeach
                 </x-ui.form-select>
+            @elseif ($restarting)
+                @error('stopHrCenterId')
+                    <p class="text-sm text-status-critical" role="alert">{{ $message }}</p>
+                @enderror
             @endif
-            <x-ui.form-input wire:model="stopOn" :label="__('centers.stop.on')" type="date" required data-test="center-stop-on" />
-            <x-ui.form-textarea wire:model="stopReason" :label="__('centers.stop.reason')" rows="3" maxlength="500" required data-test="center-stop-reason" />
+            @if (! $restarting)
+                <x-ui.form-input wire:model="stopOn" :label="__('centers.stop.on')" type="date" required data-test="center-stop-on" />
+                <x-ui.form-textarea wire:model="stopReason" :label="__('centers.stop.reason')" rows="3" maxlength="500" required data-test="center-stop-reason" />
+            @endif
         </div>
     @endif
 
     <x-slot:actions>
-        <x-ui.button type="submit" tone="primary" wire:loading.attr="disabled" wire:target="saveStopCenter" data-test="center-stop-save">{{ __('centers.stop.save') }}</x-ui.button>
+        <x-ui.button type="submit" tone="primary" wire:loading.attr="disabled" wire:target="saveStopCenter" data-test="center-stop-save">{{ __($restarting ? 'centers.stop.restart' : 'centers.stop.save') }}</x-ui.button>
     </x-slot:actions>
 </x-ui.modal>

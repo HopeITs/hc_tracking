@@ -14,7 +14,7 @@ use Livewire\WithFileUploads;
 /*
  * The monthly update of an annual plan for one centre and month
  * (2026-11-11 workflow). A centre is a location row of the plan's proposal
- * (Y-15, D-93); a row of another proposal or program answers 404 (BOLA): the project manager fills and sends it in two parts;
+ * (Y-15, D-93); a row of another proposal or program answers 404 (BOLA): the centre's responsible fills and sends it in two parts;
  * the MEAL officer, the MEAL manager and the program manager review it in
  * turn. Everyone involved reads all of it at every stage.
  */

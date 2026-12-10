@@ -222,7 +222,7 @@ test('an edit of a confirmed line reaches its drafts at once, as the edit dialog
     $this->travelTo('2026-12-02 10:00:00');
     $made = rtsTemplate(confirmed: true);
     $made['proposal']->forceFill(['planned_date_begin' => '2026-01-10', 'planned_date_end' => '2027-12-31', 'actual_date_begin' => '2026-01-10', 'actual_date_end' => '2027-12-31'])->save();
-    $line = rtsLine($made['template'], $made['proposal'], confirmed: true, attributes: ['schedule' => 'monthly', 'entered_by' => IndicatorCollector::ProjectTeam, 'fixed_denominator' => 100]);
+    $line = rtsLine($made['template'], $made['proposal'], confirmed: true, attributes: ['schedule' => 'monthly', 'entered_by' => IndicatorCollector::CenterTeam, 'fixed_denominator' => 100]);
     $submitted = rtsBuiltMonth($made['template'], '2026-11-01', MonthlyReportStatus::Submitted);
     $draft = rtsBuiltMonth($made['template'], '2026-12-01');
 
@@ -235,7 +235,7 @@ test('an edit of a confirmed line reaches its drafts at once, as the edit dialog
 
     expect($draft->lines()->sole()->entered_by)->toBe(IndicatorCollector::Meal)
         ->and($draft->lines()->sole()->fixed_denominator)->toBe(250)
-        ->and($submitted->lines()->sole()->entered_by)->toBe(IndicatorCollector::ProjectTeam)
+        ->and($submitted->lines()->sole()->entered_by)->toBe(IndicatorCollector::CenterTeam)
         ->and($submitted->lines()->sole()->fixed_denominator)->toBe(100);
 });
 

@@ -100,13 +100,13 @@ new #[Layout('layouts::desk'), Title('titles.department_tasks')] class extends C
     public string $returnReason = '';
 
     /**
-     * The projects whose center HR has deactivated, read once so the
+     * The centers (proposal rows) whose HR center is deactivated, read once so the
      * «Paused» chip costs no query per row (D-66, W-02).
      *
      * @return list<int>
      */
     #[Computed]
-    public function pausedProjectIds(): array
+    public function pausedCenterIds(): array
     {
         return ProposalLocation::pausedIds();
     }

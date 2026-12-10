@@ -51,7 +51,7 @@ class ImportProgramFramework extends Command
      * @var string
      */
     protected $signature = 'meal:import-framework
-        {file : The logframe JSON file, absolute or relative to the project}
+        {file : The logframe JSON file, absolute or relative to the repository}
         {--program= : The HR id of the program (defaults to the file\'s hr_program_id)}
         {--dry-run : Print what would change without changing anything}';
 
@@ -227,7 +227,7 @@ class ImportProgramFramework extends Command
                 "{$prefix}.*.frequency" => ['required', Rule::enum(CollectionFrequency::class)],
                 "{$prefix}.*.follow_up_months" => ['nullable', 'integer', 'min:1', 'max:120'],
                 "{$prefix}.*.frequency_note" => ['nullable', 'string'],
-                "{$prefix}.*.collected_by" => ['required', Rule::enum(IndicatorCollector::class)],
+                "{$prefix}.*.collected_by" => ['required', Rule::in(IndicatorCollector::acceptedValues())],
                 "{$prefix}.*.activities" => ['present', 'array'],
                 "{$prefix}.*.activities.*" => ['string'],
             ];
@@ -477,7 +477,7 @@ class ImportProgramFramework extends Command
         }
 
         $isPercentage = $default['measure'] === IndicatorMeasure::Percentage;
-        $collector = IndicatorCollector::from($source['collected_by']);
+        $collector = IndicatorCollector::tryFromAccepted((string) $source['collected_by']) ?? IndicatorCollector::from((string) $source['collected_by']);
         $calculation = self::tidy((string) ($source['calculation_method'] ?? ''), keepLines: true);
 
         if ($default['note'] !== null) {

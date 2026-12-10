@@ -75,7 +75,7 @@
 
         <div id="program-attention-body" class="dk-prog-fold-b" x-show="open" x-collapse>
             @if ($attention === [])
-                <p class="dk-prog-clear"><x-desk.icon name="check" />{{ $ledger === [] ? __('programs.attention_no_projects') : __('programs.attention_none') }}</p>
+                <p class="dk-prog-clear"><x-desk.icon name="check" />{{ $ledger === [] ? __('programs.attention_no_centers') : __('programs.attention_none') }}</p>
             @else
                 <ul class="dk-prog-attn">
                     @foreach ($attention as $item)
@@ -104,7 +104,7 @@
     </section>
 
     {{-- 2. The centers: one grid, filter chips, one row at a time; search covers every center. --}}
-    <section class="dk-prog-projects" aria-labelledby="program-ledger-heading" data-test="program-ledger"
+    <section class="dk-prog-centers" aria-labelledby="program-ledger-heading" data-test="program-ledger"
         x-data="{
             filter: 'all',
             rows: 1,
@@ -122,21 +122,21 @@
             pick(key) { this.filter = key; this.rows = 1 },
         }"
         x-init="$nextTick(() => measure())" @resize.window.debounce.150ms="measure()">
-        <div class="dk-prog-projects-h">
+        <div class="dk-prog-centers-h">
             <h2 id="program-ledger-heading">{{ __('programs.ledger_heading') }} <span class="dk-num">{{ count($ledger) }}</span></h2>
             @if (count($ledger) > 3)
                 <label class="dk-prog-search">
-                    <span class="sr-only">{{ __('programs.find_a_project') }}</span>
+                    <span class="sr-only">{{ __('programs.find_a_center') }}</span>
                     <x-desk.icon name="search" />
-                    <input type="search" x-model="query" placeholder="{{ __('programs.find_a_project') }}" data-test="program-ledger-search" />
+                    <input type="search" x-model="query" placeholder="{{ __('programs.find_a_center') }}" data-test="program-ledger-search" />
                 </label>
             @endif
         </div>
 
         @if ($ledger === [])
-            <p class="dk-prog-clear">{{ __('programs.card_no_projects') }}</p>
+            <p class="dk-prog-clear">{{ __('programs.card_no_centers') }}</p>
         @else
-            <div class="dk-prog-chips" role="group" aria-label="{{ __('programs.filter_projects') }}" :class="{ 'dk-prog-chips-off': searching }">
+            <div class="dk-prog-chips" role="group" aria-label="{{ __('programs.filter_centers') }}" :class="{ 'dk-prog-chips-off': searching }">
                 @foreach ($filters as $chip)
                     <button type="button" wire:key="program-filter-{{ $chip['key'] }}" @click="pick('{{ $chip['key'] }}')" :aria-pressed="(filter === '{{ $chip['key'] }}').toString()" aria-pressed="{{ $chip['key'] === 'all' ? 'true' : 'false' }}" data-ledger-filter="{{ $chip['key'] }}" @disabled($chip['count'] === 0 && $chip['key'] !== 'all')>
                         @if ($chip['key'] !== 'all')

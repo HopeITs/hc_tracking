@@ -55,8 +55,8 @@ final class PlaceBridge
     }
 
     /**
-     * The confirmed templates that cover one location row (Y-17): the row
-     * twin of templateIdsOfProject(), for the months a widened row needs.
+     * The confirmed templates that cover one location row (Y-17), for the
+     * months a widened row needs.
      *
      * @return list<int>
      */
@@ -179,14 +179,14 @@ final class PlaceBridge
     }
 
     /**
-     * The place an old `?center=<project id>` or `?project=<project id>` link
-     * meant (Y-05), read through `location_redirects` (spec 2026-12-09):
-     * the first place of the row that project became. Null when no
-     * redirect names it.
+     * The place an old `?center=<retired project id>` or
+     * `?project=<retired project id>` link meant (Y-05), read through
+     * `location_redirects` (spec 2026-12-09): the first place of the row that
+     * retired project became. Null when no redirect names it.
      */
-    public function placeOfProject(int $projectId): ?ReportPlace
+    public function placeOfLegacyProject(int $legacyProjectId): ?ReportPlace
     {
-        $row = app(LocationRedirects::class)->rowFor($projectId);
+        $row = app(LocationRedirects::class)->rowFor($legacyProjectId);
 
         return $row === null ? null : ($this->placesOfRow($row)[0] ?? null);
     }

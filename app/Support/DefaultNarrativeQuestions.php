@@ -12,7 +12,10 @@ use Illuminate\Support\Facades\Schema;
 /**
  * The starting narrative question bank (T33), and the one idempotent rule
  * that seeds it, shared by the data migration and NarrativeQuestionSeeder.
- * The texts are placeholders for MEAL to review and edit on the page.
+ * The texts are placeholders for MEAL to review and edit on the page. Two
+ * asked about "the project" until the project removal; migration
+ * 2026_12_10_100000_reword_project_narrative_questions moved the stored
+ * copies still worded that way to "the center".
  *
  * contracts.md §12.4 gives `narrative_questions` no key column, so a default
  * counts as present when any question carries its Arabic **or** its English
@@ -33,13 +36,13 @@ final class DefaultNarrativeQuestions
         $quarterEnd = NarrativeQuestionFrequency::QuarterEnd->value;
 
         return [
-            ['text_ar' => 'ما أبرز الإنجازات التي حققها المشروع هذا الشهر؟', 'text_en' => 'What were the project\'s main achievements this month?', 'frequency' => $monthly],
+            ['text_ar' => 'ما أبرز الإنجازات التي حققها المركز هذا الشهر؟', 'text_en' => 'What were the center\'s main achievements this month?', 'frequency' => $monthly],
             ['text_ar' => 'ما التحديات التي واجهتموها هذا الشهر، وكيف تعاملتم معها؟', 'text_en' => 'What challenges did you face this month, and how did you handle them?', 'frequency' => $monthly],
             ['text_ar' => 'هل حدثت تغييرات على الخطة أو انحرافات عنها؟ وما أسبابها؟', 'text_en' => 'Were there any changes to the plan or deviations from it? Why?', 'frequency' => $monthly],
             ['text_ar' => 'ما خطة العمل للشهر القادم؟', 'text_en' => 'What is the work plan for next month?', 'frequency' => $monthly],
             ['text_ar' => 'الأنشطة المنفذة خلال هذا الشهر', 'text_en' => 'Activities implemented this month', 'frequency' => $monthly, 'answered_by' => QuestionResponder::Center->value],
             ['text_ar' => 'المساءلة والتغذية الراجعة', 'text_en' => 'Accountability and feedback', 'frequency' => $monthly, 'answered_by' => QuestionResponder::Meal->value],
-            ['text_ar' => 'ما مدى التقدم نحو نتائج المشروع خلال هذا الربع، وما الدروس المستفادة؟', 'text_en' => 'What progress did the project make towards its results this quarter, and what lessons were learned?', 'frequency' => $quarterEnd],
+            ['text_ar' => 'ما مدى التقدم نحو نتائج المركز خلال هذا الربع، وما الدروس المستفادة؟', 'text_en' => 'What progress did the center make towards its results this quarter, and what lessons were learned?', 'frequency' => $quarterEnd],
             ['text_ar' => 'شاركونا قصة نجاح أو دراسة حالة لأحد المستفيدين.', 'text_en' => 'Share a beneficiary success story or case study.', 'frequency' => $quarterEnd],
         ];
     }

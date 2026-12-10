@@ -8,9 +8,10 @@ use App\Enums\Concerns\HasStatusTone;
 use App\Enums\Concerns\HasTranslatedLabel;
 
 /**
- * Where a project's monthly report template stands (`report_templates.status`,
+ * Where a place's monthly report template stands (`report_templates.status`,
  * contracts.md §12.4): pre-filled and waiting for MEAL, or confirmed. The
- * first confirmation activates an approved project (ConfirmReportTemplate).
+ * first confirmation lets the place's waiting centers start reporting
+ * (ConfirmReportTemplate).
  *
  * Values are lower case and casing is part of the value.
  */

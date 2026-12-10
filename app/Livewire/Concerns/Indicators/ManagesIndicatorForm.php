@@ -27,7 +27,7 @@ use Livewire\Attributes\Locked;
  * the measure locked once targets exist.
  *
  * Y-16 (D-93): an instance is scoped to one place of a proposal, so the picker
- * offers location rows, not projects.
+ * offers location rows (centers).
  *
  * Used by indicators/index and the in-place form on a results framework
  * (components/indicators/quick-form). The host provides forgetIndicators()
@@ -234,7 +234,7 @@ trait ManagesIndicatorForm
 
         if ($locationId !== null && $result->program_id !== null
             && ProposalLocation::query()->whereKey($locationId)->value('program_id') !== $result->program_id) {
-            $this->addError('indicatorLocationId', __('indicators.this_project_does_not_deliver_the_result_program'));
+            $this->addError('indicatorLocationId', __('indicators.this_center_does_not_deliver_the_result_program'));
 
             return;
         }

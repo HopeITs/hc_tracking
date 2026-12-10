@@ -30,7 +30,7 @@ use Throwable;
  *
  * The donor's decision, the grant dates and the evidence (a file or a note)
  * go to ApproveProposal, which authorizes, locks and validates again. The
- * preview of what each linked project will do comes from the same action
+ * preview of what each center will do comes from the same action
  * (ApproveProposal::preview), so the dialog and the result agree. Ids that
  * decide the outcome are #[Locked]; the page provides forgetReadings().
  *
@@ -149,10 +149,9 @@ trait ManagesProposalApproval
 
     /**
      * What approving would do with the location rows, from the same walk the
-     * approval runs (MaterialiseProposalLocations::preview): projects it will
-     * create, open projects it will link instead (with the
-     * `location_linked_existing` warning key), rows left waiting for a
-     * program (Y-17: it creates nothing). Nothing is written.
+     * approval runs (MaterialiseProposalLocations::preview): the rows it
+     * approves, the rows left waiting for a program, and its warnings (Y-17:
+     * it creates nothing). Nothing is written.
      *
      * @return array{approved: int, waiting: int, wait: int, warnings: list<string>}
      */

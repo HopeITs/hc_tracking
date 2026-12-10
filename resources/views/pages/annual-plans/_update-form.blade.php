@@ -1,5 +1,5 @@
 {{--
-    The project manager's monthly update: Part 1, activity tracking (1. weeks,
+    The centre responsible's monthly update: Part 1, activity tracking (1. weeks,
     2. numbers and supporting files); Part 2, monthly report (3. narrative and
     beneficiaries, 4. check and send). The check step shows everything read
     only. Sending opens after the month ends and once last month is approved.

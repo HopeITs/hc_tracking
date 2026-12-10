@@ -4,7 +4,7 @@
 @php
     /*
      * The program's Tasks tab, a split view: stat cards that filter and a
-     * search on top; on the left a short list of buckets (projects, due
+     * search on top; on the left a short list of buckets (centers, due
      * dates or people) with their counts, on the right the picked bucket's
      * tasks ten at a time. Each row edits in place through the shared
      * status/priority menu, the shared assignee popover and the "more" panel.
@@ -48,7 +48,7 @@
             default => 'later',
         }],
         'assignee' => $task->taskAssignees->pluck('employee_id')->filter()->unique()->map(fn (int $id): string => 'employee-'.$id)->values()->all() ?: ['unassigned'],
-        default => [($centerId = $this->taskCenterId($task)) === null ? 'program' : 'project-'.$centerId],
+        default => [($centerId = $this->taskCenterId($task)) === null ? 'program' : 'center-'.$centerId],
     };
 
     $groupMeta = [];
@@ -68,9 +68,9 @@
         foreach ($this->allCenters as $center) {
             $centerName = $center->headline();
             $short = $programPrefix !== ' ' && str_starts_with(mb_strtolower($centerName), $programPrefix) ? trim(mb_substr($centerName, mb_strlen($programPrefix))) : '';
-            $groupMeta['project-'.$center->id] = ['label' => $centerName, 'short' => $short !== '' ? $short : $centerName, 'href' => $center->url(), 'target' => 'location:'.$center->id, 'photo' => null];
+            $groupMeta['center-'.$center->id] = ['label' => $centerName, 'short' => $short !== '' ? $short : $centerName, 'href' => $center->url(), 'target' => 'location:'.$center->id, 'photo' => null];
         }
-        $groupMeta['program'] = ['label' => __('programs.work_not_tied_to_a_project'), 'href' => null, 'target' => 'program', 'photo' => null];
+        $groupMeta['program'] = ['label' => __('programs.work_not_tied_to_a_center'), 'href' => null, 'target' => 'program', 'photo' => null];
     }
 
     $grouped = [];
@@ -257,7 +257,7 @@
     @endif
 
     {{-- The one "more" panel every row's ⋯ button opens: open and delete (subtasks have their own + by the title;
-         moving a task to another project is not offered here).
+         moving a task to another center is not offered here).
          Teleported to <body>, so it carries dk-scope itself or the Desk icons lose their line style. --}}
     <template x-teleport="body">
         <div class="dk-scope dk-ptk-menu" x-show="more.open" x-cloak x-transition.opacity.duration.100ms

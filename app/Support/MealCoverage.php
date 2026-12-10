@@ -15,7 +15,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Query\Builder as QueryBuilder;
 
 /**
- * Who validates a project's monthly reports (contracts §12.3, D-12/D-12a).
+ * Who validates a center's monthly reports (contracts §12.3, D-12/D-12a).
  * Every answer is an HR employee id; map it to a user with
  * EmployeeRecipients::usersFor().
  */

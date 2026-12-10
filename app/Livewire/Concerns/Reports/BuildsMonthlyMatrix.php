@@ -73,7 +73,7 @@ use stdClass;
  * @property-read string $resolvedView
  * @property-read string $resolvedTab
  * @property-read LengthAwarePaginator<int, array<string, mixed>> $pagedRows
- * @property-read bool $hasNoAssignedProjects
+ * @property-read bool $hasNoAssignedCenters
  * @property-read string|null $emptyReason
  * @property-read array{overall: array<string, array{male: int, female: int, total: int, with_disability: int}>, groups: list<array{key: string, label: string, completed: array{male: int, female: int, total: int, with_disability: int}, reached: array{male: int, female: int, total: int, with_disability: int}}>} $beneficiaryGroups
  * @property-read Collection<int, stdClass> $proposalOptions
@@ -242,10 +242,10 @@ trait BuildsMonthlyMatrix
     }
 
     /**
-     * Whether "my projects" is on but the viewer covers none.
+     * Whether "my centers" is on but the viewer covers none.
      */
     #[Computed]
-    public function hasNoAssignedProjects(): bool
+    public function hasNoAssignedCenters(): bool
     {
         return $this->mine && ! $this->hasCoveredPlaces();
     }
@@ -505,15 +505,15 @@ trait BuildsMonthlyMatrix
     }
 
     /**
-     * The old links still open (Y-05): `?center=<project id>` becomes that
-     * project's place (and its city and program), `?year=` becomes From/To
+     * The old links still open (Y-05): `?center=<old project id>` becomes the
+     * place of the row that retired project became (and its city and program), `?year=` becomes From/To
      * (a calendar year, or grant year N of the one filtered proposal). Both
      * are cleared, so the URL is rewritten.
      */
     protected function translateLegacyFilters(): void
     {
         if ($this->center !== '' && ctype_digit($this->center) && strlen($this->center) <= 18) {
-            $place = app(PlaceBridge::class)->placeOfProject((int) $this->center);
+            $place = app(PlaceBridge::class)->placeOfLegacyProject((int) $this->center);
             $this->center = $place === null ? '' : $this->centerValueOf($place);
 
             if ($place !== null) {
@@ -678,7 +678,7 @@ trait BuildsMonthlyMatrix
 
     /**
      * Whether a filter selects no matrix row (or, on the Activities tab, no
-     * proposal and project pair).
+     * proposal and center pair).
      */
     private function selectsNothing(ExtractionFilter $filter, bool $onActivities): bool
     {

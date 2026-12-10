@@ -476,7 +476,7 @@ test('my projects without coverage is an empty result with a hint', function () 
     Livewire::actingAs(mmViewer())
         ->withQueryParams(['mine' => '1'])
         ->test('pages::reports.monthly-matrix')
-        ->assertSee(__('reports.matrix.no_assigned_projects'));
+        ->assertSee(__('reports.matrix.no_assigned_centers'));
 });
 
 test('MEAL sees the donor name without a link and no amount, the General Manager gets the link', function () {

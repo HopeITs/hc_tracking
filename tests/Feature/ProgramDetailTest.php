@@ -73,7 +73,7 @@ test('the program back link returns to the strategy page it was opened from', fu
         ->assertSee('class="dk-back" href="'.route('strategies.show', $strategy).'" wire:navigate', false);
 });
 
-test('program detail lists only its own projects', function () {
+test('program detail lists only its own centers', function () {
     $user = User::factory()->role('General Manager')->create();
     $subject = Program::factory()->create();
     $other = Program::factory()->create();
@@ -106,14 +106,14 @@ test('program detail switches to annual plans and results', function () {
         ->assertSee('Improved access to safe water.');
 });
 
-test('program detail tasks tab shows tasks raised on the program and its projects, but not on another program', function () {
+test('program detail tasks tab shows tasks raised on the program and its centers, but not on another program', function () {
     $user = User::factory()->role('General Manager')->create();
     $program = Program::factory()->create();
-    $project = placeRowFrom(['program_id' => $program->id]);
+    $center = placeRowFrom(['program_id' => $program->id]);
     $otherProgram = Program::factory()->create();
 
     Task::factory()->create(['source_type' => 'program', 'source_id' => $program->id, 'title' => 'Approve the annual workplan']);
-    Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'title' => 'Sign the site access agreement']);
+    Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $center->id, 'title' => 'Sign the site access agreement']);
     Task::factory()->create(['source_type' => 'program', 'source_id' => $otherProgram->id, 'title' => 'Unrelated program task']);
 
     Livewire::actingAs($user)
@@ -358,8 +358,8 @@ test('program results chain lists each contributing proposal under the program r
 test('the program overview ranks the viewer\'s own past-due tasks first and calls the program at risk', function () {
     $employeeId = insertHrEmployee();
     $program = Program::factory()->create();
-    $project = placeRowFrom(['program_id' => $program->id, 'name' => 'Wells Repair', 'start_date' => now()->subMonth(), 'end_date' => now()->addYear()]);
-    $mine = Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'due_date' => now()->subDays(3)]);
+    $center = placeRowFrom(['program_id' => $program->id, 'name' => 'Wells Repair', 'start_date' => now()->subMonth(), 'end_date' => now()->addYear()]);
+    $mine = Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $center->id, 'due_date' => now()->subDays(3)]);
     $mine->taskAssignees()->delete();
     $mine->taskAssignees()->create(['employee_id' => $employeeId]);
     Task::factory()->create(['source_type' => 'program', 'source_id' => $program->id, 'due_date' => now()->subDay()]);
@@ -435,7 +435,7 @@ test('the attention list shows three items first and loads more three at a time'
 
 test('the program overview flags a missing monthly report for its running center', function () {
     $program = Program::factory()->create();
-    $project = placeRowFrom(['program_id' => $program->id, 'name' => 'Shelter Fix', 'status' => 'active', 'start_date' => now()->subYear(), 'end_date' => now()->addYear()]);
+    $center = placeRowFrom(['program_id' => $program->id, 'name' => 'Shelter Fix', 'status' => 'active', 'start_date' => now()->subYear(), 'end_date' => now()->addYear()]);
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::programs.show', ['program' => $program])
@@ -484,7 +484,7 @@ test('old timeline tab links and unknown tabs fall back to the overview', functi
         ->assertSet('tab', 'overview');
 });
 
-test('the program overview totals money per project and counts an agreement shared by two projects once', function () {
+test('the program overview totals money per center and counts an agreement shared by two centers once', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $program = Program::factory()->create();
     $proposal = Proposal::factory()->create();
@@ -504,8 +504,8 @@ test('the program overview totals money per project and counts an agreement shar
 
 test('a center needs attention only once its past-due tasks reach the threshold', function () {
     $program = Program::factory()->create();
-    $project = placeRowFrom(['program_id' => $program->id, 'status' => 'closed']);
-    $pastDue = fn () => Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'due_date' => now()->subDays(2)]);
+    $center = placeRowFrom(['program_id' => $program->id, 'status' => 'closed']);
+    $pastDue = fn () => Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $center->id, 'due_date' => now()->subDays(2)]);
     $needsAttention = fn (): bool => Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::programs.show', ['program' => $program])
         ->instance()->centerLedger[0]['needsAttention'];
@@ -519,34 +519,34 @@ test('a center needs attention only once its past-due tasks reach the threshold'
     expect($needsAttention())->toBeTrue();
 });
 
-test('the tasks tab lists each project beside the picked project tasks, the late ones first', function () {
+test('the tasks tab lists each center beside the picked center tasks, the late ones first', function () {
     $program = Program::factory()->create();
-    $project = placeRowFrom(['program_id' => $program->id, 'name' => 'Late Project']);
+    $center = placeRowFrom(['program_id' => $program->id, 'name' => 'Late Project']);
     $other = placeRowFrom(['program_id' => $program->id, 'name' => 'Calm Project']);
-    Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'title' => 'Late one', 'due_date' => now()->subDay()]);
-    Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $project->id, 'title' => 'Soon one', 'due_date' => now()->addWeek()]);
+    Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $center->id, 'title' => 'Late one', 'due_date' => now()->subDay()]);
+    Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $center->id, 'title' => 'Soon one', 'due_date' => now()->addWeek()]);
     Task::factory()->create(['source_type' => 'proposal_location', 'source_id' => $other->id, 'title' => 'Calm one', 'due_date' => now()->addWeek()]);
 
     Livewire::actingAs(User::factory()->role('General Manager')->create())
         ->test('pages::programs.show', ['program' => $program])
         ->set('tab', 'tasks')
-        ->assertSeeHtmlInOrder(['data-task-bucket="all"', 'data-task-bucket="project-'.$project->id.'"', 'data-task-bucket="project-'.$other->id.'"'])
+        ->assertSeeHtmlInOrder(['data-task-bucket="all"', 'data-task-bucket="center-'.$center->id.'"', 'data-task-bucket="center-'.$other->id.'"'])
         ->assertSeeHtml('data-task-pane="all"')
         ->assertSee(['Late one', 'Soon one', 'Calm one'])
-        ->call('pickTaskBucket', 'project-'.$other->id)
-        ->assertSet('taskBucket', 'project-'.$other->id)
-        ->assertSeeHtml('data-task-pane="project-'.$other->id.'"')
+        ->call('pickTaskBucket', 'center-'.$other->id)
+        ->assertSet('taskBucket', 'center-'.$other->id)
+        ->assertSeeHtml('data-task-pane="center-'.$other->id.'"')
         ->assertSee('Calm one')
         ->assertDontSee('Late one')
         ->call('pickTaskBucket', 'drop table')
         ->assertSet('taskBucket', 'all');
 });
 
-test('a late transfer is listed for attention but does not flag the project card', function () {
+test('a late transfer is listed for attention but does not flag the center card', function () {
     $this->seed(RolesAndPermissionsSeeder::class);
     $program = Program::factory()->create();
     $proposal = Proposal::factory()->running()->create(['planned_date_begin' => now()->subYear()->toDateString(), 'planned_date_end' => now()->addYear()->toDateString()]);
-    $project = placeRowFrom(['program_id' => $program->id, 'status' => 'closed'], proposal: $proposal);
+    $center = placeRowFrom(['program_id' => $program->id, 'status' => 'closed'], proposal: $proposal);
     $agreement = DonorProposal::factory()->create(['proposal_id' => $proposal->id, 'currency' => 'USD']);
     TransfersTracking::factory()->create([
         'donor_proposal_id' => $agreement->id,
