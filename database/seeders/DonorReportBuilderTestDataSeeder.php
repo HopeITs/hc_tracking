@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Database\Seeders;
 
 use App\Actions\Locations\ActivateLocation;
+use App\Actions\Locations\ArchiveLocation;
 use App\Actions\MonthlyReports\ApproveMonthlyReportAsOfficer;
 use App\Actions\MonthlyReports\OpenMonthlyReport;
 use App\Actions\MonthlyReports\SaveMonthlyReportActivities;
@@ -27,6 +28,7 @@ use App\Enums\ProjectStatus;
 use App\Enums\ProposalStatus;
 use App\Enums\QuestionResponder;
 use App\Enums\ReportTemplateStatus;
+use App\Events\ProposalStatusChanged;
 use App\Models\Activity;
 use App\Models\EvidenceType;
 use App\Models\MonthlyReport;
@@ -35,6 +37,7 @@ use App\Models\MonthlyReportLineShare;
 use App\Models\PlanIndicator;
 use App\Models\Proposal;
 use App\Models\ProposalLocation;
+use App\Models\ProposalStatusNote;
 use App\Models\ReportTemplate;
 use App\Models\ReportTemplateLine;
 use App\Models\User;
@@ -146,14 +149,15 @@ class DonorReportBuilderTestDataSeeder extends Seeder
     {
         $this->setClock($this->startClock);
         $this->command->info($proposal->name);
-        $row = $this->onlyRow($proposal);
+        $template = $this->template($proposal);
+        $row = $this->templateRow($proposal, $template);
 
         if ($plan['grant_start'] !== null) {
-            $this->activate($proposal, $row->refresh(), CarbonImmutable::parse($plan['grant_start']));
+            $this->archiveWaitingCenters($proposal, $row);
+            $this->activate($proposal->refresh(), $row->refresh(), CarbonImmutable::parse($plan['grant_start']));
         }
 
-        $template = $this->template($proposal);
-        $attached = $this->attachTargetsToCenter($template, $row->refresh());
+        $attached = $this->attachTargetsToCenter($proposal, $template, $row->refresh());
 
         if ($attached > 0) {
             $this->command->line("  {$attached} proposal-wide target(s) attached to the center.");
@@ -168,18 +172,35 @@ class DonorReportBuilderTestDataSeeder extends Seeder
     }
 
     /**
-     * The proposal's one center row: the target attachment reads a single
-     * place, so a proposal with several is refused.
+     * The proposal's center row the template reports for (same place).
      */
-    private function onlyRow(Proposal $proposal): ProposalLocation
+    private function templateRow(Proposal $proposal, ReportTemplate $template): ProposalLocation
     {
-        $rows = $proposal->locations()->where('status', '!=', ProjectStatus::Archived->value)->get();
+        $place = $template->place();
 
-        if ($rows->count() !== 1) {
-            throw new RuntimeException("{$proposal->name} has {$rows->count()} center rows; this seeder expects exactly one.");
+        return $proposal->locations()->where('status', '!=', ProjectStatus::Archived->value)->with('centers')->get()
+            ->first(fn (ProposalLocation $row): bool => $row->place()->equals($place))
+            ?? throw new RuntimeException("{$proposal->name} has no center row for its report template's place.");
+    }
+
+    /**
+     * The proposal's other centers that still wait (not active, no report
+     * template) do not belong to it (user, 2026-12-10: the Latakia center
+     * is separate from the Aleppo one): they are archived, never deleted,
+     * so the proposal can become Active.
+     */
+    private function archiveWaitingCenters(Proposal $proposal, ProposalLocation $keep): void
+    {
+        $waiting = $proposal->locations()
+            ->whereKeyNot($keep->id)
+            ->whereNotIn('status', [ProjectStatus::Archived->value, ProjectStatus::Active->value])
+            ->get();
+
+        foreach ($waiting as $row) {
+            $this->actAs($this->finalApprover());
+            app(ArchiveLocation::class)->handle($row);
+            $this->command->line("  Archived the waiting center row {$row->id} ({$row->label()}).");
         }
-
-        return $rows->first();
     }
 
     /**
@@ -206,6 +227,13 @@ class DonorReportBuilderTestDataSeeder extends Seeder
             'end_date' => $row->end_date ?? $grantEnd,
         ])->save();
 
+        if ($row->status === ProjectStatus::Active) {
+            $this->activateProposal($proposal);
+            $this->command->line("  Activated, grant start {$grantStart->toDateString()}.");
+
+            return;
+        }
+
         $this->acknowledgeOwner($row);
         $row->refresh();
 
@@ -213,10 +241,34 @@ class DonorReportBuilderTestDataSeeder extends Seeder
             throw new RuntimeException("{$proposal->name}: its center row is {$row->status->value}, not approved.");
         }
 
-        $this->actAs($this->userOf(MealCoverage::mealManagerEmployeeId(), 'the MEAL Manager'));
+        $this->actAs($this->finalApprover());
         app(ActivateLocation::class)->handle($row, 'template_confirmation');
 
         $this->command->line("  Activated, grant start {$grantStart->toDateString()}.");
+    }
+
+    /**
+     * Approved → Active for a proposal whose center is already active (its
+     * activation waited on a center now archived): what
+     * ActivateLocation::activateProposal() does once no center waits.
+     */
+    private function activateProposal(Proposal $proposal): void
+    {
+        $this->actAs($this->finalApprover());
+
+        $proposal->status = ProposalStatus::Active;
+        $proposal->save();
+
+        ProposalStatusNote::query()->create([
+            'proposal_id' => $proposal->id,
+            'status' => ProposalStatus::Active,
+            'context' => __('proposals.activated_with_report_template'),
+            'date' => today()->toDateString(),
+            'changed_by' => Auth::id(),
+            'is_correction' => false,
+        ]);
+
+        ProposalStatusChanged::dispatch($proposal->id, ProposalStatus::Approved, ProposalStatus::Active, Auth::user()?->id);
     }
 
     /**
@@ -271,11 +323,16 @@ class DonorReportBuilderTestDataSeeder extends Seeder
 
     /**
      * The builder counts only center targets, so the proposal-wide targets
-     * the template reports move to the proposal's one center row: the same
-     * target, so the template lines keep pointing at it.
+     * the template reports move to the center row: the same target, so the
+     * template lines keep pointing at it. Only for a proposal with one
+     * center left, where proposal-wide and center targets mean the same.
      */
-    private function attachTargetsToCenter(ReportTemplate $template, ProposalLocation $row): int
+    private function attachTargetsToCenter(Proposal $proposal, ReportTemplate $template, ProposalLocation $row): int
     {
+        if ($proposal->locations()->where('status', '!=', ProjectStatus::Archived->value)->count() !== 1) {
+            return 0;
+        }
+
         $targetIds = ReportTemplateLine::query()->where('report_template_id', $template->id)->pluck('plan_indicator_id')->all();
 
         return PlanIndicator::query()
@@ -294,8 +351,30 @@ class DonorReportBuilderTestDataSeeder extends Seeder
         return [
             'filler' => $template->mainFiller() ?? throw new RuntimeException("Template {$template->id} has no main filler."),
             'officer' => $this->userOf(MealCoverage::officerForPlace($template->place()), "the MEAL officer of template {$template->id}"),
-            'manager' => $this->userOf(MealCoverage::mealManagerEmployeeId(), 'the MEAL Manager'),
+            'manager' => $this->finalApprover(),
         ];
+    }
+
+    /**
+     * Who gives the final approval: the MEAL Manager slot holder; with the
+     * slot empty (or its holder not a tracking user), whoever gave the last
+     * final approval of any monthly report, as the online site does today.
+     */
+    private function finalApprover(): User
+    {
+        $holder = MealCoverage::mealManagerEmployeeId();
+        $lastApprover = User::query()
+            ->whereKey(MonthlyReport::query()
+                ->where('status', MonthlyReportStatus::Validated)
+                ->whereNotNull('validated_by')
+                ->latest('validated_at')
+                ->limit(1)
+                ->select('validated_by'))
+            ->first();
+
+        return ($holder === null ? null : User::query()->where('employee_id', $holder)->first())
+            ?? $lastApprover
+            ?? throw new RuntimeException('No tracking user for the MEAL Manager, and no monthly report was ever given final approval.');
     }
 
     /**
