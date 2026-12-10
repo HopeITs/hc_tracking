@@ -21,6 +21,8 @@ use App\Models\ReportTemplate;
 use App\Models\ReportTemplateFiller;
 use App\Models\ReportTemplateLine;
 use App\Models\ReportTemplateQuestion;
+use App\Notifications\Alerts\NotificationSettings;
+use App\Support\EmployeeProfile;
 use Database\Seeders\DonorReportBuilderTestDataSeeder;
 
 /*
@@ -160,6 +162,58 @@ test('an approved proposal is activated from 1 October and gets three months val
         expect($reports[$month]->status)->toBe(MonthlyReportStatus::Validated)
             ->and((float) $reports[$month]->lines()->value('value'))->toBe((float) $value);
     }
+});
+
+test('an approved proposal held back by a waiting second center: that center is archived and the proposal goes active', function () {
+    $world = builderSeedWorld('aleppo-online-test', [
+        'status' => ProposalStatus::Approved,
+        'planned_date_begin' => '2026-01-01',
+        'planned_date_end' => '2026-12-31',
+        'actual_date_begin' => '2026-01-01',
+        'actual_date_end' => '2026-12-31',
+    ], 'active', $this->city);
+    $waiting = placeRowFrom(['program_id' => $world['row']->program_id, 'city_id' => insertHrCity('Tartus')], 'approved', $world['proposal']);
+
+    runBuilderSeeder(['aleppo-online-test' => ['months' => ['2026-10', '2026-11', '2026-12'], 'grant_start' => '2026-10-01']]);
+
+    $reports = seededReports($world['template']);
+
+    expect($world['proposal']->fresh()->status)->toBe(ProposalStatus::Active)
+        ->and($world['proposal']->fresh()->actual_date_begin->toDateString())->toBe('2026-10-01')
+        ->and($waiting->fresh()->status)->toBe(ProjectStatus::Archived)
+        ->and($world['row']->fresh()->status)->toBe(ProjectStatus::Active)
+        ->and(array_keys($reports))->toBe(['2026-10', '2026-11', '2026-12'])
+        ->and(collect($reports)->every(fn (MonthlyReport $report): bool => $report->status === MonthlyReportStatus::Validated))->toBeTrue();
+});
+
+test('with the MEAL Manager slot empty, the last person who gave a final approval gives it', function () {
+    app(NotificationSettings::class)->save(['proposal_default_reviewers' => [
+        'meal_manager' => null, 'finance_manager' => null, 'fundraising_manager' => null, 'ceo' => null,
+    ]]);
+    EmployeeProfile::forgetRememberedLookup();
+    $lastApprover = userWithRole('MEAL', insertHrEmployee(firstNameEn: 'Rami', lastNameEn: 'Approver'));
+    $world = builderSeedWorld('vacant-slot-test', [
+        'status' => ProposalStatus::Active,
+        'planned_date_begin' => '2026-11-01',
+        'planned_date_end' => '2027-11-30',
+        'actual_date_begin' => '2026-11-01',
+        'actual_date_end' => '2027-11-30',
+    ], 'active', $this->city);
+    Activity::withoutRecording(fn () => MonthlyReport::factory()->create([
+        'report_template_id' => $world['template']->id,
+        'period' => '2026-11-01',
+        'status' => MonthlyReportStatus::Validated,
+        'validated_at' => '2026-12-05 10:00:00',
+        'validated_by' => $lastApprover->id,
+    ]));
+
+    runBuilderSeeder(['vacant-slot-test' => ['months' => ['2026-12'], 'grant_start' => null]]);
+
+    $december = seededReports($world['template'])['2026-12'];
+
+    expect($december->status)->toBe(MonthlyReportStatus::Validated)
+        ->and($december->officer_approved_by)->toBe($this->officer->id)
+        ->and($december->validated_by)->toBe($lastApprover->id);
 });
 
 test('answering no at the prompt writes nothing', function () {
